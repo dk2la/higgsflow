@@ -8,6 +8,7 @@ import { endRun, orderOf, receiveResult } from './generating'
 import { NO_GENERATOR, type Generator } from './generator'
 import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { Pictures } from './pictures'
+import { importPrototype, isImported, notImported } from './prototype'
 import { Refusal } from './refusal'
 import { readSnapshot, type RowStore } from './rows'
 import { runActions, type Asked, type Attempt } from './run'
@@ -52,6 +53,11 @@ export interface Core {
   useProject(id: string): Promise<void>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
+  /**
+   * Brings in what the user made in the prototype: `stored` is the text it kept in the browser storage. Once only, whatever
+   * became of it since. Never rejects: gives a sentence for the user if it did not work, else `null`.
+   */
+  importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
@@ -189,6 +195,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       await Promise.all(rows.map(({ id }) => readModel(id)))
       return true
     },
+    importPrototype: (stored) => inTurn(async () => {
+      try {
+        if (await isImported(database)) return null
+        tell((await save(surroundings, null, (rows, sql) => importPrototype(rows, sql, stored))).change)
+        return null
+      } catch (error) {
+        if (!(error instanceof Refusal)) console.error('The prototype was not imported', error)
+        return notImported(isAlmostFull(await freeSpace().catch(() => Infinity)))
+      }
+    }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
     onChange(listener) {
       listeners.add(listener)

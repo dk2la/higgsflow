@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { expect, it } from 'vitest'
 import { openCore } from '../../src/core'
 import { modelGroups } from '../../src/core/migrations/1-model-groups'
+import { prototypeState, stored } from './prototypeData'
 import { accepted, emptyFolder, newDataFolder, newProject, openTestCore } from './helper'
 
 /** A data folder where opening cannot work: a file stands where the database should be. */
@@ -64,6 +65,10 @@ it('upgrades a database made before there were Projects, with what is in it', as
   expect(revision).toBe(1)
   expect(rows.modelGroups).toEqual([{ id: 'mine', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: null, position: 0 }])
   expect(await core.activity()).toMatchObject([{ projectId: null, actions: ['create_model_group'], summary: 'create Clips' }])
+  const state = prototypeState()
+  state.projects[0]!.name = 'From the prototype'
+  expect(await core.importPrototype(stored(state))).toBeNull()
+  expect((await core.snapshot()).rows.projects.map((project) => project.name)).toEqual(['From the prototype'])
   const film = await newProject(core)
   await film.add('video', 'Scene')
   expect((await film.board()).nodes).toMatchObject([{ modelId: 'kling3_0' }])

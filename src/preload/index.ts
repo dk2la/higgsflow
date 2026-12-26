@@ -2,8 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_PICTURE, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT, WINDOW_CLOSING,
-  WINDOW_READY_TO_CLOSE, type SnapshotAnswer,
+  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_PICTURE, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT,
+  WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
@@ -26,6 +26,8 @@ const api = {
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
+  /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
+  importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {
     ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))

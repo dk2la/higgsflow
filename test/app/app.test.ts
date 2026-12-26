@@ -7,6 +7,7 @@ import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -43,7 +44,8 @@ async function launch() {
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  await page.waitForSelector('.react-flow__node')
+  // Creating the database takes seconds when the computer is busy.
+  await page.waitForSelector('.react-flow__node', { timeout: 20_000 })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
@@ -66,8 +68,15 @@ const actions = () =>
   })
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
-/** What the prototype left in its storage. The app must not touch it: it is imported later (#80). */
-const PROTOTYPE = JSON.stringify({ state: { projects: [], projectId: 'example', groups: [{ id: 'mine', name: 'Made in the prototype' }], details: {} }, version: 0 })
+/** What the prototype left in its storage. The app must not touch it. */
+const PROTOTYPE = (() => {
+  const state = prototypeState()
+  const film = prototypeFilm()
+  film.nodes[2]!.modelId = 'seedance_2_0' // a real one, or its Ports would not be known
+  film.results = film.results.map((result) => ({ ...result, src: result.src && prototypeExample().results[0]!.src }))
+  state.groups.push({ id: 'mine', name: 'Made in the prototype', modelIds: [], aspectRatio: null })
+  return stored({ ...state, projects: [...state.projects, film], projectId: film.id })
+})()
 const prototypeStorage = () => page.evaluate(() => localStorage.getItem('higgsflow-prototype'))
 const project = (name: string) => page.locator('.projects .row').filter({ hasText: name })
 /** Clicks an empty part of the Board, which takes the cursor out of a field and selects nothing. */
@@ -77,7 +86,6 @@ beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
   await launch()
   expect(await prototypeStorage()).toBeNull()
-  await page.evaluate((stored) => localStorage.setItem('higgsflow-prototype', stored), PROTOTYPE)
 }, 60_000)
 
 afterEach(async ({ task }) => {
@@ -415,6 +423,38 @@ it('remembers everything after a restart, also text typed just before quitting',
   await card('Scene 1').waitFor()
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('Named while quitting')
+}, 90_000)
+
+it('brings in what was made in the prototype, once', async () => {
+  const names = () => page.locator('.projects .row').allTextContents()
+  const before = await names()
+  const keep = (text: string) => page.evaluate((text) => localStorage.setItem('higgsflow-prototype', text), text)
+  const restart = async () => { await app.close(); await launch() }
+  await keep('{}')
+  await restart()
+  const failure = () => page.getByRole('alert').filter({ hasText: 'What you made in the prototype could not be brought' })
+  await failure().waitFor()
+  await shot('15-not-imported')
+
+  await keep(PROTOTYPE)
+  await restart()
+  expect(await names()).toEqual([...before, 'Harbour'])
+  expect(await failure().count()).toBe(0)
+  await project('Harbour').click()
+  await card('Shot').getByTitle('Remove photo.jpg from image references').waitFor()
+  await card('Boat').getByText('Fog over the water').waitFor()
+  await expect.poll(() => card('Boat').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await shot('16-imported')
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('Made in the prototype')
+
+  await page.locator('.group').last().getByTitle('Delete group').click()
+  await expect.poll(groupNames).not.toContain('Made in the prototype')
+  await restart()
+  expect(await names()).toEqual([...before, 'Harbour'])
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('Missed')
+  expect(await groupNames()).not.toContain('Made in the prototype')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
 }, 90_000)
 

@@ -5,7 +5,7 @@ import type { Kind, Result } from '../shared/types'
 import { Pictures } from './pictures'
 import type { RowStore } from './rows'
 
-/** The ids are those of the prototype's example, so that the import (#80) can recognise it. */
+/** The ids are those of the prototype's example, so that the import can put a changed one in its place (`prototype.ts`). */
 export const EXAMPLE_ID = 'example'
 
 /** The Project there is on the first start: two characters, a scenario and a scene made from them. */
