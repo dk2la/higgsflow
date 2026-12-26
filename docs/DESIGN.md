@@ -64,6 +64,18 @@ inside the app.
   newest.
 - Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
 
+## Files
+
+- Every picture, video, sound and 3D file is a normal file in `~/HiggsFlow/<project>/`, which any program can open.
+  "Show in Finder" is on every Result that has one, and on the Project.
+- The folder is made with the first file and named after the Project at that moment. It is not renamed with the
+  Project, because other programs may use its files.
+- A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- The user's own pictures are copied unchanged, so the originals are not needed any more.
+- The app never deletes or changes a file. Results in the Trash keep theirs.
+- A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
+  says so. It is found again when it is put back.
+
 ## Models
 
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.

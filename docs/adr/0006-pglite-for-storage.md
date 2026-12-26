@@ -6,4 +6,8 @@ Consequences: PGlite allows one connection, so only the main process opens it; c
 
 Found while building on it: when PGlite cannot write its log, it does not report an error but never returns, and the app would freeze with it. The core therefore refuses Actions while the disk is almost full.
 
+A file and the row that refers to it cannot be saved in one transaction. The file is therefore written completely and renamed first, so a crash can leave an unused file but never a Result without one. Where a Project's folder is belongs to the database but not to the Activity, so undo never moves it.
+
+The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder.
+
 A killed app loses no confirmed change, but PGlite needs help to open again. It leaves its lock file `postmaster.pid` behind and refuses to open when a crash left that file empty, so the core removes it before opening. That is safe only because the app allows one running copy. A new database is created as `database.new` and renamed when complete, so a crash cannot leave half of one under its real name. The crash test (`test/crash`) checks this. It does not cover a power cut: PGlite appears not to force its data to the disk, so that may lose more.

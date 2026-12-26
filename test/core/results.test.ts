@@ -1,5 +1,6 @@
+import { dirname } from 'node:path'
 import { expect, it } from 'vitest'
-import { accepted, newDataFolder, newProject, NOON, openTestCore, refused } from './helper'
+import { accepted, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused } from './helper'
 
 it('keeps the pictures the user adds, with their files\' names', async () => {
   const folder = await newDataFolder()
@@ -18,15 +19,7 @@ it('keeps the pictures the user adds, with their files\' names', async () => {
     { name: 'frame.png', nodeId: '', status: 'kept' },
   ])
   expect(nodes[1]!.attached).toEqual({ start_image: [frame] })
-  expect(await again.picture(results[0]!.pictureId!)).toBe('data:image/png,portrait.png')
-  expect(await again.picture('gone')).toBeNull()
-})
-
-it('does not put pictures into the Activity', async () => {
-  const core = await openTestCore()
-  const film = await newProject(core)
-  await film.act('trash_result', { id: await film.picture(await film.add('image', 'Anna'), 'portrait.png') })
-  expect(JSON.stringify(await core.activity())).not.toContain('data:')
+  expect(results.map((result) => result.file)).toEqual(['Anna.png', 'frame.png'])
 })
 
 it('keeps, trashes and restores a Result', async () => {
@@ -62,16 +55,20 @@ it('puts a copy of a Result on the Board as an Asset in a Node of its own', asyn
   expect(results).toMatchObject([
     { id, status: 'trashed' }, { id: made.resultId, nodeId: made.nodeId, status: 'kept', origin: 'file', credits: 0 },
   ])
-  expect(await core.picture(results[1]!.pictureId!)).toBe('data:image/png,portrait.png')
+  expect(await core.fileOf(made.resultId)).toBe(await core.fileOf(id))
 })
 
 it('refuses a file that is no picture, and a picture where none belongs', async () => {
   const core = await openTestCore()
   const film = await newProject(core)
   const scene = await film.add('video', 'Scene')
-  const add = (more: object) => refused(core, 'add_picture', { nodeId: scene, name: 'a.png', src: 'data:image/png,a', ...more })
-  expect(await add({ src: 'https://example.com/a.png', port: 'start_image' })).toBe('This is not a picture.')
-  expect(await add({})).toBe('"Scene" cannot hold a picture. Add it to an Image Node or put it into a Port.')
+  const picture = await pictureFile('a.png')
+  const add = (more: object) => refused(core, 'add_picture', { nodeId: scene, path: picture, port: 'start_image', ...more })
+  expect(await add({ path: 'https://example.com/a.png' })).toBe('Give the full path of the file, starting with "/".')
+  expect(await add({ path: '/nowhere/a.png' })).toBe('"a.png" could not be read.')
+  expect(await add({ path: dirname(picture) })).toMatch(/could not be read\.$/)
+  expect(await add({ path: await pictureFile('notes.png', Buffer.from('no picture')) })).toBe('"notes.png" is not a picture this app can open.')
+  expect(await add({ port: undefined })).toBe('"Scene" cannot hold a picture. Add it to an Image Node or put it into a Port.')
   expect(await add({ port: 'video_references' })).toBe('"video references" takes Video, and "a.png" is Image.')
   expect(await film.results()).toEqual([])
 })
