@@ -80,6 +80,18 @@ inside the app.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
   says so. It is found again when it is put back.
 
+## Project files
+
+- A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
+  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac.
+- Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
+  when it was exported is shown as interrupted.
+- Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
+  version, is refused, and nothing of it stays.
+- A file that is missing from the Project's folder does not stop the export. It is shown as missing after the import too.
+- Exporting and importing are Actions, but cannot be undone. Exporting changes nothing in the Project, so it leaves no entry
+  in the Activity. The user can go on working meanwhile. Quitting stops an export or import, and leaves nothing half done.
+
 ## Models
 
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
@@ -125,7 +137,10 @@ inside the app.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
   belong to one Project, because undo goes through one Project at a time.
 - An Action that asks for what is already so is accepted, but leaves no entry.
-- Projects made in the prototype are still in its own storage, which is left as it is until they are imported.
+- Projects and Model groups made in the prototype are brought in once, all or nothing, when the app starts, and its own
+  storage is left as it is. If that fails, the app says so and tries again at the next start. It cannot be undone.
+  What was already made in this version stays. The prototype's example and default Model groups are brought in only if
+  the user changed them. They take the place of those here, or are added beside them if the user changed those too.
 
 ## Look
 

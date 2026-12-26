@@ -7,15 +7,21 @@ export const CORE_CHANGE = 'core:change'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
+export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
+/** Asks the user for a Project file, in a dialog of the Mac. */
+export const FILES_CHOOSE = 'files:choose'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
 
 /** The Result whose file to show in Finder, or the Project whose folder. */
 export type FileToShow = { resultId: string; projectId?: never } | { projectId: string; resultId?: never }
+
+/** With the name of a Project, where to export it to. Without, a file to import. */
+export type FileToChoose = { exportOf?: string }
 
 /** The app's own protocol, through which the window gets the files of Results. */
 export const MEDIA_SCHEME = 'higgsflow-media'

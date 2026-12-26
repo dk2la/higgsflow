@@ -3,6 +3,7 @@ import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
+import { connectFileDialogs } from './fileDialogs'
 import { getModel, listModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { saveBeforeClosing } from './saveBeforeClosing'
@@ -90,7 +91,9 @@ function start(): void {
     generator: fakeGenerator,
     filesFolder,
   })
-  connectWindow(data.opened)
+  const chosenFiles = new Set<string>()
+  connectWindow(data.opened, chosenFiles)
+  connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
   serveMedia(data.opened)
   closeBeforeQuitting(data)

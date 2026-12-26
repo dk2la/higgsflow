@@ -7,6 +7,7 @@ import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import type { HiggsflowApi } from '../../src/preload'
 
 /**
@@ -45,10 +46,12 @@ async function launch({ opens = true } = {}) {
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  // Creating the database, or trying the backups, takes seconds when the computer is busy.
-  const timeout = 30_000
-  if (!opens) return void (await page.waitForSelector('[role=alertdialog]', { timeout }))
-  await page.waitForSelector('.react-flow__node', { timeout })
+  // Trying the backups takes seconds on a busy computer, and so does creating the database at the first start.
+  if (!opens) return void (await page.waitForSelector('[role=alertdialog]', { timeout: 30_000 }))
+  await opened()
+}
+async function opened() {
+  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
@@ -71,8 +74,15 @@ const actions = () =>
   })
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
-/** What the prototype left in its storage. The app must not touch it: it is imported later (#80). */
-const PROTOTYPE = JSON.stringify({ state: { projects: [], projectId: 'example', groups: [{ id: 'mine', name: 'Made in the prototype' }], details: {} }, version: 0 })
+/** What the prototype left in its storage. The app must not touch it. */
+const PROTOTYPE = (() => {
+  const state = prototypeState()
+  const film = prototypeFilm()
+  film.nodes[2]!.modelId = 'seedance_2_0' // a real one, or its Ports would not be known
+  film.results = film.results.map((result) => ({ ...result, src: result.src && prototypeExample().results[0]!.src }))
+  state.groups.push({ id: 'mine', name: 'Made in the prototype', modelIds: [], aspectRatio: null })
+  return stored({ ...state, projects: [...state.projects, film], projectId: film.id })
+})()
 const prototypeStorage = () => page.evaluate(() => localStorage.getItem('higgsflow-prototype'))
 const project = (name: string) => page.locator('.projects .row').filter({ hasText: name })
 /** Clicks an empty part of the Board, which takes the cursor out of a field and selects nothing. */
@@ -82,7 +92,6 @@ beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
   await launch()
   expect(await prototypeStorage()).toBeNull()
-  await page.evaluate((stored) => localStorage.setItem('higgsflow-prototype', stored), PROTOTYPE)
 }, 60_000)
 
 afterEach(async ({ task }) => {
@@ -499,7 +508,43 @@ it('remembers everything after a restart, also text typed just before quitting',
   await card('Scene 1').waitFor()
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('Named while quitting')
+}, 90_000)
+
+it('brings in what was made in the prototype, once', async () => {
+  const names = () => page.locator('.projects .row').allTextContents()
+  const before = await names()
+  const keep = (text: string) => page.evaluate((text) => localStorage.setItem('higgsflow-prototype', text), text)
+  // The window hands over what is stored each time it opens.
+  const reopen = async () => { await page.reload(); await opened() }
+  await keep('{}')
+  await reopen()
+  const failure = () => page.getByRole('alert').filter({ hasText: 'What you made in the prototype could not be brought' })
+  await failure().waitFor()
+  await shot('17-not-imported')
+
+  await keep(PROTOTYPE)
+  await reopen()
+  expect(await names()).toEqual([...before, 'Harbour'])
+  expect(await failure().count()).toBe(0)
+  await project('Harbour').click()
+  await card('Shot').getByTitle('Remove photo.jpg from image references').waitFor()
+  await card('Boat').getByText('Fog over the water').waitFor()
+  await expect.poll(() => card('Boat').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await shot('18-imported')
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('Made in the prototype')
+
+  await page.locator('.group').last().getByTitle('Delete group').click()
+  await expect.poll(groupNames).not.toContain('Made in the prototype')
+  await reopen()
+  expect(await names()).toEqual([...before, 'Harbour'])
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('From an Agent')
+  expect(await groupNames()).not.toContain('Made in the prototype')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
+  // Back to the project of the steps before.
+  await project('Example').click()
+  await card('Scene 1').waitFor()
 }, 90_000)
 
 it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
@@ -542,6 +587,57 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   await clip().waitFor({ state: 'detached' })
   expect(await used()).toBe(before + 2 * price)
 }, 90_000)
+
+it('exports a Project as one file and imports it as another one', async () => {
+  // In place of the dialogs, which are windows of the Mac.
+  const choose = (path?: string) => app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = path ? [path] : [] }, path)
+  const names = () => page.locator('.projects .row').allInnerTexts()
+  const facts = async () => ({
+    nodes: await page.locator('.react-flow__node').count(), links: await page.locator('.react-flow__edge').count(),
+    results: await page.locator('.react-flow__node .result').count(), used: await page.locator('.status').getByText(/credits? used/).textContent(),
+    outdated: await page.getByText('Outdated', { exact: true }).count(), name: await page.getByLabel('Project name').inputValue(),
+  })
+  const path = join(profile, 'Moved.higgsflow')
+  const [before, original] = [await names(), await facts()]
+  await choose() // the user changes their mind
+  await page.getByTitle('Export project').click()
+  await choose(path)
+  await page.getByTitle('Export project').click()
+  await page.getByRole('status').filter({ hasText: 'Exported as “Moved.higgsflow”.' }).waitFor()
+  expect(await app.evaluate(() => (globalThis as { fileDialogs?: string[] }).fileDialogs)).toEqual(Array(2).fill('Export project: Example rainy city.higgsflow'))
+  await shot('20-exported')
+
+  await choose(path)
+  await clickBoard()
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('import')
+  await page.keyboard.press('Enter')
+  await expect.poll(names).toHaveLength(before.length + 1)
+  await expect.poll(facts).toEqual(original)
+  await page.locator('.projects .row').last().and(page.locator('.active')).waitFor()
+  const drawn = () => page.locator('.react-flow__node .result img').evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0))
+  await expect.poll(async () => { const all = await drawn(); return all.length > 0 && all.every(Boolean) }).toBe(true)
+  // The whole Board of the Project that opened is in view.
+  const area = (await page.locator('.board').boundingBox())!
+  await expect.poll(async () => {
+    const boxes = await Promise.all((await page.locator('.react-flow__node').all()).map((each) => each.boundingBox()))
+    return boxes.every((box) => box!.x >= area.x && box!.y >= area.y && box!.x + box!.width <= area.x + area.width && box!.y + box!.height <= area.y + area.height)
+  }).toBe(true)
+  await shot('21-project-imported')
+
+  await writeFile(path, 'not a project')
+  await choose(path)
+  await page.getByTitle('Import project').click()
+  await page.getByRole('alert').filter({ hasText: '“Moved.higgsflow”'.replace(/[“”]/g, '"') + ' is damaged or is not a HiggsFlow Project file. Nothing was imported.' }).waitFor()
+  await shot('22-damaged')
+  await page.getByTitle('Dismiss').click()
+  expect(await names()).toHaveLength(before.length + 1)
+  // The page cannot read or write a file the user did not choose.
+  const outcome = await page.evaluate((path) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(
+    [{ action: 'export_project', input: { id: 'example', path } }],
+  ), join(profile, 'Other.higgsflow'))
+  expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
+}, 40_000)
 
 it('brings the open window forward when started again, and leaves the database to it', async () => {
   // Opening the database writes its lock file anew.

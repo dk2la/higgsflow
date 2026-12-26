@@ -10,13 +10,15 @@ import { endRun, orderOf, receiveResult } from './generating'
 import { NO_GENERATOR, type Generator } from './generator'
 import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
+import { importPrototype, isImported, notImported } from './prototype'
 import { Refusal } from './refusal'
-import { readSnapshot, type RowStore } from './rows'
+import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
 
 export { listActions } from './actions'
 export { CannotOpen } from './backups'
+export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
@@ -29,8 +31,8 @@ export interface CoreOptions {
   now?: () => number
   /** Where every Project gets a folder for its files. Left out, it is inside the data folder, away from the user's own. */
   filesFolder?: string
-  /** Free bytes on the disk that holds the data folder. */
-  freeSpace?: () => Promise<number>
+  /** Free bytes on the disk that holds this folder: the data folder, the one for files, or one the user chose. */
+  freeSpace?: (folder: string) => Promise<number>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
   generator?: Generator
@@ -59,11 +61,19 @@ export interface Core {
   useProject(id: string): Promise<void>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
+  /**
+   * Brings in what the user made in the prototype: `stored` is the text it kept in the browser storage. Once only, whatever
+   * became of it since. Listeners hear of its Results before these have files, so take a snapshot afterwards. Never rejects: gives a sentence for the user if it did not work, else `null`.
+   */
+  importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
-  /** Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for Results. */
+  /**
+   * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
+   * Results, and stops exports and imports.
+   */
   close(): Promise<void>
 }
 
@@ -93,8 +103,8 @@ async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => P
  * user agreed, with the time from `CannotOpen` and with no core open on the folder. Rejects with a `Refusal`.
  */
 export async function restoreBackup(folder: string, at: number, options: Pick<CoreOptions, 'now' | 'freeSpace'> = {}): Promise<void> {
-  const { now = Date.now, freeSpace = () => freeSpaceOf(folder) } = options
-  await restore(folder, new Backups(folder, freeSpace), at, now()).catch((error: unknown) => {
+  const { now = Date.now, freeSpace = freeSpaceOf } = options
+  await restore(folder, new Backups(folder, () => freeSpace(folder)), at, now()).catch((error: unknown) => {
     throw new Refusal(error instanceof NoRoom
       ? 'The backup was not restored because the disk is almost full. Free some space and try again.'
       : 'This backup cannot be opened. Nothing was changed.', { cause: error })
@@ -106,7 +116,8 @@ export async function restoreBackup(folder: string, at: number, options: Pick<Co
  * Rejects with a `Refusal`, whose message is a sentence for the user; with a `CannotOpen` when a backup may help.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
-  const { now = Date.now, freeSpace = () => freeSpaceOf(folder), models = NO_MODELS, generator = NO_GENERATOR } = options
+  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
+  const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
   const files = new Files(options.filesFolder ?? join(folder, 'files'))
   const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
@@ -160,6 +171,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
+  const closing = new AbortController()
+  const preparing = new Set<Promise<unknown>>()
+  const staging = {
+    files, freeSpaceAt, signal: closing.signal,
+    read: <T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T> =>
+      inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
+  }
+
   /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models. */
   const saveNews = (actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: null }>) =>
     inTurn(async () => tell((await save(surroundings, actor, work)).change))
@@ -209,7 +228,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
-    const prepared = await prepare(files, asked)
+    const ready = prepare(staging, asked)
+    preparing.add(ready)
+    const prepared = await ready.finally(() => preparing.delete(ready))
     if ('refused' in prepared) return prepared.refused
     try {
       return await attemptTogether(actor, prepared)
@@ -283,11 +304,30 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       await Promise.all(rows.map(({ id }) => readModel(id)))
       return true
     },
+    importPrototype: (stored) => inTurn(async () => {
+      try {
+        if (await isImported(database)) return null
+        tell((await save(surroundings, null, (rows, sql) => importPrototype(rows, sql, stored))).change)
+        // The rest is saved already, so this may fail: the next start goes on with it.
+        await movePictures(database, files).catch((error: unknown) => console.error('Not all pictures were moved into files', error))
+        return null
+      } catch (error) {
+        if (!(error instanceof Refusal)) console.error('The prototype was not imported', error)
+        return notImported(isAlmostFull(await freeSpace().catch(() => Infinity)))
+      }
+    }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    close: () => (closed ??= backingUp.then(() => inTurn(() => database.close()))),
+    close: () => (closed ??= (async () => {
+      closing.abort()
+      // They clean up behind them.
+      await Promise.allSettled(preparing)
+      await new Promise(setImmediate) // what was prepared gets its turn first
+      await backingUp
+      await inTurn(() => database.close())
+    })()),
   }
 }
