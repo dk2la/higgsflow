@@ -59,8 +59,19 @@ CI (`.github/workflows/ci.yml`) runs these on every pull request, except `test:a
 npm run typecheck
 npm run lint
 npm test
+npm run test:crash  # kills processes that write to a database, and checks that nothing is lost; about a minute
 npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
 ```
+
+After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
+crash test. It makes about 300 kills and takes about ten minutes:
+
+```sh
+npm run test:crash:long
+```
+
+It prints how many kills landed in the first creation, in opening and in writing. If it fails, the message names the
+data folder it kept.
 
 ## Rules for a change
 

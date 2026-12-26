@@ -1,0 +1,76 @@
+import { writeSync } from 'node:fs'
+import { openCore, type Core } from '../../src/core'
+import type { Asked } from '../../src/core/run'
+import type { Actor, Change, Snapshot } from '../../src/shared/changes'
+import type { ActivityEntry } from '../../src/core/activity'
+
+/** What the process that gets killed tells the test, one JSON object per line. */
+export type Report =
+  | { kind: 'opening' }
+  | { kind: 'opened'; snapshot: Snapshot; newest: ActivityEntry | null; entries: number }
+  | { kind: 'changed'; change: Change }
+  | { kind: 'failed'; reason: string }
+
+/** Written before going on, so that a kill cannot lose the report of a change that was confirmed. */
+function report(message: Report): void {
+  let left = Buffer.from(`${JSON.stringify(message)}\n`)
+  while (left.length > 0) {
+    try {
+      left = left.subarray(writeSync(1, left))
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code === 'EPIPE') process.exit() // The test is gone.
+      if (code !== 'EAGAIN') throw error
+    }
+  }
+}
+
+const ACTOR: Actor = { kind: 'agent', name: 'Crash test' }
+const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!
+
+const uuid = () => crypto.randomUUID()
+/** Long texts make changes reach over several pages of the database. */
+const text = () => `${uuid()} `.repeat(Math.ceil(Math.random() * 200))
+const place = () => ({ x: Math.random() * 1000, y: Math.random() * 1000 })
+
+/** Any change, most of them to several rows. */
+async function change(core: Core): Promise<Change> {
+  const { projects, nodes, modelGroups } = (await core.snapshot()).rows
+  const project = projects[0]
+  const asked = (): Asked[] => {
+    if (!project) return [{ action: 'create_project', input: { name: 'Crash test' } }]
+    const chance = Math.random()
+    if (chance < 0.1) return [{ action: 'create_model_group', input: { name: text() } }]
+    if (chance < 0.2 && modelGroups.length > 5) return [{ action: 'delete_model_group', input: { id: pick(modelGroups).id } }]
+    if (nodes.length < 6 || (chance < 0.6 && nodes.length < 40)) {
+      const [from, to] = [uuid(), uuid()]
+      return [
+        { action: 'add_node', input: { id: from, projectId: project.id, kind: 'text', ...place() } },
+        { action: 'write_text', input: { id: from, text: text() } },
+        { action: 'add_node', input: { id: to, projectId: project.id, kind: 'image', ...place() } },
+        { action: 'link', input: { from, to } },
+      ]
+    }
+    if (chance < 0.8) return [{ action: 'move_nodes', input: { nodes: nodes.map(({ id }) => ({ id, ...place() })) } }]
+    // With their Links.
+    return [{ action: 'delete_nodes', input: { ids: [...new Set([pick(nodes).id, pick(nodes).id, pick(nodes).id])] } }]
+  }
+  const outcome = await core.runTogether(ACTOR, asked())
+  if (!outcome.ok) throw new Error(outcome.reason)
+  return outcome.change
+}
+
+// Ends with the test, should that be stopped before it kills this process.
+process.stdin.on('close', () => process.exit()).resume()
+
+try {
+  report({ kind: 'opening' })
+  const core = await openCore(process.argv[2]!)
+  const snapshot = await core.snapshot()
+  const activity = await core.activity(snapshot.revision + 1)
+  report({ kind: 'opened', snapshot, newest: activity[0] ?? null, entries: activity.length })
+  for (;;) report({ kind: 'changed', change: await change(core) })
+} catch (error) {
+  report({ kind: 'failed', reason: error instanceof Error ? `${error.message} ${String(error.cause ?? '')}` : String(error) })
+  process.exit(1)
+}
