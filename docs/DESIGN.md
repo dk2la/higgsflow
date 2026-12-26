@@ -7,13 +7,14 @@ consequences in [adr/](adr/), and the order of work in [PLAN.md](PLAN.md).
 
 Working in Higgsfield's own interface is uncomfortable: it shows everything at once. HiggsFlow is a
 desktop app where the whole path from an idea to a clip lives on one quiet Board, and Higgsfield does
-the generating.
+the generating. The user's own Agents can do everything on that Board that the user can.
 
 **Version 1 is done when** one real short piece is made without opening Higgsfield's site: write the
-text, create two characters, keep the best images, link them into a scene, get a video.
+text, create two characters, keep the best images, link them into a scene, get a video. Then the
+same again by asking an Agent, while watching it work.
 
-**Not in version 1:** joining clips, paying through the API, other users, agents on the Board, text
-written by AI.
+**Not in version 1:** joining clips, paying through the API, other users, a chat
+inside the app.
 
 ## Board
 
@@ -38,6 +39,21 @@ written by AI.
 - New Results are added beside the old ones. Each remembers its prompt, Model and credits.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
   unless the user set it.
+
+## Agents
+
+- HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
+  Action is open to Agents. A test fails when one is missing. See
+  [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
+- Agents can also read: the Board, the Models with their settings, prices, and the pictures themselves, so
+  that they can compare Results.
+- The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
+  name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
+- The user can stop an Agent at any time, and undo what it did.
+- **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
+  price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
+  approve its own request or change its Budget. Deleting a Project always waits for the user.
+- Later the app gets a chat that runs the user's installed Claude Code or Codex over the same MCP server.
 
 ## Results
 
