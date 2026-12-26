@@ -17,7 +17,7 @@ export const addPicture = defineAction({
     path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
       .describe('The full path of the picture on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
   }),
-  stage: async (input, files) => [await files.stagePicture(input.path)],
+  stage: async (input, { files }) => ({ staged: [await files.stagePicture(input.path)] }),
   async run({ input, rows, models, staged, place, now }) {
     const node = await existing(rows, 'nodes', input.nodeId)
     if (input.port === undefined && node.kind !== 'image') {

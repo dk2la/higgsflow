@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineAction } from './action'
 import { existing, idFor, newId } from './board'
 
-const projectName = (name: string) => name.trim() || 'Untitled project'
+export const projectName = (name: string) => name.trim() || 'Untitled project'
 
 export const createProject = defineAction({
   name: 'create_project',

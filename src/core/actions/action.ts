@@ -2,27 +2,48 @@ import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
 import type { Generator } from '../generator'
 import type { KnownModels } from '../models'
+import type { Transaction } from '@electric-sql/pglite'
 import type { Files, Staged } from '../files'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
-export interface Context<Input> {
+export interface Context<Input, Found = unknown> {
   input: Input
   /** The only way to read and write. Everything written is saved, recorded and sent to the window together. */
   rows: RowStore
   models: KnownModels
   /** What `stage` gave. */
   staged: Staged[]
+  found: Found
   /**
    * Gives a staged file its name in the Project's folder, made from this name. Returns what to save as `file` of the Result.
    * It is taken back if the Action is refused later.
    */
   place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<string>
+  /** Makes a staged folder the one of a new Project. It is taken back in the same way. */
+  placeFolder(staged: Staged, projectId: string): Promise<void>
   /** Whether the file of a Result is no longer where it should be. */
   isMissing(result: Rows['results']): Promise<boolean>
   /** What one Result costs. */
   credits: Generator['credits']
   now: number
+}
+
+/** What `stage` may use. */
+export interface Staging {
+  files: Files
+  /** Reads the data as it is now. Other Actions wait for it, so do nothing slow inside. */
+  read<T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T>
+  /** In bytes, on the disk of this folder. */
+  freeSpaceAt(folder: string): Promise<number>
+  /** Tells what takes long to stop, because the app quits. */
+  signal: AbortSignal
+}
+
+export interface Ready<Found = unknown> {
+  staged: Staged[]
+  /** What `run` needs to know of it. */
+  found?: Found
 }
 
 export interface Done {
@@ -32,7 +53,7 @@ export interface Done {
   result?: unknown
 }
 
-export interface Action<Name extends string = string, Input extends z.ZodType = z.ZodType> {
+export interface Action<Name extends string = string, Input extends z.ZodType = z.ZodType, Found = unknown> {
   /** Also the name of the tool Agents get, so only lower case letters and underscores. */
   name: Name
   /** Tells an Agent what the Action does. */
@@ -43,13 +64,15 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.
    */
-  stage?(input: z.output<Input>, files: Files): Promise<Staged[]>
+  stage?(input: z.output<Input>, staging: Staging): Promise<Ready<Found>>
+  /** Whether it is refused together with others, because it does something outside the database that cannot be taken back. */
+  alone?: true
   /** Runs inside a transaction. Throw a `Refusal` to change nothing and tell the user why. */
-  run(context: Context<z.output<Input>>): Promise<Done>
+  run(context: Context<z.output<Input>, Found>): Promise<Done>
 }
 
 /** Only infers the types. */
-export const defineAction = <const Name extends string, Input extends z.ZodType>(action: Action<Name, Input>): Action<Name, Input> => action
+export const defineAction = <const Name extends string, Input extends z.ZodType, Found>(action: Action<Name, Input, Found>): Action<Name, Input, Found> => action
 
 const TYPES: Record<string, string> = {
   string: 'text', number: 'a number', int: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a set of named values',
@@ -65,7 +88,7 @@ function explain(issue: z.core.$ZodRawIssue): string {
   return `${field} is not allowed to have this value.`
 }
 
-export function checkInput<Input extends z.ZodType>(action: Action<string, Input>, input: unknown): z.output<Input> {
+export function checkInput<Input extends z.ZodType>(action: Pick<Action<string, Input>, 'input'>, input: unknown): z.output<Input> {
   const checked = action.input.safeParse(input, { error: explain })
   if (!checked.success) throw new Refusal(checked.error.issues[0]!.message)
   return checked.data
