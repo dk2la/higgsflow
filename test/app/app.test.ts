@@ -46,6 +46,9 @@ async function launch() {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   // The first start creates the database, which takes seconds on a busy computer.
+  await opened()
+}
+async function opened() {
   await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
@@ -509,33 +512,37 @@ it('brings in what was made in the prototype, once', async () => {
   const names = () => page.locator('.projects .row').allTextContents()
   const before = await names()
   const keep = (text: string) => page.evaluate((text) => localStorage.setItem('higgsflow-prototype', text), text)
-  const restart = async () => { await app.close(); await launch() }
+  // The window hands over what is stored each time it opens.
+  const reopen = async () => { await page.reload(); await opened() }
   await keep('{}')
-  await restart()
+  await reopen()
   const failure = () => page.getByRole('alert').filter({ hasText: 'What you made in the prototype could not be brought' })
   await failure().waitFor()
-  await shot('15-not-imported')
+  await shot('17-not-imported')
 
   await keep(PROTOTYPE)
-  await restart()
+  await reopen()
   expect(await names()).toEqual([...before, 'Harbour'])
   expect(await failure().count()).toBe(0)
   await project('Harbour').click()
   await card('Shot').getByTitle('Remove photo.jpg from image references').waitFor()
   await card('Boat').getByText('Fog over the water').waitFor()
   await expect.poll(() => card('Boat').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-  await shot('16-imported')
+  await shot('18-imported')
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('Made in the prototype')
 
   await page.locator('.group').last().getByTitle('Delete group').click()
   await expect.poll(groupNames).not.toContain('Made in the prototype')
-  await restart()
+  await reopen()
   expect(await names()).toEqual([...before, 'Harbour'])
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('From an Agent')
   expect(await groupNames()).not.toContain('Made in the prototype')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
+  // Back to the project of the steps before.
+  await project('Example').click()
+  await card('Scene 1').waitFor()
 }, 90_000)
 
 it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
