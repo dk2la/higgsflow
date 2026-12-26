@@ -1,12 +1,13 @@
 import { useReactFlow } from '@xyflow/react'
-import { X } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
+import { deleteProject } from '../actions/deleteProject'
 import { changeGroup } from '../actions/modelGroups'
 import { openProject } from '../actions/projects'
-import { useModelGroups, useModels, useProject, useProjects } from '../copy'
+import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { useView } from '../view'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { SearchList, type Section } from './SearchList'
@@ -128,11 +129,33 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
+function DeleteProject({ id }: { id: string }) {
+  const project = useProjects().find((each) => each.id === id)
+  const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
+  if (!project) return null
+  const name = project.name || 'Untitled project'
+  return (
+    <Modal label="Delete project">
+      <header>Delete “{name}”?</header>
+      <p className="hint">
+        Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
+        before you empty the Trash. Undo does not bring it back.
+      </p>
+      {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      <div className="answer">
+        <button className="secondary" autoFocus onClick={close}>Cancel</button>
+        <button className="secondary danger" onClick={() => { close(); void deleteProject(id) }}><Trash2 />Delete project</button>
+      </div>
+    </Modal>
+  )
+}
+
 export function OpenDialog() {
   const dialog = useView((state) => state.dialog)
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : null
 }

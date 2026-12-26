@@ -9,12 +9,12 @@ import {
 } from './nodes'
 import { putInPort, takeOutOfPort } from './ports'
 import { exportProjectAction, importProject } from './projectFiles'
-import { createProject, renameProject } from './projects'
+import { createProject, deleteProject, renameProject } from './projects'
 import { addPicture, keepResult, putResultOnBoard, restoreResult, trashResult } from './results'
 
 /** Every Action there is. The interface, shortcuts and Agents use these and nothing else. */
 const ACTIONS = [
-  createProject, renameProject, exportProjectAction, importProject,
+  createProject, renameProject, deleteProject, exportProjectAction, importProject,
   addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, changeVariants,
   link, unlink, putInPort, takeOutOfPort,
   addPicture, keepResult, trashResult, restoreResult, putResultOnBoard, generate,

@@ -8,6 +8,7 @@ import { getModel, listModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
+import { moveToFolder, moveToSystemTrash } from './systemTrash'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
@@ -90,6 +91,7 @@ function start(): void {
     models: { list: listModels, get: getModel },
     generator: fakeGenerator,
     filesFolder,
+    moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
   })
   const chosenFiles = new Set<string>()
   connectWindow(opening, chosenFiles)

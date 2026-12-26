@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Rows } from '../../shared/changes'
+import type { Actor, Rows } from '../../shared/changes'
 import type { Generator } from '../generator'
 import type { KnownModels } from '../models'
 import type { Transaction } from '@electric-sql/pglite'
@@ -34,6 +34,12 @@ export interface Staging {
   files: Files
   /** Reads the data as it is now. Other Actions wait for it, so do nothing slow inside. */
   read<T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T>
+  /** Saves what is not part of a Project: it is not in the Activity and the window does not hear of it. Otherwise like `read`. */
+  write<T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T>
+  /** Who asked for the Action. */
+  actor: Actor
+  /** Moves a file or folder to the system Trash. */
+  moveToTrash(path: string): Promise<void>
   /** In bytes, on the disk of this folder. */
   freeSpaceAt(folder: string): Promise<number>
   /** Tells what takes long to stop, because the app quits. */
@@ -44,7 +50,12 @@ export interface Ready<Found = unknown> {
   staged: Staged[]
   /** What `run` needs to know of it. */
   found?: Found
+  /** Takes back what `stage` did if the Action is not done after all. May give a sentence to say instead of the usual one. */
+  cancel?(): Promise<string | undefined>
 }
+
+/** Thrown in `run` when what `stage` got ready is out of date. Both are then tried again; the message is for giving up. */
+export class StageAgain extends Refusal {}
 
 export interface Done {
   /** What undo would name: "delete Anna" makes "Undo: delete Anna". */

@@ -4,7 +4,7 @@ import { act, newId } from './act'
 import { openProject } from './projects'
 
 /** Shows what is being done as long as it takes. The user can go on meanwhile. */
-async function whileShowing(what: string, work: Promise<boolean>): Promise<boolean> {
+export async function whileShowing(what: string, work: Promise<boolean>): Promise<boolean> {
   useView.setState(({ working }) => ({ working: [...working, what] }))
   try {
     return await work
@@ -20,7 +20,11 @@ export async function exportProject(): Promise<void> {
   if (!path) return
   // The dialog has asked whether to replace a file that was there.
   if (!(await whileShowing(`Exporting ${name || 'project'}…`, act('export_project', { id, path, replace: true })))) return
-  const ready = `Exported as “${path.slice(path.lastIndexOf('/') + 1)}”.`
+  showReady(`Exported as “${path.slice(path.lastIndexOf('/') + 1)}”.`)
+}
+
+/** Shows for a moment what became of something that took long. */
+export function showReady(ready: string): void {
   useView.setState({ ready })
   setTimeout(() => { if (useView.getState().ready === ready) useView.setState({ ready: null }) }, 6000)
 }

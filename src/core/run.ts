@@ -1,6 +1,6 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction } from './actions'
-import { checkInput, type Action, type Ready, type Staging } from './actions/action'
+import { checkInput, StageAgain, type Action, type Ready, type Staging } from './actions/action'
 import { folderOf, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
@@ -19,7 +19,7 @@ export interface Prepared extends Ready {
   input: unknown
 }
 
-const refusalOf = (error: Refusal): Outcome =>
+export const refusalOf = (error: Refusal): Outcome =>
   ({ ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) })
 
 /** Everything that has to be done before the transaction, or why the Actions are refused. */
@@ -50,7 +50,7 @@ export interface Attempt {
 
 /**
  * Does Actions completely, with one Activity entry and a new revision, or not at all. Each sees what those before it did.
- * Throws `ModelNeeded` if one needs a description that is neither known nor among the `unavailable` ones.
+ * Throws `StageAgain` if they have to be prepared anew, and `ModelNeeded` if one needs a description that is neither known nor among the `unavailable` ones.
  */
 export async function runActions(
   surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], unavailable: ReadonlySet<string>,
@@ -76,7 +76,7 @@ export async function runActions(
     return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
-    if (error instanceof ModelNeeded) throw error
+    if (error instanceof ModelNeeded || error instanceof StageAgain) throw error
     if (error instanceof Refusal) return { outcome: refusalOf(error), wanted: [] }
     console.error(`Not saved: ${asked.map(({ action }) => action.name).join(', ')}`, error)
     return { outcome: { ok: false, reason: notSaved(error) }, wanted: [] }

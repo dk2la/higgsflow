@@ -8,6 +8,8 @@ Found while building on it: when PGlite cannot write its log, it does not report
 
 A file and the row that refers to it cannot be saved in one transaction. The file is therefore written completely and renamed first, so a crash can leave an unused file but never a Result without one. Where a Project's folder is belongs to the database but not to the Activity, so undo never moves it.
 
+Deleting a Project spans both as well: its folder goes to the system Trash, which no transaction can take back. The deletion is therefore written down with a fingerprint of what was exported. The folder is moved inside the transaction that removes the Project, as its last step, so a failed move changes nothing. When a crash comes between the move and the end of the transaction, the next start finds the folder gone, compares the Project with the fingerprint, and finishes. A Project that was changed since then stays, because the export would not hold all of it.
+
 The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder.
 
 A Project file, the export this makes necessary, is a ZIP archive with `project.json` and the media, so its content can be reached without the app. Nothing in it is compressed: media would not get smaller, and an archive that cannot expand cannot fill the disk of whoever opens it. It has a version of its own, apart from that of the database. The Models are not in it, because they are the same for everybody and are read again on the other Mac.
