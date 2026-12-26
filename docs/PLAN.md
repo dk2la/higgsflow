@@ -4,35 +4,61 @@ Each step ends with something to try. A step starts only after the one before it
 
 | Step | Status |
 |---|---|
-| 0. Clickable prototype | second round, after the user's first feedback |
-| 1. Projects that last | |
-| 2. Real images | |
-| 3. Real video: version 1 is done | |
-| 4. Audio and 3D | |
-| 5. An app to install | |
+| 0. Clickable prototype | done, the user likes it |
+| 1. Projects that last | next |
+| 2. Agents | |
+| 3. Real images | |
+| 4. Real video: version 1 is done | |
+| 5. Chat in the app | |
+| 6. Audio and 3D | |
+| 7. An app to install | |
+
+Before each step its specification is written and split into issues. Later steps are not specified ahead,
+because each one changes what we know about the next.
 
 ## 0. Clickable prototype
 
 The Board, Ports, passed-down text, Keep and Trash, Assets and Model groups, with fake Results and
 credits. Models, their settings and rules are real, read from the CLI.
 
-**Question to answer:** is it comfortable? Make a small idea of your own on it, not the example.
+**Answer:** yes, after a second round that added the model list, Assets straight into Ports, visible prompts
+and shortcuts.
 
 ## 1. Projects that last
 
 - PGlite in the main process holds Projects, Nodes, Links, Runs, Results and Model groups.
 - Media are normal files in `~/HiggsFlow/<project>/`. The app shows them through its own protocol, and
   "Show in Finder" opens them.
-- Undo and redo; delete a Project (to the system Trash).
+- Everything that changes a Project becomes an Action in the main process, recorded with who did it. The
+  Board, shortcuts and `⌘K` call Actions and follow the changes that come back (ADR 0007).
+- Undo and redo of Actions; delete a Project (to the system Trash).
 - Export and import a Project as one file, since copying its folder does not copy the Board.
 - **Check first:** kill the app in the middle of writes, 50 times, and reopen the database. If it does not
   survive, reconsider ADR 0006 before building on it.
 
-**Done when** a Project survives a crash and moves to another folder through export.
+**Done when** a Project survives a crash, moves to another folder through export, and every change on the Board
+can be undone.
 
-## 2. Real images
+## 2. Agents
+
+Results are still fake, so an Agent can practise without spending anything.
+
+- The app's own MCP server, on this computer only and protected by a secret. A "Connect an agent" screen gives
+  the line to paste for Claude Code and Codex.
+- Every Action as a tool, plus reading: the Board, Models, prices, pictures. A test compares the two lists.
+- Seeing it work: live changes, the Agent's name on the Node it works on, the Activity panel, Stop, and undo
+  of what an Agent did.
+- Approval for Credits, and a Budget per Project.
+- **Check first:** which MCP transports Claude Code and Codex support now, and how long each lets a tool wait.
+  An Approval may take the user minutes, so a request may have to return at once and be asked about later.
+
+**Done when** Claude Code and Codex each build a scenario, two characters and a scene from one request, while the
+user watches, approves the fake Credits, and undoes a part of it.
+
+## 3. Real images
 
 - `src/main/higgsfield.ts` gains `generate cost`, `create`, `get` and `upload`.
+- Approvals and Budgets now count real Credits.
 - The button shows the real credits. A price is asked for only after a short pause in typing.
 - A Run is written to the database before it is sent. After a restart, unfinished Jobs are picked up
   again. **A create that ended without an answer is never repeated by itself**, because it may have been
@@ -45,7 +71,7 @@ return, how do uploads look to `cost`, how many Jobs may run at once, do "unlimi
 
 **Done when** two characters are generated, kept, and reused in a third image.
 
-## 3. Real video
+## 4. Real video
 
 - Video Nodes with first frame, last frame and references from Assets.
 - Playback on the Node and in the large view; save a frame of a video as an image Asset.
@@ -53,12 +79,22 @@ return, how do uploads look to `cost`, how many Jobs may run at once, do "unlimi
 
 **Done when** the version 1 goal in [DESIGN.md](DESIGN.md) is met.
 
-## 4. Audio and 3D
+## 5. Chat in the app
+
+- A panel to talk to an Agent without leaving the Board. It runs the Claude Code or Codex already installed,
+  with the user's own sign-in, connected to the MCP server from step 2.
+- The selected Nodes go along with the message, so that "make this one darker" works.
+- **Check first:** what Anthropic and OpenAI allow for apps that run on a person's subscription, now and if
+  HiggsFlow is sold.
+
+**Done when** the request from step 2 works from inside the app.
+
+## 6. Audio and 3D
 
 - Audio: voices from `voices list`, music, sounds, a player.
 - 3D: a viewer to turn the model, and "Open in Blender" for formats Blender reads.
 
-## 5. An app to install
+## 7. An app to install
 
 - A signed `.app` with an icon and updates; an app test in CI on macOS.
 - First start: find the CLI, or explain how to install it and sign in.
@@ -68,6 +104,5 @@ return, how do uploads look to `cost`, how many Jobs may run at once, do "unlimi
 - **Paying through the API**, chosen per Project or Node, never switched to silently. Look at Higgsfield's
   JavaScript library then; there is no complete official list of API models a program can read.
 - Joining scenes into one clip.
-- Agents working on the same Board through MCP.
 - Selling it. Ask Higgsfield for written permission first: their terms forbid products that compete with
   the service, and they have a node board of their own, Canvas. The name may also be too close to theirs.

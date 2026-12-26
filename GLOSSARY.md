@@ -34,6 +34,28 @@ _Avoid_: inherited prompt, parent prompt
 Said of a Node whose inputs have changed since its newest Result was generated.
 _Avoid_: stale, dirty
 
+### Agents
+
+**Action**:
+One thing that can be done to a Project, such as adding a Node or keeping a Result. The interface and Agents use the same ones.
+_Avoid_: command, tool, operation
+
+**Agent**:
+An AI program the user connects to HiggsFlow, such as Claude Code or Codex.
+_Avoid_: bot, assistant, AI
+
+**Activity**:
+The list of Actions done in a Project and who did them: the user or a named Agent.
+_Avoid_: log, history
+
+**Approval**:
+The user's answer to an Agent that wants to spend Credits or delete a Project.
+_Avoid_: permission, confirmation
+
+**Budget**:
+Credits an Agent may spend in one Project without asking for Approval.
+_Avoid_: limit, quota
+
 ### Results
 
 **Run**:
