@@ -31,8 +31,8 @@ export function openData(folder: string, options: CoreOptions): Data {
     try {
       await restoreBackup(folder, problem.backup, options)
     } catch (error) {
+      // Opening again finds out what can be done now.
       console.error('The backup was not restored', error)
-      return { ...problem, reason: messageOf(error) }
     }
     return tryToOpen()
   }

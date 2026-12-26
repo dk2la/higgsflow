@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { expect, it } from 'vitest'
@@ -128,6 +129,17 @@ it('leaves the old data usable when upgrading it fails', async () => {
   expect(await readAsOld(join(folder, 'database'))).toEqual(OLD)
   // Failed starts do not push out older backups.
   expect(await backupsIn(folder)).toEqual([])
+})
+
+it('keeps the backup of the old data when the upgraded data cannot be read', async () => {
+  const folder = await oldFolder()
+  const database = join(folder, 'database')
+  const sql = await PGlite.create(database)
+  const { path } = (await sql.query<{ path: string }>(`SELECT pg_relation_filepath('model_groups') AS path`)).rows[0]!
+  await sql.close()
+  await writeFile(join(database, path), Buffer.alloc(8192, 5))
+  expect((await problemOf(folder)).message).toMatch(/no backup that opens/)
+  expect(await backupsIn(folder)).toHaveLength(1)
 })
 
 it('does not upgrade without room for a backup', async () => {

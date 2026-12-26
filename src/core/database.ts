@@ -42,8 +42,10 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
     const database = await openAt(path, async () => { backup = await backups.make(now()) })
     return { database, backedUp: backup !== undefined }
   } catch (error) {
-    // The data is as it was. A copy from every failed start would push out the older backups.
-    if (backup !== undefined) await backups.remove(backup)
+    // The data is as it was, and a copy from every failed start would push out the older backups.
+    if (backup !== undefined && error instanceof UpgradeFailed) {
+      await backups.remove(backup).catch((problem: unknown) => console.error('A backup was not removed', problem))
+    }
     throw error
   }
 }
