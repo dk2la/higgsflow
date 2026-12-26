@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import type { Generator } from '../generator'
+import type { KnownModels } from '../models'
+import type { Pictures } from '../pictures'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
@@ -6,6 +9,11 @@ export interface Context<Input> {
   input: Input
   /** The only way to read and write. Everything written is saved, recorded and sent to the window together. */
   rows: RowStore
+  models: KnownModels
+  pictures: Pictures
+  /** What one Result costs. */
+  credits: Generator['credits']
+  now: number
 }
 
 export interface Done {

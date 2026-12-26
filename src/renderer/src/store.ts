@@ -4,7 +4,7 @@ import { fingerprint, fullText, problems, runParams } from '../../shared/board'
 import { addLink, canLink, defaultPort, inputPorts, type Port } from '../../shared/ports'
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { BoardNode, Kind, Model, ModelGroup, ModelSummary, Project, Result, Setting } from '../../shared/types'
-import { fakeCredits, fakeDelay, fakePicture } from './fake'
+import { fakeCredits, fakeDelay, fakePicture } from '../../shared/fake'
 import { exampleProject } from './example'
 
 /** `group` is the Model group whose Models are being chosen. */

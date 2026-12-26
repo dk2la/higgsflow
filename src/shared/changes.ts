@@ -1,12 +1,63 @@
-import type { ModelGroup } from './types'
+import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule } from './types'
 
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
 
-/** What the database holds, by table. The window's copy has the same shape. */
+/** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
+interface Row {
+  id: string
+  position: number
+}
+interface InProject extends Row {
+  projectId: string
+}
+
+/**
+ * What the database holds, by table. The window's copy has the same shape; `boardOf` makes a Board of it.
+ * A row with a `projectId` belongs to that Project, and so does the Activity entry of a change to it.
+ */
 export interface Rows {
-  /** `position` keeps the order in which the user sees them. */
-  modelGroups: ModelGroup & { position: number }
+  projects: Row & { name: string }
+  nodes: InProject & Omit<BoardNode, 'attached'>
+  links: InProject & Link
+  /** Assets put straight into a Port, without a Link. */
+  attachedAssets: InProject & { nodeId: string; port: string; resultId: string }
+  runs: InProject & {
+    nodeId: string
+    state: 'running' | 'done' | 'failed' | 'interrupted'
+    /** What it makes, and what the Node was called when Generate was pressed. */
+    kind: MediaKind
+    name: string
+    prompt: string
+    modelId: string
+    modelName: string
+    /** Every parameter value that was sent, the Model's defaults included. */
+    settings: Record<string, unknown>
+    /** For each of its Results. */
+    credits: number
+    madeFrom: string
+    /** How many Results were asked for. */
+    count: number
+    startedAt: number
+  }
+  /** `nodeId` is empty for a picture put straight into a Port, and may name a Node that was deleted. */
+  results: InProject & Omit<Result, 'src'> & {
+    /** Read it with `picture` of the core. Several Results may show the same one. */
+    pictureId: string | null
+    /** `null` when it was not generated in this Project. */
+    runId: string | null
+    modelId: string | null
+    settings: Record<string, unknown> | null
+  }
+  /** Not part of the Activity. */
+  models: Row & ModelSummary & {
+    /** Whether it was in Higgsfield's list when that was last read. The others are only known because they were used. */
+    listed: boolean
+    /** `null` until its description was read. */
+    params: Param[] | null
+    rules: Rule[] | null
+  }
+  modelGroups: Row & ModelGroup
 }
 export type Table = keyof Rows
 
@@ -17,17 +68,24 @@ export type WrittenRow = { [T in Table]: { table: T; id: string; row: Rows[T] | 
 export interface Change {
   /** One higher than that of the change before it. */
   revision: number
-  actor: Actor
+  /** `null` when nobody did it, such as reading the Models. */
+  actor: Actor | null
   written: WrittenRow[]
 }
 
 export interface Snapshot {
   revision: number
+  /** The Project the user worked on last. `null` if there is none, or it was deleted. */
+  lastProjectId: string | null
   rows: { [T in Table]: Rows[T][] }
 }
 
-/** What became of an Action. A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. */
-export type Outcome = { ok: true; change: Change; result?: unknown } | { ok: false; reason: string }
+/**
+ * What became of an Action, or of several sent as one: then `result` is the list of theirs.
+ * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
+ * when there are several.
+ */
+export type Outcome = { ok: true; change: Change; result?: unknown } | { ok: false; reason: string; reasons?: string[] }
 
 /** The snapshot after the change, or `null` if a change before it was missed and a new snapshot is needed. */
 export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null {
@@ -35,7 +93,7 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   if (change.revision !== snapshot.revision + 1) return null
   const rows = { ...snapshot.rows }
   for (const written of change.written) writeRow(rows, written)
-  return { revision: change.revision, rows }
+  return { ...snapshot, revision: change.revision, rows }
 }
 
 function writeRow<T extends Table>(rows: Snapshot['rows'], { table, id, row }: { table: T; id: string; row: Rows[T] | null }): void {

@@ -1,9 +1,12 @@
 import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions } from '../../src/core'
+import { inject, onTestFinished, vi } from 'vitest'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
+import { boardOf } from '../../src/shared/boardOf'
+import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
+import type { Kind } from '../../src/shared/types'
 
 /** A real database takes seconds to create when the computer is busy. */
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
@@ -12,23 +15,17 @@ export const USER: Actor = { kind: 'user' }
 export const AGENT: Actor = { kind: 'agent', name: 'Claude Code' }
 export const NOON = Date.UTC(2026, 11, 26, 12)
 
-const tempFolder = () => mkdtemp(join(tmpdir(), 'higgsflow-core-'))
-const remove = (folder: string) => rm(folder, { recursive: true, force: true })
-
-/** Creating a database is slow and copying one is not, so each test file creates one. */
-let template: Promise<string> | undefined
-const createTemplate = async () => {
-  const folder = await tempFolder()
-  await (await openCore(folder)).close()
+/** It is removed when the test ends. */
+export async function emptyFolder(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
+  onTestFinished(() => rm(folder, { recursive: true, force: true }))
   return folder
 }
-afterAll(async () => { if (template) await remove(await template) })
 
 /** A data folder as it is after the first start. It is removed when the test ends. */
 export async function newDataFolder(): Promise<string> {
-  const folder = await tempFolder()
-  onTestFinished(() => remove(folder))
-  await cp(await (template ??= createTemplate()), folder, { recursive: true })
+  const folder = await emptyFolder()
+  await cp(inject('template'), folder, { recursive: true })
   return folder
 }
 
@@ -51,4 +48,55 @@ export async function refused(core: Core, action: string, input: unknown): Promi
   const outcome = await core.run(USER, action, input)
   if (outcome.ok) throw new Error(`"${action}" was accepted`)
   return outcome.reason
+}
+
+/** A generator that waits until the test hands out Results. One Result costs 2 Credits. */
+export function testGenerator() {
+  const waiting: { order: Order; resolve: (made: Made) => void; reject: (error: Error) => void }[] = []
+  const generator: Generator = {
+    credits: () => 2,
+    make: (order) => new Promise((resolve, reject) => { waiting.push({ order, resolve, reject }) }),
+  }
+  const next = (name: string) => {
+    const index = waiting.findIndex(({ order }) => order.name === name)
+    if (index < 0) throw new Error(`Nothing is being generated for ${name}`)
+    return waiting.splice(index, 1)[0]!
+  }
+  return {
+    generator,
+    orders: () => waiting.map(({ order }) => order),
+    /** Finishes the oldest Result a Node of this name waits for. The picture is its text. */
+    finish: (name: string, picture = 'picture') => next(name).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
+    fail: (name: string) => next(name).reject(new Error('no')),
+  }
+}
+
+/** A Project with short ways to do things in it and to look at it. */
+export async function newProject(core: Core, name = 'Film') {
+  const { id } = await accepted<{ id: string }>(core, 'create_project', { name })
+  const act = <Name extends keyof ActionInputs>(action: Name, input: ActionInputs[Name]) => accepted<{ id: string }>(core, action, input)
+  return {
+    id,
+    act,
+    /** Adds a Node, by default for a Model that takes references and frames. Returns its id. */
+    async add(kind: Kind, nodeName: string, text = '', modelId?: string): Promise<string> {
+      const node = await act('add_node', { projectId: id, kind, name: nodeName, x: 0, y: 0 })
+      if (text) await act('write_text', { id: node.id, text })
+      if (modelId) await act('choose_model', { id: node.id, modelId })
+      return node.id
+    },
+    /** Adds a picture as an Asset of an Image Node. Returns its id. */
+    picture: async (nodeId: string, file: string, port?: string) =>
+      (await act('add_picture', { nodeId, name: file, src: `data:image/png,${file}`, port })).id,
+    board: async (from = core) => boardOf((await from.snapshot()).rows, id),
+    async node(nodeId: string) { return (await this.board()).nodes.find((node) => node.id === nodeId)! },
+    /** Every Link as "from > port of to". */
+    async links(from = core) {
+      const { nodes, links } = await this.board(from)
+      const nameOf = (nodeId: string) => nodes.find((node) => node.id === nodeId)!.name
+      return links.map((link) => `${nameOf(link.from)} > ${link.port} of ${nameOf(link.to)}`)
+    },
+    /** Every Result as "name: status". */
+    results: async (from = core) => boardOf((await from.snapshot()).rows, id).results.map((result) => `${result.name}: ${result.status}`),
+  }
 }

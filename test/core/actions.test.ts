@@ -4,7 +4,13 @@ import { accepted, AGENT, newDataFolder, NOON, openTestCore, refused } from './h
 
 it('gives every Action with its input as JSON Schema', () => {
   const actions = listActions()
-  expect(actions.map(({ name }) => name)).toEqual(['create_model_group', 'change_model_group', 'delete_model_group'])
+  expect(actions.map(({ name }) => name)).toEqual([
+    'create_project', 'rename_project',
+    'add_node', 'move_nodes', 'rename_node', 'duplicate_node', 'delete_nodes', 'write_text', 'choose_model', 'change_setting', 'change_variants',
+    'link', 'unlink', 'put_in_port', 'take_out_of_port',
+    'add_picture', 'keep_result', 'trash_result', 'restore_result', 'put_result_on_board', 'generate',
+    'create_model_group', 'change_model_group', 'delete_model_group',
+  ])
   for (const { name, description, input } of actions) {
     expect(name).toMatch(/^[a-z][a-z_]*$/)
     expect(description).not.toBe('')
@@ -12,7 +18,7 @@ it('gives every Action with its input as JSON Schema', () => {
     expect(input).toMatchObject({ type: 'object', additionalProperties: false })
     expect(JSON.parse(JSON.stringify(input))).toEqual(input)
   }
-  expect(actions[0]!.input).toMatchObject({ required: ['name'], properties: { modelIds: { type: 'array', items: { type: 'string' } } } })
+  expect(actions.find(({ name }) => name === 'create_model_group')!.input).toMatchObject({ required: ['name'], properties: { modelIds: { type: 'array', items: { type: 'string' } } } })
 })
 
 it('records each accepted Action once, with its actor and the rows before and after', async () => {
@@ -29,10 +35,10 @@ it('records each accepted Action once, with its actor and the rows before and af
   const [deleted, changed, created, ...others] = await (await openTestCore(folder)).activity()
   expect(others).toEqual([])
   expect(created).toMatchObject({
-    at: NOON, actor: { kind: 'user' }, action: 'create_model_group', summary: 'create Clips', changes: [{ ...row, before: null, after: clips }],
+    at: NOON, actor: { kind: 'user' }, projectId: null, actions: ['create_model_group'], summary: 'create Clips', changes: [{ ...row, before: null, after: clips }],
   })
   expect(changed).toMatchObject({
-    actor: AGENT, action: 'change_model_group', summary: 'rename Clips', changes: [{ ...row, before: clips, after: renamed }],
+    actor: AGENT, actions: ['change_model_group'], summary: 'rename Clips', changes: [{ ...row, before: clips, after: renamed }],
   })
   expect(deleted).toMatchObject({ summary: 'delete Anime clips', changes: [{ ...row, before: renamed, after: null }] })
 })
@@ -40,7 +46,7 @@ it('records each accepted Action once, with its actor and the rows before and af
 it('tells listeners of each accepted Action in order, also when many are asked for at once', async () => {
   const core = await openTestCore()
   const heard: [number, string][] = []
-  const stop = core.onChange(({ revision, actor }) => heard.push([revision, actor.kind]))
+  const stop = core.onChange(({ revision, actor }) => heard.push([revision, actor!.kind]))
   await Promise.all([
     accepted(core, 'create_model_group', { name: 'One' }),
     refused(core, 'create_model_group', { name: '' }),

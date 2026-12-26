@@ -1,5 +1,5 @@
 import type { BoardNode, Project, Result } from '../../shared/types'
-import { fakePicture } from './fake'
+import { fakePicture } from '../../shared/fake'
 
 /** The board shown on first start: two characters, a scenario and a scene made from them. */
 export function exampleProject(): Project {

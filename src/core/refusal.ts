@@ -1,5 +1,13 @@
 /** Thrown when an Action may not be done. Its message is a sentence the user understands. */
-export class Refusal extends Error {}
+export class Refusal extends Error {
+  /** The sentences one by one, when there are several. */
+  readonly reasons?: string[]
+
+  constructor(reason: string | string[], options?: ErrorOptions) {
+    super(Array.isArray(reason) ? reason.join(' ') : reason, options)
+    if (Array.isArray(reason)) this.reasons = reason
+  }
+}
 
 const DISK_FULL = '53100'
 
