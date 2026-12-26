@@ -24,6 +24,17 @@ interface Menu {
   from: string | null
 }
 
+/** Waits until the pictures on the Board are drawn and React Flow has measured their Nodes again. */
+async function picturesShown(): Promise<void> {
+  const images = [...document.querySelectorAll<HTMLImageElement>('.board img')]
+  await Promise.all(images.filter((image) => !image.src || !image.complete).map((image) => new Promise((done) => {
+    image.addEventListener('load', done, { once: true })
+    image.addEventListener('error', done, { once: true })
+    setTimeout(done, 2000)
+  })))
+  for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done))
+}
+
 export function Board() {
   const project = useProject()
   const flow = useReactFlow()
@@ -35,10 +46,15 @@ export function Board() {
   // measured, and on an empty board it would move the view when a Node is added.
   const measured = useNodesInitialized()
   const fitted = useRef(!project.nodes.length)
+  const touched = useRef(false)
   useEffect(() => {
     if (!measured || fitted.current) return
     fitted.current = true
     void flow.fitView(WHOLE_BOARD)
+    // Pictures come a moment later and make their Nodes taller. Fit once more, unless the user has begun to do something.
+    let here = true
+    void picturesShown().then(() => { if (here && !touched.current) void flow.fitView(WHOLE_BOARD) })
+    return () => { here = false }
   }, [measured, flow])
 
   // Select a Node that was just added or looked up, bring it into view, and let the user type in it.
@@ -82,6 +98,9 @@ export function Board() {
   return (
     <div
       className="board"
+      onPointerDownCapture={() => { touched.current = true }}
+      onWheelCapture={() => { touched.current = true }}
+      onKeyDownCapture={() => { touched.current = true }}
       onPointerMove={(event) => { pointer.current = { x: event.clientX, y: event.clientY } }}
       onPointerLeave={() => { pointer.current = null }}
       onDoubleClick={(event) => {

@@ -387,6 +387,9 @@ it('remembers everything after a restart, also text typed just before quitting',
   expect(await page.getByLabel('Project name').inputValue()).toBe('Untitled project')
   await card('Image').locator('.result img').waitFor()
   await expect.poll(() => card('Image').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  // The whole Board is in view, also with the pictures, which arrive after it opened.
+  const area = (await page.locator('.board').boundingBox())!
+  await expect.poll(async () => { const box = (await card('Image').boundingBox())!; return box.y + box.height }).toBeLessThan(area.y + area.height)
   await shot('14-restarted')
 
   await page.getByRole('button', { name: 'Model groups' }).click()
