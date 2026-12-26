@@ -1,5 +1,6 @@
 import { writeFileSync, writeSync } from 'node:fs'
-import { openCore, type Core } from '../../src/core'
+import { setTimeout as wait } from 'node:timers/promises'
+import { openCore, type Core, type Generator } from '../../src/core'
 import type { Asked } from '../../src/core/run'
 import type { Actor, Change, Snapshot } from '../../src/shared/changes'
 import type { ActivityEntry } from '../../src/core/activity'
@@ -36,21 +37,35 @@ const place = () => ({ x: Math.random() * 1000, y: Math.random() * 1000 })
 /** Beside the data folder, which has to stay empty until the core writes to it. Large enough for a kill to land in the copying. */
 const picture = `${process.argv[2]}.png`
 
-/** Any change, most of them to several rows. */
-async function change(core: Core): Promise<Change> {
-  const { projects, nodes, modelGroups } = (await core.snapshot()).rows
+/** Results arrive at any moment between the other changes. */
+const generator: Generator = {
+  credits: () => 2,
+  async make() {
+    await wait(Math.random() * 120)
+    return { src: `data:image/png,${text()}`, seed: 1 }
+  },
+}
+
+/** Any change, most of them to several rows. Results that arrive are changes of their own. */
+async function change(core: Core): Promise<void> {
+  const { projects, nodes, links, runs, modelGroups } = (await core.snapshot()).rows
   const project = projects[0]
   const asked = (): Asked[] => {
     if (!project) return [{ action: 'create_project', input: { name: 'Crash test' } }]
     const chance = Math.random()
     if (chance < 0.1) return [{ action: 'create_model_group', input: { name: text() } }]
     if (chance < 0.2 && modelGroups.length > 5) return [{ action: 'delete_model_group', input: { id: pick(modelGroups).id } }]
+    // An Image Node with a linked text has a prompt, and nothing else it needs.
+    const ready = nodes.filter(({ id, kind }) =>
+      kind === 'image' && links.some((link) => link.to === id) && !runs.some((run) => run.nodeId === id && run.state === 'running'))
+    if (chance < 0.35 && ready.length) return [{ action: 'generate', input: { id: pick(ready).id } }]
     if (nodes.length < 6 || (chance < 0.6 && nodes.length < 40)) {
       const [from, to] = [uuid(), uuid()]
       return [
         { action: 'add_node', input: { id: from, projectId: project.id, kind: 'text', ...place() } },
         { action: 'write_text', input: { id: from, text: text() } },
         { action: 'add_node', input: { id: to, projectId: project.id, kind: 'image', ...place() } },
+        { action: 'change_variants', input: { id: to, variants: pick([1, 2, 3]) } },
         { action: 'link', input: { from, to } },
       ]
     }
@@ -64,7 +79,6 @@ async function change(core: Core): Promise<Change> {
   }
   const outcome = await core.runTogether(ACTOR, asked())
   if (!outcome.ok) throw new Error(outcome.reason)
-  return outcome.change
 }
 
 // Ends with the test, should that be stopped before it kills this process.
@@ -73,12 +87,13 @@ process.stdin.on('close', () => process.exit()).resume()
 try {
   writeFileSync(picture, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(2_000_000)]))
   report({ kind: 'opening' })
-  const core = await openCore(process.argv[2]!)
+  const core = await openCore(process.argv[2]!, { generator })
   const snapshot = await core.snapshot()
   const missing = (await Promise.all(snapshot.rows.projects.map(({ id }) => core.missingFiles(id)))).flat()
   const activity = await core.activity(snapshot.revision + 1)
   report({ kind: 'opened', snapshot, newest: activity[0] ?? null, entries: activity.length, missing })
-  for (;;) report({ kind: 'changed', change: await change(core) })
+  core.onChange((change) => report({ kind: 'changed', change }))
+  for (;;) await change(core)
 } catch (error) {
   report({ kind: 'failed', reason: error instanceof Error ? `${error.message} ${String(error.cause ?? '')}` : String(error) })
   process.exit(1)

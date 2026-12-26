@@ -1,8 +1,10 @@
-import { readFile } from 'node:fs/promises'
+import { cp, readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
+import type { Core } from '../../src/core'
 import { isOutdated } from '../../src/shared/board'
+import { creditsUsed } from '../../src/shared/runs'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
-import { AGENT, accepted, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+import { AGENT, accepted, emptyFolder, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
 
 const model = (id: string) => SAMPLE_MODELS.find((each) => each.id === id)!
 
@@ -124,16 +126,90 @@ it('lets a Node generate again after a Result did not arrive, and keeps the ones
   logged.mockRestore()
 })
 
-it('closes while something is generating, and the Node can generate again after opening', async () => {
+it('has saved the Run before the generator is asked', async () => {
+  const fake = testGenerator()
+  const states: Promise<string[]>[] = []
+  const core: Core = await openTestCore(undefined, { generator: {
+    ...fake.generator,
+    make(order) {
+      states.push(core.snapshot().then(({ rows }) => rows.runs.map((run) => run.state)))
+      return fake.generator.make(order)
+    },
+  } })
+  const film = await newProject(core)
+  await film.act('generate', { id: await film.add('image', 'Anna', 'a') })
+  expect(await Promise.all(states)).toEqual([['running']])
+})
+
+/** What a crash leaves: the data folder as it is at this moment, with the first core still at work on its own. */
+async function crashed(folder: string): Promise<string> {
+  const left = await emptyFolder()
+  await cp(folder, left, { recursive: true })
+  return left
+}
+
+it.each(['quits', 'crashes'])('marks a Run as interrupted when the app %s, keeps what had arrived, and does not start it again', async (how) => {
   const folder = await newDataFolder()
   const fake = testGenerator()
   const core = await openTestCore(folder, { generator: fake.generator })
   const film = await newProject(core)
   const anna = await film.add('image', 'Anna', 'a')
+  await film.act('change_variants', { id: anna, variants: 2 })
   await film.act('generate', { id: anna })
-  await core.close()
   fake.finish('Anna')
-  const again = await openTestCore(folder, { generator: fake.generator })
-  expect(await film.results(again)).toEqual([])
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  if (how === 'quits') await core.close()
+  const left = how === 'quits' ? folder : await crashed(folder)
+
+  const next = testGenerator()
+  const again = await openTestCore(left, { generator: next.generator })
+  const { rows } = await again.snapshot()
+  expect(rows.runs).toMatchObject([{ state: 'interrupted', nodeId: anna, prompt: 'a', modelName: 'GPT Image 2.5', credits: 2, count: 2 }])
+  expect(await film.results(again)).toEqual(['Anna: new'])
+  expect(next.orders()).toEqual([])
   await accepted(again, 'generate', { id: anna })
+  next.finish('Anna')
+  next.finish('Anna')
+  await expect.poll(async () => (await again.snapshot()).rows.runs.map((run) => run.state)).toEqual(['interrupted', 'done'])
+  expect(await film.results(again)).toHaveLength(3)
+})
+
+it('does not call a Run interrupted when all its Results had arrived', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  await film.act('generate', { id: await film.add('image', 'Anna', 'a') })
+  // Closes between the last Result and the end of its Run.
+  core.onChange(({ written }) => { if (written.some(({ table }) => table === 'results')) void core.close() })
+  fake.finish('Anna')
+  await expect.poll(() => core.snapshot().then(() => 'open', () => 'closed')).toBe('closed')
+  const { rows } = await (await openTestCore(folder)).snapshot()
+  expect(rows.results.filter((result) => result.projectId === film.id)).toHaveLength(1)
+  expect(rows.runs.map((run) => run.state)).toEqual(['done'])
+})
+
+it('keeps the Credits used by a Project when Results are trashed and Nodes deleted, also after opening again', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  const used = async (from = core) => {
+    const { runs, results } = (await from.snapshot()).rows
+    const own = <Each extends { projectId: string }>(rows: Each[]) => rows.filter((row) => row.projectId === film.id)
+    return creditsUsed(own(runs), own(results))
+  }
+  const anna = await film.add('image', 'Anna', 'a')
+  await film.act('change_variants', { id: anna, variants: 2 })
+  await film.act('generate', { id: anna })
+  expect(await used()).toBe(4)
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toHaveLength(1)
+  const [first] = (await film.board()).results
+  await film.act('put_result_on_board', { id: first!.id, x: 0, y: 0 })
+  await film.act('trash_result', { id: first!.id })
+  await film.act('delete_nodes', { ids: [anna] })
+  expect(await used()).toBe(4)
+  await core.close()
+  expect(await used(await openTestCore(folder))).toBe(4)
 })
