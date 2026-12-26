@@ -682,6 +682,57 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   expect(await used()).toBe(before + 2 * price)
 }, 90_000)
 
+it('exports a Project as one file and imports it as another one', async () => {
+  // In place of the dialogs, which are windows of the Mac.
+  const choose = (path?: string) => app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = path ? [path] : [] }, path)
+  const names = () => page.locator('.projects .row').allInnerTexts()
+  const facts = async () => ({
+    nodes: await page.locator('.react-flow__node').count(), links: await page.locator('.react-flow__edge').count(),
+    results: await page.locator('.react-flow__node .result').count(), used: await page.locator('.status').getByText(/credits? used/).textContent(),
+    outdated: await page.getByText('Outdated', { exact: true }).count(), name: await page.getByLabel('Project name').inputValue(),
+  })
+  const path = join(profile, 'Moved.higgsflow')
+  const [before, original] = [await names(), await facts()]
+  await choose() // the user changes their mind
+  await page.getByTitle('Export project').click()
+  await choose(path)
+  await page.getByTitle('Export project').click()
+  await page.getByRole('status').filter({ hasText: 'Exported as “Moved.higgsflow”.' }).waitFor()
+  expect(await app.evaluate(() => (globalThis as { fileDialogs?: string[] }).fileDialogs)).toEqual(Array(2).fill('Export project: Example rainy city.higgsflow'))
+  await shot('20-exported')
+
+  await choose(path)
+  await clickBoard()
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('import')
+  await page.keyboard.press('Enter')
+  await expect.poll(names).toHaveLength(before.length + 1)
+  await expect.poll(facts).toEqual(original)
+  await page.locator('.projects .row').last().and(page.locator('.active')).waitFor()
+  const drawn = () => page.locator('.react-flow__node .result img').evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0))
+  await expect.poll(async () => { const all = await drawn(); return all.length > 0 && all.every(Boolean) }).toBe(true)
+  // The whole Board of the Project that opened is in view.
+  const area = (await page.locator('.board').boundingBox())!
+  await expect.poll(async () => {
+    const boxes = await Promise.all((await page.locator('.react-flow__node').all()).map((each) => each.boundingBox()))
+    return boxes.every((box) => box!.x >= area.x && box!.y >= area.y && box!.x + box!.width <= area.x + area.width && box!.y + box!.height <= area.y + area.height)
+  }).toBe(true)
+  await shot('21-project-imported')
+
+  await writeFile(path, 'not a project')
+  await choose(path)
+  await page.getByTitle('Import project').click()
+  await page.getByRole('alert').filter({ hasText: '“Moved.higgsflow”'.replace(/[“”]/g, '"') + ' is damaged or is not a HiggsFlow Project file. Nothing was imported.' }).waitFor()
+  await shot('22-damaged')
+  await page.getByTitle('Dismiss').click()
+  expect(await names()).toHaveLength(before.length + 1)
+  // The page cannot read or write a file the user did not choose.
+  const outcome = await page.evaluate((path) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(
+    [{ action: 'export_project', input: { id: 'example', path } }],
+  ), join(profile, 'Other.higgsflow'))
+  expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
+}, 40_000)
+
 it('brings the open window forward when started again, and leaves the database to it', async () => {
   // Opening the database writes its lock file anew.
   const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs

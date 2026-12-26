@@ -1,5 +1,5 @@
 import {
-  Background, BackgroundVariant, Controls, ReactFlow, useNodesInitialized, useReactFlow,
+  Background, BackgroundVariant, Controls, ReactFlow, useReactFlow,
   type Edge, type ReactFlowInstance,
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -54,7 +54,8 @@ export function Board() {
 
   // Show the whole board when it opens. React Flow's own `fitView` acts once the first Node is
   // measured, and on an empty board it would move the view when a Node is added.
-  const measured = useNodesInitialized()
+  // React Flow would still speak of the Nodes of the Project that was open before.
+  const measured = cards.every((card) => card.measured)
   const fitted = useRef(!project.nodes.length)
   const touched = useRef(false)
   useEffect(() => {

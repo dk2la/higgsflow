@@ -37,6 +37,8 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
+- **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
+  beside the list of projects adds the project from such a file.
 - **Choose favourite models** under Model groups → Choose models.
 
 | Keys | |

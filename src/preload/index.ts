@@ -3,7 +3,8 @@ import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
   CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
-  CORE_USE_PROJECT, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type FileToShow, type SnapshotAnswer,
+  CORE_USE_PROJECT, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type FileToChoose, type FileToShow,
+  type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
@@ -33,6 +34,8 @@ const api = {
   missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
+  /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
+  chooseFile: (what: FileToChoose): Promise<string | null> => ipcRenderer.invoke(FILES_CHOOSE, what),
   /** Remembers which Project to open at the next start. */
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */

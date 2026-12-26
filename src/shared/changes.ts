@@ -119,7 +119,7 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   if (change.revision <= snapshot.revision) return snapshot
   if (change.revision !== snapshot.revision + 1) return null
   const rows = { ...snapshot.rows }
-  for (const written of change.written) writeRow(rows, written)
+  for (const table of new Set(change.written.map((written) => written.table))) writeRows(rows, table, change.written)
   let steps = change.steps ? withSteps(snapshot.steps, change.steps) : snapshot.steps
   for (const { table, id, row } of change.written) {
     if (table === 'projects' && !row) steps = withSteps(steps, { projectId: id, undo: null, redo: null })
@@ -127,9 +127,12 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   return { ...snapshot, revision: change.revision, rows, steps }
 }
 
-function writeRow<T extends Table>(rows: Snapshot['rows'], { table, id, row }: { table: T; id: string; row: Rows[T] | null }): void {
-  const others: Rows[T][] = rows[table].filter((each) => each.id !== id)
-  rows[table] = (row ? [...others, row].sort(inOrder) : others) as Snapshot['rows'][T]
+/** All rows of a table at once, because an import writes thousands. */
+function writeRows<T extends Table>(rows: Snapshot['rows'], table: T, all: WrittenRow[]): void {
+  const written = new Map(all.flatMap((each) => (each.table === table ? [[each.id, each.row as Rows[T] | null] as const] : [])))
+  const others: Rows[T][] = rows[table].filter((each) => !written.has(each.id))
+  const added = [...written.values()].filter((row) => row !== null)
+  rows[table] = (added.length ? [...others, ...added].sort(inOrder) : others) as Snapshot['rows'][T]
 }
 
 /** The same order as the core reads them in. */

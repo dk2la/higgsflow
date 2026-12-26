@@ -14,6 +14,13 @@ export const freeSpaceOf = async (folder: string): Promise<number> => {
 
 export const isAlmostFull = (freeSpace: number): boolean => freeSpace < NEEDED
 
+/** For writing something large: what is left afterwards has to be enough for the Actions that follow. */
+export function needRoom(freeSpace: number, bytes: number): void {
+  if (freeSpace - bytes >= NEEDED) return
+  const missing = Math.ceil((bytes + NEEDED - freeSpace) / 1_000_000)
+  throw new Refusal(`There is not enough space on the disk. Free ${missing} MB and try again.`)
+}
+
 export function needSpace(freeSpace: number): void {
   if (isAlmostFull(freeSpace)) {
     throw new Refusal('The change was not saved because the disk is almost full. Free some space and try again.')

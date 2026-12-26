@@ -1,13 +1,20 @@
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { accepted, newDataFolder, openTestCore, pictureFile, testGenerator } from './helper'
+import { accepted, emptyFolder, newDataFolder, openTestCore, pictureFile, testGenerator } from './helper'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 type Full = Awaited<ReturnType<typeof fullProject>>
 
 /** For every Action, what to do with it. A new Action needs a case here. */
 const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] | Promise<ActionInputs[Name]> } = {
   create_project: () => ({ name: 'Another' }),
+  export_project: async ({ film }) => ({ id: film.id, path: join(await emptyFolder(), 'Film.higgsflow') }),
+  import_project: async ({ film }) => {
+    const path = join(await emptyFolder(), 'Film.higgsflow')
+    await film.act('export_project', { id: film.id, path })
+    return { path }
+  },
   rename_project: ({ film }) => ({ id: film.id, name: 'Renamed' }),
   add_node: ({ film }) => ({ projectId: film.id, kind: 'image', x: 5, y: 6 }),
   move_nodes: ({ anna, scene }) => ({ nodes: [{ id: anna, x: 100, y: -20.5 }, { id: scene, x: 7, y: 8 }] }),
@@ -44,7 +51,8 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]
   await accepted(core, name, input)
   const after = await rowsOf(core)
-  expect(after).not.toEqual(before)
+  if (name === 'export_project') expect(after).toEqual(before)
+  else expect(after).not.toEqual(before)
   if (!undoable) {
     expect(await next(core, full.film.id)).toEqual(waiting)
     return

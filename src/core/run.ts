@@ -1,7 +1,7 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction } from './actions'
-import { checkInput, type Action } from './actions/action'
-import { folderOf, type Files, type Staged } from './files'
+import { checkInput, type Action, type Ready, type Staging } from './actions/action'
+import { folderOf, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
 import { failedOutcome, Refusal } from './refusal'
@@ -14,25 +14,25 @@ export interface Asked {
 }
 
 /** An Action that may be tried: its input was checked, and the files it adds are staged. */
-export interface Prepared {
+export interface Prepared extends Ready {
   action: Action
   input: unknown
-  staged: Staged[]
 }
 
 /** Everything that has to be done before the transaction, or why the Actions are refused. */
-export async function prepare(files: Files, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
+export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
   const prepared: Prepared[] = []
   try {
     if (!asked.length) throw new Refusal('Give at least one Action.')
     for (const { action: name, input } of asked) {
       const action = findAction(name)
+      if (action.alone && asked.length > 1) throw new Refusal(`"${name}" cannot be sent together with other Actions.`)
       prepared.push({ action, input: checkInput(action, input), staged: [] })
     }
-    for (const each of prepared) if (each.action.stage) each.staged = await each.action.stage(each.input, files)
+    for (const each of prepared) if (each.action.stage) Object.assign(each, await each.action.stage(each.input, staging))
     return prepared
   } catch (error) {
-    await files.discard(prepared.flatMap(({ staged }) => staged))
+    await staging.files.discard(prepared.flatMap(({ staged }) => staged))
     return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', ')) }
   }
 }
@@ -57,10 +57,11 @@ export async function runActions(
       const summaries: string[] = []
       const results: unknown[] = []
       let field: string | undefined
-      for (const { action, input, staged } of asked) {
+      for (const { action, input, staged, found } of asked) {
         const done = await action.run({
-          input, rows, models, staged, credits: surroundings.generator.credits, now: surroundings.now(),
+          input, rows, models, staged, found, credits: surroundings.generator.credits, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
+          placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
           isMissing: async (result) => files.isMissing(await folderOf(sql, result.projectId), result),
         })
         summaries.push(done.summary)

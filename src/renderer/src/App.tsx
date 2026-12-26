@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { Check, Command, FolderOpen, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
+import { Check, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { creditsUsed, shownSettings } from '../../shared/runs'
@@ -8,6 +8,7 @@ import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Media } from './components/Media'
 import { pressed } from './keys'
+import { exportProject, importProject } from './actions/projectFiles'
 import { addProject, openProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
@@ -30,7 +31,12 @@ function Sidebar() {
   )
   return (
     <nav className="sidebar">
-      <div className="heading">Projects<button className="icon" title="New project" onClick={() => void addProject()}><Plus /></button></div>
+      <div className="heading">Projects
+        <span>
+          <button className="icon" title="Import project" onClick={() => void importProject()}><FileInput /></button>
+          <button className="icon" title="New project" onClick={() => void addProject()}><Plus /></button>
+        </span>
+      </div>
       <div className="projects">
         {projects.map(({ id, name }) => (
           <button key={id} className={`row ${id === project.id ? 'active' : ''}`} onClick={() => openProject(id)}>
@@ -113,6 +119,12 @@ function Notice() {
   )
 }
 
+function Working() {
+  const working = useView((state) => state.working)
+  const ready = useView((state) => state.ready)
+  return <span role="status">{working.join(' ') || ready}</span>
+}
+
 function Shortcuts() {
   useShortcuts()
   return null
@@ -132,7 +144,9 @@ function Work() {
           <div className="topbar">
             <ProjectName key={project.id} id={project.id} name={project.name} />
             <button className="icon" title="Show project in Finder" onClick={() => void showInFinder({ projectId: project.id })}><FolderOpen /></button>
+            <button className="icon" title="Export project" onClick={() => void exportProject()}><FileOutput /></button>
             <div className="status">
+              <Working />
               <span className="demo">Prototype: results and prices are fake</span>
               <span>{source === 'reading' ? SOURCE.reading : `${models} ${SOURCE[source]}`}</span>
               <span>{credits(spent)} used</span>
@@ -157,7 +171,8 @@ function Start() {
     <div className="start">
       {failure && <p role="alert">{failure}</p>}
       {!rows && !failure && <p>Opening your projects…</p>}
-      {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button></>}
+      {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button><button className="secondary" onClick={() => void importProject()}><FileInput />Import project</button></>}
+      <Working />
       <Notice />
     </div>
   )
