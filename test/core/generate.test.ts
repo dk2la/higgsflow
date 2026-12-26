@@ -25,7 +25,7 @@ it('brings Results that remember how they were made, and are Outdated as before 
   await film.act('write_text', { id: anna, text: 'blue coat' })
   fake.finish('Anna', 'one')
   fake.finish('Anna', 'two')
-  // Those that finish together are saved in any order.
+  // Files are written at the same time, so Results come in the order in which that is done.
   await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new'])
   fake.finish('Max')
   await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new', 'Max: new'])

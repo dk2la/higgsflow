@@ -2,14 +2,15 @@ import type { Transaction } from '@electric-sql/pglite'
 import { modelGroups } from './migrations/1-model-groups'
 import { board } from './migrations/2-board'
 import { files } from './migrations/3-files'
-import { undo } from './migrations/4-undo'
+import { prototype } from './migrations/4-prototype'
+import { undo } from './migrations/5-undo'
 import { Refusal } from './refusal'
 
 /**
  * The steps from an empty database to the current schema. The version of a database is how many of them it has had,
  * so a step that has reached a user is never changed: add another one at the end.
  */
-const MIGRATIONS = [modelGroups, board, files, undo]
+const MIGRATIONS = [modelGroups, board, files, prototype, undo]
 
 /** 0 for a database that was just created. */
 export async function schemaVersion(sql: Transaction): Promise<number> {

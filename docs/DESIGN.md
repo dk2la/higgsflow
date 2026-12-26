@@ -115,7 +115,10 @@ inside the app.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
   belong to one Project, because undo goes through one Project at a time.
 - An Action that asks for what is already so is accepted, but leaves no entry.
-- Projects made in the prototype are still in its own storage, which is left as it is until they are imported.
+- Projects and Model groups made in the prototype are brought in once, all or nothing, when the app starts, and its own
+  storage is left as it is. If that fails, the app says so and tries again at the next start. It cannot be undone.
+  What was already made in this version stays. The prototype's example and default Model groups are brought in only if
+  the user changed them. They take the place of those here, or are added beside them if the user changed those too.
 
 ## Undo
 

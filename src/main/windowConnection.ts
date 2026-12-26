@@ -3,7 +3,8 @@ import type { Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import type { Actor, Outcome } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
+  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
+  CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 
@@ -33,6 +34,8 @@ export function connectWindow(opening: Promise<Core>): void {
   })
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
+  // If the data cannot be opened, the window hears so when it asks for a snapshot.
+  ipcMain.handle(CORE_IMPORT_PROTOTYPE, (_event, stored: unknown) => opening.then((core) => core.importPrototype(String(stored)), () => null))
   // Not worth a message if it fails: the next start then opens another Project.
   ipcMain.on(CORE_USE_PROJECT, (_event, id: unknown) => {
     opening.then((core) => core.useProject(String(id))).catch((error: unknown) => console.error('The open Project was not remembered', error))
