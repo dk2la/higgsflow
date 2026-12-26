@@ -51,6 +51,11 @@ export interface Done {
   summary: string
   /** What the caller needs to go on, such as the id of what was created. */
   result?: unknown
+  /**
+   * What was changed, when changing it again within a short time is the same change to the user, as when typing: for example
+   * the name of one Node. Such changes are undone together.
+   */
+  field?: string
 }
 
 export interface Action<Name extends string = string, Input extends z.ZodType = z.ZodType, Found = unknown> {
@@ -60,6 +65,11 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
   description: string
   /** An object that refuses unknown fields. Its messages are sentences for the user, its descriptions are for Agents. */
   input: Input
+  /**
+   * `false` for an Action that undo passes over, because it spends Credits, or creates, imports, exports or deletes a Project. Undo
+   * then also passes over the Actions sent together with it. All others are undone from the rows they wrote.
+   */
+  undoable?: false
   /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.

@@ -57,7 +57,7 @@ export const renameNode = defineAction({
   async run({ input, rows }) {
     const node = await existing(rows, 'nodes', input.id)
     await rows.update('nodes', node.id, { name: input.name })
-    return { summary: `rename ${nameOf(node)}` }
+    return { summary: `rename ${nameOf(node)}`, field: `name of ${node.id}` }
   },
 })
 
@@ -111,7 +111,7 @@ export const writeText = defineAction({
   async run({ input, rows }) {
     const node = await existing(rows, 'nodes', input.id)
     await rows.update('nodes', node.id, { text: input.text })
-    return { summary: `change the text of ${nameOf(node)}` }
+    return { summary: `change the text of ${nameOf(node)}`, field: `text of ${node.id}` }
   },
 })
 
@@ -170,7 +170,7 @@ export const changeSetting = defineAction({
       settings[name] = value
     }
     await rows.update('nodes', id, { settings })
-    return { summary: `change the ${label(name)} of ${nameOf(node)}` }
+    return { summary: `change the ${label(name)} of ${nameOf(node)}`, field: `setting ${name} of ${id}` }
   },
 })
 
@@ -182,6 +182,6 @@ export const changeVariants = defineAction({
   async run({ input: { id, variants }, rows }) {
     const node = await mediaNode(rows, id)
     await rows.update('nodes', id, { variants })
-    return { summary: `change the variants of ${nameOf(node)}` }
+    return { summary: `change the variants of ${nameOf(node)}`, field: `variants of ${id}` }
   },
 })
