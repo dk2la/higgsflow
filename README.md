@@ -31,6 +31,7 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
+- **Click a result** to see it large, with the prompt, model, settings and credits it was made with.
 - **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
   picture file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is

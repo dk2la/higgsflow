@@ -24,6 +24,7 @@ export interface Rows {
   attachedAssets: InProject & { nodeId: string; port: string; resultId: string }
   runs: InProject & {
     nodeId: string
+    /** `interrupted`: the app quit or crashed before all its Results arrived. `failed`: some did not arrive. */
     state: 'running' | 'done' | 'failed' | 'interrupted'
     /** What it makes, and what the Node was called when Generate was pressed. */
     kind: MediaKind
