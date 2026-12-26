@@ -28,8 +28,22 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Add a node** with the bar at the bottom, or double-click the board.
 - **Link** by dragging from the dot on a node's right side to a dot of the same colour, or drop it on
   empty space to add the next node.
+- **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
-- **Remove** a selected node or link with Backspace.
+- **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
+  picture file onto it.
+- **Choose favourite models** under Model groups → Choose models.
+
+| Keys | |
+|---|---|
+| `⌘K`, `?` | every command, every shortcut |
+| `T` `I` `V` `A` `3` | add a text, image, video, audio or 3D node at the mouse |
+| `⇧T` `⇧I` `⇧V` `⇧A` | the same, linked from the selected node |
+| `↵`, `Esc` | edit the node's text, leave the text |
+| `⌘↵` | generate |
+| `K`, `X` | keep or trash the outlined result |
+| `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
+| `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
 
 ## Documents
 

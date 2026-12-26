@@ -4,20 +4,29 @@ import type { Board, BoardNode, Model, Param, Result, Setting } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
 
-/** The Node's own text after everything passed down to it. */
-export function fullText(board: Board, node: BoardNode): string {
-  const passedDown = board.links
+/** The texts linked to the Node, in the order they were linked, and which Node each came from. */
+export const passedDown = (board: Board, node: BoardNode): { from: BoardNode; text: string }[] =>
+  board.links
     .filter((link) => link.to === node.id)
-    .map((link) => byId(board, link.from))
-    .filter((from) => from?.kind === 'text')
-    .map((from) => fullText(board, from!))
-  return [...passedDown, node.text.trim()].filter(Boolean).join('\n\n')
-}
+    .flatMap((link) => {
+      const from = byId(board, link.from)
+      const text = from?.kind === 'text' ? fullText(board, from) : ''
+      return from && text ? [{ from, text }] : []
+    })
+
+/** The Node's own text after everything passed down to it. */
+export const fullText = (board: Board, node: BoardNode): string =>
+  [...passedDown(board, node).map(({ text }) => text), node.text.trim()].filter(Boolean).join('\n\n')
 
 export const assetsOf = (board: Board, nodeId: string): Result[] =>
   board.results.filter((result) => result.nodeId === nodeId && result.status === 'kept')
 
-/** The Assets that reach each Port. A Port that takes one file gets the newest Asset. */
+const attachedAssets = (board: Board, node: BoardNode, port: string): Result[] =>
+  (node.attached?.[port] ?? []).flatMap(
+    (id) => board.results.find((result) => result.id === id && result.status === 'kept') ?? [],
+  )
+
+/** The Assets that reach each Port, linked ones first. A Port that takes one file gets the newest. */
 export function linkedAssets(board: Board, node: BoardNode, model: Model): Record<string, Result[]> {
   const assets: Record<string, Result[]> = {}
   for (const port of inputPorts(node, model, board.links)) {
@@ -25,6 +34,7 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
     const found = board.links
       .filter((link) => link.to === node.id && link.port === port.id)
       .flatMap((link) => assetsOf(board, link.from))
+    for (const asset of attachedAssets(board, node, port.id)) if (!found.includes(asset)) found.push(asset)
     if (found.length) assets[port.id] = port.many ? found : found.slice(-1)
   }
   return assets
@@ -65,11 +75,11 @@ function withFittingMode(node: BoardNode, model: Model, values: Record<string, u
   return { ...values, mode: best }
 }
 
-/** Links the Node's current Model cannot use. Shown at once, unlike the other problems. */
+/** Links and Assets the Node's current Model cannot use. Shown at once, unlike the other problems. */
 export const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[] =>
   inputPorts(node, model, board.links)
     .filter((port) => port.unsupported)
-    .map((port) => `${model.name} has no "${port.label}" input. Remove that link or choose another model.`)
+    .map((port) => `${model.name} has no "${port.label}" input. Remove what is in it or choose another model.`)
 
 /** Why the Node cannot generate now, in words for the user. Empty when it can. */
 export function problems(board: Board, node: BoardNode, model: Model): string[] {

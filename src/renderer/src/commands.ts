@@ -1,0 +1,117 @@
+import type { ReactFlowInstance } from '@xyflow/react'
+import { KINDS, type BoardNode, type Kind } from '../../shared/types'
+import {
+  addNode, addProject, currentProject, duplicateNode, generate, linkToNew, removeNodes, setStatus, useStore, type Panel,
+} from './store'
+
+export interface Command {
+  name: string
+  group: 'Add a node' | 'Selected node' | 'Go to'
+  /** As `pressed` in keys.ts writes them; two presses are separated by a space. */
+  keys?: string
+  /** Also works while the user is typing in a field. */
+  whileTyping?: boolean
+  /** Handled elsewhere, listed so that it can be found. */
+  elsewhere?: boolean
+  /** Missing when the command makes no sense now. */
+  run?: () => void
+}
+
+export const KIND_KEY: Record<Kind, string> = { text: 't', image: 'i', video: 'v', audio: 'a', '3d': '3' }
+const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: 'video', audio: 'audio', '3d': '3D' }
+
+/** Where the mouse is on the Board, in window coordinates. */
+export const pointer: { current: { x: number; y: number } | null } = { current: null }
+
+/** Shows the whole Board, leaving room for the bar at the bottom. */
+export const WHOLE_BOARD = { padding: { x: '40px', top: '32px', bottom: '88px' }, maxZoom: 1 } as const
+
+const GAP = 60
+const NODE = { width: 290, height: 300 } // a guess, until the Node is drawn
+
+/** Next to a Node, below whatever is there already. */
+function besides(flow: ReactFlowInstance, node: BoardNode): { x: number; y: number } {
+  const taken = flow.getNodes().map(({ position, measured }) => ({
+    ...position,
+    right: position.x + (measured?.width ?? NODE.width),
+    bottom: position.y + (measured?.height ?? NODE.height),
+  }))
+  const place = { x: node.x + NODE.width + GAP, y: node.y }
+  for (;;) {
+    const hit = taken.find(
+      (box) => box.x < place.x + NODE.width && box.right > place.x && box.y < place.y + NODE.height && box.bottom > place.y,
+    )
+    if (!hit) return place
+    place.y = hit.bottom + GAP / 2
+  }
+}
+
+/** Adds a Node at the mouse, or in the middle of the Board when the mouse is elsewhere. */
+export function addAtPointer(flow: ReactFlowInstance, kind: Kind, at = pointer.current): void {
+  const area = document.querySelector('.board')!.getBoundingClientRect()
+  // A little apart, so that several added in a row do not hide each other.
+  const step = (currentProject(useStore.getState()).nodes.length % 6) * 28
+  addNode(kind, flow.screenToFlowPosition(at ?? { x: area.x + area.width / 2 - 140 + step, y: area.y + area.height / 3 - 80 + step }))
+}
+
+/** The Node being typed in, else the only one selected. */
+function currentNode(flow: ReactFlowInstance): BoardNode | undefined {
+  const typedIn = document.activeElement?.closest<HTMLElement>('.react-flow__node')?.dataset.id
+  const selected = flow.getNodes().filter((node) => node.selected)
+  const id = typedIn ?? (selected.length === 1 ? selected[0]!.id : undefined)
+  return currentProject(useStore.getState()).nodes.find((node) => node.id === id)
+}
+
+export function commands(flow: ReactFlowInstance): Command[] {
+  const state = useStore.getState()
+  const node = currentNode(flow)
+  const media = node && node.kind !== 'text' ? node : undefined
+  const undecided = currentProject(state).results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
+  const field = node && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"] textarea`)
+  const selected = flow.getNodes().flatMap((each) => (each.selected ? each.id : []))
+  const toggle = (panel: Panel) => () => useStore.setState({ panel: state.panel === panel ? null : panel })
+  return [
+    ...KINDS.map((kind): Command => ({
+      name: `Add ${KIND_NAME[kind]}`, group: 'Add a node', keys: KIND_KEY[kind], run: () => addAtPointer(flow, kind),
+    })),
+    ...KINDS.map((kind): Command => ({
+      name: `Add ${KIND_NAME[kind]} linked from the selected node`,
+      group: 'Add a node',
+      // Shift+3 types a different character on every layout, so 3D has no shortcut here.
+      ...(kind !== '3d' && { keys: `shift+${KIND_KEY[kind]}` }),
+      // Only a text can be passed to a Text node.
+      ...(node && (kind !== 'text' || node.kind === 'text') && {
+        run: () => void linkToNew(node.id, addNode(kind, besides(flow, node))),
+      }),
+    })),
+    { name: 'Edit text', group: 'Selected node', keys: 'enter', ...(field && { run: () => field.focus() }) },
+    {
+      name: 'Generate', group: 'Selected node', keys: 'mod+enter', whileTyping: true,
+      ...(media && { run: () => generate(media) }),
+    },
+    {
+      name: 'Choose model', group: 'Selected node', keys: 'm',
+      ...(media && { run: () => useStore.setState({ choosingModel: media.id }) }),
+    },
+    {
+      name: 'Keep the outlined result', group: 'Selected node', keys: 'k',
+      ...(undecided && { run: () => setStatus(undecided.id, 'kept') }),
+    },
+    {
+      name: 'Trash the outlined result', group: 'Selected node', keys: 'x',
+      ...(undecided && { run: () => setStatus(undecided.id, 'trashed') }),
+    },
+    { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => duplicateNode(node) }) },
+    {
+      name: 'Delete', group: 'Selected node', keys: 'backspace', elsewhere: true,
+      ...(selected.length > 0 && { run: () => removeNodes(selected) }),
+    },
+    { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useStore.setState({ dialog: { type: 'commands' } }) },
+    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
+    { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
+    { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
+    { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
+    { name: 'New project', group: 'Go to', run: addProject },
+    { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useStore.setState({ dialog: { type: 'shortcuts' } }) },
+  ]
+}

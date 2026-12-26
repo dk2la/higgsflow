@@ -1,13 +1,14 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { fullText, isOutdated, label, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
 import { inputPorts } from '../../../shared/ports'
 import type { BoardNode, Model, Param } from '../../../shared/types'
 import { fakeCredits } from '../fake'
-import { addPicture, changeSetting, generate, updateNode, useProject, useStore } from '../store'
+import { addPicture, attach, changeSetting, generate, portFor, updateNode, useProject, useStore } from '../store'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
+import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
 
 /** Shown on the Node itself, in this order; the rest waits under "More settings". */
@@ -59,6 +60,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const main = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
   const rest = settings.filter((param) => !main.includes(param))
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
+  const next = results.findLast((result) => result.status === 'new')
   const credits = fakeCredits(model.kind, params) * node.variants
   const field = (param: Param) => (
     <label key={param.name}>
@@ -87,7 +89,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
       {errors.length > 0 && <ul className="problems" role="alert">{errors.map((error) => <li key={error}>{error}</li>)}</ul>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       <div className="actions">
-        <button className="primary" disabled={running > 0} onClick={() => generate(node)}>
+        <button className="primary" title="⌘ Enter" disabled={running > 0} onClick={() => generate(node)}>
           {running ? 'Generating…' : `Generate · ${credits} ${credits === 1 ? 'credit' : 'credits'}`}
         </button>
         {node.kind === 'image' && (
@@ -104,11 +106,36 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
       {(results.length > 0 || running > 0) && (
         <div className={`results ${results.length + running === 1 ? 'single' : ''}`}>
           {Array.from({ length: running }, (_, index) => <div key={index} className="waiting" />)}
-          {results.toReversed().map((result) => <ResultCard key={result.id} result={result} />)}
+          {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}
     </>
   )
+}
+
+/** The texts linked to a Node, each with where it comes from, and on request exactly what is sent. */
+function PassedDown({ node }: { node: BoardNode }) {
+  const project = useProject()
+  const [full, setFull] = useState(false)
+  const texts = passedDown(project, node)
+  if (!texts.length) return null
+  return (
+    <div className="passed">
+      {!full && texts.map(({ from, text }) => (
+        <div key={from.id} title={text}><b>From {from.name}</b><span>{text}</span></div>
+      ))}
+      {full && <pre className="nowheel nodrag">{fullText(project, node)}</pre>}
+      <button className="more" aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Show the parts' : 'Show the full prompt'}</button>
+    </div>
+  )
+}
+
+/** The picture file or Result being dragged over a Node, and the Port it would go into. */
+function dropTarget(id: string, event: DragEvent) {
+  const { dragging } = useStore.getState()
+  const kind = dragging?.kind ?? (event.dataTransfer.types.includes('Files') ? 'image' : undefined)
+  const aimedAt = (event.target as Element).closest<HTMLElement>('[data-port]')?.dataset.port
+  return { dragging, port: kind && portFor(id, kind, aimedAt) }
 }
 
 export function NodeCard({ id }: NodeProps) {
@@ -116,35 +143,43 @@ export function NodeCard({ id }: NodeProps) {
   const node = project.nodes.find((each) => each.id === id)
   const model = useStore((state) => (node?.modelId ? state.details[node.modelId] : undefined))
   const failed = useStore((state) => Boolean(state.errors[id]?.length))
+  const dragging = useStore((state) => state.dragging)
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
   useEffect(() => refreshHandles(id), [id, portIds, refreshHandles])
   if (!node) return null
 
-  const passedDown = fullText(project, { ...node, text: '' })
+  const accepts = dragging !== null && portFor(id, dragging.kind) !== undefined
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
   return (
-    <div className={`node kind-${node.kind} ${failed || ports.some((port) => port.unsupported) ? 'failed' : ''}`}>
+    <div
+      className={`node kind-${node.kind} ${failed || ports.some((port) => port.unsupported) ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
+      onDragOver={(event) => {
+        if (dropTarget(id, event).port) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        const { dragging: result, port } = dropTarget(id, event)
+        const file = event.dataTransfer.files[0]
+        event.preventDefault()
+        if (port && result) attach(id, result, port.id)
+        else if (port && file) void addPicture(id, file, port.id)
+      }}
+    >
       <header>
         <span className="dot" />
         <input className="bare nodrag" aria-label="Node name" value={node.name} onChange={(event) => updateNode(id, { name: event.target.value })} />
         <span className="output">{KIND_LABEL[node.kind].toLowerCase()}</span>
         <Handle type="source" position={Position.Right} id="out" />
       </header>
-      {ports.map((port) => (
-        <div key={port.id} className={`port kind-${port.kind} ${port.unsupported ? 'unsupported' : ''}`}>
-          <Handle type="target" position={Position.Left} id={port.id} />
-          {port.label}
-        </div>
-      ))}
+      {ports.map((port) => <PortRow key={port.id} node={node} port={port} model={model} />)}
       <div className="body">
-        {passedDown && takesText && <div className="passed" title={passedDown}>{passedDown}</div>}
+        {(node.kind === 'text' || takesText) && <PassedDown node={node} />}
         {(node.kind === 'text' || takesText) && (
           <textarea
             className="field nodrag nowheel"
             aria-label={node.kind === 'text' ? 'Text' : 'Prompt'}
-            placeholder={node.kind === 'text' ? 'Scenario, style, notes…' : passedDown ? 'Add to the linked text…' : 'Describe what you want…'}
+            placeholder={node.kind === 'text' ? 'Scenario, style, notes…' : passedDown(project, node).length ? 'Added after the linked text…' : 'Describe what you want…'}
             value={node.text}
             onChange={(event) => updateNode(id, { text: event.target.value })}
           />

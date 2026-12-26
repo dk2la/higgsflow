@@ -1,66 +1,49 @@
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
 import type { BoardNode, ModelGroup, ModelSummary } from '../../../shared/types'
 import { chooseModel, useStore } from '../store'
+import { SearchList, type Item } from './SearchList'
+import { useDismiss } from './useDismiss'
 
-/** Shows the user's groups first; the full list appears only when searching. */
+/** The user's groups first, then every Model of the Node's kind. */
 export function ModelPicker({ node }: { node: BoardNode }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const root = useRef<HTMLDivElement>(null)
+  const open = useStore((state) => state.choosingModel === node.id)
   const allModels = useStore((state) => state.models)
   const groups = useStore((state) => state.groups)
   const detail = useStore((state) => (node.modelId ? state.details[node.modelId] : undefined))
+  const show = (shown: boolean) => useStore.setState({ choosingModel: shown ? node.id : null })
+  const root = useDismiss<HTMLDivElement>(open, () => show(false))
   const models = allModels.filter((model) => model.kind === node.kind)
 
-  useEffect(() => {
-    if (!open) return
-    const close = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Element)) setOpen(false)
-    }
-    window.addEventListener('pointerdown', close, true)
-    return () => window.removeEventListener('pointerdown', close, true)
-  }, [open])
-
-  const option = (model: ModelSummary, group?: ModelGroup) => (
-    <button
-      key={`${group?.id}-${model.id}`}
-      className={`row ${model.id === node.modelId ? 'active' : ''}`}
-      onClick={() => {
-        chooseModel(node.id, model.id, group)
-        setOpen(false)
-      }}
-    >
-      <span className="grow">{model.name}</span>
-    </button>
-  )
-  const words = search.trim().toLowerCase()
-  const found = models.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(words))
-  const grouped = groups
-    .map((group) => ({ group, members: models.filter((model) => group.modelIds.includes(model.id)) }))
-    .filter(({ members }) => members.length)
-
+  const item = (model: ModelSummary, group?: ModelGroup): Item => ({
+    id: model.id,
+    text: `${model.name} ${model.id}`,
+    chosen: model.id === node.modelId,
+    pick: () => { chooseModel(node.id, model.id, group); show(false) },
+    content: (
+      <span className="grow">
+        {model.name}
+        {models.some((other) => other !== model && other.name === model.name) && <small>{model.id}</small>}
+      </span>
+    ),
+  })
+  const sections = [
+    ...groups
+      .map((group) => ({
+        title: group.name,
+        browseOnly: true,
+        items: models.filter((model) => group.modelIds.includes(model.id)).map((model) => item(model, group)),
+      })),
+    { title: 'All models', items: models.map((model) => item(model)) },
+  ]
   return (
-    <div className="anchor nodrag nowheel" ref={root} onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}>
-      <button className="field picker" aria-expanded={open} onClick={() => { setOpen(!open); setSearch('') }}>
+    <div className="anchor nodrag nowheel" ref={root}>
+      <button className="field picker" aria-expanded={open} title="Choose model (M)" onClick={() => show(!open)}>
         {detail?.name ?? models.find((model) => model.id === node.modelId)?.name ?? 'Choose a model'}
         <ChevronDown />
       </button>
       {open && (
         <div className="popover floating">
-          <input className="field" autoFocus placeholder={`Search ${models.length} models`} value={search} onChange={(event) => setSearch(event.target.value)} />
-          <div className="options">
-            {words
-              ? found.map((model) => option(model))
-              : grouped.map(({ group, members }) => (
-                  <div key={group.id}>
-                    <div className="label">{group.name}</div>
-                    {members.map((model) => option(model, group))}
-                  </div>
-                ))}
-            {words && !found.length && <div className="label">No model called “{search}”</div>}
-            {!words && !grouped.length && <div className="label">Search, or add favourites under Model groups</div>}
-          </div>
+          <SearchList label={`Search ${models.length} models`} sections={sections} empty="No models of this kind" />
         </div>
       )}
     </div>

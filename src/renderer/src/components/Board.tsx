@@ -4,7 +4,11 @@ import {
 } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { KINDS, type BoardNode, type Kind } from '../../../shared/types'
-import { addNode, linkNodes, linkToNew, mayLink, removeLinks, removeNodes, updateNode, useProject } from '../store'
+import { addAtPointer, KIND_KEY, pointer, WHOLE_BOARD } from '../commands'
+import {
+  addNode, addPicture, assetToBoard, linkNodes, linkToNew, mayLink, removeLinks, removeNodes, updateNode, useProject, useStore,
+} from '../store'
+import { Keys } from './Dialogs'
 import { KIND_COLOR, KIND_LABEL, KindIcon } from './kinds'
 import { NodeCard } from './NodeCard'
 
@@ -45,8 +49,22 @@ export function Board() {
   useEffect(() => {
     if (!measured || fitted.current) return
     fitted.current = true
-    void flow.fitView({ padding: 0.12, maxZoom: 1 })
+    void flow.fitView(WHOLE_BOARD)
   }, [measured, flow])
+
+  // Select a Node that was just added or looked up, bring it into view, and let the user type in it.
+  const added = useStore((state) => state.added)
+  const ready = cards.some((card) => card.id === added?.id && card.measured)
+  useEffect(() => {
+    if (!added || !ready) return
+    useStore.setState({ added: null })
+    setCards((current) => current.map((card) => ({ ...card, selected: card.id === added.id })))
+    const element = document.querySelector(`.react-flow__node[data-id="${added.id}"]`)!
+    const [box, area] = [element, document.querySelector('.board')!].map((each) => each.getBoundingClientRect())
+    const visible = box!.left >= area!.left && box!.right <= area!.right && box!.top >= area!.top && box!.bottom <= area!.bottom
+    if (!visible) void flow.fitView({ nodes: [{ id: added.id }], ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
+    if (added.edit) element.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
+  }, [added, ready, flow])
 
   const edges = useMemo(
     (): Edge[] =>
@@ -68,17 +86,29 @@ export function Board() {
     if (from) void linkToNew(from, node)
     setMenu(null)
   }
-  const middle = () => {
-    const area = document.querySelector('.board')!.getBoundingClientRect()
-    // A little apart, so that several added in a row do not hide each other.
-    const step = (project.nodes.length % 6) * 28
-    return { x: area.x + area.width / 2 - 140 + step, y: area.y + area.height / 3 - 80 + step }
-  }
+  const covered = useStore((state) => Boolean(state.dialog || state.viewing))
 
   return (
-    <div className="board" onDoubleClick={(event) => {
-      if ((event.target as Element).classList.contains('react-flow__pane')) setMenu({ x: event.clientX, y: event.clientY, from: null })
-    }}>
+    <div
+      className="board"
+      onPointerMove={(event) => { pointer.current = { x: event.clientX, y: event.clientY } }}
+      onPointerLeave={() => { pointer.current = null }}
+      onDoubleClick={(event) => {
+        if ((event.target as Element).classList.contains('react-flow__pane')) setMenu({ x: event.clientX, y: event.clientY, from: null })
+      }}
+      onDragOver={(event) => {
+        if ((event.target as Element).classList.contains('react-flow__pane')) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        if (!(event.target as Element).classList.contains('react-flow__pane')) return
+        event.preventDefault()
+        const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+        const { dragging } = useStore.getState()
+        const file = event.dataTransfer.files[0]
+        if (dragging) assetToBoard(dragging, at)
+        else if (file) void addPicture(addNode('image', at, { edit: false }).id, file)
+      }}
+    >
       <ReactFlow
         className="dark"
         nodes={cards}
@@ -101,7 +131,7 @@ export function Board() {
         elevateEdgesOnSelect={false}
         connectionRadius={26}
         zoomOnDoubleClick={false}
-        deleteKeyCode={['Backspace', 'Delete']}
+        deleteKeyCode={covered ? null : ['Backspace', 'Delete']}
         minZoom={0.15}
         maxZoom={1.75}
         panOnScroll
@@ -112,12 +142,12 @@ export function Board() {
       {!project.nodes.length && (
         <div className="empty">
           <h2>Start with a text or an image</h2>
-          <p>Double-click anywhere, or use the bar below. Drag from a dot to link nodes.</p>
+          <p>Press T or I, double-click anywhere, or use the bar below. Drag from a dot to link nodes.</p>
         </div>
       )}
       <div className="addbar floating" role="toolbar" aria-label="Add a node">
         {KINDS.map((kind) => (
-          <button key={kind} onClick={() => add(kind, middle(), null)}><KindIcon kind={kind} />{KIND_LABEL[kind]}</button>
+          <button key={kind} onClick={() => addAtPointer(flow, kind, null)}><KindIcon kind={kind} />{KIND_LABEL[kind]}<Keys keys={KIND_KEY[kind]} /></button>
         ))}
       </div>
       {menu && (
