@@ -34,7 +34,8 @@ const MOST_BYTES_OF_DATA = 64 * 1024 * 1024
 const MOST_ROWS = 100_000
 
 /** A row as it is in the file: its Project is the only one there, and its place in the list says its position. */
-type Packed<T extends 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'results'> = Omit<Rows[T], 'projectId' | 'position'>
+type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'results'
+type Packed<T extends PackedTable> = Omit<Rows[T], 'projectId' | 'position'>
 
 const amount = z.number().nonnegative()
 const mediaKind = z.enum(['image', 'video', 'audio', '3d'])
@@ -130,8 +131,11 @@ async function pack(rows: RowStore, sql: Transaction, projectId: string): Promis
   if ((await sql.query('SELECT 1 FROM results WHERE project_id = $1 AND picture_id IS NOT NULL LIMIT 1', [projectId])).rows.length) {
     throw new Refusal('Some pictures of this Project are not saved as files yet. Check that the disk is not full, start HiggsFlow again, and then export.')
   }
-  const all = async <T extends Parameters<typeof rows.all>[0] & ('nodes' | 'links' | 'attachedAssets' | 'runs' | 'results')>(table: T) =>
-    (await rows.all(table, { projectId } as Partial<Rows[T]>)).map(({ projectId: _, position: __, ...row }) => row as unknown as Packed<T>)
+  const all = async <T extends PackedTable>(table: T) =>
+    (await rows.all(table, { projectId } as Partial<Rows[T]>)).map((each) => {
+      const { projectId: _, position: __, ...row } = each
+      return row as unknown as Packed<T>
+    })
   return {
     format: FORMAT, version: VERSION, name: project.name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),

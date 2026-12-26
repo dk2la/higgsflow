@@ -66,7 +66,7 @@ async function exportedFilm() {
 async function contentOf(core: Core, projectId: string) {
   const { rows } = await core.snapshot()
   const ownOf = <Row extends { projectId: string; position: number }>(all: Row[]) =>
-    all.filter((row) => row.projectId === projectId).map(({ position: _, projectId: __, ...row }) => row)
+    all.filter((row) => row.projectId === projectId).map((each) => { const { position: _, projectId: __, ...row } = each; return row })
   const { nodes, links, attachedAssets, runs, results } = rows
   const own = { nodes: ownOf(nodes), links: ownOf(links), attachedAssets: ownOf(attachedAssets), runs: ownOf(runs), results: ownOf(results) }
   const numbers = new Map<string, number>()
