@@ -10,7 +10,7 @@ import type { Report } from './worker'
 
 /**
  * Kills processes that run Actions, and checks after each kill that the database opens by itself with every confirmed
- * change and no half ones. It kills only processes it started.
+ * change and no half ones, and that Runs that were going are interrupted. It kills only processes it started.
  */
 type Phase = 'creation' | 'opening' | 'writing'
 type Opened = Extract<Report, { kind: 'opened' }>
@@ -89,6 +89,14 @@ async function killed(folder: string, from: 'opening' | 'opened', after: number)
   return { opened, changes }
 }
 
+/** What opening makes of Runs that were going: interrupted, unless all their Results had arrived. */
+function opened(left: Snapshot): Snapshot {
+  const arrived = (id: string) => left.rows.results.filter((result) => result.runId === id).length
+  const runs = left.rows.runs.map((run) =>
+    run.state === 'running' ? { ...run, state: arrived(run.id) === run.count ? 'done' as const : 'interrupted' as const } : run)
+  return { ...left, rows: { ...left.rows, runs } }
+}
+
 /** What a folder must hold after a kill. `null` until its first start was confirmed. */
 type Expected = Snapshot | null
 
@@ -100,9 +108,9 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
     // Older backups play no part in opening, and copying them all would take longer than the rest of the test.
     filter: (path) => !path.startsWith(join(folder, 'backups')),
   })
-  const { opened } = await killed(copy, 'opened', 0)
-  expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
-  const { snapshot, newest, entries, missing } = opened!
+  const { opened: report } = await killed(copy, 'opened', 0)
+  expect(report, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
+  const { snapshot, newest, entries, missing } = report!
   // Each change writes its rows, one Activity entry and a new revision.
   expect(entries, `Activity entries in ${copy}`).toBe(snapshot.revision)
   // A kill can leave an unused file, but never a Result without one.
@@ -110,11 +118,11 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   if (expected) {
     // The kill may have come after a change was saved and before it was confirmed.
     const unconfirmed = writing && snapshot.revision === expected.revision + 1
-    expect(snapshot, `what ${copy} holds`).toEqual(unconfirmed ? applyChange(expected, {
+    expect(snapshot, `what ${copy} holds`).toEqual(opened(unconfirmed ? applyChange(expected, {
       revision: snapshot.revision,
       actor: newest!.actor,
       written: newest!.changes.map(({ table, id, after }) => ({ table, id, row: after }) as Change['written'][number]),
-    }) : expected)
+    })! : expected))
   } else {
     expect(snapshot.revision).toBe(0)
     expect(snapshot.rows.modelGroups).toHaveLength(5)
@@ -144,24 +152,29 @@ it('keeps every confirmed change however the app is killed', async () => {
   const base = mkdtempSync(join(tmpdir(), 'higgsflow-crash-'))
   const landed = { creation: 0, opening: 0, writing: 0, 'before anything was written': 0 }
   let confirmed = 0
+  let arrived = 0
+  let interrupted = 0
 
   /** One kill, and the check after it. `moment` is from 0 to 1. */
   async function round(folder: string, expected: Expected, phase: Phase, moment: number): Promise<Expected> {
-    const { opened, changes } = phase === 'writing'
+    const { opened: report, changes } = phase === 'writing'
       ? await killed(folder, 'opened', moment * LONGEST_WRITING)
       : await killed(folder, 'opening', moment * pace[phase].usual)
     // Counted by where the kill landed, not by where it was aimed.
     landed[
-      opened ? 'writing'
+      report ? 'writing'
       : hasDatabase(folder) ? 'opening'
       : readdirSync(folder).length > 0 ? 'creation'
       : 'before anything was written'
     ]++
     confirmed += changes.length
-    if (opened && expected) expect(opened.snapshot, `what ${folder} holds`).toEqual(expected)
-    let now = opened ? opened.snapshot : expected
+    if (report && expected) expect(report.snapshot, `what ${folder} holds`).toEqual(expected)
+    arrived += changes.flatMap(({ written }) => written).filter(({ table, row }) => table === 'results' && row?.status === 'new').length
+    let now = report ? report.snapshot : expected
     for (const change of changes) now = applyChange(now!, change)
-    return check(folder, now, Boolean(opened))
+    const left = await check(folder, now, Boolean(report))
+    interrupted += newlyInterrupted(now, left)
+    return left
   }
 
   /** Spreads the kills aimed at a phase evenly over it, each at a random moment of its own part. */
@@ -199,13 +212,20 @@ it('keeps every confirmed change however the app is killed', async () => {
   console.log(
     `Kills by where they landed: ${Object.entries(landed).map(([where, count]) => `${where} ${count}`).join(', ')}.`,
     `Confirmed changes checked: ${confirmed}.`,
+    `Results that arrived: ${arrived}. Runs interrupted: ${interrupted}.`,
     `Creating took about ${Math.round(pace.creation.usual)} ms, opening ${Math.round(pace.opening.usual)} ms.`,
   )
   expect(landed.creation, 'kills during the first creation').toBeGreaterThan(0)
   expect(landed.opening, 'kills during opening').toBeGreaterThan(0)
   expect(landed.writing, 'kills during writing').toBeGreaterThan(0)
+  expect(arrived, 'Results that arrived').toBeGreaterThan(0)
+  expect(interrupted, 'Runs interrupted by a kill').toBeGreaterThan(0)
   // Kept when something failed, so that the damaged folder can be looked at.
   rmSync(base, { recursive: true })
 }, FOLDERS * 100_000)
+
+/** How many Runs were going at the kill and are now interrupted. */
+const newlyInterrupted = (before: Expected, after: Expected): number =>
+  after?.rows.runs.filter((run) => run.state === 'interrupted' && before?.rows.runs.find(({ id }) => id === run.id)?.state === 'running').length ?? 0
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
