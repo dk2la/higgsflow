@@ -7,6 +7,7 @@ export const CORE_CHANGE = 'core:change'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
+export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'

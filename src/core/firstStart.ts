@@ -3,7 +3,8 @@ import type { ModelGroup } from '../shared/types'
 import { addExample } from './example'
 import type { RowStore } from './rows'
 
-const GROUPS: ModelGroup[] = [
+/** The same as in the prototype, ids included, so that the import knows them (`prototype.ts`). */
+export const GROUPS: ModelGroup[] = [
   { id: 'images', name: 'Image gens', modelIds: ['gpt_image_2_5', 'z_image', 'nano_banana_pro'], aspectRatio: null },
   { id: 'anime', name: 'Anime image gens', modelIds: [], aspectRatio: '9:16' },
   { id: 'videos', name: 'Video gens', modelIds: ['seedance_2_0', 'kling3_0', 'veo3_1'], aspectRatio: null },
