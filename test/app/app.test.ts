@@ -795,6 +795,13 @@ it('deletes a Project after asking once, brings it back from its export, and goe
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
   await card('Text').waitFor()
+
+  // The steps after this one need a Project with pictures, also in the backup that the next start makes.
+  await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, join(folder!, file))
+  await page.getByTitle('Import project').click()
+  await card('Scene 1').waitFor({ timeout: 15_000 })
+  await app.close()
+  await launch()
 }, 120_000)
 
 it('brings the open window forward when started again, and leaves the database to it', async () => {
