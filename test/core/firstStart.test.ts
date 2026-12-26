@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { boardOf } from '../../src/shared/boardOf'
 import { accepted, newDataFolder, openTestCore, USER } from './helper'
@@ -10,7 +11,9 @@ it('starts with an example Project that can be used at once', async () => {
   expect(nodes.map((node) => node.name)).toEqual(['Characters', 'Anna', 'Max', 'Scenario', 'Scene 1'])
   expect(links).toHaveLength(5)
   expect(results.map((result) => `${result.name}: ${result.status}`)).toEqual(['Anna: kept', 'Anna: new', 'Max: new'])
-  expect(await core.picture(results[0]!.pictureId!)).toMatch(/^data:image\/svg/)
+  expect(results.map((result) => result.file)).toEqual(['Anna.svg', 'Anna 2.svg', 'Max.svg'])
+  expect(await readFile((await core.fileOf(results[0]!.id))!, 'utf8')).toMatch(/^<svg/)
+  expect(await core.folderOf(rows.projects[0]!.id)).toMatch(/Example rainy city$/)
   // Nobody made it, so there is nothing to undo.
   expect(revision).toBe(0)
   expect(await core.activity()).toEqual([])

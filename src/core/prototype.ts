@@ -6,7 +6,7 @@ import { KINDS, type Model, type ModelGroup, type Setting } from '../shared/type
 import { EXAMPLE_ID } from './example'
 import { GROUPS } from './firstStart'
 import { rememberModel } from './models'
-import { Pictures } from './pictures'
+import { addToMove } from './oldPictures'
 import type { Entry } from './save'
 import type { RowStore } from './rows'
 
@@ -47,7 +47,10 @@ export const notImported = (diskFull: boolean): string =>
     ? 'What you made in the prototype could not be brought into this version because the disk is almost full. It is still there. Free some space and start HiggsFlow again.'
     : 'What you made in the prototype could not be brought into this version. It is still there, and HiggsFlow tries again at the next start.'
 
-/** Adds what was made in the prototype to what is there. Nothing the user made in this version is changed. */
+/**
+ * Adds what was made in the prototype to what is there. Nothing the user made in this version is changed.
+ * Its pictures wait in the database: `movePictures` makes files of them afterwards.
+ */
 export async function importPrototype(rows: RowStore, sql: Transaction, stored: string): Promise<Entry & { result: null }> {
   const { state } = storage.parse(JSON.parse(stored))
   const open = new Map<string, string>()
@@ -108,12 +111,13 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
       id: crypto.randomUUID(), projectId, from: nodeIds.of(from), to: nodeIds.of(to), port, position: await rows.nextPosition(),
     })
   }
-  const pictures = new Pictures(sql)
   for (const { src, madeFrom, ...result } of project.results) {
+    const id = resultIds.of(result.id)
     await rows.insert('results', {
-      ...result, ...howItWasMade(madeFrom, resultIds), id: resultIds.of(result.id), projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
-      pictureId: src === null ? null : await pictures.add(src), position: await rows.nextPosition(),
+      ...result, ...howItWasMade(madeFrom, resultIds), id, projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
+      file: null, position: await rows.nextPosition(),
     })
+    if (src !== null) await addToMove(sql, id, src)
   }
   return projectId
 }

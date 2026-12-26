@@ -5,7 +5,7 @@ import type { BoardNode, Link, Model, ModelGroup, Result } from '../../src/share
  * What the prototype kept in the browser storage, made the way its own code did (`store.ts` and `example.ts` at d08319e).
  * Its Results held the picture itself.
  */
-export type PrototypeResult = Omit<Result, 'pictureId'> & { src: string | null }
+export type PrototypeResult = Omit<Result, 'file'> & { src: string | null }
 export interface PrototypeProject { id: string; name: string; nodes: BoardNode[]; links: Link[]; results: PrototypeResult[] }
 export interface PrototypeState {
   projects: PrototypeProject[]

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
 import { isOutdated } from '../../src/shared/board'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
@@ -22,6 +23,8 @@ it('brings Results that remember how they were made, and are Outdated as before 
   await film.act('write_text', { id: anna, text: 'blue coat' })
   fake.finish('Anna', 'one')
   fake.finish('Anna', 'two')
+  // Files are written at the same time, so Results come in the order in which that is done.
+  await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new'])
   fake.finish('Max')
   await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new', 'Max: new'])
   await expect.poll(async () => (await core.snapshot()).rows.runs.map((run) => run.state)).toEqual(['done', 'done'])
@@ -32,14 +35,14 @@ it('brings Results that remember how they were made, and are Outdated as before 
   expect(await again.snapshot()).toEqual(before)
   const board = await film.board(again)
   const settings = { prompt: 'rain\n\nred coat', aspect_ratio: '16:9', resolution: '1k', quality: 'low', image_references: [] }
-  for (const [index, picture] of ['one', 'two'].entries()) {
-    const result = board.results[index]!
+  for (const result of board.results.slice(0, 2)) {
     expect(result).toMatchObject({
       nodeId: anna, kind: 'image', origin: 'generated', prompt: 'rain\n\nred coat', modelId: 'gpt_image_2_5', modelName: 'GPT Image 2.5',
       settings, credits: 2, seed: 7,
     })
-    expect(await again.picture(result.pictureId!)).toBe(`data:image/png,${picture}`)
   }
+  const contents = await Promise.all(board.results.slice(0, 2).map(async ({ id }) => readFile((await again.fileOf(id))!, 'utf8')))
+  expect(contents.toSorted()).toEqual(['one', 'two'])
   const outdated = (id: string) => isOutdated(board, board.nodes.find((node) => node.id === id)!, model('gpt_image_2_5'))
   expect([outdated(anna), outdated(max)]).toEqual([true, false])
 })

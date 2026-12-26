@@ -3,7 +3,8 @@ import type { Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import type { Outcome } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_PICTURE, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT,
+  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT,
+  FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 
@@ -11,8 +12,14 @@ const failure = (error: unknown) => ({ ok: false as const, reason: error instanc
 
 /** Lets the window run Actions as the user, read snapshots and hear of every change. The core may still be opening. */
 export function connectWindow(opening: Promise<Core>): void {
+  // A file that is added can be read through the media protocol, so the page may not name one the user did not give it.
+  const chosen = new Set<string>()
+  ipcMain.on(FILES_CHOSEN, (_event, path: string) => { chosen.add(path) })
   ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]): Promise<Outcome> => {
     try {
+      for (const { action, input } of asked) {
+        if (action === 'add_picture' && !chosen.has(input.path)) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
+      }
       return await (await opening).runTogether({ kind: 'user' }, asked)
     } catch (error) {
       return failure(error)
@@ -25,7 +32,7 @@ export function connectWindow(opening: Promise<Core>): void {
       return failure(error)
     }
   })
-  ipcMain.handle(CORE_PICTURE, async (_event, id: unknown) => (await opening).picture(String(id)))
+  ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
   // If the data cannot be opened, the window hears so when it asks for a snapshot.
   ipcMain.handle(CORE_IMPORT_PROTOTYPE, (_event, stored: unknown) => opening.then((core) => core.importPrototype(String(stored)), () => null))

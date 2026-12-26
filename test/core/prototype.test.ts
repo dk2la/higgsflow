@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
 import type { Core } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
@@ -43,8 +44,10 @@ it('brings a Project with its Board, texts, settings, attached Assets, Results a
   expect(trashed).toMatchObject({ nodeId: boat, status: 'trashed', credits: 1 })
   expect(photo).toMatchObject({ nodeId: '', status: 'kept', origin: 'file', name: 'photo.jpg' })
   expect(lighthouse).toMatchObject({ status: 'kept' })
-  expect(anchor).toMatchObject({ kind: '3d', pictureId: null, seed: 9 })
-  expect(await core.picture(kept!.pictureId!)).toBe('data:image/png,boat-1')
+  expect(anchor).toMatchObject({ kind: '3d', file: null, seed: 9 })
+  expect(await readFile((await core.fileOf(kept!.id))!, 'utf8')).toBe('boat-1')
+  expect(await readFile((await core.fileOf(photo!.id))!, 'utf8')).toBe('photo-1')
+  expect(await core.missingFiles(kept!.projectId)).toEqual([])
 })
 
 it('opens the Project that was open in the prototype, unless another was opened since', async () => {
@@ -104,6 +107,7 @@ it('puts the example as the user changed it in the place of the untouched one', 
   expect(nodes.map((node) => node.name)).toEqual(['Characters', 'Anna', 'Scenario', 'Scene 1'])
   expect(links).toHaveLength(3)
   expect(results.map((result) => `${result.name}: ${result.status}`)).toEqual(['Anna: kept', 'Anna: trashed', 'Max: new'])
+  expect(await core.missingFiles('example')).toEqual([])
 })
 
 it('keeps both when the example was changed here and in the prototype', async () => {

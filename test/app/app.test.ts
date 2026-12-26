@@ -1,13 +1,14 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
+import type { HiggsflowApi } from '../../src/preload'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -36,7 +37,7 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
 
 async function launch() {
   app = await _electron.launch({ args: ['.'], env: unseenEnv() })
@@ -44,8 +45,8 @@ async function launch() {
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  // Creating the database takes seconds when the computer is busy.
-  await page.waitForSelector('.react-flow__node', { timeout: 20_000 })
+  // The first start creates the database, which takes seconds on a busy computer.
+  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
@@ -95,7 +96,7 @@ afterEach(async ({ task }) => {
 afterAll(async () => {
   await app?.close()
   if (profile) await rm(profile, { recursive: true, force: true })
-})
+}, 30_000)
 
 it('shows the example with all its links', async () => {
   expect(await page.locator('.react-flow__node').count()).toBe(5)
@@ -373,6 +374,85 @@ it('puts a Result in its Project when another one is open', async () => {
   expect(await card('Image').locator('.waiting').count()).toBe(0)
 })
 
+it('copies a picture of the user into the Project, and shows files in Finder', async () => {
+  // A real one, so that the window can draw it.
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const original = join(profile, 'My photo.png')
+  await writeFile(original, picture)
+  const drawn = () => card('Image').locator('.result.kept img').evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth))
+  const before = (await drawn()).length
+  await card('Image').locator('input[type="file"]').last().setInputFiles(original)
+  await expect.poll(async () => (await drawn()).length).toBe(before + 1)
+  await expect.poll(drawn).toContain(1)
+  await rm(original)
+  const folder = join(profile, 'HiggsFlow', 'Untitled project 2')
+  expect(await readFile(join(folder, 'Image.png'))).toEqual(picture)
+
+  const shown = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
+  const added = card('Image').locator('.result').filter({ has: page.locator('img[alt="My photo.png"]') })
+  await added.hover()
+  await shot('15-own-picture')
+  await added.getByTitle('Show in Finder').click()
+  await expect.poll(shown).toHaveLength(1)
+  await page.getByTitle('Show project in Finder').click()
+  await expect.poll(shown).toHaveLength(2)
+  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image.png', 'Untitled project 2'])
+})
+
+it('shows a file that was moved away as missing, until it is back', async () => {
+  const [there, away] = [join(profile, 'HiggsFlow', 'Untitled project 2', 'Image.png'), join(profile, 'away.png')]
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await rename(there, away)
+  await comeBack()
+  const missing = card('Image').getByText('File is missing')
+  await missing.waitFor()
+  await shot('16-missing')
+  await card('Image').locator('.result').filter({ has: page.locator('.missing') }).hover()
+  await card('Image').locator('.result').filter({ has: page.locator('.missing') }).getByTitle('Show in Finder').click()
+  await page.getByRole('alert').filter({ hasText: 'The file of this Result is missing' }).getByTitle('Dismiss').click()
+  await rename(away, there)
+  await comeBack()
+  await missing.waitFor({ state: 'detached' })
+  await card('Image').locator('img[alt="My photo.png"]').waitFor()
+})
+
+it('gives the window the files of Results and nothing else on the disk', async () => {
+  const ask = (url: string, range?: string) => app.evaluate(async ({ net }, [url, range]) => {
+    const response = await net.fetch(url!, range ? { headers: { range } } : {})
+    return { status: response.status, type: response.headers.get('content-type'), part: response.headers.get('content-range'), body: Buffer.from(await response.arrayBuffer()).toString('latin1') }
+  }, [url, range])
+  const url = (await card('Image').locator('img[alt="My photo.png"]').getAttribute('src'))!
+  const whole = await ask(url)
+  expect(whole).toMatchObject({ status: 200, type: 'image/png', part: null })
+  // A video is read in parts, so that it can be searched.
+  expect(await ask(url, 'bytes=1-3')).toMatchObject({ status: 206, part: `bytes 1-3/${whole.body.length}`, body: 'PNG' })
+  expect((await ask(url, 'bytes=-4')).body).toBe(whole.body.slice(-4))
+  expect((await ask(url, 'bytes=9999-')).status).toBe(416)
+  const base = url.slice(0, url.lastIndexOf('/'))
+  for (const other of [`${base}/`, `${base}/gone`, `${base}/..%2F..%2Fdata`, `${base}/${encodeURIComponent('/etc/hosts')}`, `${base}/%`, 'higgsflow-media://etc/hosts']) {
+    expect((await ask(other)).status, other).toBe(404)
+  }
+  // Nor may the page add a file the user did not choose.
+  const outcome = await page.evaluate((nodeId) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(
+    [{ action: 'add_picture', input: { nodeId, path: '/etc/hosts' } }],
+  ), (await card('Image').getAttribute('data-id'))!)
+  expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
+})
+
+it('does not start unseen with the folder of the user', async () => {
+  const { HIGGSFLOW_FILES: _, ...env } = unseenEnv()
+  for (const files of [{}, { HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }]) {
+    const start = spawn(electron as unknown as string, ['.'], { env: { ...env, ...files, HIGGSFLOW_USER_DATA: join(profile, 'other') }, stdio: ['ignore', 'ignore', 'pipe'] })
+    const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
+    let said = ''
+    start.stderr.setEncoding('utf8').on('data', (text: string) => { said += text })
+    const [code] = await once(start, 'close')
+    clearTimeout(stop)
+    expect(code).toBe(1)
+    expect(said).toContain('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES')
+  }
+}, 40_000)
+
 it('deletes a Node with its Links as one Action', async () => {
   await card('Image').locator('header .dot').click()
   await page.keyboard.press('ControlOrMeta+d')
@@ -393,8 +473,8 @@ it('remembers everything after a restart, also text typed just before quitting',
   // The Project of the last steps is open, not the first one.
   await card('Image').getByText('Typed at the last moment').waitFor()
   expect(await page.getByLabel('Project name').inputValue()).toBe('Untitled project')
-  await card('Image').locator('.result img').waitFor()
-  await expect.poll(() => card('Image').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await card('Image').locator('.result img').first().waitFor()
+  await expect.poll(() => card('Image').locator('.result img').first().evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   // The whole Board is in view, also with the pictures, which arrive after it opened.
   const area = (await page.locator('.board').boundingBox())!
   await expect.poll(async () => { const box = (await card('Image').boundingBox())!; return box.y + box.height }).toBeLessThan(area.y + area.height)
@@ -453,7 +533,7 @@ it('brings in what was made in the prototype, once', async () => {
   await restart()
   expect(await names()).toEqual([...before, 'Harbour'])
   await page.getByRole('button', { name: 'Model groups' }).click()
-  await expect.poll(groupNames).toContain('Missed')
+  await expect.poll(groupNames).toContain('From an Agent')
   expect(await groupNames()).not.toContain('Made in the prototype')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
 }, 90_000)
