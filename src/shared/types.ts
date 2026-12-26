@@ -1,0 +1,92 @@
+/** The words used here are defined in GLOSSARY.md. */
+
+export const KINDS = ['text', 'image', 'video', 'audio', '3d'] as const
+export type Kind = (typeof KINDS)[number]
+export type MediaKind = Exclude<Kind, 'text'>
+
+export interface ModelSummary {
+  id: string
+  name: string
+  kind: MediaKind
+}
+
+export interface Param {
+  name: string
+  /** As the CLI reports it, for example `string`, `integer|null`, `array`. */
+  type: string
+  default: unknown
+  required: boolean
+  enum?: (string | number)[]
+}
+
+/** A CEL expression over `params` that must be true, and what to say when it is not. */
+export interface Rule {
+  cel: string
+  message: string
+}
+
+export interface Model extends ModelSummary {
+  params: Param[]
+  rules: Rule[]
+}
+
+export type Setting = string | number | boolean
+
+export interface BoardNode {
+  id: string
+  kind: Kind
+  name: string
+  /** The text of a Text node, or a media node's own prompt. */
+  text: string
+  modelId: string | null
+  /** Only what the user changed; everything else follows the Model's defaults. */
+  settings: Record<string, Setting>
+  variants: number
+  x: number
+  y: number
+}
+
+export interface Link {
+  id: string
+  from: string
+  to: string
+  /** The Port on `to`, named after the Model parameter it fills. */
+  port: string
+}
+
+export interface Result {
+  id: string
+  nodeId: string
+  kind: MediaKind
+  status: 'new' | 'kept' | 'trashed'
+  origin: 'generated' | 'file'
+  name: string
+  /** What to show: a data URL. Missing for 3D, which is drawn from `seed`. */
+  src: string | null
+  seed: number
+  prompt: string
+  modelName: string | null
+  credits: number
+  /** The inputs it was made from, to tell when a Node has become Outdated. */
+  madeFrom: string | null
+  createdAt: number
+}
+
+export interface Board {
+  nodes: BoardNode[]
+  links: Link[]
+  results: Result[]
+}
+
+export interface Project extends Board {
+  id: string
+  name: string
+}
+
+export interface ModelGroup {
+  id: string
+  name: string
+  modelIds: string[]
+  /** Used when a Model is chosen through this group, if the Model offers it. */
+  aspectRatio: string | null
+}

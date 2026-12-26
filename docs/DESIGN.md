@@ -1,0 +1,54 @@
+# HiggsFlow: design
+
+Agreed on 2026-12-26. Terms are defined in [GLOSSARY.md](../GLOSSARY.md), decisions with lasting
+consequences in [adr/](adr/), and the order of work in [PLAN.md](PLAN.md).
+
+## Goal
+
+Working in Higgsfield's own interface is uncomfortable: it shows everything at once. HiggsFlow is a
+desktop app where the whole path from an idea to a clip lives on one quiet Board, and Higgsfield does
+the generating.
+
+**Version 1 is done when** one real short piece is made without opening Higgsfield's site: write the
+text, create two characters, keep the best images, link them into a scene, get a video.
+
+**Not in version 1:** joining clips, paying through the API, other users, agents on the Board, text
+written by AI.
+
+## Board
+
+- Five kinds of Node: Text, Image, Video, Audio, 3D. There are no technical nodes such as samplers.
+- Ports are coloured by kind and come from the Model's own description. A Link fits only a Port of its
+  kind, and loops are refused.
+- Which Port a Link ends on decides its role: first frame, last frame or reference. When the user does
+  not aim at one, references come before frames.
+- Text passes down: a "Characters" text linked to Anna and Max is put before both their prompts.
+- Changing the Model never drops Links. One the new Model cannot use turns red and says why.
+
+## Generating
+
+- Nothing is generated until the user presses Generate. The button shows the credits; there is no
+  further confirmation.
+- A Node that cannot run turns red and says what to do.
+- A changed input marks the Node Outdated. It never runs again by itself.
+- New Results are added beside the old ones. Each remembers its prompt, Model and credits.
+- If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
+  unless the user set it.
+
+## Results
+
+- Keep turns a Result into an Asset; Trash hides it and can be undone.
+- Only Assets pass through Links. A Port for several files gets all of them, a Port for one gets the
+  newest.
+- Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
+
+## Models
+
+- The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
+- The user's Model groups come first; all Models are found by searching.
+- A Node shows format, duration, resolution and variants. Other settings are under "More settings".
+
+## Look
+
+Comfy's nodes with T3 Code's calm: near-black surfaces, thin borders, system font. Colour is used only
+for kinds, problems and the main action. Panels open when asked for, one at a time.

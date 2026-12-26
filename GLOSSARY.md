@@ -1,79 +1,71 @@
-# higgsflow
+# HiggsFlow
 
-A local client for the Higgsfield API that keeps every piece of generative work in a self-contained project.
+A calm desktop board for generating with Higgsfield: linked nodes for text, images, video, audio and 3D.
 
 ## Language
 
-### Work
+### Board
 
 **Project**:
-A self-contained folder holding everything for one piece of work: inputs, references, prompts, generations and the final picks.
-_Avoid_: workspace, folder
+One piece of work: a Board with its Results and Assets.
+_Avoid_: workspace (Higgsfield uses it for billing), folder
 
-**Request**:
-One generation call submitted to the Higgsfield API, identified by its request id and moving through statuses until it reaches a terminal one. Named after the API's own term.
-_Avoid_: job (the API uses "job" for the parts inside a Request), task, generation
+**Board**:
+The canvas of a Project, holding its Nodes and Links.
+_Avoid_: canvas, graph, workflow
 
-**Generation**:
-One result file downloaded from a completed Request; a single Request may yield several Generations.
-_Avoid_: output, result
+**Node**:
+A box on the Board of one kind: Text, Image, Video, Audio or 3D. What it stands for, such as a character or a scene, is only its name.
+_Avoid_: block, step, character node
 
-**Artifact**:
-An extra file that comes with a Generation, such as an archive or a 3D scene, and always travels with it.
-_Avoid_: attachment, extra output
+**Port**:
+A named input of a Node that accepts one kind of thing, such as "first frame". A Node's Ports follow its Model.
+_Avoid_: socket, slot, handle
 
-**Pick**:
-A Generation the user has chosen as a final result of the Project.
-_Avoid_: favorite, final, selection
+**Link**:
+A connection that gives what one Node holds to a Port of another.
+_Avoid_: edge, wire, connection
 
-**Spend**:
-The total price of a Project's Requests that completed successfully; failed, rejected and canceled Requests cost nothing.
-_Avoid_: cost, usage
+**Passed-down text**:
+The text a Node receives from linked Text nodes and puts before its own.
+_Avoid_: inherited prompt, parent prompt
 
-**Budget**:
-An optional spending limit of a Project that triggers a warning, never a block.
-_Avoid_: limit, quota
+**Outdated**:
+Said of a Node whose inputs have changed since its newest Result was generated.
+_Avoid_: stale, dirty
 
-### Files
+### Results
 
-**Input**:
-A local file inside the Project passed to a Request by its path.
-_Avoid_: source, asset, upload
+**Run**:
+One press of Generate on a Node, asking for one or more Results.
+_Avoid_: request, generation
 
-**Reference**:
-A named local file in the Project, addressed as `@name`, either supplied by the user or saved from a Generation.
-_Avoid_: custom reference, character
+**Job**:
+Higgsfield's record of one generation it was asked for; a Run creates one Job per Result.
+_Avoid_: request, task
 
-### Catalog
+**Result**:
+One image, video, sound or 3D file on a Node, generated or added by the user.
+_Avoid_: output, generation
 
-**Endpoint**:
-One Higgsfield API path with its own parameter schema; the atomic unit of the catalog.
-_Avoid_: model, model id
+**Asset**:
+A Result the user chose to keep. Only Assets pass through Links.
+_Avoid_: reference, pick, favourite
 
-**Family**:
-A brand of models, such as Kling, Seedance or Wan.
-_Avoid_: provider, vendor
+**Trash**:
+Where rejected Results wait and can be restored from.
+_Avoid_: archive, deleted
+
+### Models
 
 **Model**:
-A specific version within a Family, such as Kling 3.0 or Kling 3.0 Turbo.
-_Avoid_: endpoint, family
+One generator offered by Higgsfield, such as Kling v3.0, with its own settings and rules.
+_Avoid_: endpoint, job type
 
-**Mode**:
-The kind of operation a Request performs, such as text-to-video, image-to-video, reference-to-video, edit, extend, motion or text-to-image (codes in DESIGN.md §6).
-_Avoid_: type, task
+**Model group**:
+A named list of favourite Models made by the user and shared by all Projects.
+_Avoid_: category, folder, preset
 
-**Quality tier**:
-A quality variant of a Model in one Mode that the API exposes as a separate path, such as Kling 3.0 Standard, Pro and 4K.
-_Avoid_: variant, version
-
-A Model and a Mode together identify exactly one Endpoint; for a Model with quality tiers in that Mode, Model, Mode and tier do.
-
-**Preset**:
-A named, ready-made style or setup from a Higgsfield catalog (Soul styles, Genjutsu Restyle, Marketing Studio) applied to a Request.
-_Avoid_: template, style
-
-### Account
-
-**Soul ID**:
-A character identity trained on the Higgsfield side from photos and owned by the account, not by a Project; training one is not a Request.
-_Avoid_: custom reference, reference, character
+**Credits**:
+The unit in which a Higgsfield subscription pays for a Run.
+_Avoid_: price, cost, tokens
