@@ -10,15 +10,20 @@ import {
 
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
 
-/** Lets the window run Actions as the user, read snapshots and hear of every change. The core may still be opening. */
-export function connectWindow(opening: Promise<Core>): void {
-  // A file that is added can be read through the media protocol, so the page may not name one the user did not give it.
-  const chosen = new Set<string>()
+/** The Actions that read or write a file by its path. */
+const WITH_PATH = new Set<string>(['add_picture', 'export_project', 'import_project'] satisfies AskedAction['action'][])
+
+/**
+ * Lets the window run Actions as the user, read snapshots and hear of every change. The core may still be opening.
+ * `chosen` are the files the user gave it.
+ */
+export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void {
+  // What is added can be read through the media protocol, so the page may only name files the user gave it.
   ipcMain.on(FILES_CHOSEN, (_event, path: string) => { chosen.add(path) })
   ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]): Promise<Outcome> => {
     try {
       for (const { action, input } of asked) {
-        if (action === 'add_picture' && !chosen.has(input.path)) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
+        if (WITH_PATH.has(action) && !('path' in input && chosen.has(input.path))) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
       }
       return await (await opening).runTogether({ kind: 'user' }, asked)
     } catch (error) {

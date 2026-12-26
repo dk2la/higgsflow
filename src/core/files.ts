@@ -1,6 +1,7 @@
 import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
-import { basename, isAbsolute, join, sep } from 'node:path'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { basename, extname, isAbsolute, join, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { diskIsFull, Refusal } from './refusal'
@@ -13,9 +14,9 @@ import { diskIsFull, Refusal } from './refusal'
  * Result, but never a Result without its file. Files are never changed or deleted once their Result is saved.
  */
 export interface Staged {
-  /** Where the content is until it is placed. */
+  /** Where the content is until it is placed. A folder for the files of a whole Project. */
   readonly path: string
-  /** Says what the content is, whatever the original was called. */
+  /** Says what the content is, whatever the original was called. Empty for a folder. */
   readonly extension: string
   /** Set while it is placed. `madeFolder` is there if the folder had to be made for it. */
   placed?: { path: string; madeFolder?: string }
@@ -32,6 +33,17 @@ const EXTENSIONS: Record<string, string> = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp',
   'image/svg+xml': 'svg', 'model/obj': 'obj',
 }
+/**
+ * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
+ * not get into the user's folders. Every ending the app gives to a file has to be here.
+ */
+const MEDIA_EXTENSIONS = new Set([
+  ...Object.values(EXTENSIONS), 'bin', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+])
+/** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
+export const isMediaFile = (name: string): boolean =>
+  // oxlint-disable-next-line no-control-regex
+  !/^\.|[\u0000-\u001f\u007f/\\:]/.test(name) && Buffer.byteLength(name) <= 255 && MEDIA_EXTENSIONS.has(extname(name).slice(1))
 
 export class Files {
   readonly #root: string
@@ -66,6 +78,34 @@ export class Files {
       await this.discard([staged])
       throw notWritten(error)
     }
+  }
+
+  /** The HiggsFlow folder, made if need be. */
+  async makeRoot(): Promise<string> {
+    await mkdir(this.#root, { recursive: true }).catch((error: unknown) => { throw notWritten(error) })
+    return this.#root
+  }
+
+  /** Writes the files of a new Project, whose names have been checked, into one folder. Stops when the signal says so. */
+  async stageFolder(content: { name: string; read(): Promise<AsyncIterable<Uint8Array>> }[], signal: AbortSignal): Promise<Staged> {
+    const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension: '' }
+    try {
+      await mkdir(staged.path, { recursive: true })
+      for (const { name, read } of content) {
+        await pipeline(await read(), createWriteStream(join(staged.path, name), { flags: 'wx' }), { signal })
+      }
+      return staged
+    } catch (error) {
+      await this.discard([staged])
+      throw notWritten(error)
+    }
+  }
+
+  /** Makes a staged folder the one of a Project that has none yet. If the transaction then fails, call `takeBack`. */
+  async placeFolder(sql: Transaction, staged: Staged, projectId: string): Promise<void> {
+    const path = join(this.#root, await this.chooseFolder(sql, projectId))
+    await rename(staged.path, path).catch((error: unknown) => { throw notWritten(error) })
+    staged.placed = { path }
   }
 
   /**
@@ -130,9 +170,9 @@ export class Files {
     }
   }
 
-  /** Removes the content of files that were staged and are not placed. */
+  /** Removes the content of what was staged and is not placed. */
   async discard(all: Staged[]): Promise<void> {
-    for (const { path } of all) await rm(path, { force: true }).catch(() => {})
+    for (const { path } of all) await rm(path, { recursive: true, force: true }).catch(() => {})
   }
 
   /** The real path of a file of a Project, or `null` if it is missing or lies outside the folder of the Project. */
@@ -161,7 +201,7 @@ export class Files {
 }
 
 /** The disk may tell names apart that differ only in case or in how accents are written. Most Macs do not. */
-const alike = (name: string) => name.normalize('NFC').toLowerCase()
+export const alike = (name: string) => name.normalize('NFC').toLowerCase()
 
 /** "Anna.png", "Anna 2.png", "Anna 3.png" and so on. */
 function* candidates(name: string, extension?: string): Generator<string> {
@@ -174,7 +214,7 @@ function* candidates(name: string, extension?: string): Generator<string> {
 const LONGEST = 200
 
 /** The nearest name that every disk accepts. Empty if nothing is left. */
-function safeName(name: string): string {
+export function safeName(name: string): string {
   let short = ''
   // oxlint-disable-next-line no-control-regex
   const clean = name.normalize('NFC').replace(/\p{Surrogate}/gu, '').replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '')
