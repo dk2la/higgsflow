@@ -34,6 +34,8 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with.
 - **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
   picture file onto it.
+- **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
+  open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
 - **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
   beside the list of projects adds the project from such a file.
@@ -50,6 +52,7 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 | `⌘↵` | generate |
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
+| `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
 | `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
 
 ## Documents

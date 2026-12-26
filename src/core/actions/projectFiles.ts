@@ -22,6 +22,7 @@ export const exportProjectAction = defineAction({
       .describe(`The full path of the file to write, ending with "${PROJECT_FILE_EXTENSION}". Its folder has to exist.`),
     replace: z.boolean().default(false).describe('Whether a file that is already there may be replaced.'),
   }),
+  undoable: false,
   alone: true,
   async stage(input, staging) {
     if (!input.replace && (await lstat(input.path).catch(() => null))) {
@@ -37,6 +38,7 @@ export const importProject = defineAction({
   name: 'import_project',
   description: 'Adds the Project from a file made with export_project, always as a new Project. Returns its id. Cannot be sent together with other Actions.',
   input: z.strictObject({ id: newId, path: path.describe('The full path of the file on this Mac. It is not needed afterwards.') }),
+  undoable: false,
   alone: true,
   async stage(input, { files, freeSpaceAt, signal }) {
     const file = await openProjectFile(input.path)

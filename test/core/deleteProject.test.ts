@@ -73,7 +73,12 @@ it('records who deleted what, tells listeners once, and is refused together with
   core.onChange(heard)
   await accepted(core, 'delete_project', { id: film.id }, AGENT)
   expect(heard.mock.calls).toMatchObject([[{ actor: AGENT, written: [{ table: 'nodes', id: node, row: null }, { table: 'projects', id: film.id, row: null }] }]])
-  expect(await core.activity(1)).toMatchObject([{ projectId: film.id, actor: AGENT, actions: ['delete_project'], summary: 'delete Film' }])
+  // What was done in it before stays in the Activity, but nothing of it can be undone.
+  expect(await core.activity()).toMatchObject([
+    { projectId: film.id, actor: AGENT, actions: ['delete_project'], summary: 'delete Film', undoable: false },
+    { projectId: film.id, actions: ['add_node'] }, { projectId: film.id, actions: ['create_project'] },
+  ])
+  expect(await core.undo(USER, film.id)).toEqual({ ok: false, reason: 'This Project no longer exists.' })
   expect(await refused(core, 'delete_project', { id: film.id })).toBe('This Project no longer exists.')
 })
 

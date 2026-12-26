@@ -15,7 +15,7 @@ export async function deleteProject(id: string): Promise<void> {
   const name = project.name || 'Untitled project'
   // Sends what was typed first, while the fields are still there.
   const deleted = act('delete_project', { id })
-  useView.setState({ deleting: [...deleting, id], viewing: null, added: null })
+  useView.setState({ deleting: [...deleting, id], viewing: null, added: null, changed: null })
   const done = await whileShowing(`Deleting ${name}…`, deleted)
   useView.setState((view) => ({ deleting: view.deleting.filter((each) => each !== id) }))
   if (!done) return

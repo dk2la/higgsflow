@@ -24,6 +24,9 @@ const LINKED_PARAMS: Record<string, Omit<Port, 'id'>> = {
 
 const TEXT_PORT: Port = { id: 'text', label: 'text', kind: 'text', many: true }
 
+/** Whether a Port of this name takes several Links or Assets, on whichever Model. */
+export const takesMany = (port: string): boolean => LINKED_PARAMS[port]?.many ?? true
+
 export const isLinkedParam = (name: string): boolean => name in LINKED_PARAMS
 
 /** The Ports a Node offers now, plus any still in use that its Model no longer supports. */
@@ -49,7 +52,8 @@ export function inputPorts(node: BoardNode, model: Model | undefined, links: Lin
 export const defaultPort = (ports: Port[], kind: Kind): Port | undefined =>
   ports.find((port) => port.kind === kind && !port.unsupported)
 
-function reaches(links: Link[], start: string, goal: string): boolean {
+/** Whether something passes along the Links from one Node to another. */
+export function reaches(links: Pick<Link, 'from' | 'to'>[], start: string, goal: string): boolean {
   const queue = [start]
   const seen = new Set<string>()
   for (let id = queue.pop(); id !== undefined; id = queue.pop()) {

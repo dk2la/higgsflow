@@ -28,7 +28,7 @@ function Modal({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Go to']
+const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
 
 function CommandMenu() {
   const flow = useReactFlow()

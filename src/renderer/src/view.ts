@@ -17,6 +17,8 @@ interface View {
   choosingModel: string | null
   /** The Node the Board should select and show next; `edit` also puts the cursor in its text. */
   added: { id: string; edit: boolean } | null
+  /** Nodes changed by undo or redo, which the Board should select and show next. */
+  changed: string[] | null
   /** The Result being dragged, so that Nodes can show whether they take it. */
   dragging: Rows['results'] | null
   /** Projects that are being deleted. Nothing can be changed in them meanwhile. */
@@ -32,5 +34,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))

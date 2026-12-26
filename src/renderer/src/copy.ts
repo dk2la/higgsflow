@@ -9,13 +9,15 @@ import { useView } from './view'
 interface Copy {
   /** `null` until the first snapshot is there. */
   rows: Snapshot['rows'] | null
+  /** What can be undone and redone. */
+  steps: Snapshot['steps']
   /** Why there is no snapshot. */
   failure: string | null
   /** Whether Higgsfield told us its Models since the window opened. */
   models: 'reading' | 'fresh' | 'remembered'
 }
 
-export const useCopy = create<Copy>(() => ({ rows: null, failure: null, models: 'reading' }))
+export const useCopy = create<Copy>(() => ({ rows: null, steps: {}, failure: null, models: 'reading' }))
 
 /** Works something out again only when what it is made from is different. Then components see that nothing changed. */
 function remember<From extends unknown[], Made>(make: (...from: From) => Made): (...from: From) => Made {
