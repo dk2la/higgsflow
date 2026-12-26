@@ -1,4 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite'
+import { missingResults } from '../shared/runs'
 import { SAMPLE_MODELS } from '../shared/sampleModels'
 import { RowStore } from './rows'
 
@@ -10,7 +11,10 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
     if (!(await rows.all('models')).length) {
       for (const [position, model] of SAMPLE_MODELS.entries()) await rows.insert('models', { ...model, listed: true, position })
     }
-    // Nothing goes on with a Run after the app quit (#83 shows it on its Node). Left as running, it would block the Node.
-    for (const run of await rows.all('runs', { state: 'running' })) await rows.update('runs', run.id, { state: 'interrupted' })
+    // Nothing goes on with a Run after the app quit, and it is not started again by itself: that could cost Credits twice.
+    for (const run of await rows.all('runs', { state: 'running' })) {
+      const missing = missingResults(run, await rows.all('results', { runId: run.id }))
+      await rows.update('runs', run.id, { state: missing ? 'interrupted' : 'done' })
+    }
   })
 }

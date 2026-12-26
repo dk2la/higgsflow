@@ -37,7 +37,11 @@ inside the app.
 - A Node that cannot run turns red and says what to do.
 - A changed input marks the Node Outdated. It never runs again by itself.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
-  meanwhile. Each remembers its prompt, Model, settings and credits.
+  meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
+- A Run is saved before anything is sent. If the app quits or crashes before all its Results arrived, the Node says that it
+  was interrupted, until it generates again. Results that had arrived are kept, and nothing starts again by itself.
+- The Credits a Project used are those of its Runs. A Run counts in full from its start, also when it was interrupted or a
+  Result did not arrive, because Higgsfield may have charged for it. Trashing Results and deleting Nodes changes nothing.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
   unless the user set it.

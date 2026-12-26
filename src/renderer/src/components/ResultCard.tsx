@@ -1,4 +1,4 @@
-import { Check, FolderOpen, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Check, FolderOpen, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import { setStatus } from '../actions/results'
@@ -31,6 +31,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       {kept && <span className="badge" title="Asset"><Check /></span>}
       <div className="tools">
         {children}
+        {result.kind === '3d' && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
         {result.file && (
           <button className="icon" title="Show in Finder" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen /></button>
         )}
