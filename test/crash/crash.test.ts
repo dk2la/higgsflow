@@ -1,0 +1,190 @@
+import { spawn } from 'node:child_process'
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { build } from 'vite'
+import { beforeAll, expect, it } from 'vitest'
+import { applyChange, type Change, type Snapshot } from '../../src/shared/changes'
+import type { Report } from './worker'
+
+/**
+ * Kills processes that run Actions, and checks after each kill that the database opens by itself with every confirmed
+ * change and no half ones. It kills only processes it started.
+ */
+type Phase = 'creation' | 'opening' | 'writing'
+type Opened = Extract<Report, { kind: 'opened' }>
+
+/** Each data folder is killed this often in each phase, while the next kill comes on top of what the last one left. */
+const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
+const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 6)
+/** Folders worked on at the same time. */
+const LANES = 2
+const LONGEST_WRITING = 150
+/** A database that takes longer to open counts as one that does not open. */
+const PATIENCE = 60_000
+
+const root = join(import.meta.dirname, '../..')
+// Inside the repository, so that it finds PGlite in node_modules.
+const outDir = join(root, 'out/crash-test')
+
+beforeAll(async () => {
+  await build({
+    root, configFile: false, logLevel: 'error',
+    build: { ssr: 'test/crash/worker.ts', outDir, rollupOptions: { output: { entryFileNames: 'worker.mjs' } } },
+  })
+}, 60_000)
+
+/** How long opening takes on this computer under its present load: the middle one of the last few times, in ms. */
+class Pace {
+  private readonly times: number[] = []
+  add(time: number) {
+    this.times.push(time)
+    if (this.times.length > 5) this.times.shift()
+  }
+  get usual() {
+    return [...this.times].sort((a, b) => a - b)[Math.floor(this.times.length / 2)]!
+  }
+}
+const pace = { creation: new Pace(), opening: new Pace() }
+
+const hasDatabase = (folder: string) => existsSync(join(folder, 'database'))
+
+/** A kill can cut the last line short. What was not reported completely was not confirmed, so it is left out. */
+async function* completeLines(output: AsyncIterable<string>) {
+  let rest = ''
+  for await (const chunk of output) {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop()!
+    yield* lines
+  }
+}
+
+/**
+ * Starts a process on the folder and kills it: `after` ms from when it began to open, or from when it was open.
+ * Gives what the process reported before it died.
+ */
+async function killed(folder: string, from: 'opening' | 'opened', after: number) {
+  const kind = hasDatabase(folder) ? 'opening' : 'creation'
+  const child = spawn(process.execPath, [join(outDir, 'worker.mjs'), folder], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const kill = () => child.kill('SIGKILL')
+  const tooLong = setTimeout(kill, PATIENCE)
+  let timer: NodeJS.Timeout | undefined
+  let began = 0
+  let opened: Opened | undefined
+  const changes: Change[] = []
+  const failures: string[] = []
+  for await (const line of completeLines(child.stdout.setEncoding('utf8'))) {
+    const message = JSON.parse(line) as Report
+    if (message.kind === 'opening') began = performance.now()
+    if (message.kind === 'opened') {
+      opened = message
+      pace[kind].add(performance.now() - began)
+    }
+    if (message.kind === 'changed') changes.push(message.change)
+    if (message.kind === 'failed') failures.push(message.reason)
+    if (message.kind === from) timer = setTimeout(kill, after)
+  }
+  clearTimeout(timer)
+  clearTimeout(tooLong)
+  expect(failures, `in ${folder}`).toEqual([])
+  return { opened, changes }
+}
+
+/** What a folder must hold after a kill. `null` until its first start was confirmed. */
+type Expected = Snapshot | null
+
+/** Opens a copy of what a kill left, checks it, and gives what it holds. */
+async function check(folder: string, expected: Expected, writing: boolean): Promise<Expected> {
+  const copy = `${folder}-copy`
+  cpSync(folder, copy, { recursive: true, mode: constants.COPYFILE_FICLONE })
+  const { opened } = await killed(copy, 'opened', 0)
+  expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
+  const { snapshot, newest, entries } = opened!
+  // Each Action writes its rows, one Activity entry and a new revision.
+  expect(entries, `Activity entries in ${copy}`).toBe(snapshot.revision)
+  if (expected) {
+    // The kill may have come after a change was saved and before it was confirmed.
+    const unconfirmed = writing && snapshot.revision === expected.revision + 1
+    expect(snapshot, `what ${copy} holds`).toEqual(unconfirmed ? applyChange(expected, {
+      revision: snapshot.revision,
+      actor: newest!.actor,
+      written: newest!.changes.map(({ table, id, after }) => ({ table, id, row: after }) as Change['written'][number]),
+    }) : expected)
+  } else {
+    expect(snapshot.revision).toBe(0)
+    expect(snapshot.rows.modelGroups).toHaveLength(5)
+  }
+  rmSync(copy, { recursive: true })
+  return hasDatabase(folder) ? snapshot : null
+}
+
+it('keeps every confirmed change however the app is killed', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'higgsflow-crash-'))
+  const landed = { creation: 0, opening: 0, writing: 0, 'before anything was written': 0 }
+  let confirmed = 0
+
+  /** One kill, and the check after it. `moment` is from 0 to 1. */
+  async function round(folder: string, expected: Expected, phase: Phase, moment: number): Promise<Expected> {
+    const { opened, changes } = phase === 'writing'
+      ? await killed(folder, 'opened', moment * LONGEST_WRITING)
+      : await killed(folder, 'opening', moment * pace[phase].usual)
+    // Counted by where the kill landed, not by where it was aimed.
+    landed[
+      opened ? 'writing'
+      : hasDatabase(folder) ? 'opening'
+      : readdirSync(folder).length > 0 ? 'creation'
+      : 'before anything was written'
+    ]++
+    confirmed += changes.length
+    if (opened && expected) expect(opened.snapshot, `what ${folder} holds`).toEqual(expected)
+    let now = opened ? opened.snapshot : expected
+    for (const change of changes) now = applyChange(now!, change)
+    return check(folder, now, Boolean(opened))
+  }
+
+  /** Spreads the kills aimed at a phase evenly over it, each at a random moment of its own part. */
+  const aimed: Record<Phase, number> = { creation: 0, opening: 0, writing: 0 }
+  const nextMoment = (phase: Phase) => {
+    const all = FOLDERS * PER_FOLDER[phase]
+    // A step that shares no factor with `all` visits every part once, in a mixed order.
+    let step = Math.max(1, Math.round(all * 0.382))
+    while (gcd(step, all) !== 1) step++
+    return (((aimed[phase]++ * step) % all) + Math.random()) / all
+  }
+
+  // Not killed until open: tells how long creating and opening take here.
+  const first = join(base, 'measure')
+  mkdirSync(first)
+  await killed(first, 'opened', 50)
+  await killed(first, 'opened', 50)
+
+  let next = 0
+  await Promise.all(Array.from({ length: LANES }, async () => {
+    while (next < FOLDERS) {
+      const folder = join(base, String(next++))
+      mkdirSync(folder)
+      let expected: Expected = null
+      for (let i = 0; i < PER_FOLDER.creation; i++) {
+        if (!hasDatabase(folder)) expected = await round(folder, expected, 'creation', nextMoment('creation'))
+      }
+      for (let i = 0; i < PER_FOLDER.writing; i++) {
+        expected = await round(folder, expected, 'writing', nextMoment('writing'))
+        expected = await round(folder, expected, 'opening', nextMoment('opening'))
+      }
+      rmSync(folder, { recursive: true })
+    }
+  }))
+
+  console.log(
+    `Kills by where they landed: ${Object.entries(landed).map(([where, count]) => `${where} ${count}`).join(', ')}.`,
+    `Confirmed changes checked: ${confirmed}.`,
+    `Creating took about ${Math.round(pace.creation.usual)} ms, opening ${Math.round(pace.opening.usual)} ms.`,
+  )
+  expect(landed.creation, 'kills during the first creation').toBeGreaterThan(0)
+  expect(landed.opening, 'kills during opening').toBeGreaterThan(0)
+  expect(landed.writing, 'kills during writing').toBeGreaterThan(0)
+  // Kept when something failed, so that the damaged folder can be looked at.
+  rmSync(base, { recursive: true })
+}, FOLDERS * 100_000)
+
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))

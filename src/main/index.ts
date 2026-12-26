@@ -33,6 +33,22 @@ function createWindow(): void {
 if (process.env.HIGGSFLOW_USER_DATA) app.setPath('userData', process.env.HIGGSFLOW_USER_DATA)
 else if (unseen) throw new Error('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, so that a test never opens the data of the user')
 
+/** Shows the open window to a user who started the app a second time. */
+function bringForward(): void {
+  const [window] = BrowserWindow.getAllWindows()
+  if (!window) return createWindow()
+  if (unseen) {
+    const test = globalThis as { timesBroughtForward?: number }
+    test.timesBroughtForward = (test.timesBroughtForward ?? 0) + 1
+    return
+  }
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+  // Without this macOS may leave the window behind the program the app was started from.
+  app.focus({ steal: true })
+}
+
 /** Waits for the last changes to be saved and the database to be closed. */
 function closeBeforeQuitting(opening: Promise<Core>): void {
   let closed = false
@@ -47,7 +63,7 @@ function closeBeforeQuitting(opening: Promise<Core>): void {
   })
 }
 
-void app.whenReady().then(() => {
+function start(): void {
   const opening = openCore(join(app.getPath('userData'), 'data'))
   connectWindow(opening)
   closeBeforeQuitting(opening)
@@ -59,7 +75,12 @@ void app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-})
+  app.on('second-instance', bringForward)
+}
+
+// One copy per user data folder. Two would damage the database, which the core opens as if nobody else had it.
+if (app.requestSingleInstanceLock()) void app.whenReady().then(start)
+else app.quit()
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
