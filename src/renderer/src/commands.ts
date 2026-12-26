@@ -1,8 +1,12 @@
 import type { ReactFlowInstance } from '@xyflow/react'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
-import {
-  addNode, addProject, currentProject, duplicateNode, generate, linkToNew, removeNodes, setStatus, useStore, type Panel,
-} from './store'
+import { generate } from './actions/generate'
+import { addLinkedNode } from './actions/links'
+import { addNode, duplicateNode, removeNodes } from './actions/nodes'
+import { addProject } from './actions/projects'
+import { setStatus } from './actions/results'
+import { currentProject } from './copy'
+import { useView, type Panel } from './view'
 
 export interface Command {
   name: string
@@ -50,8 +54,8 @@ function besides(flow: ReactFlowInstance, node: BoardNode): { x: number; y: numb
 export function addAtPointer(flow: ReactFlowInstance, kind: Kind, at = pointer.current): void {
   const area = document.querySelector('.board')!.getBoundingClientRect()
   // A little apart, so that several added in a row do not hide each other.
-  const step = (currentProject(useStore.getState()).nodes.length % 6) * 28
-  addNode(kind, flow.screenToFlowPosition(at ?? { x: area.x + area.width / 2 - 140 + step, y: area.y + area.height / 3 - 80 + step }))
+  const step = (currentProject().nodes.length % 6) * 28
+  void addNode(kind, flow.screenToFlowPosition(at ?? { x: area.x + area.width / 2 - 140 + step, y: area.y + area.height / 3 - 80 + step }))
 }
 
 /** The Node being typed in, else the only one selected. */
@@ -59,17 +63,17 @@ function currentNode(flow: ReactFlowInstance): BoardNode | undefined {
   const typedIn = document.activeElement?.closest<HTMLElement>('.react-flow__node')?.dataset.id
   const selected = flow.getNodes().filter((node) => node.selected)
   const id = typedIn ?? (selected.length === 1 ? selected[0]!.id : undefined)
-  return currentProject(useStore.getState()).nodes.find((node) => node.id === id)
+  return currentProject().nodes.find((node) => node.id === id)
 }
 
 export function commands(flow: ReactFlowInstance): Command[] {
-  const state = useStore.getState()
+  const state = useView.getState()
   const node = currentNode(flow)
   const media = node && node.kind !== 'text' ? node : undefined
-  const undecided = currentProject(state).results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
+  const undecided = currentProject().results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
   const field = node && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"] textarea`)
   const selected = flow.getNodes().flatMap((each) => (each.selected ? each.id : []))
-  const toggle = (panel: Panel) => () => useStore.setState({ panel: state.panel === panel ? null : panel })
+  const toggle = (panel: Panel) => () => useView.setState({ panel: state.panel === panel ? null : panel })
   return [
     ...KINDS.map((kind): Command => ({
       name: `Add ${KIND_NAME[kind]}`, group: 'Add a node', keys: KIND_KEY[kind], run: () => addAtPointer(flow, kind),
@@ -81,37 +85,37 @@ export function commands(flow: ReactFlowInstance): Command[] {
       ...(kind !== '3d' && { keys: `shift+${KIND_KEY[kind]}` }),
       // Only a text can be passed to a Text node.
       ...(node && (kind !== 'text' || node.kind === 'text') && {
-        run: () => void linkToNew(node.id, addNode(kind, besides(flow, node))),
+        run: () => void addLinkedNode(kind, besides(flow, node), node.id),
       }),
     })),
     { name: 'Edit text', group: 'Selected node', keys: 'enter', ...(field && { run: () => field.focus() }) },
     {
       name: 'Generate', group: 'Selected node', keys: 'mod+enter', whileTyping: true,
-      ...(media && { run: () => generate(media) }),
+      ...(media && { run: () => void generate(media.id) }),
     },
     {
       name: 'Choose model', group: 'Selected node', keys: 'm',
-      ...(media && { run: () => useStore.setState({ choosingModel: media.id }) }),
+      ...(media && { run: () => useView.setState({ choosingModel: media.id }) }),
     },
     {
       name: 'Keep the outlined result', group: 'Selected node', keys: 'k',
-      ...(undecided && { run: () => setStatus(undecided.id, 'kept') }),
+      ...(undecided && { run: () => void setStatus(undecided.id, 'kept') }),
     },
     {
       name: 'Trash the outlined result', group: 'Selected node', keys: 'x',
-      ...(undecided && { run: () => setStatus(undecided.id, 'trashed') }),
+      ...(undecided && { run: () => void setStatus(undecided.id, 'trashed') }),
     },
-    { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => duplicateNode(node) }) },
+    { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {
       name: 'Delete', group: 'Selected node', keys: 'backspace', elsewhere: true,
-      ...(selected.length > 0 && { run: () => removeNodes(selected) }),
+      ...(selected.length > 0 && { run: () => void removeNodes(selected) }),
     },
-    { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useStore.setState({ dialog: { type: 'commands' } }) },
+    { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
     { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
-    { name: 'New project', group: 'Go to', run: addProject },
-    { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useStore.setState({ dialog: { type: 'shortcuts' } }) },
+    { name: 'New project', group: 'Go to', run: () => void addProject() },
+    { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }

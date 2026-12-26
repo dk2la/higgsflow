@@ -13,7 +13,7 @@ export async function openDatabase(folder: string): Promise<PGlite> {
     await database.transaction(async (sql) => {
       const version = await schemaVersion(sql)
       await upgradeSchema(sql, version)
-      if (version === 0) await fillNewDatabase(new RowStore(sql))
+      if (version === 0) await fillNewDatabase(new RowStore(sql), sql)
     })
   } catch (error) {
     await database.close()

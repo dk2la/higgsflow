@@ -19,7 +19,7 @@ it('keeps Projects with their Board after opening again', async () => {
 
   const again = await openTestCore(folder)
   expect(await again.snapshot()).toEqual(before)
-  expect((await again.snapshot()).rows.projects.map((project) => project.name)).toEqual(['Rain', 'Other'])
+  expect((await again.snapshot()).rows.projects.map((project) => project.name)).toEqual(['Example: rainy city', 'Rain', 'Other'])
   expect((await film.board(again)).nodes).toMatchObject([
     { name: 'Style', kind: 'text', text: 'soft light', modelId: null, x: 1, y: 2 },
     { name: 'Anna B.', kind: 'image', text: 'red coat', settings: { aspect_ratio: '16:9' }, variants: 3, x: 340.5, y: -20 },

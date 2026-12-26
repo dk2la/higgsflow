@@ -1,15 +1,18 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { Core } from '../core'
+import type { AskedAction } from '../core/actions'
 import type { Outcome } from '../shared/changes'
-import { CORE_CHANGE, CORE_RUN, CORE_SNAPSHOT, type SnapshotAnswer } from '../shared/connection'
+import {
+  CORE_CHANGE, CORE_PICTURE, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT, type SnapshotAnswer,
+} from '../shared/connection'
 
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
 
 /** Lets the window run Actions as the user, read snapshots and hear of every change. The core may still be opening. */
 export function connectWindow(opening: Promise<Core>): void {
-  ipcMain.handle(CORE_RUN, async (_event, action: unknown, input: unknown): Promise<Outcome> => {
+  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]): Promise<Outcome> => {
     try {
-      return await (await opening).run({ kind: 'user' }, String(action), input)
+      return await (await opening).runTogether({ kind: 'user' }, asked)
     } catch (error) {
       return failure(error)
     }
@@ -20,6 +23,12 @@ export function connectWindow(opening: Promise<Core>): void {
     } catch (error) {
       return failure(error)
     }
+  })
+  ipcMain.handle(CORE_PICTURE, async (_event, id: unknown) => (await opening).picture(String(id)))
+  ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
+  // Not worth a message if it fails: the next start then opens another Project.
+  ipcMain.on(CORE_USE_PROJECT, (_event, id: unknown) => {
+    opening.then((core) => core.useProject(String(id))).catch((error: unknown) => console.error('The open Project was not remembered', error))
   })
   opening.then(
     (core) => core.onChange((change) => {

@@ -6,10 +6,10 @@ export type BoardTables = Pick<Snapshot['rows'], 'nodes' | 'links' | 'attachedAs
 export interface BoardOfRows extends Board {
   nodes: (Rows['nodes'] & Board['nodes'][number])[]
   links: Rows['links'][]
-  results: (Rows['results'] & Board['results'][number])[]
+  results: Rows['results'][]
 }
 
-/** The Board of a Project in the shape the Board logic works with. `src` is left empty: see `pictureId`. */
+/** The Board of a Project in the shape the Board logic works with. */
 export function boardOf(rows: BoardTables, projectId: string): BoardOfRows {
   const own = <Each extends { projectId: string }>(all: Each[]) => all.filter((each) => each.projectId === projectId)
   const attached = new Map<string, Record<string, string[]>>()
@@ -21,6 +21,6 @@ export function boardOf(rows: BoardTables, projectId: string): BoardOfRows {
   return {
     nodes: own(rows.nodes).map((node) => ({ ...node, ...(attached.has(node.id) && { attached: attached.get(node.id) }) })),
     links: own(rows.links),
-    results: own(rows.results).map((result) => ({ ...result, src: null })),
+    results: own(rows.results),
   }
 }

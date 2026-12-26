@@ -1,4 +1,4 @@
-import type { Rows } from '../shared/changes'
+import { describedModel, favouriteModel } from '../shared/models'
 import type { Kind, Model, ModelSummary } from '../shared/types'
 import type { RowStore } from './rows'
 
@@ -26,10 +26,6 @@ export class ModelNeeded extends Error {
   }
 }
 
-type ModelRow = Rows['models']
-const described = (row: ModelRow | null): Model | null =>
-  row?.params ? { id: row.id, name: row.name, kind: row.kind, params: row.params, rules: row.rules ?? [] } : null
-
 /** The Models as they were last read from Higgsfield, for one Action. */
 export class KnownModels {
   /** Models that were used without their descriptions. They are read after the Action is saved. */
@@ -45,7 +41,7 @@ export class KnownModels {
 
   /** The Model with its description, which is read first if need be. `null` if that is not possible now. */
   async describe(id: string): Promise<Model | null> {
-    const model = described(await this.#rows.get('models', id))
+    const model = describedModel(await this.#rows.get('models', id))
     if (!model && !this.#unavailable.has(id)) throw new ModelNeeded(id)
     return model
   }
@@ -60,11 +56,9 @@ export class KnownModels {
   /** The first Model of this kind in the user's groups, else the first there is. */
   async favourite(kind: Kind): Promise<string | null> {
     if (kind === 'text') return null
-    const fitting = (await this.#rows.all('models', { kind, listed: true })).map((model) => model.id)
-    const grouped = (await this.#rows.all('modelGroups')).flatMap((group) => group.modelIds)
-    const id = grouped.find((each) => fitting.includes(each)) ?? fitting[0]
+    const id = favouriteModel(kind, await this.#rows.all('models', { kind, listed: true }), await this.#rows.all('modelGroups'))
     if (id) await this.find(id)
-    return id ?? null
+    return id
   }
 }
 

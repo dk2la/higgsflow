@@ -1,49 +1,49 @@
-import type { ActionInputs } from '../../core/actions'
-import type { ModelGroup } from '../../shared/types'
+import type { AskedAction } from '../../core/actions'
+import type { Outcome } from '../../shared/changes'
+import { findProject, useCopy } from './copy'
 import { follow } from './follow'
-import { useStore } from './store'
+import { useView } from './view'
 
 let follower: ReturnType<typeof follow> | undefined
+
+const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Shows what the core keeps, from now on. */
 export function followCore(): void {
   follower = follow(
     window.higgsflow,
-    ({ rows }) => useStore.setState({ groups: rows.modelGroups }),
-    tell,
+    ({ rows, lastProjectId }) => {
+      // The user goes on where they stopped.
+      if (!useCopy.getState().rows) useView.setState({ projectId: lastProjectId })
+      useCopy.setState({ rows, failure: null })
+    },
+    (error) => {
+      if (useCopy.getState().rows) useView.setState({ notice: wordsOf(error) })
+      else useCopy.setState({ failure: wordsOf(error) })
+    },
   )
+  void window.higgsflow.refreshModels()
+    .catch(() => false)
+    .then((fresh) => useCopy.setState({ models: fresh ? 'fresh' : 'remembered' }))
 }
-
-function tell(error: unknown): void {
-  useStore.setState({ notice: error instanceof Error ? error.message : String(error) })
-}
-
-let last: Promise<void> = Promise.resolve()
 
 /**
- * Runs an Action as the user and shows why if it is not done. Actions run one after another, and `input` is asked for
- * only when it is the turn of this one: by then the window's copy has the change before it. `null` does nothing.
+ * Sends Actions to the core at once, as one, and says whether they were done. If not, it shows why: on the Node `at`, or
+ * above the Board. When it returns, the window's copy has the change. Components use `act` instead, which first sends
+ * what was typed.
  */
-export function act<Name extends keyof ActionInputs>(action: Name, input: () => ActionInputs[Name] | null): Promise<void> {
-  const done = last.then(async () => {
-    const now = input()
-    if (!now) return
-    const outcome = await window.higgsflow.run(action, now)
-    if (outcome.ok) follower?.take(outcome.change)
-    useStore.setState({ notice: outcome.ok ? null : outcome.reason })
-  }).catch(tell)
-  last = done
-  return done
+export async function send(asked: AskedAction[], at?: string): Promise<boolean> {
+  const outcome = await window.higgsflow.run(asked).catch((error: unknown): Outcome => ({ ok: false, reason: wordsOf(error) }))
+  if (outcome.ok) follower?.take(outcome.change)
+  tell(outcome.ok ? null : (outcome.reasons ?? [outcome.reason]), at)
+  return outcome.ok
 }
 
-type GroupChange = Partial<Omit<ModelGroup, 'id'>>
-
-/** Changes a Model group from how it is when its turn comes. Does nothing if it is already like that, or gone. */
-export const changeGroup = (id: string, change: (group: ModelGroup) => GroupChange): Promise<void> =>
-  act('change_model_group', () => {
-    const group = useStore.getState().groups.find((each) => each.id === id)
-    if (!group) return null
-    const wanted = change(group)
-    const different = (Object.keys(wanted) as (keyof GroupChange)[]).some((field) => JSON.stringify(wanted[field]) !== JSON.stringify(group[field]))
-    return different ? { id, ...wanted } : null
-  })
+/** Shows why something was not done, or with `null` that it now was. */
+export function tell(reasons: string[] | null, at?: string): void {
+  const shownOnNode = at !== undefined && findProject()?.nodes.some((node) => node.id === at)
+  if (reasons && !shownOnNode) return useView.setState({ notice: reasons.join(' ') })
+  const { notice, problems } = useView.getState()
+  if (!reasons && notice) useView.setState({ notice: null })
+  if (at !== undefined && (reasons || problems[at]?.length)) useView.setState({ problems: { ...problems, [at]: reasons ?? [] } })
+}

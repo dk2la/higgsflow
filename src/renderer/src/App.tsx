@@ -1,30 +1,33 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import { Check, Command, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
-import type { Result } from '../../shared/types'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
-import { Media } from './components/ResultCard'
+import { Media } from './components/Media'
 import { pressed } from './keys'
-import { addProject, loadModels, openProject, renameProject, setStatus, useProject, useStore, type Panel } from './store'
+import { addProject, openProject } from './actions/projects'
+import { setStatus } from './actions/results'
+import { ProjectName } from './components/TextFields'
+import { useCopy, useMaybeProject, useModels, useProject, useProjects } from './copy'
 import { useShortcuts } from './useShortcuts'
+import { useView, type Panel } from './view'
 
-const SOURCE = { loading: 'Reading models…', higgsfield: 'models from Higgsfield', samples: 'sample models, Higgsfield CLI not available' }
+const SOURCE = { reading: 'Reading models…', fresh: 'models from Higgsfield', remembered: 'models, Higgsfield CLI not available' }
 
 function Sidebar() {
-  const projects = useStore((state) => state.projects)
+  const projects = useProjects()
   const project = useProject()
-  const open = useStore((state) => state.panel)
+  const open = useView((state) => state.panel)
   const count = (status: string) => project.results.filter((result) => result.status === status).length || null
   const toggle = (panel: Panel, icon: ReactNode, name: string, amount: number | null) => (
-    <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={() => useStore.setState({ panel: open === panel ? null : panel })}>
+    <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={() => useView.setState({ panel: open === panel ? null : panel })}>
       {icon}<span className="grow">{name}</span><span className="count">{amount}</span>
     </button>
   )
   return (
     <nav className="sidebar">
-      <div className="heading">Projects<button className="icon" title="New project" onClick={addProject}><Plus /></button></div>
+      <div className="heading">Projects<button className="icon" title="New project" onClick={() => void addProject()}><Plus /></button></div>
       <div className="projects">
         {projects.map(({ id, name }) => (
           <button key={id} className={`row ${id === project.id ? 'active' : ''}`} onClick={() => openProject(id)}>
@@ -35,21 +38,21 @@ function Sidebar() {
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
-      <button className="row" onClick={() => useStore.setState({ dialog: { type: 'commands' } })}>
+      <button className="row" onClick={() => useView.setState({ dialog: { type: 'commands' } })}>
         <Command /><span className="grow">Commands</span><Keys keys="mod+k" />
       </button>
-      <button className="row" onClick={() => useStore.setState({ dialog: { type: 'shortcuts' } })}>
+      <button className="row" onClick={() => useView.setState({ dialog: { type: 'shortcuts' } })}>
         <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
       </button>
     </nav>
   )
 }
 
-const close = () => useStore.setState({ viewing: null })
-const decide = (result: Result, status: 'kept' | 'trashed') => { setStatus(result.id, status); close() }
+const close = () => useView.setState({ viewing: null })
+const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
 function Viewer() {
-  const id = useStore((state) => state.viewing)
+  const id = useView((state) => state.viewing)
   const result = useProject().results.find((each) => each.id === id)
   useEffect(() => {
     if (!result) return
@@ -80,12 +83,12 @@ function Viewer() {
 }
 
 function Notice() {
-  const notice = useStore((state) => state.notice)
+  const notice = useView((state) => state.notice)
   if (!notice) return null
   return (
     <div className="notice floating" role="alert">
       <span>{notice}</span>
-      <button className="icon" title="Dismiss" onClick={() => useStore.setState({ notice: null })}><X /></button>
+      <button className="icon" title="Dismiss" onClick={() => useView.setState({ notice: null })}><X /></button>
     </div>
   )
 }
@@ -95,22 +98,21 @@ function Shortcuts() {
   return null
 }
 
-export function App() {
+function Work() {
   const project = useProject()
-  const source = useStore((state) => state.modelSource)
-  const models = useStore((state) => state.models.length)
+  const source = useCopy((copy) => copy.models)
+  const models = useModels().length
   const spent = project.results.reduce((sum, result) => sum + result.credits, 0)
-  useEffect(() => void loadModels(), [])
   return (
     <ReactFlowProvider>
       <div className="app">
         <Sidebar />
         <main className="work">
           <div className="topbar">
-            <input className="bare title" aria-label="Project name" value={project.name} onChange={(event) => renameProject(event.target.value)} />
+            <ProjectName key={project.id} id={project.id} name={project.name} />
             <div className="status">
               <span className="demo">Prototype: results and prices are fake</span>
-              <span>{source === 'loading' ? SOURCE.loading : `${models} ${SOURCE[source]}`}</span>
+              <span>{source === 'reading' ? SOURCE.reading : `${models} ${SOURCE[source]}`}</span>
               <span>{spent} {spent === 1 ? 'credit' : 'credits'} used</span>
             </div>
           </div>
@@ -125,3 +127,18 @@ export function App() {
     </ReactFlowProvider>
   )
 }
+
+/** Stands in for the Board before the data is there and when there is no Project. */
+function Start() {
+  const { rows, failure } = useCopy()
+  return (
+    <div className="start">
+      {failure && <p role="alert">{failure}</p>}
+      {!rows && !failure && <p>Opening your projects…</p>}
+      {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button></>}
+      <Notice />
+    </div>
+  )
+}
+
+export const App = () => (useMaybeProject() ? <Work /> : <Start />)

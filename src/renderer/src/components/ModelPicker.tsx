@@ -1,16 +1,18 @@
 import { ChevronDown } from 'lucide-react'
 import type { BoardNode, ModelGroup, ModelSummary } from '../../../shared/types'
-import { chooseModel, useStore } from '../store'
+import { chooseModel } from '../actions/nodes'
+import { useModel, useModelGroups, useModels } from '../copy'
+import { useView } from '../view'
 import { SearchList, type Item } from './SearchList'
 import { useDismiss } from './useDismiss'
 
 /** The user's groups first, then every Model of the Node's kind. */
 export function ModelPicker({ node }: { node: BoardNode }) {
-  const open = useStore((state) => state.choosingModel === node.id)
-  const allModels = useStore((state) => state.models)
-  const groups = useStore((state) => state.groups)
-  const detail = useStore((state) => (node.modelId ? state.details[node.modelId] : undefined))
-  const show = (shown: boolean) => useStore.setState({ choosingModel: shown ? node.id : null })
+  const open = useView((state) => state.choosingModel === node.id)
+  const allModels = useModels()
+  const groups = useModelGroups()
+  const detail = useModel(node.modelId)
+  const show = (shown: boolean) => useView.setState({ choosingModel: shown ? node.id : null })
   const root = useDismiss<HTMLDivElement>(open, () => show(false))
   const models = allModels.filter((model) => model.kind === node.kind)
 
@@ -18,7 +20,7 @@ export function ModelPicker({ node }: { node: BoardNode }) {
     id: model.id,
     text: `${model.name} ${model.id}`,
     chosen: model.id === node.modelId,
-    pick: () => { chooseModel(node.id, model.id, group); show(false) },
+    pick: () => { void chooseModel(node.id, model.id, group); show(false) },
     content: (
       <span className="grow">
         {model.name}

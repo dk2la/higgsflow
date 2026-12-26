@@ -1,13 +1,16 @@
 import {
   Background, BackgroundVariant, Controls, ReactFlow, useNodesInitialized, useReactFlow,
-  type Edge, type Node, type OnNodesChange,
+  type Edge,
 } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { KINDS, type BoardNode, type Kind } from '../../../shared/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { KINDS, type Kind } from '../../../shared/types'
 import { addAtPointer, KIND_KEY, pointer, WHOLE_BOARD } from '../commands'
-import {
-  addNode, addPicture, assetToBoard, linkNodes, linkToNew, mayLink, removeLinks, removeNodes, updateNode, useProject, useStore,
-} from '../store'
+import { addLinkedNode, linkNodes, mayLink, removeSelected } from '../actions/links'
+import { addNode } from '../actions/nodes'
+import { assetToBoard, pictureToBoard } from '../actions/results'
+import { useProject } from '../copy'
+import { useCards } from '../useCards'
+import { useView } from '../view'
 import { Keys } from './Dialogs'
 import { KIND_COLOR, KIND_LABEL, KindIcon } from './kinds'
 import { NodeCard } from './NodeCard'
@@ -21,26 +24,12 @@ interface Menu {
   from: string | null
 }
 
-function toCards(nodes: BoardNode[], current: Node[]): Node[] {
-  const known = new Map(current.map((card) => [card.id, card]))
-  return nodes.map((node) => ({
-    ...known.get(node.id),
-    id: node.id,
-    type: 'card',
-    zIndex: 1, // above the Links
-    position: { x: node.x, y: node.y },
-    data: {},
-  }))
-}
-
 export function Board() {
   const project = useProject()
   const flow = useReactFlow()
   const [menu, setMenu] = useState<Menu | null>(null)
   const [selectedLinks, setSelectedLinks] = useState<string[]>([])
-  // React Flow owns selection, size and position while dragging; the project keeps the final position.
-  const [cards, setCards] = useState(() => toCards(project.nodes, []))
-  useEffect(() => setCards((current) => toCards(project.nodes, current)), [project.nodes])
+  const { cards, onNodesChange, saveMoves, select } = useCards(project.nodes)
 
   // Show the whole board when it opens. React Flow's own `fitView` acts once the first Node is
   // measured, and on an empty board it would move the view when a Node is added.
@@ -53,18 +42,18 @@ export function Board() {
   }, [measured, flow])
 
   // Select a Node that was just added or looked up, bring it into view, and let the user type in it.
-  const added = useStore((state) => state.added)
+  const added = useView((state) => state.added)
   const ready = cards.some((card) => card.id === added?.id && card.measured)
   useEffect(() => {
     if (!added || !ready) return
-    useStore.setState({ added: null })
-    setCards((current) => current.map((card) => ({ ...card, selected: card.id === added.id })))
+    useView.setState({ added: null })
+    select(added.id)
     const element = document.querySelector(`.react-flow__node[data-id="${added.id}"]`)!
     const [box, area] = [element, document.querySelector('.board')!].map((each) => each.getBoundingClientRect())
     const visible = box!.left >= area!.left && box!.right <= area!.right && box!.top >= area!.top && box!.bottom <= area!.bottom
     if (!visible) void flow.fitView({ nodes: [{ id: added.id }], ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
     if (added.edit) element.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
-  }, [added, ready, flow])
+  }, [added, ready, flow, select])
 
   const edges = useMemo(
     (): Edge[] =>
@@ -79,14 +68,13 @@ export function Board() {
       })),
     [project.links, project.nodes, selectedLinks],
   )
-  const onNodesChange: OnNodesChange = useCallback((changes) => setCards((current) => changes.applyTo(current)), [])
 
   const add = (kind: Kind, at: { x: number; y: number }, from: string | null) => {
-    const node = addNode(kind, flow.screenToFlowPosition(at))
-    if (from) void linkToNew(from, node)
+    const place = flow.screenToFlowPosition(at)
+    void (from ? addLinkedNode(kind, place, from) : addNode(kind, place))
     setMenu(null)
   }
-  const covered = useStore((state) => Boolean(state.dialog || state.viewing))
+  const covered = useView((state) => Boolean(state.dialog || state.viewing))
 
   return (
     <div
@@ -103,10 +91,10 @@ export function Board() {
         if (!(event.target as Element).classList.contains('react-flow__pane')) return
         event.preventDefault()
         const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
-        const { dragging } = useStore.getState()
+        const { dragging } = useView.getState()
         const file = event.dataTransfer.files[0]
-        if (dragging) assetToBoard(dragging, at)
-        else if (file) void addPicture(addNode('image', at, { edit: false }).id, file)
+        if (dragging) void assetToBoard(dragging, at)
+        else if (file) void pictureToBoard(file, at)
       }}
     >
       <ReactFlow
@@ -115,12 +103,11 @@ export function Board() {
         edges={edges}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
-        onNodeDragStop={(_event, _node, moved) => moved.forEach(({ id, position }) => updateNode(id, position))}
-        onNodesDelete={(nodes) => removeNodes(nodes.map((node) => node.id))}
-        onEdgesDelete={(deleted) => removeLinks(deleted.map((edge) => edge.id))}
+        onNodeDragStop={() => void saveMoves()}
+        onDelete={({ nodes, edges: links }) => removeSelected(nodes.map((node) => node.id), links)}
         onEdgesChange={(changes) => setSelectedLinks(changes.applyTo(edges).flatMap((edge) => (edge.selected ? edge.id : [])))}
         isValidConnection={({ source, target, targetHandle }) => mayLink(source, target, targetHandle ?? '')}
-        onConnect={({ source, target, targetHandle }) => linkNodes(source, target, targetHandle ?? '')}
+        onConnect={({ source, target, targetHandle }) => void linkNodes(source, target, targetHandle ?? '')}
         onConnectEnd={(event, connection) => {
           if (connection.toNode || connection.fromHandle?.type !== 'source') return
           const point = 'changedTouches' in event ? event.changedTouches[0]! : event

@@ -4,13 +4,15 @@ import { useState, type ReactNode } from 'react'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
-import { changeGroup } from '../core'
-import { openProject, useProject, useStore } from '../store'
+import { changeGroup } from '../actions/modelGroups'
+import { openProject } from '../actions/projects'
+import { useModelGroups, useModels, useProject, useProjects } from '../copy'
+import { useView } from '../view'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { SearchList, type Section } from './SearchList'
 import { useDismiss } from './useDismiss'
 
-const close = () => useStore.setState({ dialog: null })
+const close = () => useView.setState({ dialog: null })
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
@@ -29,7 +31,7 @@ const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Go to']
 
 function CommandMenu() {
   const flow = useReactFlow()
-  const projects = useStore((state) => state.projects)
+  const projects = useProjects()
   const project = useProject()
   // Fixed when the menu opens: by then the focus has moved, but the selection has not.
   const [available] = useState(() => commands(flow).filter((command) => command.run && command.name !== 'Command menu'))
@@ -49,7 +51,7 @@ function CommandMenu() {
       items: project.nodes.map((node) => ({
         id: node.id,
         text: `${node.name} ${node.kind}`,
-        pick: pick(() => useStore.setState({ added: { id: node.id, edit: false } })),
+        pick: pick(() => useView.setState({ added: { id: node.id, edit: false } })),
         content: <><KindIcon kind={node.kind} /><span className="grow">{node.name}</span></>,
       })),
     },
@@ -90,7 +92,7 @@ function Shortcuts() {
 const MEDIA_KINDS = KINDS.filter((kind): kind is MediaKind => kind !== 'text')
 
 function ModelBrowser({ group }: { group: ModelGroup }) {
-  const models = useStore((state) => state.models)
+  const models = useModels()
   // Start with the kind the group already holds.
   const [kind, setKind] = useState<MediaKind | null>(() => models.find((model) => group.modelIds.includes(model.id))?.kind ?? null)
   const toggle = (id: string) =>
@@ -127,8 +129,8 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
 }
 
 export function OpenDialog() {
-  const dialog = useStore((state) => state.dialog)
-  const groups = useStore((state) => state.groups)
+  const dialog = useView((state) => state.dialog)
+  const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
