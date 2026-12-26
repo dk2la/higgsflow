@@ -1,9 +1,10 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  APP_QUIT, CORE_CHANGE, CORE_PICTURE, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT, DATA_PROBLEM,
-  DATA_RESTORE, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type DataProblem, type SnapshotAnswer,
+  APP_QUIT, CORE_CHANGE, CORE_MISSING_FILES, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT, DATA_PROBLEM,
+  DATA_RESTORE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type DataProblem, type FileToShow,
+  type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
@@ -25,8 +26,16 @@ const api = {
     ipcRenderer.on(CORE_CHANGE, hear)
     return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
   },
-  /** The data URL of a picture, by its id. */
-  picture: (id: string): Promise<string | null> => ipcRenderer.invoke(CORE_PICTURE, id),
+  /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
+  pathOf: (file: File): string => {
+    const path = webUtils.getPathForFile(file)
+    if (path) ipcRenderer.send(FILES_CHOSEN, path)
+    return path
+  },
+  /** The ids of the Results of a Project whose files are not there. */
+  missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
+  /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
+  showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** Remembers which Project to open at the next start. */
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */

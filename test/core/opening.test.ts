@@ -45,7 +45,7 @@ it('starts normally after a crash during the first creation', async () => {
   const { revision, rows } = await (await openTestCore(folder)).snapshot()
   expect(revision).toBe(0)
   expect(rows.modelGroups).toHaveLength(5)
-  expect((await readdir(folder)).sort()).toEqual(['backups', 'database'])
+  expect((await readdir(folder)).sort()).toEqual(['backups', 'database', 'files'])
 })
 
 it('upgrades a database made before there were Projects, with what is in it', async () => {

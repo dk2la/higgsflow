@@ -11,7 +11,7 @@ const contentSecurityPolicy: Plugin = {
       tag: 'meta',
       attrs: {
         'http-equiv': 'Content-Security-Policy',
-        content: "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+        content: "default-src 'self'; img-src 'self' higgsflow-media:; style-src 'self' 'unsafe-inline'",
       },
       injectTo: 'head-prepend',
     },

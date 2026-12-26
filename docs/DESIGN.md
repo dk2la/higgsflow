@@ -64,6 +64,18 @@ inside the app.
   newest.
 - Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
 
+## Files
+
+- Every picture, video, sound and 3D file is a normal file in `~/HiggsFlow/<project>/`, which any program can open.
+  "Show in Finder" is on every Result that has one, and on the Project.
+- The folder is made with the first file and named after the Project at that moment. It is not renamed with the
+  Project, because other programs may use its files.
+- A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- The user's own pictures are copied unchanged, so the originals are not needed any more.
+- The app never deletes or changes a file. Results in the Trash keep theirs.
+- A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
+  says so. It is found again when it is put back.
+
 ## Models
 
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
@@ -92,8 +104,9 @@ inside the app.
 - If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
   before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
   where the data is and leaves it alone. It never starts with an empty database while there are backups.
-- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. Once media are
-  normal files, they are not in it, so a file that was deleted does not come back with a backup.
+- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. It does not hold
+  the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
+  there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
 - One copy of the app runs at a time. Starting it again brings the open window forward.

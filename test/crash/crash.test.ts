@@ -102,9 +102,11 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   })
   const { opened } = await killed(copy, 'opened', 0)
   expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
-  const { snapshot, newest, entries } = opened!
+  const { snapshot, newest, entries, missing } = opened!
   // Each change writes its rows, one Activity entry and a new revision.
   expect(entries, `Activity entries in ${copy}`).toBe(snapshot.revision)
+  // A kill can leave an unused file, but never a Result without one.
+  expect(missing, `Results without a file in ${copy}`).toEqual([])
   if (expected) {
     // The kill may have come after a change was saved and before it was confirmed.
     const unconfirmed = writing && snapshot.revision === expected.revision + 1

@@ -11,6 +11,25 @@ export function fakeCredits(kind: MediaKind, params: Record<string, unknown>): n
 
 export const fakeDelay = (kind: MediaKind): number => (kind === 'image' ? 1200 : 2400)
 
+/** A cube that any 3D program opens. The window draws its own, coloured by the seed. */
+export const FAKE_CUBE = `data:model/obj,${encodeURIComponent(`# HiggsFlow demo
+o Cube
+v 0 0 0
+v 1 0 0
+v 1 1 0
+v 0 1 0
+v 0 0 1
+v 1 0 1
+v 1 1 1
+v 0 1 1
+f 4 3 2 1
+f 5 6 7 8
+f 1 2 6 5
+f 2 3 7 6
+f 3 4 8 7
+f 4 1 5 8
+`)}`
+
 const escape = (text: string) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
 
 /** A coloured placeholder. The same seed always gives the same picture. */

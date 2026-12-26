@@ -1,7 +1,8 @@
 import { z } from 'zod'
+import type { Rows } from '../../shared/changes'
 import type { Generator } from '../generator'
 import type { KnownModels } from '../models'
-import type { Pictures } from '../pictures'
+import type { Files, Staged } from '../files'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
@@ -10,7 +11,15 @@ export interface Context<Input> {
   /** The only way to read and write. Everything written is saved, recorded and sent to the window together. */
   rows: RowStore
   models: KnownModels
-  pictures: Pictures
+  /** What `stage` gave. */
+  staged: Staged[]
+  /**
+   * Gives a staged file its name in the Project's folder, made from this name. Returns what to save as `file` of the Result.
+   * It is taken back if the Action is refused later.
+   */
+  place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<string>
+  /** Whether the file of a Result is no longer where it should be. */
+  isMissing(result: Rows['results']): Promise<boolean>
   /** What one Result costs. */
   credits: Generator['credits']
   now: number
@@ -30,6 +39,11 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
   description: string
   /** An object that refuses unknown fields. Its messages are sentences for the user, its descriptions are for Agents. */
   input: Input
+  /**
+   * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
+   * What is not placed is removed.
+   */
+  stage?(input: z.output<Input>, files: Files): Promise<Staged[]>
   /** Runs inside a transaction. Throw a `Refusal` to change nothing and tell the user why. */
   run(context: Context<z.output<Input>>): Promise<Done>
 }

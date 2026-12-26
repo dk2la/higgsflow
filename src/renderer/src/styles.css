@@ -144,6 +144,8 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .selected .result.next { outline: 2px solid var(--text); outline-offset: -1px; }
 .result .open { display: block; width: 100%; }
 .result img { display: block; width: 100%; max-height: 210px; object-fit: cover; }
+.missing { display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; color: var(--muted); }
+.result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
 .result .badge { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }

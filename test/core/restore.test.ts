@@ -1,10 +1,12 @@
-import { cp, mkdir, readdir, rm, truncate, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, truncate, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { expect, it } from 'vitest'
 import { openCore, restoreBackup } from '../../src/core'
+import { modelGroups } from '../../src/core/migrations/1-model-groups'
+import { board } from '../../src/core/migrations/2-board'
 import { backupsIn, create, damage, damaged, filesIn, HOUR, problemOf, projects, threeBackups } from './backupHelper'
-import { NOON, openTestCore } from './helper'
+import { accepted, emptyFolder, newDataFolder, newProject, NOON, openTestCore, pictureFile } from './helper'
 
 it('offers the newest backup, restores it when asked, and keeps the damaged data', async () => {
   const folder = await threeBackups()
@@ -17,7 +19,7 @@ it('offers the newest backup, restores it when asked, and keeps the damaged data
   expect(problem.backup).toBe(NOON + 2 * HOUR)
   // Until the user agrees, nothing is different, however often the app is started.
   await problemOf(folder)
-  expect((await readdir(folder)).sort()).toEqual(['backups', 'database'])
+  expect((await readdir(folder)).sort()).toEqual(['backups', 'database', 'files'])
   expect(await filesIn(database)).toEqual(left)
   expect(await backupsIn(folder)).toHaveLength(3)
 
@@ -61,7 +63,7 @@ it('says so when no backup opens, and leaves the damaged data alone', async () =
   expect(problem.backup).toBeNull()
   await expect(restoreBackup(folder, NOON)).rejects.toThrow('This backup cannot be opened. Nothing was changed.')
   expect(await filesIn(database)).toEqual(left)
-  expect((await readdir(folder)).sort()).toEqual(['backups', 'database'])
+  expect((await readdir(folder)).sort()).toEqual(['backups', 'database', 'files'])
 })
 
 it.each<[string, (database: string) => Promise<unknown>]>([
@@ -97,7 +99,7 @@ it('finishes restoring after a crash in the middle of it', async () => {
   await cp(database, join(folder, 'database.restored'), { recursive: true })
   await cp(database, join(folder, 'database.trial'), { recursive: true })
   await create(await openTestCore(folder), 'Still here')
-  expect((await readdir(folder)).sort()).toEqual(['backups', 'database'])
+  expect((await readdir(folder)).sort()).toEqual(['backups', 'database', 'files'])
 })
 
 it('offers no backup while the disk is almost full, because the data may be fine', async () => {
@@ -112,4 +114,54 @@ it('offers a backup when the write-ahead log was cut short', async () => {
   const log = join(folder, 'database', 'pg_wal')
   for (const name of await readdir(log)) if (/^[0-9A-F]{24}$/.test(name)) await truncate(join(log, name), 0)
   expect((await problemOf(folder)).backup).toBe(NOON + 2 * HOUR)
+})
+
+it('shows the files of the Results in the backup, and never puts a new one in place of a later one', async () => {
+  const folder = await newDataFolder()
+  const first = await openTestCore(folder)
+  const film = await newProject(first)
+  const anna = await film.add('image', 'Anna')
+  const before = await film.picture(anna, 'before.png')
+  await first.close()
+  // Its start makes the backup, and what comes after is lost with the damage.
+  const second = await openTestCore(folder, { now: () => NOON + HOUR / 2 })
+  const after = await accepted<{ id: string }>(second, 'add_picture', { nodeId: anna, path: await pictureFile('after.png') })
+  await second.close()
+  const films = join(folder, 'files', 'Film')
+  const there = await readdir(films)
+  expect(there).toHaveLength(2)
+
+  await damage(join(folder, 'database'))
+  await restoreBackup(folder, (await problemOf(folder)).backup!)
+  const core = await openTestCore(folder)
+  expect((await readFile((await core.fileOf(before))!)).toString()).toContain('before.png')
+  expect(await core.missingFiles(film.id)).toEqual([])
+  expect(await core.fileOf(after.id)).toBeNull()
+  expect(await readdir(films)).toEqual(there)
+  const { id } = await accepted<{ id: string }>(core, 'add_picture', { nodeId: anna, path: await pictureFile('new.png') })
+  expect((await readFile((await core.fileOf(id))!)).toString()).toContain('new.png')
+  expect(await readdir(films)).toHaveLength(3)
+})
+
+it('moves pictures out of the database again after restoring a backup from before they were files', async () => {
+  const folder = await emptyFolder()
+  const database = join(folder, 'database')
+  const old = await PGlite.create(database)
+  await old.exec(modelGroups)
+  await old.exec(board)
+  await old.exec(`
+    UPDATE app_state SET schema_version = 2;
+    INSERT INTO projects VALUES ('film', 'Film', 1);
+    INSERT INTO nodes VALUES ('anna', 'film', 'image', 'Anna', '', null, '{}', 1, 0, 0, 2);
+    INSERT INTO pictures VALUES ('p1', 'data:image/png,Anna');
+    INSERT INTO results (id, project_id, node_id, kind, status, origin, name, picture_id, seed, prompt, credits, created_at, position)
+      VALUES ('one', 'film', 'anna', 'image', 'kept', 'file', 'my.png', 'p1', 0, '', 0, 0, 3);
+  `)
+  await old.close()
+  // Makes the backup, upgrades and moves the picture.
+  await (await openTestCore(folder)).close()
+  await damage(database)
+  await restoreBackup(folder, (await problemOf(folder)).backup!)
+  const core = await openTestCore(folder)
+  expect(await readFile((await core.fileOf('one'))!, 'utf8')).toBe('Anna')
 })

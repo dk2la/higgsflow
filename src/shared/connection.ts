@@ -4,12 +4,31 @@ import type { Snapshot } from './changes'
 export const CORE_RUN = 'core:run'
 export const CORE_SNAPSHOT = 'core:snapshot'
 export const CORE_CHANGE = 'core:change'
-export const CORE_PICTURE = 'core:picture'
+export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
+/** Tells main which file of their own the user gave to the window. Only such a file may be added. */
+export const FILES_CHOSEN = 'files:chosen'
+export const FILES_SHOW = 'files:show'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
+
+/** The Result whose file to show in Finder, or the Project whose folder. */
+export type FileToShow = { resultId: string; projectId?: never } | { projectId: string; resultId?: never }
+
+/** The app's own protocol, through which the window gets the files of Results. */
+export const MEDIA_SCHEME = 'higgsflow-media'
+export const mediaUrl = (resultId: string): string => `${MEDIA_SCHEME}://result/${encodeURIComponent(resultId)}`
+/** `null` if the address does not name a Result. */
+export function resultInUrl(url: string): string | null {
+  const { host, pathname } = new URL(url)
+  try {
+    return host === 'result' ? decodeURIComponent(pathname.slice(1)) : null
+  } catch {
+    return null
+  }
+}
 
 /** Electron adds words of its own to a rejected message, so a failure is sent as an answer. */
 export type SnapshotAnswer = { ok: true; snapshot: Snapshot } | { ok: false; reason: string }

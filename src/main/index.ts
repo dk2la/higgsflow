@@ -1,14 +1,23 @@
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { getModel, listModels } from './higgsfield'
+import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { saveBeforeClosing } from './saveBeforeClosing'
+import { connectFinder } from './showInFinder'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
 const unseen = process.env.HIGGSFLOW_UNSEEN === '1'
 if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited')
+
+/** Not thrown: Electron would show the error in a dialog. */
+function refuseToStart(reason: string): never {
+  console.error(reason)
+  process.exit(1)
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -34,7 +43,16 @@ function createWindow(): void {
 
 // Tests start from an empty profile instead of the user's boards.
 if (process.env.HIGGSFLOW_USER_DATA) app.setPath('userData', process.env.HIGGSFLOW_USER_DATA)
-else if (unseen) throw new Error('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, so that a test never opens the data of the user')
+else if (unseen) refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, so that a test never opens the data of the user')
+
+/** Where the user finds the files of the Projects. */
+const usersFiles = join(homedir(), 'HiggsFlow')
+const filesFolder = resolve(process.env.HIGGSFLOW_FILES || usersFiles)
+if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).toLowerCase())) {
+  refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
+}
+
+allowMediaProtocol()
 
 /** Shows the open window to a user who started the app a second time. */
 function bringForward(): void {
@@ -70,8 +88,11 @@ function start(): void {
   const data = openData(join(app.getPath('userData'), 'data'), {
     models: { list: listModels, get: getModel },
     generator: fakeGenerator,
+    filesFolder,
   })
   connectWindow(data.opened)
+  connectFinder(data.opened, unseen)
+  serveMedia(data.opened)
   closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })

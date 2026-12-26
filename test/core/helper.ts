@@ -1,6 +1,6 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
 import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
@@ -25,8 +25,17 @@ export async function emptyFolder(): Promise<string> {
 /** A data folder as it is after the first start, without backups. It is removed when the test ends. */
 export async function newDataFolder(): Promise<string> {
   const folder = await emptyFolder()
-  await cp(join(inject('template'), 'database'), join(folder, 'database'), { recursive: true })
+  await cp(inject('template'), folder, { recursive: true, filter: (path) => basename(path) !== 'backups' })
   return folder
+}
+
+/** What every PNG file starts with. */
+export const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
+/** A picture somewhere on the user's disk. Its content is its name unless given. Returns its path. */
+export async function pictureFile(name: string, content = Buffer.concat([PNG, Buffer.from(name)])): Promise<string> {
+  const path = join(await emptyFolder(), name)
+  await writeFile(path, content)
+  return path
 }
 
 /** Opens a core on a real database. Give the folder of an earlier one to test what is there after a restart. */
@@ -65,7 +74,7 @@ export function testGenerator() {
   return {
     generator,
     orders: () => waiting.map(({ order }) => order),
-    /** Finishes the oldest Result a Node of this name waits for. The picture is its text. */
+    /** Finishes the oldest Result a Node of this name waits for. The file holds this text. */
     finish: (name: string, picture = 'picture') => next(name).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
     fail: (name: string) => next(name).reject(new Error('no')),
   }
@@ -87,7 +96,7 @@ export async function newProject(core: Core, name = 'Film') {
     },
     /** Adds a picture as an Asset of an Image Node. Returns its id. */
     picture: async (nodeId: string, file: string, port?: string) =>
-      (await act('add_picture', { nodeId, name: file, src: `data:image/png,${file}`, port })).id,
+      (await act('add_picture', { nodeId, path: await pictureFile(file), port })).id,
     board: async (from = core) => boardOf((await from.snapshot()).rows, id),
     async node(nodeId: string) { return (await this.board()).nodes.find((node) => node.id === nodeId)! },
     /** Every Link as "from > port of to". */
