@@ -404,6 +404,22 @@ it('undoes and redoes with the keyboard, and shows what changed', async () => {
   await shot('13d-undo-in-shortcuts')
   await page.keyboard.press('Escape')
   expect(await nodes.count()).toBe(2)
+
+  // A change far away, made by an Agent: redoing it brings the Node into view, and so does undoing it again.
+  const id = (await card('Image').getAttribute('data-id'))!
+  const inView = async () => {
+    const [box, area] = [(await card('Image').boundingBox())!, (await page.locator('.board').boundingBox())!]
+    return box.x >= area.x && box.x + box.width <= area.x + area.width && box.y >= area.y && box.y + box.height <= area.y + area.height
+  }
+  await asAgent('move_nodes', { nodes: [{ id, x: 9000, y: 9000 }] })
+  await expect.poll(inView).toBe(false)
+  for (const keys of ['z', 'Shift+z', 'z']) {
+    await page.keyboard.press(`ControlOrMeta+${keys}`)
+    await expect.poll(async () => (await actions())[0]).toBe('move_nodes')
+    await expect.poll(inView).toBe(true)
+  }
+  await page.keyboard.press('f')
+  await page.waitForTimeout(300)
 })
 
 it('undoes typing in the field, and the whole of it after leaving', async () => {

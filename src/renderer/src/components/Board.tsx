@@ -90,7 +90,8 @@ export function Board() {
     useView.setState({ changed: null })
     select(changed)
     setSelectedLinks([])
-    bringIntoView(flow, changed)
+    // By the next frame they are drawn where undo put them.
+    requestAnimationFrame(() => bringIntoView(flow, changed))
   }, [changed, areShown, select, flow])
 
   const edges = useMemo(
