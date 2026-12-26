@@ -6,7 +6,7 @@ type Run = Rows['runs']
 type Result = Rows['results']
 
 /** How many of the Results a Run asked for are not there. Results are never deleted while their Project exists. */
-export const missingResults = (run: Run, results: Result[]): number =>
+export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Result, 'runId'>[]): number =>
   Math.max(0, run.count - results.filter((result) => result.runId === run.id).length)
 
 /**

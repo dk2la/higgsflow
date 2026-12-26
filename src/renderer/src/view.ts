@@ -19,6 +19,10 @@ interface View {
   added: { id: string; edit: boolean } | null
   /** The Result being dragged, so that Nodes can show whether they take it. */
   dragging: Rows['results'] | null
+  /** What is being done that may take long, for the user to read. */
+  working: string[]
+  /** What the user waited for and is ready now. It goes by itself. */
+  ready: string | null
   /** Why the last Action was not done, unless a Node shows it. */
   notice: string | null
   /** Why the last Action on a Node was not done, by Node. */
@@ -26,5 +30,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, dragging: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, dragging: null, working: [], ready: null, notice: null, problems: {},
 }))

@@ -12,11 +12,12 @@ import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource }
 import { movePictures } from './oldPictures'
 import { importPrototype, isImported, notImported } from './prototype'
 import { Refusal } from './refusal'
-import { readSnapshot, type RowStore } from './rows'
+import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
 
 export { listActions } from './actions'
+export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
@@ -31,8 +32,8 @@ export interface CoreOptions {
   now?: () => number
   /** Where every Project gets a folder for its files. Left out, it is inside the data folder, away from the user's own. */
   filesFolder?: string
-  /** Free bytes on the disk that holds the data folder. */
-  freeSpace?: () => Promise<number>
+  /** Free bytes on the disk that holds this folder: the data folder, the one for files, or one the user chose. */
+  freeSpace?: (folder: string) => Promise<number>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
   generator?: Generator
@@ -70,7 +71,7 @@ export interface Core {
   activity(limit?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
-  /** Finishes what was already asked for, then closes the database. Does not wait for Results. */
+  /** Finishes what was already asked for, then closes the database. Does not wait for Results, and stops exports and imports. */
   close(): Promise<void>
 }
 
@@ -79,8 +80,9 @@ export interface Core {
  * Rejects with a `Refusal`, whose message is a sentence for the user.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
-  const { now = Date.now, freeSpace = () => freeSpaceOf(folder), models = NO_MODELS, generator = NO_GENERATOR } = options
+  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
   const files = new Files(options.filesFolder ?? join(folder, 'files'))
+  const freeSpace = () => freeSpaceAt(folder)
   const open = async () => {
     const opened = await openDatabase(folder)
     try {
@@ -127,6 +129,13 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   let closed: Promise<void> | undefined
+  const closing = new AbortController()
+  const preparing = new Set<Promise<unknown>>()
+  const staging = {
+    files, freeSpaceAt, signal: closing.signal,
+    read: <T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T> =>
+      inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
+  }
 
   /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models. */
   const saveNews = (actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: null }>) =>
@@ -177,7 +186,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
-    const prepared = await prepare(files, asked)
+    const ready = prepare(staging, asked)
+    preparing.add(ready)
+    const prepared = await ready.finally(() => preparing.delete(ready))
     if ('refused' in prepared) return prepared.refused
     try {
       return await attemptTogether(actor, prepared)
@@ -264,6 +275,12 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    close: () => (closed ??= inTurn(() => database.close())),
+    close: () => (closed ??= (async () => {
+      closing.abort()
+      // They clean up behind them.
+      await Promise.allSettled(preparing)
+      await new Promise(setImmediate) // what was prepared gets its turn first
+      await inTurn(() => database.close())
+    })()),
   }
 }

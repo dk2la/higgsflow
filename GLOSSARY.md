@@ -10,6 +10,11 @@ A calm desktop board for generating with Higgsfield: linked nodes for text, imag
 One piece of work: a Board with its Results and Assets.
 _Avoid_: workspace (Higgsfield uses it for billing), folder
 
+**Project file**:
+One file that holds a whole Project with its media, to keep it or move it to another Mac. Exporting writes one, importing
+adds the Project in it.
+_Avoid_: archive, backup, package
+
 **Board**:
 The canvas of a Project, holding its Nodes and Links.
 _Avoid_: canvas, graph, workflow
