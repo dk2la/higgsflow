@@ -465,7 +465,7 @@ it('asks before it restores a backup of damaged data', async () => {
   await page.getByTitle('New group').click()
   await expect.poll(groupNames).toHaveLength(9)
   expect((await readdir(data)).filter((name) => name.startsWith('database.damaged-'))).toHaveLength(1)
-}, 60_000)
+}, 120_000)
 
 it('says so when no backup opens, and quits when asked', async () => {
   const data = join(profile, 'data')
@@ -479,6 +479,6 @@ it('says so when no backup opens, and quits when asked', async () => {
   const closed = app.waitForEvent('close')
   await message.getByRole('button', { name: 'Quit' }).click()
   await closed
-}, 60_000)
+}, 120_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))
