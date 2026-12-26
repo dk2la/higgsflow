@@ -28,7 +28,8 @@ new features (while the major version is 0, a minor bump may also break things).
 
 1. Open a release pull request **`develop` → `master`**, titled `Release vX.Y.Z`. It bumps
    `version` in `package.json` and lists the changes since the last release.
-2. Whoever opened the release pull request, an agent included, merges it once CI is green.
+2. Whoever opened the release pull request merges it once CI is green. An agent does so only with
+   the maintainer's approval.
 3. Tag the release pull request's merge commit on `master` by its SHA, so the tag cannot
    land on a later commit, and publish a GitHub Release:
 
@@ -47,7 +48,7 @@ new features (while the major version is 0, a minor bump may also break things).
 ## Hotfixes
 
 For an urgent fix to a release: branch off `master` (`hotfix/…`), open a pull request into
-`master` that also bumps the patch version, release it as above, then open a pull request
+`master` that also bumps the patch version, release it as above (approval included), then open a pull request
 `master` → `develop` so the fix is not lost.
 
 ## Checks
