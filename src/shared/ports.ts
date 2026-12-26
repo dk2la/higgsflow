@@ -6,7 +6,7 @@ export interface Port {
   kind: Kind
   /** Takes several Links; otherwise a new Link replaces the old one. */
   many: boolean
-  /** Still linked, but the Node's current Model does not have it. */
+  /** Still in use, but the Node's current Model does not have it. */
   unsupported?: boolean
 }
 
@@ -26,7 +26,7 @@ const TEXT_PORT: Port = { id: 'text', label: 'text', kind: 'text', many: true }
 
 export const isLinkedParam = (name: string): boolean => name in LINKED_PARAMS
 
-/** The Ports a Node offers now, plus any it is still linked to but no longer supports. */
+/** The Ports a Node offers now, plus any still in use that its Model no longer supports. */
 export function inputPorts(node: BoardNode, model: Model | undefined, links: Link[]): Port[] {
   if (node.kind === 'text') return [TEXT_PORT]
   if (!model) return []
@@ -35,8 +35,10 @@ export function inputPorts(node: BoardNode, model: Model | undefined, links: Lin
     .filter(([name]) => names.has(name))
     .map(([id, port]) => ({ id, ...port }))
   const offered = new Set(ports.map((port) => port.id))
-  for (const { to, port: id } of links) {
-    if (to !== node.id || offered.has(id)) continue
+  const linked = links.filter((link) => link.to === node.id).map((link) => link.port)
+  const attached = Object.entries(node.attached ?? {}).flatMap(([id, assets]) => (assets.length ? [id] : []))
+  for (const id of [...linked, ...attached]) {
+    if (offered.has(id)) continue
     offered.add(id)
     ports.push({ id, ...(LINKED_PARAMS[id] ?? { label: id, kind: 'text', many: true }), unsupported: true })
   }

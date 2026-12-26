@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fingerprint, fullText, isOutdated, linkedAssets, problems, runParams } from '../../src/shared/board'
+import { fingerprint, fullText, isOutdated, linkedAssets, passedDown, problems, runParams } from '../../src/shared/board'
 import { addLink, canLink, defaultPort, inputPorts } from '../../src/shared/ports'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
 import type { Board, BoardNode, Kind, Link, Model, Result } from '../../src/shared/types'
@@ -23,6 +23,7 @@ describe('passed-down text', () => {
       links: [link('style', 'people', 'text'), link('people', 'anna', 'prompt')],
     })
     expect(fullText(it, anna)).toBe('soft light\n\nrealistic\n\nAnna, red coat')
+    expect(passedDown(it, anna).map(({ from, text }) => [from.name, text])).toEqual([['people', 'soft light\n\nrealistic']])
   })
 })
 
@@ -79,6 +80,20 @@ describe('running a node', () => {
     })
     const ids = Object.entries(linkedAssets(it, scene, model('seedance_2_0'))).map(([port, assets]) => [port, assets.map((asset) => asset.id)])
     expect(Object.fromEntries(ids)).toEqual({ image_references: ['front', 'side'], start_image: ['side'] })
+  })
+
+  it('sends an asset put straight into a port, without a link', () => {
+    const withAsset = { ...scene, attached: { start_image: ['front'], image_references: ['front', 'side'] } }
+    const it = board({
+      nodes: [anna, withAsset],
+      links: [link('anna', 'scene', 'image_references')],
+      results: [result('front', 'anna'), result('side', 'elsewhere'), result('gone', 'anna', { status: 'trashed' })],
+    })
+    const values = runParams(it, withAsset, model('seedance_2_0'))
+    expect(values).toMatchObject({ start_image: 'front', image_references: ['front', 'side'] })
+    expect(problems(it, withAsset, model('seedance_2_0'))).toEqual([])
+    const [unsupported] = problems(board({ ...it, links: [] }), withAsset, model('kling3_0'))
+    expect(unsupported).toContain('has no "image references" input')
   })
 
   it('explains what is missing', () => {

@@ -4,7 +4,7 @@ Each step ends with something to try. A step starts only after the one before it
 
 | Step | Status |
 |---|---|
-| 0. Clickable prototype | built, waiting for the user's verdict |
+| 0. Clickable prototype | second round, after the user's first feedback |
 | 1. Projects that last | |
 | 2. Real images | |
 | 3. Real video: version 1 is done | |
@@ -23,7 +23,7 @@ credits. Models, their settings and rules are real, read from the CLI.
 - PGlite in the main process holds Projects, Nodes, Links, Runs, Results and Model groups.
 - Media are normal files in `~/HiggsFlow/<project>/`. The app shows them through its own protocol, and
   "Show in Finder" opens them.
-- Undo and redo; duplicate a Node; delete a Project (to the system Trash).
+- Undo and redo; delete a Project (to the system Trash).
 - Export and import a Project as one file, since copying its folder does not copy the Board.
 - **Check first:** kill the app in the middle of writes, 50 times, and reopen the database. If it does not
   survive, reconsider ADR 0006 before building on it.

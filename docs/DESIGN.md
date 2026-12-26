@@ -23,7 +23,11 @@ written by AI.
 - Which Port a Link ends on decides its role: first frame, last frame or reference. When the user does
   not aim at one, references come before frames.
 - Text passes down: a "Characters" text linked to Anna and Max is put before both their prompts.
-- Changing the Model never drops Links. One the new Model cannot use turns red and says why.
+  Several texts go in the order they were linked, then the Node's own text, with an empty line between.
+  The Node names each source and shows the full prompt on request.
+- An Asset can also be put straight into a Port, without a Node for it: choose it with "+", or drag a Result
+  or a picture file there. A Port for one file holds either a Link or an Asset, whichever came last.
+- Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why.
 
 ## Generating
 
@@ -37,16 +41,24 @@ written by AI.
 
 ## Results
 
-- Keep turns a Result into an Asset; Trash hides it and can be undone.
-- Only Assets pass through Links. A Port for several files gets all of them, a Port for one gets the
+- Keep turns a Result into an Asset, and so does putting it into a Port; Trash hides it and can be undone.
+- Only Assets reach a Port. A Port for several files gets all of them, a Port for one gets the
   newest.
 - Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
 
 ## Models
 
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
-- The user's Model groups come first; all Models are found by searching.
+- The user's Model groups come first, then all Models, with a search over them. Groups are filled from the
+  same full list.
 - A Node shows format, duration, resolution and variants. Other settings are under "More settings".
+
+## Keyboard
+
+- Everything done often has a shortcut, and `⌘K` finds every command by name. `?` lists the shortcuts; the
+  README has them too.
+- Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
+  in its text; Esc leaves it.
 
 ## Look
 

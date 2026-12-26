@@ -1,6 +1,6 @@
 import { useReactFlow } from '@xyflow/react'
 import { Plus, SquarePlus, Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { ModelGroup } from '../../../shared/types'
 import { addGroup, assetToBoard, removeGroup, updateGroup, useProject, useStore } from '../store'
 import { KindIcon } from './kinds'
@@ -43,11 +43,6 @@ function Results({ title, status, hint }: { title: string; status: 'kept' | 'tra
 
 function Group({ group }: { group: ModelGroup }) {
   const models = useStore((state) => state.models)
-  const [search, setSearch] = useState('')
-  const words = search.trim().toLowerCase()
-  const found = words
-    ? models.filter((model) => !group.modelIds.includes(model.id) && `${model.name} ${model.id}`.toLowerCase().includes(words)).slice(0, 8)
-    : []
   return (
     <section className="group">
       <div className="line">
@@ -64,12 +59,7 @@ function Group({ group }: { group: ModelGroup }) {
           </div>
         ) : []
       })}
-      <input className="field" placeholder="Add a model…" value={search} onChange={(event) => setSearch(event.target.value)} />
-      {found.map((model) => (
-        <button key={model.id} className="row" onClick={() => { updateGroup(group.id, { modelIds: [...group.modelIds, model.id] }); setSearch('') }}>
-          <KindIcon kind={model.kind} /><span className="grow">{model.name}</span><Plus />
-        </button>
-      ))}
+      <button className="secondary" onClick={() => useStore.setState({ dialog: { type: 'models', group: group.id } })}><Plus />Choose models</button>
       <label className="model-line">
         <span className="grow">Preferred format</span>
         <select className="field" style={{ width: 90 }} value={group.aspectRatio ?? ''} onChange={(event) => updateGroup(group.id, { aspectRatio: event.target.value || null })}>

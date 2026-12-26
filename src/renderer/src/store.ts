@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { fingerprint, fullText, problems, runParams } from '../../shared/board'
-import { addLink, canLink, defaultPort, inputPorts } from '../../shared/ports'
+import { addLink, canLink, defaultPort, inputPorts, type Port } from '../../shared/ports'
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { BoardNode, Kind, Model, ModelGroup, ModelSummary, Project, Result, Setting } from '../../shared/types'
 import { fakeCredits, fakeDelay, fakePicture } from './fake'
 import { exampleProject } from './example'
 
+/** `group` is the Model group whose Models are being chosen. */
+export type Dialog = { type: 'commands' } | { type: 'shortcuts' } | { type: 'models'; group: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | null
 
 interface State {
@@ -24,6 +26,13 @@ interface State {
   panel: Panel
   /** The Result shown large. */
   viewing: string | null
+  dialog: Dialog
+  /** The Node whose Model list is open. */
+  choosingModel: string | null
+  /** The Node the Board should select and show next; `edit` also puts the cursor in its text. */
+  added: { id: string; edit: boolean } | null
+  /** The Result being dragged, so that Nodes can show whether they take it. */
+  dragging: Result | null
 }
 
 export const useStore = create<State>()(
@@ -45,6 +54,10 @@ export const useStore = create<State>()(
       errors: {},
       panel: null,
       viewing: null,
+      dialog: null,
+      choosingModel: null,
+      added: null,
+      dragging: null,
     }),
     {
       name: 'higgsflow-prototype',
@@ -129,7 +142,7 @@ export const renameProject = (name: string): void => edit(() => ({ name }))
 
 const NAMES: Record<Kind, string> = { text: 'Text', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
-export function addNode(kind: Kind, position: { x: number; y: number }, name = NAMES[kind]): BoardNode {
+export function addNode(kind: Kind, position: { x: number; y: number }, { name = NAMES[kind], edit: editText = true } = {}): BoardNode {
   const node: BoardNode = {
     id: newId(),
     kind,
@@ -141,8 +154,22 @@ export function addNode(kind: Kind, position: { x: number; y: number }, name = N
     ...position,
   }
   edit((project) => ({ nodes: [...project.nodes, node] }))
+  set({ added: { id: node.id, edit: editText } })
   if (node.modelId) void loadModel(node.modelId)
   return node
+}
+
+/** Copies a Node with what it is linked to, but not its Results. */
+export function duplicateNode(node: BoardNode): void {
+  const copy = { ...node, id: newId(), name: `${node.name} copy`, x: node.x + 40, y: node.y + 40 }
+  edit((project) => ({
+    nodes: [...project.nodes, copy],
+    links: [
+      ...project.links,
+      ...project.links.filter((link) => link.to === node.id).map((link) => ({ ...link, id: newId(), to: copy.id })),
+    ],
+  }))
+  set({ added: { id: copy.id, edit: false } })
 }
 
 export function updateNode(id: string, change: Partial<BoardNode>): void {
@@ -182,7 +209,11 @@ export function linkNodes(fromId: string, toId: string, portId: string): void {
   edit((project) => {
     const to = project.nodes.find((node) => node.id === toId)!
     const port = portsOf(project, to).find((each) => each.id === portId)!
-    return { links: addLink(project.links, { id: newId(), from: fromId, to: toId, port: portId }, port) }
+    return {
+      links: addLink(project.links, { id: newId(), from: fromId, to: toId, port: portId }, port),
+      // A Port for one file holds either a Link or an Asset.
+      nodes: port.many ? project.nodes : project.nodes.map((node) => (node.id === toId ? withAttached(node, portId, []) : node)),
+    }
   })
   set((state) => ({ errors: { ...state.errors, [toId]: [] } }))
 }
@@ -194,10 +225,53 @@ export async function linkToNew(fromId: string, node: BoardNode): Promise<void> 
   const from = project.nodes.find((each) => each.id === fromId)
   const port = from && defaultPort(portsOf(project, node), from.kind)
   if (port) linkNodes(fromId, node.id, port.id)
+  else if (from && node.modelId && get().details[node.modelId]) {
+    const problem = `Not linked: this model takes no ${NAMES[from.kind]} input. Choose another, then link "${from.name}".`
+    set((state) => ({ errors: { ...state.errors, [node.id]: [problem] } }))
+  }
 }
 
 export const removeLinks = (ids: string[]): void =>
   edit((project) => ({ links: project.links.filter((link) => !ids.includes(link.id)) }))
+
+const withAttached = (node: BoardNode, port: string, assets: string[]): BoardNode => ({
+  ...node,
+  attached: { ...node.attached, [port]: assets },
+})
+
+/** The Port a Result would go into: the one aimed at if it fits, else the first that does. */
+export function portFor(nodeId: string, kind: Kind, aimedAt?: string): Port | undefined {
+  const project = currentProject(get())
+  const node = project.nodes.find((each) => each.id === nodeId)
+  if (!node) return undefined
+  const ports = portsOf(project, node)
+  if (aimedAt) return ports.find((port) => port.id === aimedAt && port.kind === kind && !port.unsupported)
+  return defaultPort(ports, kind)
+}
+
+/** Puts a Result straight into a Port. Using it is a reason to keep it, so it becomes an Asset. */
+export function attach(nodeId: string, result: Result, aimedAt?: string): void {
+  const port = portFor(nodeId, result.kind, aimedAt)
+  if (!port) return
+  edit((project) => ({
+    results: project.results.map((each) => (each.id === result.id ? { ...each, status: 'kept' } : each)),
+    links: port.many ? project.links : project.links.filter((link) => !(link.to === nodeId && link.port === port.id)),
+    nodes: project.nodes.map((node) => {
+      if (node.id !== nodeId) return node
+      const others = port.many ? (node.attached?.[port.id] ?? []).filter((id) => id !== result.id) : []
+      return withAttached(node, port.id, [...others, result.id])
+    }),
+  }))
+  set((state) => ({ errors: { ...state.errors, [nodeId]: [] } }))
+}
+
+export function detach(nodeId: string, portId: string, resultId: string): void {
+  edit((project) => ({
+    nodes: project.nodes.map((node) =>
+      node.id === nodeId ? withAttached(node, portId, (node.attached?.[portId] ?? []).filter((id) => id !== resultId)) : node,
+    ),
+  }))
+}
 
 // Results
 
@@ -238,8 +312,11 @@ export function generate(node: BoardNode): void {
   }, fakeDelay(model.kind))
 }
 
-/** Adds the user's own picture as an Asset. Shrunk, because the prototype keeps it in browser storage. */
-export async function addPicture(nodeId: string, file: File): Promise<void> {
+/**
+ * Adds the user's own picture as an Asset of a Node, or of the Project when it is meant for a Port.
+ * Shrunk, because the prototype keeps it in browser storage.
+ */
+export async function addPicture(nodeId: string, file: File, port?: string): Promise<void> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
@@ -253,15 +330,16 @@ export async function addPicture(nodeId: string, file: File): Promise<void> {
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   const result: Result = {
-    id: newId(), nodeId, kind: 'image', status: 'kept', origin: 'file', name: file.name,
+    id: newId(), nodeId: port ? '' : nodeId, kind: 'image', status: 'kept', origin: 'file', name: file.name,
     src: canvas.toDataURL('image/webp', 0.8), seed: 0, prompt: '', modelName: null, credits: 0, madeFrom: null,
     createdAt: Date.now(),
   }
   edit((project) => ({ results: [...project.results, result] }))
+  if (port) attach(nodeId, result, port)
 }
 
-/** Puts a copy of an Asset on the board as a Node of its own. */
+/** Puts a copy of a Result on the board as an Asset in a Node of its own. */
 export function assetToBoard(asset: Result, position: { x: number; y: number }): void {
-  const node = addNode(asset.kind, position, asset.name)
-  edit((project) => ({ results: [...project.results, { ...asset, id: newId(), nodeId: node.id, origin: 'file', credits: 0 }] }))
+  const node = addNode(asset.kind, position, { name: asset.name, edit: false })
+  edit((project) => ({ results: [...project.results, { ...asset, id: newId(), nodeId: node.id, status: 'kept', origin: 'file', credits: 0 }] }))
 }

@@ -49,7 +49,7 @@ One image, video, sound or 3D file on a Node, generated or added by the user.
 _Avoid_: output, generation
 
 **Asset**:
-A Result the user chose to keep. Only Assets pass through Links.
+A Result the user chose to keep. Only Assets reach a Port: through a Link, or put straight into it.
 _Avoid_: reference, pick, favourite
 
 **Trash**:

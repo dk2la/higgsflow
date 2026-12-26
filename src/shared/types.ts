@@ -42,6 +42,8 @@ export interface BoardNode {
   /** Only what the user changed; everything else follows the Model's defaults. */
   settings: Record<string, Setting>
   variants: number
+  /** Assets put straight into a Port, without a Link: Result ids by Port. */
+  attached?: Record<string, string[]>
   x: number
   y: number
 }

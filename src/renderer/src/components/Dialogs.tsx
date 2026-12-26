@@ -1,0 +1,135 @@
+import { useReactFlow } from '@xyflow/react'
+import { X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
+import { commands, type Command } from '../commands'
+import { keycaps } from '../keys'
+import { openProject, updateGroup, useProject, useStore } from '../store'
+import { KIND_LABEL, KindIcon } from './kinds'
+import { SearchList, type Section } from './SearchList'
+import { useDismiss } from './useDismiss'
+
+const close = () => useStore.setState({ dialog: null })
+
+export const Keys = ({ keys }: { keys: string }) => (
+  <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
+)
+
+function Modal({ label, children }: { label: string; children: ReactNode }) {
+  const root = useDismiss<HTMLDivElement>(true, close)
+  return (
+    <div className="viewer top">
+      <div className="dialog floating" role="dialog" aria-modal="true" aria-label={label} ref={root}>{children}</div>
+    </div>
+  )
+}
+
+const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Go to']
+
+function CommandMenu() {
+  const flow = useReactFlow()
+  const projects = useStore((state) => state.projects)
+  const project = useProject()
+  // Fixed when the menu opens: by then the focus has moved, but the selection has not.
+  const [available] = useState(() => commands(flow).filter((command) => command.run && command.name !== 'Command menu'))
+  const pick = (run: () => void) => () => { close(); run() }
+  const sections: Section[] = [
+    ...GROUPS.map((group) => ({
+      title: group,
+      items: available.filter((command) => command.group === group).map((command) => ({
+        id: command.name,
+        text: `${command.name} ${group}`,
+        pick: pick(command.run!),
+        content: <><span className="grow">{command.name}</span>{command.keys && <Keys keys={command.keys} />}</>,
+      })),
+    })),
+    {
+      title: 'Nodes',
+      items: project.nodes.map((node) => ({
+        id: node.id,
+        text: `${node.name} ${node.kind}`,
+        pick: pick(() => useStore.setState({ added: { id: node.id, edit: false } })),
+        content: <><KindIcon kind={node.kind} /><span className="grow">{node.name}</span></>,
+      })),
+    },
+    {
+      title: 'Projects',
+      items: projects.filter((each) => each.id !== project.id).map((each) => ({
+        id: each.id,
+        text: `${each.name} project`,
+        pick: pick(() => openProject(each.id)),
+        content: <span className="grow">{each.name || 'Untitled project'}</span>,
+      })),
+    },
+  ]
+  return <Modal label="Command menu"><SearchList label="Type a command or a node’s name" sections={sections} empty="" /></Modal>
+}
+
+function Shortcuts() {
+  const flow = useReactFlow()
+  const [all] = useState(() => commands(flow).filter((command) => command.keys))
+  return (
+    <Modal label="Keyboard shortcuts">
+      <header>Keyboard shortcuts<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+      <div className="shortcuts">
+        {GROUPS.map((group) => (
+          <section key={group}>
+            <div className="label">{group}</div>
+            {all.filter((command) => command.group === group).map((command) => (
+              <div key={command.name} className="model-line"><span className="grow">{command.name}</span><Keys keys={command.keys!} /></div>
+            ))}
+          </section>
+        ))}
+      </div>
+      <p className="hint">Esc leaves a text field, so that single letters work again.</p>
+    </Modal>
+  )
+}
+
+const MEDIA_KINDS = KINDS.filter((kind): kind is MediaKind => kind !== 'text')
+
+function ModelBrowser({ group }: { group: ModelGroup }) {
+  const models = useStore((state) => state.models)
+  // Start with the kind the group already holds.
+  const [kind, setKind] = useState<MediaKind | null>(() => models.find((model) => group.modelIds.includes(model.id))?.kind ?? null)
+  const toggle = (id: string) =>
+    updateGroup(group.id, {
+      modelIds: group.modelIds.includes(id) ? group.modelIds.filter((other) => other !== id) : [...group.modelIds, id],
+    })
+  const sections = MEDIA_KINDS.filter((each) => !kind || each === kind).map((each) => ({
+    title: KIND_LABEL[each],
+    items: models.filter((model) => model.kind === each).map((model) => ({
+      id: model.id,
+      text: `${model.name} ${model.id}`,
+      chosen: group.modelIds.includes(model.id),
+      pick: () => toggle(model.id),
+      content: <><KindIcon kind={model.kind} /><span className="grow">{model.name}<small>{model.id}</small></span></>,
+    })),
+  }))
+  return (
+    <Modal label={`Models in ${group.name}`}>
+      <header>
+        Models in “{group.name}”
+        <button className="secondary" onClick={close}>Done</button>
+      </header>
+      <div className="tabs" role="group" aria-label="Kind">
+        {[null, ...MEDIA_KINDS].map((each) => (
+          <button key={each ?? 'all'} aria-pressed={kind === each} onMouseDown={(event) => event.preventDefault()} onClick={() => setKind(each)}>
+            {each ? KIND_LABEL[each] : 'All'}
+            <span className="count">{models.filter((model) => !each || model.kind === each).length}</span>
+          </button>
+        ))}
+      </div>
+      <SearchList key={kind} label="Search by name" sections={sections} empty="No models of this kind" />
+    </Modal>
+  )
+}
+
+export function OpenDialog() {
+  const dialog = useStore((state) => state.dialog)
+  const groups = useStore((state) => state.groups)
+  if (dialog?.type === 'commands') return <CommandMenu />
+  if (dialog?.type === 'shortcuts') return <Shortcuts />
+  const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
+  return group ? <ModelBrowser group={group} /> : null
+}

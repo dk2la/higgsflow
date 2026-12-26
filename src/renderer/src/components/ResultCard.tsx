@@ -29,11 +29,21 @@ function Cube({ seed }: { seed: number }) {
 export const Media = ({ result }: { result: Result }) =>
   result.src ? <img src={result.src} alt={result.name} draggable={false} /> : <Cube seed={result.seed} />
 
-export function ResultCard({ result, children }: { result: Result; children?: ReactNode }) {
+/** `next` marks the one the K and X shortcuts decide about. */
+export function ResultCard({ result, next, children }: { result: Result; next?: boolean; children?: ReactNode }) {
   const kept = result.status === 'kept'
   const view = () => useStore.setState({ viewing: result.id })
   return (
-    <div className={`result nodrag ${kept ? 'kept' : ''}`}>
+    <div
+      className={`result nodrag ${kept ? 'kept' : ''} ${next ? 'next' : ''}`}
+      draggable={result.src !== null && result.status !== 'trashed'} // a 3D cube turns instead
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'copy'
+        event.dataTransfer.setData('text/plain', result.name)
+        useStore.setState({ dragging: result })
+      }}
+      onDragEnd={() => useStore.setState({ dragging: null })}
+    >
       {result.src ? (
         <button className="open" title="View large" onClick={view}>
           <Media result={result} />

@@ -1,10 +1,14 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { Check, Images, Layers, Plus, Trash2, X } from 'lucide-react'
+import { Check, Command, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import type { Result } from '../../shared/types'
 import { Board } from './components/Board'
+import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Media } from './components/ResultCard'
+import { pressed } from './keys'
 import { addProject, loadModels, openProject, renameProject, setStatus, useProject, useStore, type Panel } from './store'
+import { useShortcuts } from './useShortcuts'
 
 const SOURCE = { loading: 'Reading models…', higgsfield: 'models from Higgsfield', samples: 'sample models, Higgsfield CLI not available' }
 
@@ -31,36 +35,53 @@ function Sidebar() {
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
+      <button className="row" onClick={() => useStore.setState({ dialog: { type: 'commands' } })}>
+        <Command /><span className="grow">Commands</span><Keys keys="mod+k" />
+      </button>
+      <button className="row" onClick={() => useStore.setState({ dialog: { type: 'shortcuts' } })}>
+        <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
+      </button>
     </nav>
   )
 }
 
+const close = () => useStore.setState({ viewing: null })
+const decide = (result: Result, status: 'kept' | 'trashed') => { setStatus(result.id, status); close() }
+
 function Viewer() {
   const id = useStore((state) => state.viewing)
   const result = useProject().results.find((each) => each.id === id)
-  const close = () => useStore.setState({ viewing: null })
   useEffect(() => {
     if (!result) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
+    const onKey = (event: KeyboardEvent) => {
+      const key = pressed(event)
+      if (key === 'escape') close()
+      if (key === 'k') decide(result, 'kept')
+      if (key === 'x') decide(result, 'trashed')
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [result])
   if (!result) return null
-  const decide = (status: 'kept' | 'trashed') => { setStatus(result.id, status); close() }
   return (
     <div className="viewer" role="dialog" aria-label={result.name} onClick={(event) => event.target === event.currentTarget && close()}>
       <div className="card floating">
         <Media result={result} />
         {result.prompt && <p className="prompt">{result.prompt}</p>}
         <div className="actions">
-          <button className="secondary" onClick={() => decide('kept')}><Check />Keep</button>
-          <button className="secondary" onClick={() => decide('trashed')}><Trash2 />Trash</button>
+          <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
+          <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
           <span style={{ marginInline: 'auto', alignSelf: 'center', color: 'var(--muted)' }}>{result.modelName}</span>
           <button className="secondary" autoFocus onClick={close}><X />Close</button>
         </div>
       </div>
     </div>
   )
+}
+
+function Shortcuts() {
+  useShortcuts()
+  return null
 }
 
 export function App() {
@@ -79,13 +100,15 @@ export function App() {
             <div className="status">
               <span className="demo">Prototype: results and prices are fake</span>
               <span>{source === 'loading' ? SOURCE.loading : `${models} ${SOURCE[source]}`}</span>
-              <span>{spent} credits used</span>
+              <span>{spent} {spent === 1 ? 'credit' : 'credits'} used</span>
             </div>
           </div>
           <Board key={project.id} />
         </main>
         <OpenPanel />
         <Viewer />
+        <OpenDialog />
+        <Shortcuts />
       </div>
     </ReactFlowProvider>
   )
