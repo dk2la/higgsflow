@@ -86,6 +86,8 @@ inside the app.
   There is no Save button. An Action that is refused changes nothing and says why.
 - When a change cannot be saved, the app says so. Nothing is changed while the disk is almost full (less than
   64 MB free), because the database could stop the whole app there.
+- After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
+- One copy of the app runs at a time. Starting it again brings the open window forward.
 - Text is saved after a short pause and on leaving the field, not letter by letter.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
   belong to one Project, because undo goes through one Project at a time.

@@ -1,6 +1,9 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
@@ -32,8 +35,10 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+
 async function launch() {
-  app = await _electron.launch({ args: ['.'], env: { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' } as Record<string, string> })
+  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
   page = await app.firstWindow()
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
@@ -382,6 +387,22 @@ it('remembers everything after a restart, also text typed just before quitting',
   await expect.poll(groupNames).toContain('Named while quitting')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
 }, 90_000)
+
+it('brings the open window forward when started again, and leaves the database to it', async () => {
+  // Opening the database writes its lock file anew.
+  const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs
+  const before = await opened()
+  // In Node the package is the path of the program, unlike what its types say.
+  const second = spawn(electron as unknown as string, ['.'], { env: unseenEnv(), stdio: 'ignore' })
+  const stop = setTimeout(() => second.kill('SIGKILL'), 20_000)
+  const [code] = await once(second, 'exit')
+  clearTimeout(stop)
+  expect(code).toBe(0)
+  const forward = () => app.evaluate(() => (globalThis as { timesBroughtForward?: number }).timesBroughtForward)
+  await expect.poll(forward).toBe(1)
+  expect(app.windows()).toHaveLength(1)
+  expect(await opened()).toBe(before)
+}, 30_000)
 
 it('keeps its data in the folder it was given', async () => {
   expect(await readdir(join(profile, 'data'))).toEqual(['database'])
