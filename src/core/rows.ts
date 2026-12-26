@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Rows, Snapshot, Table } from '../shared/changes'
+import { withSteps, type Rows, type Snapshot, type Table } from '../shared/changes'
+import { readSteps } from './activity'
 import { ALL_TABLES, TABLES } from './tables'
 
 /** A row as it was before the Action and as it is after it. `null` where there was or is none. */
@@ -98,5 +99,7 @@ export async function readSnapshot(sql: Transaction): Promise<Snapshot> {
   )).rows[0]!
   const read: Partial<Record<Table, unknown>> = {}
   for (const table of ALL_TABLES) read[table] = await rows.all(table)
-  return { ...state, rows: read as Snapshot['rows'] }
+  let steps = withSteps({}, await readSteps(sql, null))
+  for (const { id } of read.projects as Rows['projects'][]) steps = withSteps(steps, await readSteps(sql, id))
+  return { ...state, rows: read as Snapshot['rows'], steps }
 }

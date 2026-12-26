@@ -1,6 +1,6 @@
 import {
   Background, BackgroundVariant, Controls, ReactFlow, useReactFlow,
-  type Edge,
+  type Edge, type ReactFlowInstance,
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KINDS, type Kind } from '../../../shared/types'
@@ -35,6 +35,16 @@ async function picturesShown(): Promise<void> {
   for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done))
 }
 
+/** Moves the view only if one of the Nodes is not completely in it. Returns their elements. */
+function bringIntoView(flow: ReactFlowInstance, ids: string[]): Element[] {
+  const elements = ids.flatMap((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`) ?? [])
+  const area = document.querySelector('.board')!.getBoundingClientRect()
+  const visible = elements.map((element) => element.getBoundingClientRect())
+    .every((box) => box.left >= area.left && box.right <= area.right && box.top >= area.top && box.bottom <= area.bottom)
+  if (!visible) void flow.fitView({ nodes: ids.map((id) => ({ id })), ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
+  return elements
+}
+
 export function Board() {
   const project = useProject()
   const flow = useReactFlow()
@@ -62,18 +72,28 @@ export function Board() {
   const added = useView((state) => state.added)
   const isThere = cards.some((card) => card.id === added?.id)
   useEffect(() => {
-    if (added && isThere) select(added.id)
+    if (added && isThere) select([added.id])
   }, [added, isThere, select])
   const ready = cards.some((card) => card.id === added?.id && card.measured)
   useEffect(() => {
     if (!added || !ready) return
     useView.setState({ added: null })
-    const element = document.querySelector(`.react-flow__node[data-id="${added.id}"]`)!
-    const [box, area] = [element, document.querySelector('.board')!].map((each) => each.getBoundingClientRect())
-    const visible = box!.left >= area!.left && box!.right <= area!.right && box!.top >= area!.top && box!.bottom <= area!.bottom
-    if (!visible) void flow.fitView({ nodes: [{ id: added.id }], ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
-    if (added.edit) element.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
+    const [element] = bringIntoView(flow, [added.id])
+    if (added.edit) element?.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
   }, [added, ready, flow])
+
+  // The same for Nodes that undo or redo changed.
+  const changed = useView((state) => state.changed)
+  const shown = changed?.filter((id) => cards.some((card) => card.id === id && card.measured))
+  const areShown = changed !== null && shown?.length === changed.length
+  useEffect(() => {
+    if (!changed || !areShown) return
+    useView.setState({ changed: null })
+    select(changed)
+    setSelectedLinks([])
+    // By the next frame they are drawn where undo put them.
+    requestAnimationFrame(() => bringIntoView(flow, changed))
+  }, [changed, areShown, select, flow])
 
   const edges = useMemo(
     (): Edge[] =>

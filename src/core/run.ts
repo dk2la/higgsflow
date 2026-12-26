@@ -4,7 +4,7 @@ import { checkInput, type Action, type Ready, type Staging } from './actions/act
 import { folderOf, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
-import { notSaved, Refusal } from './refusal'
+import { failedOutcome, Refusal } from './refusal'
 import { save, type Surroundings } from './save'
 
 /** An Action somebody asks for, with its input not checked yet. */
@@ -18,9 +18,6 @@ export interface Prepared extends Ready {
   action: Action
   input: unknown
 }
-
-const refusalOf = (error: Refusal): Outcome =>
-  ({ ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) })
 
 /** Everything that has to be done before the transaction, or why the Actions are refused. */
 export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
@@ -36,9 +33,7 @@ export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepare
     return prepared
   } catch (error) {
     await staging.files.discard(prepared.flatMap(({ staged }) => staged))
-    if (error instanceof Refusal) return { refused: refusalOf(error) }
-    console.error(`Not prepared: ${asked.map(({ action }) => action).join(', ')}`, error)
-    return { refused: { ok: false, reason: notSaved(error) } }
+    return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', ')) }
   }
 }
 
@@ -61,6 +56,7 @@ export async function runActions(
       const models = new KnownModels(rows, unavailable)
       const summaries: string[] = []
       const results: unknown[] = []
+      let field: string | undefined
       for (const { action, input, staged, found } of asked) {
         const done = await action.run({
           input, rows, models, staged, found, credits: surroundings.generator.credits, now: surroundings.now(),
@@ -70,16 +66,19 @@ export async function runActions(
         })
         summaries.push(done.summary)
         results.push(done.result)
+        field = done.field
       }
-      return { actions: asked.map(({ action }) => action.name), summary: together(summaries), result: { results, wanted: models.wanted } }
+      return {
+        actions: asked.map(({ action }) => action.name), summary: together(summaries),
+        undoable: asked.every(({ action }) => action.undoable !== false), ...(asked.length === 1 && { field }),
+        result: { results, wanted: models.wanted },
+      }
     })
     return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
     if (error instanceof ModelNeeded) throw error
-    if (error instanceof Refusal) return { outcome: refusalOf(error), wanted: [] }
-    console.error(`Not saved: ${asked.map(({ action }) => action.name).join(', ')}`, error)
-    return { outcome: { ok: false, reason: notSaved(error) }, wanted: [] }
+    return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', ')), wanted: [] }
   }
 }
 

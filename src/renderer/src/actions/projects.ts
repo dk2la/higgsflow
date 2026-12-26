@@ -8,6 +8,6 @@ export async function addProject(): Promise<void> {
 
 /** Only looking, so not an Action. */
 export function openProject(projectId: string): void {
-  useView.setState({ projectId, viewing: null, added: null })
+  useView.setState({ projectId, viewing: null, added: null, changed: null })
   window.higgsflow.useProject(projectId)
 }

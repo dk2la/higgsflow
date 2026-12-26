@@ -118,9 +118,13 @@ export class Files {
     let madeFolder: string | undefined
     try {
       madeFolder = await mkdir(folder, { recursive: true })
-      // Also those of missing files: a new file under their name would show up in place of theirs.
+      // Also those of missing files, and of Results that redo can bring back: a new file under their name would show up in
+      // place of theirs.
       const { rows } = await sql.query<{ file: string }>(
-        'SELECT DISTINCT file FROM results WHERE project_id = $1 AND file IS NOT NULL', [projectId],
+        `SELECT file FROM results WHERE project_id = $1 AND file IS NOT NULL
+         UNION SELECT change->'after'->>'file' FROM activity, jsonb_array_elements(changes) AS change
+         WHERE project_id = $1 AND state = 'undone' AND change->>'table' = 'results' AND change->'after'->>'file' IS NOT NULL`,
+        [projectId],
       )
       const used = new Set(rows.map(({ file }) => alike(file)))
       for (const file of candidates(safeName(name) || FALLBACK[kind], staged.extension)) {

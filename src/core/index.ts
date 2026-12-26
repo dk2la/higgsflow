@@ -11,10 +11,11 @@ import { NO_GENERATOR, type Generator } from './generator'
 import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { importPrototype, isImported, notImported } from './prototype'
-import { Refusal } from './refusal'
+import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
+import { redoNext, undoNext } from './undo'
 
 export { listActions } from './actions'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
@@ -51,6 +52,14 @@ export interface Core {
    * To use in one what another creates, choose its `id` yourself.
    */
   runTogether(actor: Actor, asked: Asked[]): Promise<Outcome>
+  /**
+   * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
+   * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
+   * `redo` is `{ nodeIds }`, the Nodes on the Board that are different now.
+   */
+  undo(actor: Actor, projectId: string | null, seen?: number): Promise<Outcome>
+  /** Brings back what was undone last, unless something else was done since. */
+  redo(actor: Actor, projectId: string | null): Promise<Outcome>
   snapshot(): Promise<Snapshot>
   /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
   fileOf(resultId: string): Promise<string | null>
@@ -221,12 +230,25 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
+  const step = (what: string, work: () => ReturnType<typeof redoNext>): Promise<Outcome> =>
+    inTurn(async () => {
+      try {
+        const { change, result } = await work()
+        tell(change)
+        return { ok: true, change, result }
+      } catch (error) {
+        return failedOutcome(error, what)
+      }
+    })
+
   return {
     async run(actor, action, input) {
       const outcome = await runTogether(actor, [{ action, input }])
       return outcome.ok ? { ...outcome, result: (outcome.result as unknown[])[0] } : outcome
     },
     runTogether,
+    undo: (actor, projectId, seen) => step('undo', () => undoNext(surroundings, actor, projectId, seen)),
+    redo: (actor, projectId) => step('redo', () => redoNext(surroundings, actor, projectId)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     async fileOf(resultId) {
       const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(

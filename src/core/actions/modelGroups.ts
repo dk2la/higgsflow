@@ -30,7 +30,8 @@ export const changeModelGroup = defineAction({
   async run({ input: { id: groupId, ...change }, rows }) {
     const group = await existing(rows, 'modelGroups', groupId)
     await rows.update('modelGroups', groupId, change)
-    return { summary: `${change.name === undefined ? 'change' : 'rename'} ${group.name}` }
+    const onlyName = change.name !== undefined && change.modelIds === undefined && change.aspectRatio === undefined
+    return { summary: `${change.name === undefined ? 'change' : 'rename'} ${group.name}`, ...(onlyName && { field: `name of ${groupId}` }) }
   },
 })
 

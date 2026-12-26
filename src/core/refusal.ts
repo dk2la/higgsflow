@@ -1,3 +1,5 @@
+import type { Outcome } from '../shared/changes'
+
 /** Thrown when an Action may not be done. Its message is a sentence the user understands. */
 export class Refusal extends Error {
   /** The sentences one by one, when there are several. */
@@ -13,9 +15,16 @@ export class Refusal extends Error {
 export const diskIsFull = (error: unknown): boolean => ['53100', 'ENOSPC'].includes(String((error as { code?: unknown } | null)?.code))
 
 /** What the user is told when saving failed, whatever the cause. */
-export function notSaved(error: unknown): string {
+function notSaved(error: unknown): string {
   if (diskIsFull(error)) {
     return 'The change was not saved because the disk is full. Free some space and try again.'
   }
   return 'The change was not saved because something went wrong. Try again, and restart HiggsFlow if it keeps happening.'
+}
+
+/** What the caller gets when `what` was refused or could not be saved. */
+export function failedOutcome(error: unknown, what: string): Extract<Outcome, { ok: false }> {
+  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) }
+  console.error(`Not saved: ${what}`, error)
+  return { ok: false, reason: notSaved(error) }
 }
