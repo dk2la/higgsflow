@@ -8,8 +8,8 @@ can do everything on the Board that the user can.
 
 - [GLOSSARY.md](GLOSSARY.md): before naming anything in code, messages or documents. Use its terms and
   avoid the words it lists under _Avoid_.
-- [docs/DESIGN.md](docs/DESIGN.md): before changing behaviour. It is the spec, including what version 1
-  leaves out.
+- [docs/DESIGN.md](docs/DESIGN.md): before changing behaviour. It says how the app should behave, including
+  what version 1 leaves out. What to build now is in the GitHub issues.
 - [docs/PLAN.md](docs/PLAN.md): before starting a feature. It shows the current step and what to check first.
 - [docs/adr/](docs/adr/): before touching storage, the Higgsfield connection, or how changes to a Project are made.
 - [CONTRIBUTING.md](CONTRIBUTING.md): before pushing, releasing or hotfixing. It has the checks to run, the
@@ -37,6 +37,7 @@ requests with green CI.
 3. Start commit messages with the type: `feat: …`, `fix: …`, `docs: …`, `chore: …`.
 4. Bring a branch up to date by merging its base into it. Pushed history stays as it is: correct it with a
    new commit. Pull requests are merged with a merge commit.
-5. Merge your own pull request into `master` (a release or hotfix) once CI is green, then finish the release
-   steps in `CONTRIBUTING.md`.
-6. Merge your own pull request into `develop` once CI is green.
+5. Merge your own pull request into `develop` once CI is green. If CI fails, fix it.
+6. Merge into `master` (a release or hotfix) only with the user's approval. Tell them what you want to release
+   and wait for their answer. If they already told you to release it, that is the approval. Once CI is green,
+   merge, then finish the release steps in `CONTRIBUTING.md`.
