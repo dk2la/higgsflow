@@ -1,16 +1,18 @@
+import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
 import { readActivity, type ActivityEntry } from './activity'
 import { tidyAfterOpening } from './afterOpening'
 import { openDatabase } from './database'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
+import { Files, folderOf } from './files'
 import { endRun, orderOf, receiveResult } from './generating'
 import { NO_GENERATOR, type Generator } from './generator'
 import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
-import { Pictures } from './pictures'
+import { movePictures } from './oldPictures'
 import { Refusal } from './refusal'
 import { readSnapshot, type RowStore } from './rows'
-import { runActions, type Asked, type Attempt } from './run'
+import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
 
 export { listActions } from './actions'
@@ -26,6 +28,8 @@ const notOpened = (freeSpace: number) =>
 /** What the core needs from outside. */
 export interface CoreOptions {
   now?: () => number
+  /** Where every Project gets a folder for its files. Left out, it is inside the data folder, away from the user's own. */
+  filesFolder?: string
   /** Free bytes on the disk that holds the data folder. */
   freeSpace?: () => Promise<number>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
@@ -46,8 +50,12 @@ export interface Core {
    */
   runTogether(actor: Actor, asked: Asked[]): Promise<Outcome>
   snapshot(): Promise<Snapshot>
-  /** The data URL of a picture, by the `pictureId` of a Result. It never changes. */
-  picture(id: string): Promise<string | null>
+  /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
+  fileOf(resultId: string): Promise<string | null>
+  /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
+  folderOf(projectId: string): Promise<string | null>
+  /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
+  missingFiles(projectId: string): Promise<string[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
   useProject(id: string): Promise<void>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
@@ -66,10 +74,19 @@ export interface Core {
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
   const { now = Date.now, freeSpace = () => freeSpaceOf(folder), models = NO_MODELS, generator = NO_GENERATOR } = options
+  const files = new Files(options.filesFolder ?? join(folder, 'files'))
   const open = async () => {
     const opened = await openDatabase(folder)
     try {
       await tidyAfterOpening(opened)
+      try {
+        await files.tidy()
+        needSpace(await freeSpace())
+        await movePictures(opened, files)
+      } catch (error) {
+        // The Board works without them, and the next start tries again.
+        console.error('Not all pictures were moved into files', error)
+      }
     } catch (error) {
       await opened.close()
       throw error
@@ -80,7 +97,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     if (error instanceof Refusal) throw error
     throw new Refusal(notOpened(await freeSpace().catch(() => Infinity)), { cause: error })
   })
-  const surroundings = { database, now, freeSpace, generator }
+  const surroundings = { database, now, freeSpace, generator, files }
   const listeners = new Set<(change: Change) => void>()
 
   // One thing at a time, so that listeners hear of changes in the order of their revisions.
@@ -131,7 +148,18 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     try {
       const arrivals = Array.from({ length: run.count }, async () => {
         const made = await generator.make(orderOf(run))
-        await saveNews(actor, (rows, sql) => receiveResult(rows, sql, run, made, now()))
+        const staged = made.src === null ? [] : [await files.stageDataUrl(made.src)]
+        try {
+          await saveNews(actor, (rows, sql) => {
+            const place = staged[0] ? () => files.place(sql, staged[0]!, run.projectId, run) : null
+            return receiveResult(rows, run, made.seed, place, now())
+          })
+        } catch (error) {
+          await files.takeBack(staged)
+          throw error
+        } finally {
+          await files.discard(staged)
+        }
       })
       const failures = (await Promise.allSettled(arrivals)).flatMap((each) => (each.status === 'rejected' ? [each.reason as unknown] : []))
       if (closed) return // the next start marks it as interrupted
@@ -143,6 +171,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
+    const prepared = await prepare(files, asked)
+    if ('refused' in prepared) return prepared.refused
+    try {
+      return await attemptTogether(actor, prepared)
+    } finally {
+      await files.discard(prepared.flatMap(({ staged }) => staged))
+    }
+  }
+
+  async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {
     const unavailable = new Set<string>()
     const attempt = async (): Promise<Attempt> => {
       const done = await runActions(surroundings, actor, asked, unavailable)
@@ -173,7 +211,21 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     },
     runTogether,
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
-    picture: (id) => inTurn(() => database.transaction((sql) => new Pictures(sql).get(id))),
+    async fileOf(resultId) {
+      const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(
+        'SELECT folder, file FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
+      ))
+      const [result] = found.rows
+      return result ? files.find(result.folder, result.file) : null
+    },
+    folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
+    async missingFiles(projectId) {
+      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
+        'SELECT results.id, kind, file, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
+      ))
+      const missing = await Promise.all(rows.map((result) => files.isMissing(result.folder, result)))
+      return rows.flatMap(({ id }, index) => (missing[index] ? [id] : []))
+    },
     useProject: (id) => inTurn(async () => {
       needSpace(await freeSpace())
       await database.query('UPDATE app_state SET last_project_id = id FROM projects WHERE id = $1', [id])

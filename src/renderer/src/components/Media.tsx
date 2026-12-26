@@ -1,6 +1,8 @@
+import { FileX } from 'lucide-react'
 import { useState } from 'react'
+import { mediaUrl } from '../../../shared/connection'
 import type { Result } from '../../../shared/types'
-import { usePicture } from '../pictures'
+import { checkFiles, useIsMissing } from '../files'
 import { KindIcon } from './kinds'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
@@ -26,12 +28,20 @@ function Cube({ seed }: { seed: number }) {
   )
 }
 
-function Picture({ result }: { result: Result }) {
-  return <img src={usePicture(result.pictureId)} alt={result.name} draggable={false} />
-}
+const Picture = ({ result }: { result: Result }) => (
+  <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onError={() => void checkFiles()} />
+)
 
 /** What a Result looks like. */
-export const Media = ({ result }: { result: Result }) => (result.pictureId ? <Picture result={result} /> : <Cube seed={result.seed} />)
+export function Media({ result }: { result: Result }) {
+  if (useIsMissing(result.id)) {
+    return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
+  }
+  return result.kind === '3d' ? <Cube seed={result.seed} /> : <Picture result={result} />
+}
 
 /** The same, small. */
-export const Thumb = ({ result }: { result: Result }) => (result.pictureId ? <Picture result={result} /> : <KindIcon kind={result.kind} />)
+export function Thumb({ result }: { result: Result }) {
+  if (useIsMissing(result.id)) return <span className="missing" role="img" aria-label="File is missing"><FileX /></span>
+  return result.kind === '3d' ? <KindIcon kind={result.kind} /> : <Picture result={result} />
+}

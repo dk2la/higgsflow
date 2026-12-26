@@ -1,3 +1,4 @@
+import { basename, parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
 import type { Result } from '../../shared/types'
@@ -13,22 +14,26 @@ export const addPicture = defineAction({
   input: z.strictObject({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
-    name: z.string().describe('The name of the file.'),
-    src: z.string().regex(/^data:image\//, 'This is not a picture.').describe('The picture as a data URL.'),
+    path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
+      .describe('The full path of the picture on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
   }),
-  async run({ input, rows, models, pictures, now }) {
+  stage: async (input, files) => [await files.stagePicture(input.path)],
+  async run({ input, rows, models, staged, place, now }) {
     const node = await existing(rows, 'nodes', input.nodeId)
     if (input.port === undefined && node.kind !== 'image') {
       throw new Refusal(`"${nameOf(node)}" cannot hold a picture. Add it to an Image Node or put it into a Port.`)
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, kind: 'image', status: 'kept', origin: 'file', name: input.name, pictureId: await pictures.add(input.src),
+      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }
     await rows.insert('results', result)
     if (input.port !== undefined) await attach(rows, models, result, node.id, input.port)
+    // Last, when nothing can be refused any more. One in a Port belongs to no Node, so it keeps its own name.
+    const named = { kind: result.kind, name: input.port === undefined ? node.name : parse(input.path).name }
+    await rows.update('results', result.id, { file: await place(staged[0]!, node.projectId, named) })
     return { summary: `add ${result.name} to ${nameOf(node)}`, result: { id: result.id } }
   },
 })

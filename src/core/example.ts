@@ -2,7 +2,7 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { fakePicture } from '../shared/fake'
 import type { Kind, Result } from '../shared/types'
-import { Pictures } from './pictures'
+import { addToMove } from './oldPictures'
 import type { RowStore } from './rows'
 
 /** The ids are those of the prototype's example, so that the import (#80) can recognise it. */
@@ -17,12 +17,14 @@ export async function addExample(rows: RowStore, sql: Transaction): Promise<void
     })
   const link = async (id: string, from: string, to: string, port: string) =>
     rows.insert('links', { id, projectId, from, to, port, position: await rows.nextPosition() })
-  const portrait = async (id: string, nodeId: string, name: string, seed: number, status: Result['status']) =>
-    rows.insert('results', {
+  const portrait = async (id: string, nodeId: string, name: string, seed: number, status: Result['status']) => {
+    await rows.insert('results', {
       id, projectId, nodeId, kind: 'image', status, origin: 'file', name, seed, prompt: '', modelId: null,
       modelName: 'GPT Image 2.5', settings: null, runId: null, credits: 0, madeFrom: null, createdAt: 0,
-      pictureId: await new Pictures(sql).add(fakePicture('image', seed, name, '1:1')), position: await rows.nextPosition(),
+      file: null, position: await rows.nextPosition(),
     })
+    await addToMove(sql, id, fakePicture('image', seed, name, '1:1'))
+  }
 
   await rows.insert('projects', { id: projectId, name: 'Example: rainy city', position: await rows.nextPosition() })
   await node('characters', 'text', 'Characters', 0, 0, 'Realistic, soft evening light, same film look for everyone.')
