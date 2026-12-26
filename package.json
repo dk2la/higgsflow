@@ -9,17 +9,19 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite build && electron-vite preview",
-    "test": "vitest run test/unit",
+    "test": "vitest run test/unit test/core",
     "test:app": "electron-vite build && vitest run test/app",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings src test"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@marcbachmann/cel-js": "^8.0.1",
     "@xyflow/react": "^13.1.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "zod": "^4.6.7",
     "zustand": "^5.1.1"
   },
   "devDependencies": {

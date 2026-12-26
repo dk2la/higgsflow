@@ -69,5 +69,8 @@ npm run test:app    # walks through the built app without showing a window; run 
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
+  outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
+- Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.**

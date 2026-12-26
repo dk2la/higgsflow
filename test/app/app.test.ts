@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { Core } from '../../src/core'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -31,8 +32,7 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+async function launch() {
   app = await _electron.launch({ args: ['.'], env: { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' } as Record<string, string> })
   page = await app.firstWindow()
   page.setDefaultTimeout(4000)
@@ -40,6 +40,24 @@ beforeAll(async () => {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   await page.waitForSelector('.react-flow__node')
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
+}
+
+/** Does an Action in the core as an Agent, past the window. With `unheard`, the window is not told. */
+const asAgent = (action: string, input: unknown, unheard = false) =>
+  app.evaluate(async ({ BrowserWindow }, [action, input, unheard]) => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+    const { webContents } = BrowserWindow.getAllWindows()[0]!
+    const send = webContents.send
+    if (unheard) webContents.send = () => {}
+    const outcome = await core.run({ kind: 'agent', name: 'Claude Code' }, action, input)
+    webContents.send = send
+    if (!outcome.ok) throw new Error(outcome.reason)
+  }, [action, input, unheard] as const)
+const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
+
+beforeAll(async () => {
+  profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  await launch()
 }, 60_000)
 
 afterAll(async () => {
@@ -113,6 +131,34 @@ it('keeps links the new model cannot use, in red', async () => {
   expect(await card('Scene 1').getByRole('alert').textContent()).toContain('Kling v3.0 has no "image references" input')
   expect(await page.locator('.react-flow__edge').count()).toBe(5)
   await shot('6-unsupported')
+})
+
+it('shows what an Agent changes in the open window, also when a change was missed', async () => {
+  await asAgent('create_model_group', { name: 'From an Agent' })
+  await expect.poll(groupNames).toContain('From an Agent')
+  await asAgent('create_model_group', { name: 'Missed' }, true)
+  await asAgent('create_model_group', { name: 'After it' })
+  await expect.poll(groupNames).toEqual([
+    'Image gens', 'Anime image gens', 'Video gens', 'Music and voice', '3D', 'Anime clips', 'From an Agent', 'Missed', 'After it',
+  ])
+})
+
+it('says why a model group cannot be without a name, and keeps the one it had', async () => {
+  const field = page.locator('.group').last().getByLabel('Group name')
+  await field.fill('')
+  await field.blur()
+  const notice = page.getByRole('alert').filter({ hasText: 'A Model group needs a name.' })
+  await notice.waitFor()
+  expect(await field.inputValue()).toBe('After it')
+  await shot('5b-notice')
+  await notice.getByTitle('Dismiss').click()
+})
+
+it('deletes a model group and prefers a format', async () => {
+  await page.locator('.group').last().getByTitle('Delete group').click()
+  await expect.poll(groupNames).not.toContain('After it')
+  await page.locator('.group').last().getByLabel('Preferred format').selectOption('9:16')
+  await expect.poll(() => page.locator('.group').last().getByLabel('Preferred format').inputValue()).toBe('9:16')
 })
 
 it('shows what is sent when texts are linked', async () => {
@@ -214,10 +260,30 @@ it('works from the keyboard', async () => {
 })
 
 it('remembers everything after a restart', async () => {
-  await page.reload()
+  const prototypeGroups = [{ id: 'mine', name: 'Made in the prototype', modelIds: [], aspectRatio: null }]
+  await page.evaluate((groups) => {
+    const stored = JSON.parse(localStorage.getItem('higgsflow-prototype')!)
+    localStorage.setItem('higgsflow-prototype', JSON.stringify({ ...stored, state: { ...stored.state, groups } }))
+  }, prototypeGroups)
+  await app.close()
+  await launch()
   await card('Text').getByText('A quiet harbour').waitFor()
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toEqual([
+    'Image gens', 'Anime image gens', 'Video gens', 'Music and voice', '3D', 'Anime clips', 'From an Agent', 'Missed',
+  ])
+  const last = page.locator('.group').last()
+  expect(await last.getByLabel('Preferred format').inputValue()).toBe('9:16')
+  await page.locator('.group').nth(5).getByText('Kling v3').waitFor()
+  await shot('14-restarted')
+  // What the prototype stored is still there for the core to import later.
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('higgsflow-prototype')!).state.groups)).toEqual(prototypeGroups)
   await page.getByRole('button', { name: 'Example: rainy city' }).click()
   await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length === 5)
+}, 60_000)
+
+it('keeps its data in the folder it was given', async () => {
+  expect(await readdir(join(profile, 'data'))).toEqual(['database'])
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))

@@ -76,6 +76,16 @@ inside the app.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
 
+## Saving
+
+- Every change is an Action that the app checks, saves completely or not at all, and records with who did it.
+  There is no Save button. An Action that is refused changes nothing and says why.
+- When a change cannot be saved, the app says so. Nothing is changed while the disk is almost full (less than
+  64 MB free), because the database could stop the whole app there.
+- Text is saved after a short pause and on leaving the field, not letter by letter.
+- So far this holds for Model groups only. Projects are still kept in the window's storage, as in the prototype,
+  until the rest of [step 1](PLAN.md) is done.
+
 ## Look
 
 Comfy's nodes with T3 Code's calm: near-black surfaces, thin borders, system font. Colour is used only

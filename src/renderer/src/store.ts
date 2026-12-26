@@ -14,7 +14,10 @@ export type Panel = 'assets' | 'trash' | 'models' | null
 interface State {
   projects: Project[]
   projectId: string
+  /** A copy of what the core keeps. Only `core.ts` writes it. */
   groups: ModelGroup[]
+  /** Why the last Action was not done. */
+  notice: string | null
   models: ModelSummary[]
   /** Full descriptions, loaded when a Model is first used. */
   details: Record<string, Model>
@@ -35,18 +38,15 @@ interface State {
   dragging: Result | null
 }
 
+let prototypeGroups: ModelGroup[] | undefined
+
 export const useStore = create<State>()(
   persist(
     (): State => ({
       projects: [exampleProject()],
       projectId: 'example',
-      groups: [
-        { id: 'images', name: 'Image gens', modelIds: ['gpt_image_2_5', 'z_image', 'nano_banana_pro'], aspectRatio: null },
-        { id: 'anime', name: 'Anime image gens', modelIds: [], aspectRatio: '9:16' },
-        { id: 'videos', name: 'Video gens', modelIds: ['seedance_2_0', 'kling3_0', 'veo3_1'], aspectRatio: null },
-        { id: 'sound', name: 'Music and voice', modelIds: ['sonilo_music', 'seed_audio'], aspectRatio: null },
-        { id: '3d', name: '3D', modelIds: ['image_to_3d', 'tripo_3d'], aspectRatio: null },
-      ],
+      groups: [],
+      notice: null,
       models: SAMPLE_MODELS,
       details: Object.fromEntries(SAMPLE_MODELS.map((model) => [model.id, model])),
       modelSource: 'loading',
@@ -61,7 +61,13 @@ export const useStore = create<State>()(
     }),
     {
       name: 'higgsflow-prototype',
-      partialize: ({ projects, projectId, groups, details }) => ({ projects, projectId, groups, details }),
+      // The groups made in the prototype stay in its storage as they were, until the core imports them (#80).
+      partialize: ({ projects, projectId, details }) => ({ projects, projectId, groups: prototypeGroups, details }),
+      merge: (stored, state) => {
+        const { groups, ...rest } = (stored ?? {}) as Partial<State>
+        prototypeGroups = groups
+        return { ...state, ...rest }
+      },
     },
   ),
 )
@@ -123,13 +129,6 @@ export function chooseModel(nodeId: string, modelId: string, group?: ModelGroup)
     if (group?.aspectRatio && ratios?.includes(group.aspectRatio)) changeSetting(nodeId, 'aspect_ratio', group.aspectRatio)
   })
 }
-
-export const addGroup = (): void =>
-  set((state) => ({ groups: [...state.groups, { id: newId(), name: 'New group', modelIds: [], aspectRatio: null }] }))
-export const updateGroup = (id: string, change: Partial<ModelGroup>): void =>
-  set((state) => ({ groups: state.groups.map((group) => (group.id === id ? { ...group, ...change } : group)) }))
-export const removeGroup = (id: string): void =>
-  set((state) => ({ groups: state.groups.filter((group) => group.id !== id) }))
 
 // Projects
 
