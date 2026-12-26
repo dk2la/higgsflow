@@ -778,6 +778,7 @@ it('deletes a Project after asking once, brings it back from its export, and goe
     if (left > 1) await expect.poll(names, { timeout: 15_000 }).toHaveLength(left - 1)
   }
   await page.getByText('There is no project.').waitFor({ timeout: 15_000 })
+  if (shots) await page.waitForTimeout(700) // it fades in
   await shot('25-no-project')
   expect(await trashed()).toHaveLength(before.length + 1)
   expect((await readdir(join(profile, 'HiggsFlow'))).filter((name) => !name.startsWith('.'))).toEqual([])
