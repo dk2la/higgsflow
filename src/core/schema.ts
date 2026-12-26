@@ -11,6 +11,7 @@ import { Refusal } from './refusal'
  * so a step that has reached a user is never changed: add another one at the end.
  */
 const MIGRATIONS = [modelGroups, board, files, prototype, undo]
+export const LATEST_VERSION = MIGRATIONS.length
 
 /** 0 for a database that was just created. */
 export async function schemaVersion(sql: Transaction): Promise<number> {

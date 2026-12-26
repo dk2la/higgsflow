@@ -2,12 +2,17 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
-  CORE_USE_PROJECT, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type FileToChoose, type FileToShow,
-  type SnapshotAnswer,
+  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
+  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING,
+  WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
+  /** Answers when it is clear whether the data opens. `null` if it does. */
+  dataProblem: (): Promise<DataProblem | null> => ipcRenderer.invoke(DATA_PROBLEM),
+  /** Restores the backup named in the problem and opens the data. Answers like `dataProblem`. */
+  restoreBackup: (): Promise<DataProblem | null> => ipcRenderer.invoke(DATA_RESTORE),
+  quit: (): Promise<void> => ipcRenderer.invoke(APP_QUIT),
   /** Does several Actions as one. */
   run: (asked: AskedAction[]): Promise<Outcome> => ipcRenderer.invoke(CORE_RUN, asked),
   /** `seen` is the id of the step that was named to the user. */

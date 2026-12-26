@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
 import { readActivity, type ActivityEntry } from './activity'
-import { tidyAfterOpening } from './afterOpening'
-import { openDatabase } from './database'
+import { Backups, CannotOpen, NoRoom } from './backups'
+import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import { Files, folderOf } from './files'
 import { endRun, orderOf, receiveResult } from './generating'
@@ -18,15 +18,14 @@ import { save, type Entry } from './save'
 import { redoNext, undoNext } from './undo'
 
 export { listActions } from './actions'
+export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
 
-const notOpened = (freeSpace: number) =>
-  isAlmostFull(freeSpace)
-    ? 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
-    : 'HiggsFlow could not open your data. Nothing was deleted. Try starting HiggsFlow again.'
+const HOUR = 60 * 60 * 1000
+const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
 
 /** What the core needs from outside. */
 export interface CoreOptions {
@@ -80,40 +79,68 @@ export interface Core {
   activity(limit?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
-  /** Finishes what was already asked for, then closes the database. Does not wait for Results, and stops exports and imports. */
+  /**
+   * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
+   * Results, and stops exports and imports.
+   */
   close(): Promise<void>
+}
+
+/** Finds out what to tell and offer the user when the data did not open. Changes nothing. */
+async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => Promise<number>, error: unknown): Promise<Refusal> {
+  if (error instanceof Refusal) return error
+  // The data may be fine, so nothing is offered in its place.
+  if (error instanceof NoRoom || isAlmostFull(await freeSpace().catch(() => Infinity))) return new Refusal(NO_ROOM, { cause: error })
+  let backup: number | null
+  try {
+    backup = await newestThatOpens(folder, backups)
+  } catch (problem) {
+    if (problem instanceof NoRoom) return new Refusal(NO_ROOM, { cause: error })
+    console.error('The backups could not be read', problem)
+    backup = null
+  }
+  const reason = backup !== null
+    ? 'HiggsFlow could not open your data.'
+    : error instanceof UpgradeFailed
+      ? 'HiggsFlow could not bring your data up to date. Nothing was changed: the version you used before still opens it.'
+      : `HiggsFlow could not open your data, and it has no backup that opens. Nothing was deleted. The data is in ${join(folder, 'database')}.`
+  return new CannotOpen(reason, backup, { cause: error })
+}
+
+/**
+ * Puts a backup in the place of data that does not open, which stays beside it under another name. Call it only when the
+ * user agreed, with the time from `CannotOpen` and with no core open on the folder. Rejects with a `Refusal`.
+ */
+export async function restoreBackup(folder: string, at: number, options: Pick<CoreOptions, 'now' | 'freeSpace'> = {}): Promise<void> {
+  const { now = Date.now, freeSpace = freeSpaceOf } = options
+  await restore(folder, new Backups(folder, () => freeSpace(folder)), at, now()).catch((error: unknown) => {
+    throw new Refusal(error instanceof NoRoom
+      ? 'The backup was not restored because the disk is almost full. Free some space and try again.'
+      : 'This backup cannot be opened. Nothing was changed.', { cause: error })
+  })
 }
 
 /**
  * Opens a data folder, creating what is missing. Only one core may have a folder open.
- * Rejects with a `Refusal`, whose message is a sentence for the user.
+ * Rejects with a `Refusal`, whose message is a sentence for the user; with a `CannotOpen` when a backup may help.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
   const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
-  const files = new Files(options.filesFolder ?? join(folder, 'files'))
   const freeSpace = () => freeSpaceAt(folder)
-  const open = async () => {
-    const opened = await openDatabase(folder)
-    try {
-      await tidyAfterOpening(opened)
-      try {
-        await files.tidy()
-        needSpace(await freeSpace())
-        await movePictures(opened, files)
-      } catch (error) {
-        // The Board works without them, and the next start tries again.
-        console.error('Not all pictures were moved into files', error)
-      }
-    } catch (error) {
-      await opened.close()
-      throw error
-    }
-    return opened
-  }
-  const database = await open().catch(async (error: unknown) => {
-    if (error instanceof Refusal) throw error
-    throw new Refusal(notOpened(await freeSpace().catch(() => Infinity)), { cause: error })
+  const backups = new Backups(folder, freeSpace)
+  const files = new Files(options.filesFolder ?? join(folder, 'files'))
+  const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
+    throw await whyNotOpened(folder, backups, freeSpace, error)
   })
+  try {
+    await files.tidy()
+    needSpace(await freeSpace())
+    // Also after an old backup was restored, which still holds them.
+    await movePictures(database, files)
+  } catch (error) {
+    // The Board works without them, and the next start tries again.
+    console.error('Not all pictures were moved into files', error)
+  }
   const surroundings = { database, now, freeSpace, generator, files }
   const listeners = new Set<(change: Change) => void>()
 
@@ -125,8 +152,24 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return done
   }
 
+  let closed: Promise<void> | undefined
+
+  let lastBackup = now()
+  let backingUp: Promise<void> = Promise.resolve()
+  /** One after another. Actions go on meanwhile, except for a moment in which nothing may change. */
+  function backUp(work: (at: number) => Promise<unknown>): void {
+    const at = (lastBackup = now())
+    backingUp = backingUp.then(() => work(at)).then(() => backups.removeOld())
+      .catch((error: unknown) => console.error('No backup was made', error))
+  }
+  const backUpDuringWork = () => backUp(async (at) => {
+    await backups.prepare()
+    await inTurn(() => backups.make(at))
+  })
+
   function tell(change: Change): void {
     if (!change.written.length) return
+    if (!closed && Math.abs(now() - lastBackup) >= HOUR) backUpDuringWork()
     for (const listener of listeners) {
       try {
         listener(change)
@@ -137,7 +180,6 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  let closed: Promise<void> | undefined
   const closing = new AbortController()
   const preparing = new Set<Promise<unknown>>()
   const staging = {
@@ -230,6 +272,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
+  // The one made before an upgrade counts as the one at start.
+  const atStart = backedUp ? Promise.resolve() : inTurn(() => backups.make(lastBackup))
+  backUp(() => atStart)
+
   const step = (what: string, work: () => ReturnType<typeof redoNext>): Promise<Outcome> =>
     inTurn(async () => {
       try {
@@ -302,6 +348,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       // They clean up behind them.
       await Promise.allSettled(preparing)
       await new Promise(setImmediate) // what was prepared gets its turn first
+      await backingUp
       await inTurn(() => database.close())
     })()),
   }

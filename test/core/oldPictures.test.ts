@@ -62,7 +62,8 @@ it('loses no picture and makes none twice when a full disk or a folder that cann
   const full = await openTestCore(folder, { freeSpace: async () => 0 })
   expect(await full.missingFiles('film')).toHaveLength(3)
   await full.close()
-  expect(logged).toHaveBeenCalledTimes(2)
+  // The third is about the backup that a full disk prevents.
+  expect(logged).toHaveBeenCalledTimes(3)
   logged.mockRestore()
 
   const core = await openTestCore(folder)

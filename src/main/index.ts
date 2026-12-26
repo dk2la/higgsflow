@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
-import { openCore, type Core } from '../core'
+import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
 import { getModel, listModels } from './higgsfield'
@@ -76,28 +76,28 @@ function bringForward(): void {
  * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
  * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
  */
-function closeBeforeQuitting(opening: Promise<Core>): void {
+function closeBeforeQuitting(data: Data): void {
   app.on('will-quit', (event) => {
     event.preventDefault()
-    void opening.then((core) => core.close()).catch((error: unknown) => console.error('The data was not closed', error))
+    void data.close().catch((error: unknown) => console.error('The data was not closed', error))
       .then(() => process.kill(process.pid, 'SIGKILL'))
   })
 }
 
 function start(): void {
-  const opening = openCore(join(app.getPath('userData'), 'data'), {
+  const data = openData(join(app.getPath('userData'), 'data'), {
     models: { list: listModels, get: getModel },
     generator: fakeGenerator,
     filesFolder,
   })
   const chosenFiles = new Set<string>()
-  connectWindow(opening, chosenFiles)
+  connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
-  connectFinder(opening, unseen)
-  serveMedia(opening)
-  closeBeforeQuitting(opening)
+  connectFinder(data.opened, unseen)
+  serveMedia(data.opened)
+  closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.
-  if (unseen) Object.assign(globalThis, { higgsflowCore: opening })
+  if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
