@@ -20,6 +20,7 @@ type Opened = Extract<Report, { kind: 'opened' }>
 const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
 const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 4)
 const LONGEST_WRITING = 150
+const MOST_EXTRA = 30
 /** A database that takes longer to open counts as one that does not open. */
 const PATIENCE = 60_000
 
@@ -218,6 +219,11 @@ it('keeps every confirmed change however the app is killed', async () => {
     for (let i = 0; i < PER_FOLDER.writing; i++) {
       expected = await round(folder, expected, 'writing', nextMoment('writing'))
       expected = await round(folder, expected, 'opening', nextMoment('opening'))
+    }
+    // On a slow computer few Results arrive before the kills: go on until some did and some Runs were interrupted.
+    const last = index === FOLDERS - 1
+    for (let i = 0; last && i < MOST_EXTRA && !(arrived && interrupted); i++) {
+      expected = await round(folder, expected, 'writing', nextMoment('writing'))
     }
     rmSync(folder, { recursive: true })
   }
