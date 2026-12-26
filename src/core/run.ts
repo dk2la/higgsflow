@@ -4,7 +4,7 @@ import { checkInput } from './actions/action'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
 import { Pictures } from './pictures'
-import { notSaved, Refusal } from './refusal'
+import { failedOutcome, Refusal } from './refusal'
 import { save, type Surroundings } from './save'
 
 /** An Action somebody asks for, with its input not checked yet. */
@@ -36,23 +36,25 @@ export async function runActions(
       const models = new KnownModels(rows, unavailable)
       const summaries: string[] = []
       const results: unknown[] = []
+      let field: string | undefined
       for (const { action, input } of checked) {
         const done = await action.run({
           input, rows, models, pictures: new Pictures(sql), credits: surroundings.generator.credits, now: surroundings.now(),
         })
         summaries.push(done.summary)
         results.push(done.result)
+        field = done.field
       }
-      return { actions: checked.map(({ action }) => action.name), summary: together(summaries), result: { results, wanted: models.wanted } }
+      return {
+        actions: checked.map(({ action }) => action.name), summary: together(summaries),
+        undoable: checked.every(({ action }) => action.undoable !== false), ...(checked.length === 1 && { field }),
+        result: { results, wanted: models.wanted },
+      }
     })
     return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
   } catch (error) {
     if (error instanceof ModelNeeded) throw error
-    if (error instanceof Refusal) {
-      return { outcome: { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) }, wanted: [] }
-    }
-    console.error(`Not saved: ${asked.map(({ action }) => action).join(', ')}`, error)
-    return { outcome: { ok: false, reason: notSaved(error) }, wanted: [] }
+    return { outcome: failedOutcome(error, asked.map(({ action }) => action).join(', ')), wanted: [] }
   }
 }
 

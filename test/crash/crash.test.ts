@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { beforeAll, expect, it } from 'vitest'
 import { applyChange, type Change, type Snapshot } from '../../src/shared/changes'
+import type { ActivityEntry } from '../../src/core/activity'
 import type { Report } from './worker'
 
 /**
@@ -91,23 +92,42 @@ async function killed(folder: string, from: 'opening' | 'opened', after: number)
 /** What a folder must hold after a kill. `null` until its first start was confirmed. */
 type Expected = Snapshot | null
 
+/**
+ * A change writes its rows and its part of the Activity together, also when it joins an entry, undoes or redoes one. So
+ * going back through everything that is done has to find each row as the entry left it, and has to end at the first start.
+ */
+function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: string): void {
+  expect(activity.length, `Activity entries in ${folder}`).toBeLessThanOrEqual(snapshot.revision)
+  const rows = new Map<string, unknown>(Object.entries(snapshot.rows).flatMap(([table, all]) => all.map((row) => [`${table} ${row.id}`, row] as const)))
+  for (const { id, summary, changes, state } of activity) {
+    for (const change of state === 'done' ? changes : []) {
+      const key = `${change.table} ${change.id}`
+      expect(rows.get(key) ?? null, `${key} after entry ${id}, "${summary.slice(0, 60)}", in ${folder}`).toEqual(change.after)
+      if (change.before) rows.set(key, change.before)
+      else rows.delete(key)
+    }
+  }
+  const left = (table: string) => [...rows.keys()].filter((key) => key.startsWith(`${table} `)).length
+  expect([left('projects'), left('nodes'), left('links'), left('modelGroups')], `the first start of ${folder}`).toEqual([1, 5, 5, 5])
+  // What is undone can be redone in order: nothing that is done came after it.
+  for (const projectId of new Set(activity.map((entry) => entry.projectId))) {
+    const states = activity.filter((entry) => entry.projectId === projectId && entry.undoable && entry.state !== 'replaced').map(({ state }) => state)
+    expect(states, `what can be undone and redone in ${folder}`).toEqual(states.toSorted((a, b) => (a === b ? 0 : a === 'undone' ? -1 : 1)))
+  }
+}
+
 /** Opens a copy of what a kill left, checks it, and gives what it holds. */
 async function check(folder: string, expected: Expected, writing: boolean): Promise<Expected> {
   const copy = `${folder}-copy`
   cpSync(folder, copy, { recursive: true, mode: constants.COPYFILE_FICLONE })
   const { opened } = await killed(copy, 'opened', 0)
   expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
-  const { snapshot, newest, entries } = opened!
-  // Each change writes its rows, one Activity entry and a new revision.
-  expect(entries, `Activity entries in ${copy}`).toBe(snapshot.revision)
+  const { snapshot, activity } = opened!
+  checkActivity(snapshot, activity, copy)
   if (expected) {
-    // The kill may have come after a change was saved and before it was confirmed.
+    // The kill may have come after a change was saved and before it was confirmed. `checkActivity` has seen that it is whole.
     const unconfirmed = writing && snapshot.revision === expected.revision + 1
-    expect(snapshot, `what ${copy} holds`).toEqual(unconfirmed ? applyChange(expected, {
-      revision: snapshot.revision,
-      actor: newest!.actor,
-      written: newest!.changes.map(({ table, id, after }) => ({ table, id, row: after }) as Change['written'][number]),
-    }) : expected)
+    if (!unconfirmed) expect(snapshot, `what ${copy} holds`).toEqual(expected)
   } else {
     expect(snapshot.revision).toBe(0)
     expect(snapshot.rows.modelGroups).toHaveLength(5)

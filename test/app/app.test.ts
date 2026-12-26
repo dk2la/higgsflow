@@ -377,6 +377,80 @@ it('deletes a Node with its Links as one Action', async () => {
   expect(await page.getByRole('alert').count()).toBe(0)
 })
 
+it('undoes and redoes with the keyboard, and shows what changed', async () => {
+  const nodes = page.locator('.react-flow__node')
+  const edges = page.locator('.react-flow__edge')
+  await page.keyboard.press('ControlOrMeta+z')
+  await card('Image copy').waitFor()
+  await expect.poll(() => edges.count()).toBe(2)
+  await expect.poll(() => page.locator('.react-flow__node.selected').getByLabel('Node name').inputValue()).toBe('Image copy')
+  await shot('13b-undone')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await card('Image copy').waitFor({ state: 'detached' })
+  await expect.poll(() => edges.count()).toBe(1)
+  // Both are named where commands are looked up.
+  await page.keyboard.press('ControlOrMeta+z')
+  await card('Image copy').waitFor()
+  await page.keyboard.press('ControlOrMeta+K')
+  const menu = page.getByRole('dialog', { name: 'Command menu' })
+  await menu.getByText('Undo: duplicate Image').waitFor()
+  await menu.getByText('Redo: delete Image copy').waitFor()
+  await page.keyboard.type('undo')
+  await shot('13c-undo-in-menu')
+  await page.keyboard.press('Enter')
+  await card('Image copy').waitFor({ state: 'detached' })
+  await page.keyboard.press('Shift+Slash')
+  await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).getByText('Redo: duplicate Image').waitFor()
+  await shot('13d-undo-in-shortcuts')
+  await page.keyboard.press('Escape')
+  expect(await nodes.count()).toBe(2)
+})
+
+it('undoes typing in the field, and the whole of it after leaving', async () => {
+  const text = card('Text').getByLabel('Text')
+  const before = await text.inputValue()
+  await text.press('End')
+  await page.keyboard.type(' at night')
+  await card('Image').getByText(`${before} at night`).waitFor() // saved after a pause
+  await page.keyboard.type(', fog')
+  await card('Image').getByText(`${before} at night, fog`).waitFor()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => text.inputValue()).not.toContain('fog')
+  expect(await page.locator('.react-flow__node').count()).toBe(2)
+  await page.keyboard.type(' again')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => text.inputValue()).toBe(before)
+  await card('Image').getByText(before, { exact: true }).waitFor()
+  // A list of values has nothing to type in, so the change just made in it is undone.
+  const variants = card('Image').getByLabel('variants')
+  await variants.selectOption('3')
+  await variants.focus()
+  await expect.poll(async () => (await actions())[0]).toBe('change_variants')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => variants.inputValue()).toBe('1')
+  await variants.blur()
+})
+
+it('undoes changes to Model groups while their panel is open', async () => {
+  const names = ['Image gens', 'Anime image gens', 'Video gens', 'Music and voice', '3D', 'Anime clips', 'From an Agent', 'Missed']
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await page.locator('.group').nth(1).getByTitle('Delete group').click()
+  await expect.poll(groupNames).not.toContain('Anime image gens')
+  const copies = card('Image copy')
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  // It is out of sight, so the Board's own change is next.
+  await card('Image').locator('header .dot').click()
+  await page.keyboard.press('ControlOrMeta+d')
+  await copies.waitFor()
+  await page.keyboard.press('ControlOrMeta+z')
+  await copies.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(groupNames).toEqual(names)
+  await page.getByRole('button', { name: 'Model groups' }).click()
+})
+
 it('remembers everything after a restart, also text typed just before quitting', async () => {
   await clickBoard()
   await card('Text').getByLabel('Text').fill('Typed at the last moment')
@@ -391,6 +465,12 @@ it('remembers everything after a restart, also text typed just before quitting',
   const area = (await page.locator('.board').boundingBox())!
   await expect.poll(async () => { const box = (await card('Image').boundingBox())!; return box.y + box.height }).toBeLessThan(area.y + area.height)
   await shot('14-restarted')
+  // What was done before the restart can still be undone.
+  await clickBoard()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => card('Image').getByText('Typed at the last moment').count()).toBe(0)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await card('Image').getByText('Typed at the last moment').waitFor()
 
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toEqual([

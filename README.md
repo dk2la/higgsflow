@@ -33,6 +33,8 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
   picture file onto it.
+- **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
+  open, it covers them too.
 - **Choose favourite models** under Model groups → Choose models.
 
 | Keys | |
@@ -44,6 +46,7 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 | `⌘↵` | generate |
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
+| `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
 | `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
 
 ## Documents

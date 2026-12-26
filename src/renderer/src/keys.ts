@@ -20,4 +20,4 @@ export function pressed(event: Press, mac = MAC): string {
 
 /** The keycaps of a shortcut: `g a` is two presses, `mod+k` one. */
 export const keycaps = (keys: string): string[] =>
-  keys.split(' ').map((press) => press.split('+').map((key) => SYMBOLS[key] ?? key.toUpperCase()).join(''))
+  keys.split(' ').map((press) => press.replace('mod+shift+', 'shift+mod+').split('+').map((key) => SYMBOLS[key] ?? key.toUpperCase()).join(''))

@@ -62,13 +62,40 @@ export type Table = keyof Rows
 /** A row that was written, or `null` in place of one that was deleted. */
 export type WrittenRow = { [T in Table]: { table: T; id: string; row: Rows[T] | null } }[Table]
 
-/** What one accepted Action, or several sent as one, did. */
+/** An entry of the Activity that can be undone or redone next. */
+export interface Step {
+  id: number
+  /** Completes "Undo: " and "Redo: ", such as "delete Anna". */
+  summary: string
+}
+
+/** What undo and redo would do next in one Project, or for `null` in the Model groups. */
+export interface Steps {
+  projectId: string | null
+  undo: Step | null
+  /** `undoneAt` is the revision that undid it. */
+  redo: (Step & { undoneAt: number }) | null
+}
+
+/** By Project, and `''` for the Model groups. Where nothing can be undone or redone, there is no entry. */
+export type AllSteps = Readonly<Record<string, Steps>>
+
+export const stepsOf = (all: AllSteps, projectId: string | null): Steps => all[projectId ?? ''] ?? { projectId, undo: null, redo: null }
+
+export function withSteps(all: AllSteps, steps: Steps): AllSteps {
+  const { [steps.projectId ?? '']: _, ...others } = all
+  return steps.undo || steps.redo ? { ...others, [steps.projectId ?? '']: steps } : others
+}
+
+/** What one accepted Action, or several sent as one, did. Also what undo and redo did. */
 export interface Change {
   /** One higher than that of the change before it. */
   revision: number
   /** `null` when nobody did it, such as reading the Models. */
   actor: Actor | null
   written: WrittenRow[]
+  /** Missing when it changed nothing about what can be undone. */
+  steps?: Steps
 }
 
 export interface Snapshot {
@@ -76,6 +103,7 @@ export interface Snapshot {
   /** The Project the user worked on last. `null` if there is none, or it was deleted. */
   lastProjectId: string | null
   rows: { [T in Table]: Rows[T][] }
+  steps: AllSteps
 }
 
 /**
@@ -91,7 +119,11 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   if (change.revision !== snapshot.revision + 1) return null
   const rows = { ...snapshot.rows }
   for (const written of change.written) writeRow(rows, written)
-  return { ...snapshot, revision: change.revision, rows }
+  let steps = change.steps ? withSteps(snapshot.steps, change.steps) : snapshot.steps
+  for (const { table, id, row } of change.written) {
+    if (table === 'projects' && !row) steps = withSteps(steps, { projectId: id, undo: null, redo: null })
+  }
+  return { ...snapshot, revision: change.revision, rows, steps }
 }
 
 function writeRow<T extends Table>(rows: Snapshot['rows'], { table, id, row }: { table: T; id: string; row: Rows[T] | null }): void {

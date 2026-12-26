@@ -8,6 +8,7 @@ export const generate = defineAction({
   name: 'generate',
   description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. Returns the id of the Run at once; the Results arrive later.',
   input: z.strictObject({ id: nodeId }),
+  undoable: false,
   async run({ input, rows, models, credits, now }) {
     const { node, board } = await nodeOnBoard(rows, input.id)
     const { projectId } = node

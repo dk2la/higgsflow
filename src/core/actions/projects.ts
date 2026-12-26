@@ -8,6 +8,7 @@ export const createProject = defineAction({
   name: 'create_project',
   description: 'Creates an empty Project. Returns its id.',
   input: z.strictObject({ id: newId, name: z.string().default('Untitled project') }),
+  undoable: false,
   async run({ input, rows }) {
     const id = await idFor(rows, 'projects', input.id)
     await rows.insert('projects', { id, name: input.name, position: await rows.nextPosition() })
@@ -22,6 +23,6 @@ export const renameProject = defineAction({
   async run({ input, rows }) {
     const project = await existing(rows, 'projects', input.id)
     await rows.update('projects', project.id, { name: input.name })
-    return { summary: `rename ${projectName(project.name)}` }
+    return { summary: `rename ${projectName(project.name)}`, field: `name of ${project.id}` }
   },
 })

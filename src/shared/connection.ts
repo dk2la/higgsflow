@@ -2,6 +2,8 @@ import type { Snapshot } from './changes'
 
 /** The names of the messages between the main process and the window. */
 export const CORE_RUN = 'core:run'
+export const CORE_UNDO = 'core:undo'
+export const CORE_REDO = 'core:redo'
 export const CORE_SNAPSHOT = 'core:snapshot'
 export const CORE_CHANGE = 'core:change'
 export const CORE_PICTURE = 'core:picture'

@@ -4,4 +4,4 @@ The app has to be fully usable by the user's own agents, such as Claude Code and
 
 The MCP server runs inside the app and listens only on this computer, with a secret the user gives to the agent once. Agents therefore work only while the app is open, which is also when the user can watch them.
 
-Consequences: the Board must follow changes it did not make itself; Undo belongs to Actions, not to the screen; and Generate is an Action too, so the main process, not the button or the agent, decides whether an agent may spend Credits.
+Consequences: the Board must follow changes it did not make itself; Undo belongs to Actions, not to the screen, and works from the rows each one wrote, so a new Action can be undone without code of its own unless it says that it cannot; and Generate is an Action too, so the main process, not the button or the agent, decides whether an agent may spend Credits.

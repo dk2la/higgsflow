@@ -51,7 +51,7 @@ inside the app.
   that they can compare Results.
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
-- The user can stop an Agent at any time, and undo what it did.
+- The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
 - **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
   price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
   approve its own request or change its Budget. Deleting a Project always waits for the user.
@@ -100,6 +100,25 @@ inside the app.
   belong to one Project, because undo goes through one Project at a time.
 - An Action that asks for what is already so is accepted, but leaves no entry.
 - Projects made in the prototype are still in its own storage, which is left as it is until they are imported.
+
+## Undo
+
+- `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
+  Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
+  undone can no longer be redone; the Activity still lists it.
+- Generating, arriving Results, and creating, importing or deleting a Project are passed over. When Actions sent as one
+  include such an Action, all of them are.
+- Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
+  go to the Trash. Redo brings them back.
+- Model groups belong to no Project. While their panel is open, `⌘Z` takes back the newest change of the Board or the
+  groups, whichever came last; otherwise only of the Board.
+- Changes to the same field by the same actor, each within a minute of the last, are one change. With the cursor in a
+  text field, `⌘Z` undoes the typing as in any Mac app; after leaving the field, all of it at once.
+- The Nodes that undo changed are selected and brought into view. `⌘K` and the list of shortcuts name what comes next,
+  such as "Undo: delete Anna".
+- If an Agent changed something in the moment before the user pressed `⌘Z`, the app names that change instead of undoing
+  it. An undo that would overwrite a later change or break the Board's rules is refused and changes nothing. That can
+  only happen when the later change is one that undo passes over.
 
 ## Look
 

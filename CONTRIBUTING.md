@@ -84,6 +84,8 @@ data folder it kept.
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that spends
+  Credits or creates, imports or deletes a Project says `undoable: false`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - A bug fix comes with a test that fails without it.

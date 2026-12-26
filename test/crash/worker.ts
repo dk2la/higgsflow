@@ -1,13 +1,13 @@
 import { writeSync } from 'node:fs'
 import { openCore, type Core } from '../../src/core'
 import type { Asked } from '../../src/core/run'
-import type { Actor, Change, Snapshot } from '../../src/shared/changes'
+import { stepsOf, type Actor, type Change, type Snapshot } from '../../src/shared/changes'
 import type { ActivityEntry } from '../../src/core/activity'
 
 /** What the process that gets killed tells the test, one JSON object per line. */
 export type Report =
   | { kind: 'opening' }
-  | { kind: 'opened'; snapshot: Snapshot; newest: ActivityEntry | null; entries: number }
+  | { kind: 'opened'; snapshot: Snapshot; activity: ActivityEntry[] }
   | { kind: 'changed'; change: Change }
   | { kind: 'failed'; reason: string }
 
@@ -35,13 +35,15 @@ const place = () => ({ x: Math.random() * 1000, y: Math.random() * 1000 })
 
 /** Any change, most of them to several rows. */
 async function change(core: Core): Promise<Change> {
-  const { projects, nodes, modelGroups } = (await core.snapshot()).rows
+  const { rows: { projects, nodes, modelGroups }, steps } = await core.snapshot()
   const project = projects[0]
   const asked = (): Asked[] => {
     if (!project) return [{ action: 'create_project', input: { name: 'Crash test' } }]
     const chance = Math.random()
     if (chance < 0.1) return [{ action: 'create_model_group', input: { name: text() } }]
     if (chance < 0.2 && modelGroups.length > 5) return [{ action: 'delete_model_group', input: { id: pick(modelGroups).id } }]
+    // Typing, which joins the entry before it if that is of the same field.
+    if (chance < 0.35 && nodes.length) return [{ action: 'write_text', input: { id: nodes[0]!.id, text: text() } }]
     if (nodes.length < 6 || (chance < 0.6 && nodes.length < 40)) {
       const [from, to] = [uuid(), uuid()]
       return [
@@ -55,7 +57,12 @@ async function change(core: Core): Promise<Change> {
     // With their Links.
     return [{ action: 'delete_nodes', input: { ids: [...new Set([pick(nodes).id, pick(nodes).id, pick(nodes).id])] } }]
   }
-  const outcome = await core.runTogether(ACTOR, asked())
+  const scope = Math.random() < 0.7 && project ? project.id : null
+  const { undo, redo } = stepsOf(steps, scope)
+  const turn = Math.random()
+  const outcome = redo && turn < 0.35 ? await core.redo(ACTOR, scope)
+    : undo && turn < 0.5 ? await core.undo(ACTOR, scope)
+    : await core.runTogether(ACTOR, asked())
   if (!outcome.ok) throw new Error(outcome.reason)
   return outcome.change
 }
@@ -68,7 +75,7 @@ try {
   const core = await openCore(process.argv[2]!)
   const snapshot = await core.snapshot()
   const activity = await core.activity(snapshot.revision + 1)
-  report({ kind: 'opened', snapshot, newest: activity[0] ?? null, entries: activity.length })
+  report({ kind: 'opened', snapshot, activity })
   for (;;) report({ kind: 'changed', change: await change(core) })
 } catch (error) {
   report({ kind: 'failed', reason: error instanceof Error ? `${error.message} ${String(error.cause ?? '')}` : String(error) })
