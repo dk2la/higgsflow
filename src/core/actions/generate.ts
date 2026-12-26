@@ -1,0 +1,32 @@
+import { z } from 'zod'
+import { fingerprint, fullText, problems, runParams } from '../../shared/board'
+import { Refusal } from '../refusal'
+import { defineAction } from './action'
+import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
+
+export const generate = defineAction({
+  name: 'generate',
+  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. Returns the id of the Run at once; the Results arrive later.',
+  input: z.strictObject({ id: nodeId }),
+  async run({ input, rows, models, credits, now }) {
+    const { node, board } = await nodeOnBoard(rows, input.id)
+    const { projectId } = node
+    if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
+    if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
+      throw new Refusal(`"${nameOf(node)}" is already generating.`)
+    }
+    const model = await modelOf(models, node)
+    const found = problems(board, node, model)
+    if (found.length) throw new Refusal(found)
+
+    // Everything is fixed now: the user may go on editing while it runs.
+    const settings = runParams(board, node, model)
+    const id = crypto.randomUUID()
+    await rows.insert('runs', {
+      id, projectId, nodeId: node.id, state: 'running', kind: model.kind, name: node.name, prompt: fullText(board, node),
+      modelId: model.id, modelName: model.name, settings, credits: credits(model.kind, settings),
+      madeFrom: fingerprint(board, node, model), count: node.variants, startedAt: now, position: await rows.nextPosition(),
+    })
+    return { summary: `generate ${nameOf(node)}`, result: { id } }
+  },
+})

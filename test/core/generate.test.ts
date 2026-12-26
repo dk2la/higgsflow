@@ -1,0 +1,138 @@
+import { expect, it, vi } from 'vitest'
+import { isOutdated } from '../../src/shared/board'
+import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
+import { AGENT, accepted, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+
+const model = (id: string) => SAMPLE_MODELS.find((each) => each.id === id)!
+
+it('brings Results that remember how they were made, and are Outdated as before after opening again', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  const style = await film.add('text', 'Style', 'rain')
+  const anna = await film.add('image', 'Anna', 'red coat')
+  const max = await film.add('image', 'Max', 'beard')
+  for (const to of [anna, max]) await film.act('link', { from: style, to })
+  await film.act('change_setting', { id: anna, name: 'aspect_ratio', value: '16:9' })
+  await film.act('change_variants', { id: anna, variants: 2 })
+  await film.act('generate', { id: anna })
+  await film.act('generate', { id: max })
+  // Changed while it runs: the Results are made from what was there when Generate was pressed.
+  await film.act('write_text', { id: anna, text: 'blue coat' })
+  fake.finish('Anna', 'one')
+  fake.finish('Anna', 'two')
+  fake.finish('Max')
+  await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new', 'Max: new'])
+  await expect.poll(async () => (await core.snapshot()).rows.runs.map((run) => run.state)).toEqual(['done', 'done'])
+  const before = await core.snapshot()
+  await core.close()
+
+  const again = await openTestCore(folder)
+  expect(await again.snapshot()).toEqual(before)
+  const board = await film.board(again)
+  const settings = { prompt: 'rain\n\nred coat', aspect_ratio: '16:9', resolution: '1k', quality: 'low', image_references: [] }
+  for (const [index, picture] of ['one', 'two'].entries()) {
+    const result = board.results[index]!
+    expect(result).toMatchObject({
+      nodeId: anna, kind: 'image', origin: 'generated', prompt: 'rain\n\nred coat', modelId: 'gpt_image_2_5', modelName: 'GPT Image 2.5',
+      settings, credits: 2, seed: 7,
+    })
+    expect(await again.picture(result.pictureId!)).toBe(`data:image/png,${picture}`)
+  }
+  const outdated = (id: string) => isOutdated(board, board.nodes.find((node) => node.id === id)!, model('gpt_image_2_5'))
+  expect([outdated(anna), outdated(max)]).toEqual([true, false])
+})
+
+it('puts Results where they were started from while Runs overlap', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const [film, other] = [await newProject(core), await newProject(core, 'Other')]
+  await film.act('generate', { id: await film.add('image', 'Anna', 'a') })
+  await other.act('generate', { id: await other.add('image', 'Max', 'b') })
+  const clip = await film.add('video', 'Clip', 'c')
+  await film.act('generate', { id: clip })
+  await core.useProject(other.id)
+  fake.finish('Clip')
+  await expect.poll(() => film.results()).toEqual(['Clip: new'])
+  fake.finish('Max')
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Clip: new', 'Anna: new'])
+  await expect.poll(() => other.results()).toEqual(['Max: new'])
+  expect((await film.board()).results[0]!.nodeId).toBe(clip)
+})
+
+it('moves a Result to the Trash when its Node was deleted meanwhile', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'a')
+  await film.act('generate', { id: anna })
+  await film.act('delete_nodes', { ids: [anna] })
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: trashed'])
+})
+
+it('records who asked for the Results', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  await accepted(core, 'generate', { id: await film.add('image', 'Anna', 'a') }, AGENT)
+  fake.finish('Anna')
+  await expect.poll(async () => (await core.activity(3)).map(({ projectId, actor, actions, summary }) => [projectId, actor, actions, summary])).toEqual([
+    [film.id, AGENT, ['receive_result'], 'finish generating Anna'],
+    [film.id, AGENT, ['receive_result'], 'receive a Result of Anna'],
+    [film.id, AGENT, ['generate'], 'generate Anna'],
+  ])
+})
+
+it('refuses with the reasons the Board shows', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const style = await film.add('text', 'Style', 'x')
+  const anna = await film.add('image', 'Anna')
+  const scene = await film.add('video', 'Scene', '', 'kling3_0')
+  await film.act('link', { from: anna, to: scene, port: 'start_image' })
+  expect(await core.run(USER, 'generate', { id: scene })).toEqual({
+    ok: false,
+    reason: 'Keep a result in "Anna" first. Write a prompt or link a text.',
+    reasons: ['Keep a result in "Anna" first.', 'Write a prompt or link a text.'],
+  })
+  expect(await refused(core, 'generate', { id: style })).toBe('A Text Node cannot generate. Link it to a Node that can.')
+  await film.act('write_text', { id: anna, text: 'red coat' })
+  await film.act('generate', { id: anna })
+  expect(await refused(core, 'generate', { id: anna })).toBe('"Anna" is already generating.')
+  expect(fake.orders()).toHaveLength(1)
+})
+
+it('lets a Node generate again after a Result did not arrive, and keeps the ones that did', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'a')
+  await film.act('change_variants', { id: anna, variants: 2 })
+  await film.act('generate', { id: anna })
+  fake.fail('Anna')
+  fake.finish('Anna')
+  await expect.poll(async () => (await core.snapshot()).rows.runs[0]!.state).toBe('failed')
+  expect(await film.results()).toEqual(['Anna: new'])
+  await film.act('generate', { id: anna })
+  expect(logged).toHaveBeenCalledOnce()
+  logged.mockRestore()
+})
+
+it('closes while something is generating, and the Node can generate again after opening', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'a')
+  await film.act('generate', { id: anna })
+  await core.close()
+  fake.finish('Anna')
+  const again = await openTestCore(folder, { generator: fake.generator })
+  expect(await film.results(again)).toEqual([])
+  await accepted(again, 'generate', { id: anna })
+})

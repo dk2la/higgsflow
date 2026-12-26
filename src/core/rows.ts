@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows, Snapshot, Table } from '../shared/changes'
-import { TABLES } from './tables'
+import { ALL_TABLES, TABLES } from './tables'
 
 /** A row as it was before the Action and as it is after it. `null` where there was or is none. */
 export type RowChange = { [T in Table]: { table: T; id: string; before: Rows[T] | null; after: Rows[T] | null } }[Table]
@@ -21,9 +22,9 @@ export class RowStore {
     this.#sql = sql
   }
 
-  /** What was written, in the order the rows were first touched. */
+  /** What is different now, in the order the rows were first touched. */
   get changes(): RowChange[] {
-    return [...this.#changes.values()]
+    return [...this.#changes.values()].filter(({ before, after }) => !isDeepStrictEqual(before, after))
   }
 
   async get<T extends Table>(table: T, id: string): Promise<Rows[T] | null> {
@@ -31,8 +32,19 @@ export class RowStore {
     return rows[0] ?? null
   }
 
-  async all<T extends Table>(table: T): Promise<Rows[T][]> {
-    return (await this.#sql.query<Rows[T]>(`SELECT ${selected(table)} FROM ${TABLES[table].name} ORDER BY position, id`)).rows
+  /** In order. `where` gives values that fields must have. */
+  async all<T extends Table>(table: T, where: Partial<Rows[T]> = {}): Promise<Rows[T][]> {
+    const fields = Object.keys(where)
+    const conditions = fields.map((field, index) => `${columnsOf(table)[field]} = $${index + 1}`)
+    return (await this.#sql.query<Rows[T]>(
+      `SELECT ${selected(table)} FROM ${TABLES[table].name} ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''} ORDER BY position, id`,
+      Object.values(where),
+    )).rows
+  }
+
+  /** Higher than every one before it, also than those of rows that are gone. */
+  async nextPosition(): Promise<number> {
+    return (await this.#sql.query<{ position: number }>(`SELECT nextval('positions') AS position`)).rows[0]!.position
   }
 
   async insert<T extends Table>(table: T, row: Rows[T]): Promise<void> {
@@ -81,6 +93,10 @@ export class RowStore {
 
 export async function readSnapshot(sql: Transaction): Promise<Snapshot> {
   const rows = new RowStore(sql)
-  const { revision } = (await sql.query<{ revision: number }>('SELECT revision FROM app_state')).rows[0]!
-  return { revision, rows: { modelGroups: await rows.all('modelGroups') } }
+  const state = (await sql.query<{ revision: number; lastProjectId: string | null }>(
+    'SELECT revision, last_project_id AS "lastProjectId" FROM app_state',
+  )).rows[0]!
+  const read: Partial<Record<Table, unknown>> = {}
+  for (const table of ALL_TABLES) read[table] = await rows.all(table)
+  return { ...state, rows: read as Snapshot['rows'] }
 }

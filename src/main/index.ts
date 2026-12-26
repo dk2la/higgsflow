@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { openCore, type Core } from '../core'
+import { fakeGenerator } from './fakeGenerator'
 import { getModel, listModels } from './higgsfield'
 import { connectWindow } from './windowConnection'
 
@@ -48,7 +49,10 @@ function closeBeforeQuitting(opening: Promise<Core>): void {
 }
 
 void app.whenReady().then(() => {
-  const opening = openCore(join(app.getPath('userData'), 'data'))
+  const opening = openCore(join(app.getPath('userData'), 'data'), {
+    models: { list: listModels, get: getModel },
+    generator: fakeGenerator,
+  })
   connectWindow(opening)
   closeBeforeQuitting(opening)
   // Lets a test act as somebody other than the user of the window.
