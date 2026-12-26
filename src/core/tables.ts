@@ -1,6 +1,9 @@
 import type { Rows, Table } from '../shared/changes'
 
-/** Where each table and field is kept in the database. Rows are read ordered by `position`, then `id`. */
+/**
+ * Where each table and field is kept in the database. Rows are read ordered by `position`, then `id`.
+ * Not here: `projects.folder`, which only `files.ts` writes. Undo puts whole rows back, and may not move a Project's files.
+ */
 export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[T] & string, string> } } = {
   projects: { name: 'projects', columns: { id: 'id', name: 'name', position: 'position' } },
   nodes: {
@@ -30,7 +33,7 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     name: 'results',
     columns: {
       id: 'id', projectId: 'project_id', nodeId: 'node_id', runId: 'run_id', kind: 'kind', status: 'status', origin: 'origin',
-      name: 'name', pictureId: 'picture_id', seed: 'seed', prompt: 'prompt', modelId: 'model_id', modelName: 'model_name',
+      name: 'name', file: 'file', seed: 'seed', prompt: 'prompt', modelId: 'model_id', modelName: 'model_name',
       settings: 'settings', credits: 'credits', madeFrom: 'made_from', createdAt: 'created_at', position: 'position',
     },
   },

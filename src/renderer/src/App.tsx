@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { Check, Command, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
+import { Check, Command, FolderOpen, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { creditsUsed, shownSettings } from '../../shared/runs'
@@ -12,6 +12,7 @@ import { addProject, openProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { useCopy, useMaybeProject, useModels, useProject, useProjects } from './copy'
+import { showInFinder, useFileChecks } from './files'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 
@@ -93,6 +94,7 @@ function Viewer() {
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
           <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
+          {result.file && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen />Show in Finder</button>}
           <button className="secondary" style={{ marginLeft: 'auto' }} autoFocus onClick={close}><X />Close</button>
         </div>
       </div>
@@ -118,6 +120,7 @@ function Shortcuts() {
 
 function Work() {
   const project = useProject()
+  useFileChecks()
   const source = useCopy((copy) => copy.models)
   const models = useModels().length
   const spent = creditsUsed(project.runs, project.results)
@@ -128,6 +131,7 @@ function Work() {
         <main className="work">
           <div className="topbar">
             <ProjectName key={project.id} id={project.id} name={project.name} />
+            <button className="icon" title="Show project in Finder" onClick={() => void showInFinder({ projectId: project.id })}><FolderOpen /></button>
             <div className="status">
               <span className="demo">Prototype: results and prices are fake</span>
               <span>{source === 'reading' ? SOURCE.reading : `${models} ${SOURCE[source]}`}</span>

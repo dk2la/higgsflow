@@ -6,6 +6,7 @@ import { addNode, duplicateNode, removeNodes } from './actions/nodes'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { currentProject } from './copy'
+import { showInFinder } from './files'
 import { useView, type Panel } from './view'
 
 export interface Command {
@@ -105,6 +106,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
       name: 'Trash the outlined result', group: 'Selected node', keys: 'x',
       ...(undecided && { run: () => void setStatus(undecided.id, 'trashed') }),
     },
+    {
+      name: 'Show the outlined result in Finder', group: 'Selected node',
+      ...(undecided?.file && { run: () => void showInFinder({ resultId: undecided.id }) }),
+    },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {
       name: 'Delete', group: 'Selected node', keys: 'backspace', elsewhere: true,
@@ -116,6 +121,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
+    { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }
