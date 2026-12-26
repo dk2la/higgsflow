@@ -43,7 +43,7 @@ async function launch() {
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  await page.waitForSelector('.react-flow__node')
+  await page.waitForSelector('.react-flow__node', { timeout: 30_000 }) // a busy computer takes long to create a database
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
@@ -87,7 +87,7 @@ afterEach(async ({ task }) => {
 afterAll(async () => {
   await app?.close()
   if (profile) await rm(profile, { recursive: true, force: true })
-})
+}, 30_000)
 
 it('shows the example with all its links', async () => {
   expect(await page.locator('.react-flow__node').count()).toBe(5)
@@ -416,6 +416,46 @@ it('remembers everything after a restart, also text typed just before quitting',
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('Named while quitting')
   expect(await prototypeStorage()).toBe(PROTOTYPE)
+}, 90_000)
+
+it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
+  const id = '00000000-0000-4000-8000-000000000083'
+  const used = async () => Number.parseFloat((await page.locator('.status').getByText(/credits? used/).textContent())!)
+  await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
+  await asAgent('write_text', { id, text: 'A tram in the rain' })
+  const clip = card('Clip')
+  await clip.getByRole('button', { name: /Generate/ }).waitFor()
+  const before = await used()
+  const price = Number.parseFloat((await clip.getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
+  await clip.getByRole('button', { name: /Generate/ }).click()
+  await clip.locator('.waiting').waitFor()
+  await app.close() // long before a fake video is ready
+  await launch()
+  await clip.getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
+  expect(await clip.locator('.waiting').count()).toBe(0)
+  expect(await used()).toBe(before + price)
+  await shot('15-interrupted')
+
+  await clip.getByRole('button', { name: /Generate/ }).click()
+  await clip.locator('.result').waitFor({ timeout: 10_000 })
+  expect(await clip.getByText('Interrupted').count()).toBe(0)
+  await app.close()
+  await launch()
+  const outdated = await card('Scene 1').getByText('Outdated').count()
+  expect(outdated).toBe(1)
+  expect(await clip.getByText('Outdated').count()).toBe(0)
+  await clip.getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'Clip' })
+  expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
+  const facts = await viewer.locator('.facts > div').allInnerTexts()
+  expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${price} credits`)
+  await shot('16-details')
+
+  await viewer.getByRole('button', { name: 'Trash' }).click()
+  await asAgent('delete_nodes', { ids: [id] })
+  await clip.waitFor({ state: 'detached' })
+  expect(await used()).toBe(before + 2 * price)
 }, 90_000)
 
 it('brings the open window forward when started again, and leaves the database to it', async () => {

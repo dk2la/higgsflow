@@ -193,4 +193,8 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .viewer .card { display: flex; flex-direction: column; gap: 12px; width: min(760px, 100%); max-height: 100%; padding: 14px; overflow-y: auto; }
 .viewer img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
 .viewer .prompt { white-space: pre-wrap; color: var(--muted); user-select: text; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; user-select: text; }
+.facts div { display: flex; gap: 6px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }

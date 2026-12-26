@@ -3,6 +3,7 @@ import { ChevronRight, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
 import { inputPorts } from '../../../shared/ports'
+import { unfinished } from '../../../shared/runs'
 import type { BoardNode, Model, Param } from '../../../shared/types'
 import { fakeCredits } from '../../../shared/fake'
 import { generate, waitingFor } from '../actions/generate'
@@ -53,6 +54,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const project = useProject()
   const waiting = waitingFor(project, node.id)
   const running = waiting !== null
+  const ended = unfinished(project.runs, project.results, node.id)
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const picture = useRef<HTMLInputElement>(null)
@@ -90,6 +92,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
         </button>
       )}
       <Problems reasons={errors} />
+      {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>

@@ -1,4 +1,4 @@
-import { Check, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Check, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import { setStatus } from '../actions/results'
@@ -30,6 +30,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       {kept && <span className="badge" title="Asset"><Check /></span>}
       <div className="tools">
         {children}
+        {!result.pictureId && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
         {result.status === 'trashed' ? (
           <button className="icon" title="Restore" onClick={() => void setStatus(result.id, 'new')}><RotateCcw /></button>
         ) : (

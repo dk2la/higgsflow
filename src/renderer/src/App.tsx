@@ -1,6 +1,8 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import { Check, Command, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
+import type { Rows } from '../../shared/changes'
+import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
@@ -51,6 +53,23 @@ function Sidebar() {
 const close = () => useView.setState({ viewing: null })
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
+const credits = (amount: number) => `${amount} ${amount === 1 ? 'credit' : 'credits'}`
+
+/** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
+function Details({ result }: { result: Rows['results'] }) {
+  const facts: [name: string, value: string][] = [
+    ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
+    ...shownSettings(result.settings),
+    ...(result.origin === 'generated' ? [['used', credits(result.credits)] as [string, string]] : []),
+  ]
+  return (
+    <>
+      {result.prompt && <p className="prompt">{result.prompt}</p>}
+      {facts.length > 0 && <dl className="facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
+    </>
+  )
+}
+
 function Viewer() {
   const id = useView((state) => state.viewing)
   const result = useProject().results.find((each) => each.id === id)
@@ -70,12 +89,11 @@ function Viewer() {
     <div className="viewer" role="dialog" aria-label={result.name} onClick={(event) => event.target === event.currentTarget && close()}>
       <div className="card floating">
         <Media result={result} />
-        {result.prompt && <p className="prompt">{result.prompt}</p>}
+        <Details result={result} />
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
           <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
-          <span style={{ marginInline: 'auto', alignSelf: 'center', color: 'var(--muted)' }}>{result.modelName}</span>
-          <button className="secondary" autoFocus onClick={close}><X />Close</button>
+          <button className="secondary" style={{ marginLeft: 'auto' }} autoFocus onClick={close}><X />Close</button>
         </div>
       </div>
     </div>
@@ -102,7 +120,7 @@ function Work() {
   const project = useProject()
   const source = useCopy((copy) => copy.models)
   const models = useModels().length
-  const spent = project.results.reduce((sum, result) => sum + result.credits, 0)
+  const spent = creditsUsed(project.runs, project.results)
   return (
     <ReactFlowProvider>
       <div className="app">
@@ -113,7 +131,7 @@ function Work() {
             <div className="status">
               <span className="demo">Prototype: results and prices are fake</span>
               <span>{source === 'reading' ? SOURCE.reading : `${models} ${SOURCE[source]}`}</span>
-              <span>{spent} {spent === 1 ? 'credit' : 'credits'} used</span>
+              <span>{credits(spent)} used</span>
             </div>
           </div>
           <Board key={project.id} />
