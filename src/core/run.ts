@@ -1,9 +1,9 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction } from './actions'
-import { checkInput } from './actions/action'
+import { checkInput, type Action } from './actions/action'
+import { folderOf, type Files, type Staged } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
-import { Pictures } from './pictures'
 import { failedOutcome, Refusal } from './refusal'
 import { save, type Surroundings } from './save'
 
@@ -11,6 +11,30 @@ import { save, type Surroundings } from './save'
 export interface Asked {
   action: string
   input: unknown
+}
+
+/** An Action that may be tried: its input was checked, and the files it adds are staged. */
+export interface Prepared {
+  action: Action
+  input: unknown
+  staged: Staged[]
+}
+
+/** Everything that has to be done before the transaction, or why the Actions are refused. */
+export async function prepare(files: Files, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
+  const prepared: Prepared[] = []
+  try {
+    if (!asked.length) throw new Refusal('Give at least one Action.')
+    for (const { action: name, input } of asked) {
+      const action = findAction(name)
+      prepared.push({ action, input: checkInput(action, input), staged: [] })
+    }
+    for (const each of prepared) if (each.action.stage) each.staged = await each.action.stage(each.input, files)
+    return prepared
+  } catch (error) {
+    await files.discard(prepared.flatMap(({ staged }) => staged))
+    return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', ')) }
+  }
 }
 
 export interface Attempt {
@@ -24,37 +48,36 @@ export interface Attempt {
  * Throws `ModelNeeded` if one needs a description that is neither known nor among the `unavailable` ones.
  */
 export async function runActions(
-  surroundings: Surroundings & { generator: Generator }, actor: Actor, asked: Asked[], unavailable: ReadonlySet<string>,
+  surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], unavailable: ReadonlySet<string>,
 ): Promise<Attempt> {
+  const { files } = surroundings
   try {
-    if (!asked.length) throw new Refusal('Give at least one Action.')
-    const checked = asked.map(({ action: name, input }) => {
-      const action = findAction(name)
-      return { action, input: checkInput(action, input) }
-    })
     const { change, result } = await save(surroundings, actor, async (rows, sql) => {
       const models = new KnownModels(rows, unavailable)
       const summaries: string[] = []
       const results: unknown[] = []
       let field: string | undefined
-      for (const { action, input } of checked) {
+      for (const { action, input, staged } of asked) {
         const done = await action.run({
-          input, rows, models, pictures: new Pictures(sql), credits: surroundings.generator.credits, now: surroundings.now(),
+          input, rows, models, staged, credits: surroundings.generator.credits, now: surroundings.now(),
+          place: (each, projectId, named) => files.place(sql, each, projectId, named),
+          isMissing: async (result) => files.isMissing(await folderOf(sql, result.projectId), result),
         })
         summaries.push(done.summary)
         results.push(done.result)
         field = done.field
       }
       return {
-        actions: checked.map(({ action }) => action.name), summary: together(summaries),
-        undoable: checked.every(({ action }) => action.undoable !== false), ...(checked.length === 1 && { field }),
+        actions: asked.map(({ action }) => action.name), summary: together(summaries),
+        undoable: asked.every(({ action }) => action.undoable !== false), ...(asked.length === 1 && { field }),
         result: { results, wanted: models.wanted },
       }
     })
     return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
   } catch (error) {
+    await files.takeBack(asked.flatMap(({ staged }) => staged))
     if (error instanceof ModelNeeded) throw error
-    return { outcome: failedOutcome(error, asked.map(({ action }) => action).join(', ')), wanted: [] }
+    return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', ')), wanted: [] }
   }
 }
 

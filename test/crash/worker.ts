@@ -1,4 +1,4 @@
-import { writeSync } from 'node:fs'
+import { writeFileSync, writeSync } from 'node:fs'
 import { openCore, type Core } from '../../src/core'
 import type { Asked } from '../../src/core/run'
 import { stepsOf, type Actor, type Change, type Snapshot } from '../../src/shared/changes'
@@ -7,7 +7,7 @@ import type { ActivityEntry } from '../../src/core/activity'
 /** What the process that gets killed tells the test, one JSON object per line. */
 export type Report =
   | { kind: 'opening' }
-  | { kind: 'opened'; snapshot: Snapshot; activity: ActivityEntry[] }
+  | { kind: 'opened'; snapshot: Snapshot; activity: ActivityEntry[]; missing: string[] }
   | { kind: 'changed'; change: Change }
   | { kind: 'failed'; reason: string }
 
@@ -33,6 +33,9 @@ const uuid = () => crypto.randomUUID()
 const text = () => `${uuid()} `.repeat(Math.ceil(Math.random() * 200))
 const place = () => ({ x: Math.random() * 1000, y: Math.random() * 1000 })
 
+/** Beside the data folder, which has to stay empty until the core writes to it. Large enough for a kill to land in the copying. */
+const picture = `${process.argv[2]}.png`
+
 /** Any change, most of them to several rows. */
 async function change(core: Core): Promise<Change> {
   const { rows: { projects, nodes, modelGroups }, steps } = await core.snapshot()
@@ -53,6 +56,11 @@ async function change(core: Core): Promise<Change> {
         { action: 'link', input: { from, to } },
       ]
     }
+    const images = nodes.filter((node) => node.kind === 'image')
+    if (chance < 0.7 && images.length) {
+      const nodeId = pick(images).id
+      return [{ action: 'add_picture', input: { nodeId, path: picture } }]
+    }
     if (chance < 0.8) return [{ action: 'move_nodes', input: { nodes: nodes.map(({ id }) => ({ id, ...place() })) } }]
     // With their Links.
     return [{ action: 'delete_nodes', input: { ids: [...new Set([pick(nodes).id, pick(nodes).id, pick(nodes).id])] } }]
@@ -71,11 +79,13 @@ async function change(core: Core): Promise<Change> {
 process.stdin.on('close', () => process.exit()).resume()
 
 try {
+  writeFileSync(picture, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(2_000_000)]))
   report({ kind: 'opening' })
   const core = await openCore(process.argv[2]!)
   const snapshot = await core.snapshot()
+  const missing = (await Promise.all(snapshot.rows.projects.map(({ id }) => core.missingFiles(id)))).flat()
   const activity = await core.activity(snapshot.revision + 1)
-  report({ kind: 'opened', snapshot, activity })
+  report({ kind: 'opened', snapshot, activity, missing })
   for (;;) report({ kind: 'changed', change: await change(core) })
 } catch (error) {
   report({ kind: 'failed', reason: error instanceof Error ? `${error.message} ${String(error.cause ?? '')}` : String(error) })

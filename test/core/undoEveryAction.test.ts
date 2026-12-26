@@ -1,10 +1,8 @@
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { accepted, newDataFolder, openTestCore, testGenerator } from './helper'
+import { accepted, newDataFolder, openTestCore, pictureFile, testGenerator } from './helper'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
-
-const PICTURE = 'data:image/png,own'
 type Full = Awaited<ReturnType<typeof fullProject>>
 
 /** For every Action, what to do with it. A new Action needs a case here. */
@@ -24,7 +22,7 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   unlink: ({ link }) => ({ ids: [link] }),
   put_in_port: ({ scene, second }) => ({ nodeId: scene, resultId: second, port: 'start_image' }),
   take_out_of_port: ({ scene, portrait }) => ({ nodeId: scene, resultId: portrait, port: 'end_image' }),
-  add_picture: ({ scene }) => ({ nodeId: scene, port: 'start_image', name: 'own.png', src: PICTURE }),
+  add_picture: async ({ scene }) => ({ nodeId: scene, port: 'start_image', path: await pictureFile('own.png') }),
   keep_result: async ({ film, portrait }) => { await film.act('trash_result', { id: portrait }); return { id: portrait } },
   trash_result: ({ portrait }) => ({ id: portrait }),
   restore_result: ({ portrait }) => ({ id: portrait }),

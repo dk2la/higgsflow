@@ -3,7 +3,8 @@ import type { Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import type { Actor, Outcome } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_PICTURE, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, type SnapshotAnswer,
+  CORE_CHANGE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
+  type SnapshotAnswer,
 } from '../shared/connection'
 
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
@@ -12,7 +13,15 @@ const failure = (error: unknown) => ({ ok: false as const, reason: error instanc
 export function connectWindow(opening: Promise<Core>): void {
   const asUser = (work: (core: Core, user: Actor) => Promise<Outcome>): Promise<Outcome> =>
     opening.then((core) => work(core, { kind: 'user' })).catch(failure)
-  ipcMain.handle(CORE_RUN, (_event, asked: AskedAction[]) => asUser((core, user) => core.runTogether(user, asked)))
+  // A file that is added can be read through the media protocol, so the page may not name one the user did not give it.
+  const chosen = new Set<string>()
+  ipcMain.on(FILES_CHOSEN, (_event, path: string) => { chosen.add(path) })
+  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]) => asUser(async (core, user) => {
+    for (const { action, input } of asked) {
+      if (action === 'add_picture' && !chosen.has(input.path)) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
+    }
+    return core.runTogether(user, asked)
+  }))
   ipcMain.handle(CORE_UNDO, (_event, projectId: string | null, seen: number) => asUser((core, user) => core.undo(user, projectId, seen)))
   ipcMain.handle(CORE_REDO, (_event, projectId: string | null) => asUser((core, user) => core.redo(user, projectId)))
   ipcMain.handle(CORE_SNAPSHOT, async (): Promise<SnapshotAnswer> => {
@@ -22,7 +31,7 @@ export function connectWindow(opening: Promise<Core>): void {
       return failure(error)
     }
   })
-  ipcMain.handle(CORE_PICTURE, async (_event, id: unknown) => (await opening).picture(String(id)))
+  ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
   // Not worth a message if it fails: the next start then opens another Project.
   ipcMain.on(CORE_USE_PROJECT, (_event, id: unknown) => {

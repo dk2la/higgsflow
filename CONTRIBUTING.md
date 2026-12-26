@@ -88,5 +88,7 @@ data folder it kept.
   Credits or creates, imports or deletes a Project says `undoable: false`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
+- `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
+  folders of its own in place of the user's data and `~/HiggsFlow`, and refuses to start without them.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.**

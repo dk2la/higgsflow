@@ -63,8 +63,9 @@ export interface Result {
   status: 'new' | 'kept' | 'trashed'
   origin: 'generated' | 'file'
   name: string
-  /** The picture to show, read with `picture` of the core. Missing for 3D, which is drawn from `seed`. */
-  pictureId: string | null
+  /** Where its file is in the Project's folder. The window asks for it by the id of the Result. */
+  file: string | null
+  /** 3D is drawn from it until there is a viewer. */
   seed: number
   prompt: string
   modelName: string | null

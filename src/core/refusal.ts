@@ -11,11 +11,12 @@ export class Refusal extends Error {
   }
 }
 
-const DISK_FULL = '53100'
+/** Said by the database and by the file system. */
+export const diskIsFull = (error: unknown): boolean => ['53100', 'ENOSPC'].includes(String((error as { code?: unknown } | null)?.code))
 
 /** What the user is told when saving failed, whatever the cause. */
 function notSaved(error: unknown): string {
-  if ((error as { code?: unknown } | null)?.code === DISK_FULL) {
+  if (diskIsFull(error)) {
     return 'The change was not saved because the disk is full. Free some space and try again.'
   }
   return 'The change was not saved because something went wrong. Try again, and restart HiggsFlow if it keeps happening.'

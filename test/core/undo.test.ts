@@ -1,7 +1,8 @@
+import { readFile, unlink } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { stepsOf } from '../../src/shared/changes'
-import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
+import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator, USER } from './helper'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 
 const reason = async (outcome: ReturnType<Core['undo']>) => { const done = await outcome; return done.ok ? 'done' : done.reason }
@@ -239,4 +240,33 @@ it('refuses an undo that would make a loop or fill a Port twice', async () => {
     { action: 'link', input: { from: y, to: scene, port: 'start_image' } }, { action: 'generate', input: { id: run } },
   ])).toMatchObject({ ok: true })
   expect(await reason(core.undo(USER, other.id))).toBe('Undoing "unlink X from Scene" would damage a later change, so nothing was done.')
+})
+
+it('keeps the file of an added picture for redo, and gives its name to no other Result meanwhile', async () => {
+  const fake = testGenerator()
+  const folder = await newDataFolder()
+  let core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.act('generate', { id: anna })
+  const own = await pictureFile('own.png')
+  const { id } = await film.act('add_picture', { nodeId: anna, path: own })
+  const path = (await core.fileOf(id))!
+  await undo(core, film.id)
+  expect(await core.fileOf(id)).toBeNull()
+  expect(await readFile(path)).toEqual(await readFile(own))
+  await redo(core, film.id)
+  expect(await core.fileOf(id)).toBe(path)
+  await undo(core, film.id)
+
+  // Deleted in Finder while undone. What arrives now must not turn up as the user's picture.
+  await unlink(path)
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  await core.close()
+  core = await openTestCore(folder)
+  await redo(core, film.id)
+  const files = (await film.board(core)).results.map((result) => [result.name, result.file])
+  expect(files).toEqual([['own.png', 'Anna.png'], ['Anna', 'Anna 2.png']])
+  expect(await core.missingFiles(film.id)).toEqual([id])
 })

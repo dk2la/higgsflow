@@ -5,7 +5,7 @@ videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliate
 
 **Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
 settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
-saved in a database on this Mac.
+saved in a database on this Mac, and their pictures and other media are normal files in `~/HiggsFlow`.
 
 ## Run it
 
@@ -35,6 +35,7 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
   picture file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
+- **Show in Finder** opens the folder with the file of a result, or of the whole project.
 - **Choose favourite models** under Model groups → Choose models.
 
 | Keys | |

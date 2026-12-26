@@ -122,8 +122,10 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   cpSync(folder, copy, { recursive: true, mode: constants.COPYFILE_FICLONE })
   const { opened } = await killed(copy, 'opened', 0)
   expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
-  const { snapshot, activity } = opened!
+  const { snapshot, activity, missing } = opened!
   checkActivity(snapshot, activity, copy)
+  // A kill can leave an unused file, but never a Result without one.
+  expect(missing, `Results without a file in ${copy}`).toEqual([])
   if (expected) {
     // The kill may have come after a change was saved and before it was confirmed. `checkActivity` has seen that it is whole.
     const unconfirmed = writing && snapshot.revision === expected.revision + 1

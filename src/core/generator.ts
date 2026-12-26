@@ -11,7 +11,7 @@ export interface Order {
 }
 
 export interface Made {
-  /** A data URL. `null` for 3D, which is drawn from `seed`. */
+  /** The file as a data URL, or `null` if there is none. */
   src: string | null
   seed: number
 }
