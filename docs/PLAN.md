@@ -29,7 +29,7 @@ and shortcuts.
 - PGlite in the main process holds Projects, Nodes, Links, Runs, Results and Model groups.
 - Media are normal files in `~/HiggsFlow/<project>/`. The app shows them through its own protocol, and
   "Show in Finder" opens them.
-- Everything that changes a Project becomes an Action in the main process, recorded with who did it. The
+- Everything that changes a Project or a Model group becomes an Action in the main process, recorded with who did it. The
   Board, shortcuts and `⌘K` call Actions and follow the changes that come back (ADR 0007).
 - Undo and redo of Actions; delete a Project (to the system Trash).
 - Export and import a Project as one file, since copying its folder does not copy the Board.

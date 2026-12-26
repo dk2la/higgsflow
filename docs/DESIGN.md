@@ -42,7 +42,7 @@ inside the app.
 
 ## Agents
 
-- HiggsFlow has its own MCP server. Everything the interface can do to a Project is an Action, and every
+- HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
   Action is open to Agents. A test fails when one is missing. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
 - Agents can also read: the Board, the Models with their settings, prices, and the pictures themselves, so

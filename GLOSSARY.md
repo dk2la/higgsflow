@@ -37,7 +37,7 @@ _Avoid_: stale, dirty
 ### Agents
 
 **Action**:
-One thing that can be done to a Project, such as adding a Node or keeping a Result. The interface and Agents use the same ones.
+One thing that can be done in the app, such as adding a Node, keeping a Result or filling a Model group. The interface and Agents use the same ones.
 _Avoid_: command, tool, operation
 
 **Agent**:
