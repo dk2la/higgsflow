@@ -1,6 +1,6 @@
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
 import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
@@ -22,10 +22,10 @@ export async function emptyFolder(): Promise<string> {
   return folder
 }
 
-/** A data folder as it is after the first start. It is removed when the test ends. */
+/** A data folder as it is after the first start, without backups. It is removed when the test ends. */
 export async function newDataFolder(): Promise<string> {
   const folder = await emptyFolder()
-  await cp(inject('template'), folder, { recursive: true })
+  await cp(inject('template'), folder, { recursive: true, filter: (path) => basename(path) !== 'backups' })
   return folder
 }
 

@@ -107,6 +107,8 @@ inside the app.
 - It is an Action with an entry in the Activity, but cannot be undone.
 - When the app crashes on the way, the next start settles it by itself: if the folder is in the Trash already, the Project is
   removed too, otherwise it stays whole.
+- Restoring a backup from before the deletion brings the Project back, but not its files: its Results are shown as missing.
+  The export in the Trash of the Mac has them.
 - Another Project opens afterwards. The last one can be deleted as well: the app then offers a new Project or an import.
 
 ## Models
@@ -132,6 +134,16 @@ inside the app.
 - When a change cannot be saved, the app says so. Nothing is changed while the disk is almost full (less than
   64 MB free), because the database could stop the whole app there.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
+- The app makes a backup of its database at start, and at most once an hour while something changes. It keeps the last
+  seven, in its own data folder. Work goes on meanwhile.
+- If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
+  before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
+  where the data is and leaves it alone. It never starts with an empty database while there are backups.
+- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. It does not hold
+  the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
+  there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
+- A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
+  as it was, and the earlier version still opens it.
 - One copy of the app runs at a time. Starting it again brings the open window forward.
 - Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
   by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays

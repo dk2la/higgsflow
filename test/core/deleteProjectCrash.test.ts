@@ -1,8 +1,10 @@
-import { cp, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { restoreBackup } from '../../src/core'
+import { backupsIn, damage, HOUR, problemOf } from './backupHelper'
 import { importedFrom, macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, emptyFolder, newProject, openTestCore } from './helper'
+import { accepted, AGENT, emptyFolder, newProject, NOON, openTestCore, pictureFile } from './helper'
 
 /**
  * What the disk holds when the app is killed at a moment of a deletion: the database is copied then, while a transaction may be
@@ -90,4 +92,63 @@ it('keeps a Project that was changed after its folder went to the Trash, because
   await rename(join(trash, 'Film'), join(trash, 'Film first'))
   await accepted(again, 'delete_project', { id: film.id })
   expect(await visible(join(trash, 'Film'))).toEqual(['Film.higgsflow'])
+})
+
+const complete = async (data: string) => (await backupsIn(data)).filter((name) => name !== 'unfinished')
+/** Damages the database and puts the newest backup in its place. */
+async function restoreNewest(data: string): Promise<void> {
+  await damage(join(data, 'database'))
+  await restoreBackup(data, (await problemOf(data)).backup!)
+}
+
+it('shows the Results as missing when a backup from before the deletion is restored', async () => {
+  const { core, data, files, trash, openAgain } = await macWithTrash()
+  const film = await newProject(core, 'Film')
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.picture(anna, 'a.png')
+  await core.close()
+  const second = await openAgain({ now: () => NOON + HOUR }) // makes the backup
+  await expect.poll(() => complete(data)).toHaveLength(2)
+  await accepted(second, 'delete_project', { id: film.id })
+  await second.close()
+
+  await restoreNewest(data)
+  const restored = await openAgain({ now: () => NOON + 2 * HOUR })
+  expect(await projectNames(restored)).toEqual(['Example: rainy city', 'Film'])
+  expect(await restored.missingFiles(film.id)).toHaveLength(1)
+  expect(await restored.folderOf(film.id)).toBeNull()
+  // It goes on like any other, without a new file taking the name of the missing one.
+  await film.board(restored)
+  await accepted(restored, 'add_picture', { nodeId: anna, path: await pictureFile('b.png') })
+  expect(await readdir(join(files, 'Film'))).toEqual(['Anna 2.png'])
+  expect(await restored.missingFiles(film.id)).toHaveLength(1)
+  // The export in the Trash still has everything.
+  const { id } = await importedFrom(restored, join(trash, 'Film', 'Film.higgsflow'))
+  expect(await restored.missingFiles(id)).toEqual([])
+})
+
+it('does not go on with a deletion that was under way when the restored backup was made', async () => {
+  let time = NOON
+  const mac = await macWithTrash({
+    now: () => time,
+    freeSpace: whileExporting(async () => {
+      time += HOUR
+      await accepted(mac.core, 'create_model_group', { name: 'Clips' }) // starts a backup
+      await expect.poll(() => complete(mac.data)).toHaveLength(2)
+    }),
+    moveToTrash: () => Promise.reject(new Error('no')),
+  })
+  const film = await newProject(mac.core, 'Film')
+  await film.picture(await film.add('image', 'Anna'), 'a.png')
+  await expect.poll(() => complete(mac.data)).toHaveLength(1)
+  expect((await mac.core.run(AGENT, 'delete_project', { id: film.id })).ok).toBe(false)
+  await mac.core.close()
+  // Now the user saves a file of their own under the name the export had.
+  const own = join(mac.files, 'Film', 'Film.higgsflow')
+  await writeFile(own, 'mine')
+
+  await restoreNewest(mac.data)
+  const restored = await openTestCore(mac.data)
+  expect(await projectNames(restored)).toContain('Film')
+  expect(await readFile(own, 'utf8')).toBe('mine')
 })
