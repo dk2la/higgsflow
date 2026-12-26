@@ -6,17 +6,20 @@ import { addNode, duplicateNode, removeNodes } from './actions/nodes'
 import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
+import { nextSteps, takeStep } from './actions/undo'
 import { currentProject } from './copy'
 import { showInFinder } from './files'
 import { useView, type Panel } from './view'
 
 export interface Command {
   name: string
-  group: 'Add a node' | 'Selected node' | 'Go to'
+  group: 'Add a node' | 'Selected node' | 'Changes' | 'Go to'
   /** As `pressed` in keys.ts writes them; two presses are separated by a space. */
   keys?: string
   /** Also works while the user is typing in a field. */
   whileTyping?: boolean
+  /** Also works while a list of values, such as a format, has the focus. There is no typing to undo in it. */
+  whileChoosing?: boolean
   /** Handled elsewhere, listed so that it can be found. */
   elsewhere?: boolean
   /** Missing when the command makes no sense now. */
@@ -75,6 +78,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
   const undecided = currentProject().results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
   const field = node && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"] textarea`)
   const selected = flow.getNodes().flatMap((each) => (each.selected ? each.id : []))
+  const steps = nextSteps()
   const toggle = (panel: Panel) => () => useView.setState({ panel: state.panel === panel ? null : panel })
   return [
     ...KINDS.map((kind): Command => ({
@@ -115,6 +119,14 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Delete', group: 'Selected node', keys: 'backspace', elsewhere: true,
       ...(selected.length > 0 && { run: () => void removeNodes(selected) }),
+    },
+    {
+      name: steps.undo ? `Undo: ${steps.undo.summary}` : 'Undo', group: 'Changes', keys: 'mod+z', whileChoosing: true,
+      ...(steps.undo && { run: () => void takeStep('undo') }),
+    },
+    {
+      name: steps.redo ? `Redo: ${steps.redo.summary}` : 'Redo', group: 'Changes', keys: 'mod+shift+z', whileChoosing: true,
+      ...(steps.redo && { run: () => void takeStep('redo') }),
     },
     { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
     { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },

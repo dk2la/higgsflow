@@ -39,9 +39,11 @@ export function findAction(name: string): Action {
 export interface ActionDescription {
   name: string
   description: string
+  /** Whether undo can take it back. */
+  undoable: boolean
   /** JSON Schema. */
   input: Record<string, unknown>
 }
 
 export const listActions = (): ActionDescription[] =>
-  ACTIONS.map(({ name, description, input }) => ({ name, description, input: z.toJSONSchema(input, { io: 'input' }) }))
+  ACTIONS.map(({ name, description, undoable, input }: Action) => ({ name, description, undoable: undoable !== false, input: z.toJSONSchema(input, { io: 'input' }) }))

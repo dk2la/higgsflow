@@ -1,10 +1,10 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { Core } from '../core'
 import type { AskedAction } from '../core/actions'
-import type { Outcome } from '../shared/changes'
+import type { Actor, Outcome } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_USE_PROJECT,
-  FILES_CHOSEN,
+  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
+  CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 
@@ -18,18 +18,18 @@ const WITH_PATH = new Set<string>(['add_picture', 'export_project', 'import_proj
  * `chosen` are the files the user gave it.
  */
 export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void {
+  const asUser = (work: (core: Core, user: Actor) => Promise<Outcome>): Promise<Outcome> =>
+    opening.then((core) => work(core, { kind: 'user' })).catch(failure)
   // What is added can be read through the media protocol, so the page may only name files the user gave it.
   ipcMain.on(FILES_CHOSEN, (_event, path: string) => { chosen.add(path) })
-  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]): Promise<Outcome> => {
-    try {
-      for (const { action, input } of asked) {
-        if (WITH_PATH.has(action) && !('path' in input && chosen.has(input.path))) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
-      }
-      return await (await opening).runTogether({ kind: 'user' }, asked)
-    } catch (error) {
-      return failure(error)
+  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]) => asUser(async (core, user) => {
+    for (const { action, input } of asked) {
+      if (WITH_PATH.has(action) && !('path' in input && chosen.has(input.path))) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
     }
-  })
+    return core.runTogether(user, asked)
+  }))
+  ipcMain.handle(CORE_UNDO, (_event, projectId: string | null, seen: number) => asUser((core, user) => core.undo(user, projectId, seen)))
+  ipcMain.handle(CORE_REDO, (_event, projectId: string | null) => asUser((core, user) => core.redo(user, projectId)))
   ipcMain.handle(CORE_SNAPSHOT, async (): Promise<SnapshotAnswer> => {
     try {
       return { ok: true, snapshot: await (await opening).snapshot() }

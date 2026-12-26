@@ -52,7 +52,7 @@ export function useCards(nodes: BoardNode[]) {
     setCards((current) => changes.applyTo(current))
   }, [saveMoves])
 
-  const select = useCallback((id: string) => setCards((current) => current.map((card) => ({ ...card, selected: card.id === id }))), [])
+  const select = useCallback((ids: string[]) => setCards((current) => current.map((card) => ({ ...card, selected: ids.includes(card.id) }))), [])
   return { cards, onNodesChange, saveMoves, select }
 }
 

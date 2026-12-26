@@ -2,9 +2,9 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
-  CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
-  type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
+  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
+  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING,
+  WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
@@ -15,6 +15,9 @@ const api = {
   quit: (): Promise<void> => ipcRenderer.invoke(APP_QUIT),
   /** Does several Actions as one. */
   run: (asked: AskedAction[]): Promise<Outcome> => ipcRenderer.invoke(CORE_RUN, asked),
+  /** `seen` is the id of the step that was named to the user. */
+  undo: (projectId: string | null, seen: number): Promise<Outcome> => ipcRenderer.invoke(CORE_UNDO, projectId, seen),
+  redo: (projectId: string | null): Promise<Outcome> => ipcRenderer.invoke(CORE_REDO, projectId),
   snapshot: async (): Promise<Snapshot> => {
     const answer: SnapshotAnswer = await ipcRenderer.invoke(CORE_SNAPSHOT)
     if (!answer.ok) throw new Error(answer.reason)
