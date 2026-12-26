@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
-import { openProject, updateGroup, useProject, useStore } from '../store'
+import { changeGroup } from '../core'
+import { openProject, useProject, useStore } from '../store'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { SearchList, type Section } from './SearchList'
 import { useDismiss } from './useDismiss'
@@ -93,9 +94,9 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   // Start with the kind the group already holds.
   const [kind, setKind] = useState<MediaKind | null>(() => models.find((model) => group.modelIds.includes(model.id))?.kind ?? null)
   const toggle = (id: string) =>
-    updateGroup(group.id, {
-      modelIds: group.modelIds.includes(id) ? group.modelIds.filter((other) => other !== id) : [...group.modelIds, id],
-    })
+    changeGroup(group.id, ({ modelIds }) => ({
+      modelIds: modelIds.includes(id) ? modelIds.filter((other) => other !== id) : [...modelIds, id],
+    }))
   const sections = MEDIA_KINDS.filter((each) => !kind || each === kind).map((each) => ({
     title: KIND_LABEL[each],
     items: models.filter((model) => model.kind === each).map((model) => ({

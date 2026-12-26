@@ -79,6 +79,17 @@ function Viewer() {
   )
 }
 
+function Notice() {
+  const notice = useStore((state) => state.notice)
+  if (!notice) return null
+  return (
+    <div className="notice floating" role="alert">
+      <span>{notice}</span>
+      <button className="icon" title="Dismiss" onClick={() => useStore.setState({ notice: null })}><X /></button>
+    </div>
+  )
+}
+
 function Shortcuts() {
   useShortcuts()
   return null
@@ -108,6 +119,7 @@ export function App() {
         <OpenPanel />
         <Viewer />
         <OpenDialog />
+        <Notice />
         <Shortcuts />
       </div>
     </ReactFlowProvider>

@@ -5,7 +5,7 @@ Each step ends with something to try. A step starts only after the one before it
 | Step | Status |
 |---|---|
 | 0. Clickable prototype | done, the user likes it |
-| 1. Projects that last | next |
+| 1. Projects that last | in progress |
 | 2. Agents | |
 | 3. Real images | |
 | 4. Real video: version 1 is done | |
