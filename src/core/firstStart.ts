@@ -1,4 +1,6 @@
+import type { Transaction } from '@electric-sql/pglite'
 import type { ModelGroup } from '../shared/types'
+import { addExample } from './example'
 import type { RowStore } from './rows'
 
 const GROUPS: ModelGroup[] = [
@@ -10,6 +12,7 @@ const GROUPS: ModelGroup[] = [
 ]
 
 /** What a new database holds. Nobody did this, so it is not in the Activity and cannot be undone. */
-export async function fillNewDatabase(rows: RowStore): Promise<void> {
+export async function fillNewDatabase(rows: RowStore, sql: Transaction): Promise<void> {
   for (const [position, group] of GROUPS.entries()) await rows.insert('modelGroups', { ...group, position })
+  await addExample(rows, sql)
 }

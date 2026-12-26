@@ -69,7 +69,7 @@ it('adds a Node at once and reads the description of its Model afterwards', asyn
   const higgsfield = testModels([veo()])
   const core = await openTestCore(undefined, { models: higgsfield.source })
   await core.refreshModels()
-  expect(higgsfield.asked).toEqual([])
+  expect(higgsfield.asked).not.toContain('veo3_1')
   const film = await newProject(core)
   const params = async () => (await core.snapshot()).rows.models.find((model) => model.id === 'veo3_1')!.params
   higgsfield.state.online = false
@@ -89,7 +89,7 @@ it('reads a description when an Action needs it, while others go on', async () =
   let answer = () => {}
   const get = higgsfield.source.get
   higgsfield.source.get = async (id) => {
-    await new Promise<void>((resolve) => { answer = resolve })
+    if (id === 'veo3_1') await new Promise<void>((resolve) => { answer = resolve })
     return get(id)
   }
   const core = await openTestCore(undefined, { models: higgsfield.source })
@@ -99,7 +99,7 @@ it('reads a description when an Action needs it, while others go on', async () =
   const chosen = film.act('choose_model', { id: scene, modelId: 'veo3_1', groupId: 'anime' })
   await film.act('write_text', { id: scene, text: 'rain' })
   expect((await film.node(scene)).text).toBe('rain')
-  await expect.poll(() => { answer(); return higgsfield.asked.length }).toBeGreaterThan(0)
+  await expect.poll(() => { answer(); return higgsfield.asked }).toContain('veo3_1')
   await chosen
   expect((await film.node(scene)).settings).toEqual({ aspect_ratio: '9:16' })
   // Reading a Model is nobody's Action.

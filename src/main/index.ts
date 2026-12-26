@@ -1,8 +1,9 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { openCore, type Core } from '../core'
 import { fakeGenerator } from './fakeGenerator'
 import { getModel, listModels } from './higgsfield'
+import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
@@ -24,6 +25,7 @@ function createWindow(): void {
   // The app is one page: nothing on it may navigate away or open windows.
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  saveBeforeClosing(window)
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) void window.loadURL(devServer)
@@ -73,8 +75,6 @@ function start(): void {
   closeBeforeQuitting(opening)
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: opening })
-  ipcMain.handle('models:list', () => listModels())
-  ipcMain.handle('models:get', (_event, id: unknown) => getModel(id))
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

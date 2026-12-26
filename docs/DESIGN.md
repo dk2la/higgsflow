@@ -88,12 +88,18 @@ inside the app.
   64 MB free), because the database could stop the whole app there.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
 - One copy of the app runs at a time. Starting it again brings the open window forward.
-- Text is saved after a short pause and on leaving the field, not letter by letter.
+- Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
+  by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays
+  in its field and is tried again.
+- Moving Nodes is one Action when they are let go, and does not come undone by a change arriving meanwhile.
+- The window only shows a copy of what is saved. A change appears on the Board once it is saved, whoever made it.
+- Why an Action was refused is shown on the Node it was about, otherwise above the Board.
+- Selection, zoom, open panels and dialogs, and searching are not saved. The app opens on the Project used last.
+- The example Project is made on the very first start only.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
   belong to one Project, because undo goes through one Project at a time.
 - An Action that asks for what is already so is accepted, but leaves no entry.
-- So far the window uses this for Model groups only. The app can already keep Projects this way, but the window still has
-  them in its own storage, as in the prototype, until the rest of [step 1](PLAN.md) is done.
+- Projects made in the prototype are still in its own storage, which is left as it is until they are imported.
 
 ## Look
 

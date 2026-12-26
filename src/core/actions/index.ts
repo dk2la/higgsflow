@@ -24,6 +24,9 @@ type Listed = (typeof ACTIONS)[number]
 /** What each Action accepts, by its name. */
 export type ActionInputs = { [Each in Listed as Each['name']]: z.input<Each['input']> }
 
+/** Actions to do, in the types of what each accepts. */
+export type AskedAction = { [Name in keyof ActionInputs]: { action: Name; input: ActionInputs[Name] } }[keyof ActionInputs]
+
 const BY_NAME = new Map<string, Action>(ACTIONS.map((action) => [action.name, action]))
 
 export function findAction(name: string): Action {

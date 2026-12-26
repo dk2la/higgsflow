@@ -5,18 +5,24 @@ import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsu
 import { inputPorts } from '../../../shared/ports'
 import type { BoardNode, Model, Param } from '../../../shared/types'
 import { fakeCredits } from '../../../shared/fake'
-import { addPicture, attach, changeSetting, generate, portFor, updateNode, useProject, useStore } from '../store'
+import { generate, waitingFor } from '../actions/generate'
+import { attach, portFor } from '../actions/links'
+import { changeSetting, changeVariants } from '../actions/nodes'
+import { addPicture } from '../actions/results'
+import { useModel, useProject } from '../copy'
+import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
+import { NodeName, NodeText, TypedSetting } from './TextFields'
 
 /** Shown on the Node itself, in this order; the rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
 const VARIANTS = [1, 2, 3, 4]
 
 function SettingField({ node, param, value }: { node: BoardNode; param: Param; value: unknown }) {
-  const change = (next: string | number | boolean) => changeSetting(node.id, param.name, next)
+  const change = (next: string | number | boolean) => void changeSetting(node.id, param.name, next)
   if (param.enum) {
     return (
       <select className="field" value={String(value ?? '')} onChange={(event) => {
@@ -36,21 +42,18 @@ function SettingField({ node, param, value }: { node: BoardNode; param: Param; v
       </select>
     )
   }
-  const numeric = /^(integer|number)/.test(param.type)
-  return (
-    <input
-      className="field"
-      type={numeric ? 'number' : 'text'}
-      value={String(value ?? '')}
-      onChange={(event) => change(numeric && event.target.value !== '' ? Number(event.target.value) : event.target.value)}
-    />
-  )
+  return <TypedSetting node={node} param={param} value={value} />
 }
+
+/** Why the last Action on the Node was not done, or what keeps it from generating. */
+const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
+  reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
 function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const project = useProject()
-  const running = useStore((state) => state.running[node.id] ?? 0)
-  const reported = useStore((state) => state.errors[node.id])
+  const waiting = waitingFor(project, node.id)
+  const running = waiting !== null
+  const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const picture = useRef<HTMLInputElement>(null)
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
@@ -74,7 +77,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
         {main.map(field)}
         <label>
           variants
-          <select className="field" value={node.variants} onChange={(event) => updateNode(node.id, { variants: Number(event.target.value) })}>
+          <select className="field" value={node.variants} onChange={(event) => void changeVariants(node.id, Number(event.target.value))}>
             {VARIANTS.map((count) => <option key={count}>{count}</option>)}
           </select>
         </label>
@@ -86,10 +89,10 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
           {more ? 'Fewer settings' : 'More settings'}
         </button>
       )}
-      {errors.length > 0 && <ul className="problems" role="alert">{errors.map((error) => <li key={error}>{error}</li>)}</ul>}
+      <Problems reasons={errors} />
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       <div className="actions">
-        <button className="primary" title="⌘ Enter" disabled={running > 0} onClick={() => generate(node)}>
+        <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
           {running ? 'Generating…' : `Generate · ${credits} ${credits === 1 ? 'credit' : 'credits'}`}
         </button>
         {node.kind === 'image' && (
@@ -103,9 +106,9 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
           </>
         )}
       </div>
-      {(results.length > 0 || running > 0) && (
-        <div className={`results ${results.length + running === 1 ? 'single' : ''}`}>
-          {Array.from({ length: running }, (_, index) => <div key={index} className="waiting" />)}
+      {(results.length > 0 || waiting) && (
+        <div className={`results ${results.length + (waiting ?? 0) === 1 ? 'single' : ''}`}>
+          {Array.from({ length: waiting ?? 0 }, (_, index) => <div key={index} className="waiting" />)}
           {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}
@@ -132,7 +135,7 @@ function PassedDown({ node }: { node: BoardNode }) {
 
 /** The picture file or Result being dragged over a Node, and the Port it would go into. */
 function dropTarget(id: string, event: DragEvent) {
-  const { dragging } = useStore.getState()
+  const { dragging } = useView.getState()
   const kind = dragging?.kind ?? (event.dataTransfer.types.includes('Files') ? 'image' : undefined)
   const aimedAt = (event.target as Element).closest<HTMLElement>('[data-port]')?.dataset.port
   return { dragging, port: kind && portFor(id, kind, aimedAt) }
@@ -141,9 +144,9 @@ function dropTarget(id: string, event: DragEvent) {
 export function NodeCard({ id }: NodeProps) {
   const project = useProject()
   const node = project.nodes.find((each) => each.id === id)
-  const model = useStore((state) => (node?.modelId ? state.details[node.modelId] : undefined))
-  const failed = useStore((state) => Boolean(state.errors[id]?.length))
-  const dragging = useStore((state) => state.dragging)
+  const model = useModel(node?.modelId)
+  const problems = useView((view) => view.problems[id])
+  const dragging = useView((state) => state.dragging)
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
@@ -154,7 +157,7 @@ export function NodeCard({ id }: NodeProps) {
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
   return (
     <div
-      className={`node kind-${node.kind} ${failed || ports.some((port) => port.unsupported) ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
+      className={`node kind-${node.kind} ${problems?.length || ports.some((port) => port.unsupported) ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
       onDragOver={(event) => {
         if (dropTarget(id, event).port) event.preventDefault()
       }}
@@ -162,13 +165,13 @@ export function NodeCard({ id }: NodeProps) {
         const { dragging: result, port } = dropTarget(id, event)
         const file = event.dataTransfer.files[0]
         event.preventDefault()
-        if (port && result) attach(id, result, port.id)
+        if (port && result) void attach(id, result.id, port.id)
         else if (port && file) void addPicture(id, file, port.id)
       }}
     >
       <header>
         <span className="dot" />
-        <input className="bare nodrag" aria-label="Node name" value={node.name} onChange={(event) => updateNode(id, { name: event.target.value })} />
+        <NodeName node={node} />
         <span className="output">{KIND_LABEL[node.kind].toLowerCase()}</span>
         <Handle type="source" position={Position.Right} id="out" />
       </header>
@@ -176,15 +179,13 @@ export function NodeCard({ id }: NodeProps) {
       <div className="body">
         {(node.kind === 'text' || takesText) && <PassedDown node={node} />}
         {(node.kind === 'text' || takesText) && (
-          <textarea
-            className="field nodrag nowheel"
-            aria-label={node.kind === 'text' ? 'Text' : 'Prompt'}
+          <NodeText
+            node={node}
             placeholder={node.kind === 'text' ? 'Scenario, style, notes…' : passedDown(project, node).length ? 'Added after the linked text…' : 'Describe what you want…'}
-            value={node.text}
-            onChange={(event) => updateNode(id, { text: event.target.value })}
           />
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}
+        {!model && <Problems reasons={problems} />}
         {node.kind !== 'text' && (model ? <Generator node={node} model={model} /> : <div className="note">Reading this model’s settings…</div>)}
       </div>
     </div>

@@ -41,9 +41,7 @@ export interface Rows {
     startedAt: number
   }
   /** `nodeId` is empty for a picture put straight into a Port, and may name a Node that was deleted. */
-  results: InProject & Omit<Result, 'src'> & {
-    /** Read it with `picture` of the core. Several Results may show the same one. */
-    pictureId: string | null
+  results: InProject & Result & {
     /** `null` when it was not generated in this Project. */
     runId: string | null
     modelId: string | null

@@ -1,0 +1,80 @@
+import { create } from 'zustand'
+import { boardOf, type BoardOfRows } from '../../shared/boardOf'
+import type { Rows, Snapshot } from '../../shared/changes'
+import { describedModel } from '../../shared/models'
+import type { Model, ModelGroup, ModelSummary } from '../../shared/types'
+import { useView } from './view'
+
+/** The window's copy of what the core keeps. Only `core.ts` writes it. */
+interface Copy {
+  /** `null` until the first snapshot is there. */
+  rows: Snapshot['rows'] | null
+  /** Why there is no snapshot. */
+  failure: string | null
+  /** Whether Higgsfield told us its Models since the window opened. */
+  models: 'reading' | 'fresh' | 'remembered'
+}
+
+export const useCopy = create<Copy>(() => ({ rows: null, failure: null, models: 'reading' }))
+
+/** Works something out again only when what it is made from is different. Then components see that nothing changed. */
+function remember<From extends unknown[], Made>(make: (...from: From) => Made): (...from: From) => Made {
+  let last: { from: From; made: Made } | undefined
+  return (...from) => {
+    if (!last || from.some((each, index) => each !== last!.from[index])) last = { from, made: make(...from) }
+    return last.made
+  }
+}
+
+/** A Project with everything on its Board. */
+export interface OpenProject extends BoardOfRows {
+  id: string
+  name: string
+  runs: Rows['runs'][]
+}
+
+type AllRows = Snapshot['rows']
+const projectOf = remember((
+  { id, name }: Rows['projects'], nodes: AllRows['nodes'], links: AllRows['links'], attachedAssets: AllRows['attachedAssets'],
+  results: AllRows['results'], runs: AllRows['runs'],
+): OpenProject => ({
+  id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
+}))
+
+function openProjectIn(rows: AllRows | null, id: string | null): OpenProject | undefined {
+  const project = rows?.projects.find((each) => each.id === id) ?? rows?.projects[0]
+  if (!rows || !project) return undefined
+  return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs)
+}
+
+/** `undefined` until the data is there, and when there is no Project. */
+export const findProject = (): OpenProject | undefined => openProjectIn(useCopy.getState().rows, useView.getState().projectId)
+export function useMaybeProject(): OpenProject | undefined {
+  const id = useView((view) => view.projectId)
+  return useCopy((copy) => openProjectIn(copy.rows, id))
+}
+
+const there = (project: OpenProject | undefined): OpenProject => {
+  if (!project) throw new Error('No Project is open')
+  return project
+}
+/** For what is only shown while a Project is open. */
+export const currentProject = (): OpenProject => there(findProject())
+export const useProject = (): OpenProject => there(useMaybeProject())
+
+const NONE: never[] = []
+export const useProjects = (): Rows['projects'][] => useCopy((copy) => copy.rows?.projects ?? NONE)
+export const useModelGroups = (): ModelGroup[] => useCopy((copy) => copy.rows?.modelGroups ?? NONE)
+
+const listed = remember((models: AllRows['models']): ModelSummary[] => models.filter((model) => model.listed))
+const described = remember((models: AllRows['models']) =>
+  new Map(models.flatMap((row) => { const model = describedModel(row); return model ? [[row.id, model] as const] : [] })))
+
+/** The Models to choose from. */
+export const listedModels = (): ModelSummary[] => listed(useCopy.getState().rows?.models ?? NONE)
+export const useModels = (): ModelSummary[] => useCopy((copy) => listed(copy.rows?.models ?? NONE))
+/** A Model with its description, once that is known. */
+export const findModel = (id: string | null): Model | undefined =>
+  id === null ? undefined : described(useCopy.getState().rows?.models ?? NONE).get(id)
+export const useModel = (id: string | null | undefined): Model | undefined =>
+  useCopy((copy) => (id ? described(copy.rows?.models ?? NONE).get(id) : undefined))
