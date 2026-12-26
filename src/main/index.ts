@@ -70,17 +70,16 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
-/** Waits for the last changes to be saved and the database to be closed. */
+/**
+ * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
+ * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
+ * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ */
 function closeBeforeQuitting(opening: Promise<Core>): void {
-  let closed = false
   app.on('will-quit', (event) => {
-    if (closed) return
     event.preventDefault()
-    void opening.then((core) => core.close()).catch((error: unknown) => console.error('The data was not closed', error)).then(() => {
-      closed = true
-      // The database closes without leaving this tick, in which Electron ignores another quit and the app would hang.
-      setImmediate(() => app.quit())
-    })
+    void opening.then((core) => core.close()).catch((error: unknown) => console.error('The data was not closed', error))
+      .then(() => process.kill(process.pid, 'SIGKILL'))
   })
 }
 
