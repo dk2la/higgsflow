@@ -1,0 +1,71 @@
+import type { BoardNode, Kind, Link, Model } from './types'
+
+export interface Port {
+  id: string
+  label: string
+  kind: Kind
+  /** Takes several Links; otherwise a new Link replaces the old one. */
+  many: boolean
+  /** Still linked, but the Node's current Model does not have it. */
+  unsupported?: boolean
+}
+
+/** Model parameters that are filled by Links, in the order they are shown. */
+const LINKED_PARAMS: Record<string, Omit<Port, 'id'>> = {
+  prompt: { label: 'prompt', kind: 'text', many: true },
+  dialogue: { label: 'dialogue', kind: 'text', many: true },
+  image_references: { label: 'image references', kind: 'image', many: true },
+  start_image: { label: 'first frame', kind: 'image', many: false },
+  end_image: { label: 'last frame', kind: 'image', many: false },
+  video_references: { label: 'video references', kind: 'video', many: true },
+  audio_references: { label: 'audio references', kind: 'audio', many: true },
+  model_url: { label: '3D model', kind: '3d', many: false },
+}
+
+const TEXT_PORT: Port = { id: 'text', label: 'text', kind: 'text', many: true }
+
+export const isLinkedParam = (name: string): boolean => name in LINKED_PARAMS
+
+/** The Ports a Node offers now, plus any it is still linked to but no longer supports. */
+export function inputPorts(node: BoardNode, model: Model | undefined, links: Link[]): Port[] {
+  if (node.kind === 'text') return [TEXT_PORT]
+  if (!model) return []
+  const names = new Set(model.params.map((param) => param.name))
+  const ports: Port[] = Object.entries(LINKED_PARAMS)
+    .filter(([name]) => names.has(name))
+    .map(([id, port]) => ({ id, ...port }))
+  const offered = new Set(ports.map((port) => port.id))
+  for (const { to, port: id } of links) {
+    if (to !== node.id || offered.has(id)) continue
+    offered.add(id)
+    ports.push({ id, ...(LINKED_PARAMS[id] ?? { label: id, kind: 'text', many: true }), unsupported: true })
+  }
+  return ports
+}
+
+/** Where a Link of this kind goes when the user did not aim at a Port: references before frames. */
+export const defaultPort = (ports: Port[], kind: Kind): Port | undefined =>
+  ports.find((port) => port.kind === kind && !port.unsupported)
+
+function reaches(links: Link[], start: string, goal: string): boolean {
+  const queue = [start]
+  const seen = new Set<string>()
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    if (id === goal) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    queue.push(...links.filter((link) => link.from === id).map((link) => link.to))
+  }
+  return false
+}
+
+export function canLink(from: BoardNode, to: BoardNode, port: Port | undefined, links: Link[]): boolean {
+  if (!port || port.unsupported || port.kind !== from.kind) return false
+  if (links.some((link) => link.from === from.id && link.to === to.id && link.port === port.id)) return false
+  return !reaches(links, to.id, from.id) // no loops, and no Link from a Node to itself
+}
+
+export function addLink(links: Link[], link: Link, port: Port): Link[] {
+  const kept = port.many ? links : links.filter((other) => !(other.to === link.to && other.port === link.port))
+  return [...kept, link]
+}

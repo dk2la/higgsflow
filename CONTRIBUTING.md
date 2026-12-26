@@ -27,7 +27,7 @@ Versions follow [Semantic Versioning](https://semver.org): `0.1.1` for fixes, `0
 new features (while the major version is 0, a minor bump may also break things).
 
 1. Open a release pull request **`develop` → `master`**, titled `Release vX.Y.Z`. It bumps
-   `version` in `pyproject.toml` and lists the changes since the last release.
+   `version` in `package.json` and lists the changes since the last release.
 2. The release pull request is reviewed together and merged by the maintainer.
 3. Tag the release pull request's merge commit on `master` by its SHA, so the tag cannot
    land on a later commit, and publish a GitHub Release:
@@ -52,13 +52,21 @@ For an urgent fix to a release: branch off `master` (`hotfix/…`), open a pull 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) builds the Docker image and runs the tests, mypy and ruff
-inside it on every pull request. Run the same checks locally before pushing:
+CI (`.github/workflows/ci.yml`) runs these on every pull request, except `test:app`:
 
 ```sh
-scripts/dev test
-scripts/dev typecheck
-scripts/dev lint        # --fix sorts imports and applies the other safe fixes
+npm run typecheck
+npm run lint
+npm test
+npm run test:app    # opens the built app and walks through it; run it before pushing a UI change
 ```
 
-Review applies [`CODING_STANDARDS.md`](CODING_STANDARDS.md) on top of these checks.
+## Rules for a change
+
+- Documents move with the behaviour: update `docs/DESIGN.md`, the README and comments in the same pull
+  request.
+- Code, messages and documents use the terms of `GLOSSARY.md`.
+- `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
+  `src/main/higgsfield.ts` talks to Higgsfield.
+- A bug fix comes with a test that fails without it.
+- **Tests never spend credits.**
