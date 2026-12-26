@@ -4,12 +4,12 @@ import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
 import { isLinkedParam } from '../../shared/ports'
 import { missingResults } from '../../shared/runs'
+import { projectName } from '../deleting'
 import { needRoom } from '../diskSpace'
 import { exportProject, openProjectFile, PROJECT_FILE_EXTENSION, type ProjectData } from '../projectFile'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
 import { existing, idFor, newId } from './board'
-import { projectName } from './projects'
 
 const path = z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
 

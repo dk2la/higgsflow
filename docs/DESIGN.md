@@ -76,7 +76,8 @@ inside the app.
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
 - The user's own pictures are copied unchanged, so the originals are not needed any more.
-- The app never deletes or changes a file. Results in the Trash keep theirs.
+- The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
+  the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
   says so. It is found again when it is put back.
 
@@ -91,6 +92,24 @@ inside the app.
 - A file that is missing from the Project's folder does not stop the export. It is shown as missing after the import too.
 - Exporting and importing are Actions, but cannot be undone. Exporting changes nothing in the Project, so it leaves no entry
   in the Activity. The user can go on working meanwhile. Quitting stops an export or import, and leaves nothing half done.
+
+## Deleting a Project
+
+- After the user confirmed once, an export is written into the Project's folder, the folder goes to the Trash of the Mac, and
+  then the Project is removed. Importing that export brings the whole Project back. Everything else in the folder goes along.
+  A Project that never had a file gets a folder for this.
+- If the export or the move fails, for example because the disk has no room for a second copy of the media, the Project
+  stays as it was and the app says why.
+- Everything that is deleted is in the export. If the Project changes while it is written, it is written again, and after
+  five times the app gives up and the Project stays. The user cannot change the Project meanwhile, but can work on others.
+- A Project can be deleted while something is being generated in it. The question says that Results which have not arrived
+  will be lost and that their Credits are used. After importing, such a Run is shown as interrupted.
+- It is an Action with an entry in the Activity, but cannot be undone.
+- When the app crashes on the way, the next start settles it by itself: if the folder is in the Trash already, the Project is
+  removed too, otherwise it stays whole.
+- Restoring a backup from before the deletion brings the Project back, but not its files: its Results are shown as missing.
+  The export in the Trash of the Mac has them.
+- Another Project opens afterwards. The last one can be deleted as well: the app then offers a new Project or an import.
 
 ## Models
 

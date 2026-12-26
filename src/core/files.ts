@@ -162,6 +162,39 @@ export class Files {
     throw new Error('There are always more names')
   }
 
+  /** The folder of a Project, made if need be. */
+  async makeFolder(folder: string): Promise<string> {
+    const path = join(this.#root, folder)
+    await mkdir(path, { recursive: true }).catch((error: unknown) => { throw notWritten(error) })
+    return path
+  }
+
+  /** A name nothing in the folder has. */
+  async freeName(folder: string, name: string, extension: string): Promise<string> {
+    for (const file of candidates(safeName(name) || FALLBACK.project, extension)) {
+      if (await isAbsent(join(this.#root, folder, file))) return file
+    }
+    throw new Error('There are always more names')
+  }
+
+  /** Removes an export that was made to delete a Project, and its folder if nothing else is in it. Says whether it was. */
+  async removeExport(folder: string, file: string): Promise<boolean> {
+    await rm(join(this.#root, folder, file), { force: true })
+    return rmdir(join(this.#root, folder)).then(() => true, () => false)
+  }
+
+  /** Removes exports that a crash cut short. Only for when nothing is being exported. */
+  async removeUnfinished(folder: string): Promise<void> {
+    for (const name of await readdir(join(this.#root, folder))) {
+      if (isUnfinishedExport(name)) await rm(join(this.#root, folder, name), { force: true })
+    }
+  }
+
+  hasRoot = (): Promise<boolean> => stat(this.#root).then((root) => root.isDirectory(), () => false)
+
+  /** Whether nothing is where the folder of a Project was. Throws if that cannot be told. */
+  isGone = (folder: string): Promise<boolean> => isAbsent(join(this.#root, folder))
+
   /** Undoes `place` after its transaction failed, so that the files can be placed again. */
   async takeBack(all: Staged[]): Promise<void> {
     for (const staged of all.toReversed()) {
@@ -203,6 +236,20 @@ export class Files {
     return (await this.find(folder, file)) === null
   }
 }
+
+async function isAbsent(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return false
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+    throw error
+  }
+}
+
+/** What an export is called while it is being written, beside the file it will be. */
+export const unfinishedExport = (): string => `.${crypto.randomUUID()}.unfinished`
+const isUnfinishedExport = (name: string): boolean => /^\.[0-9a-f-]{36}\.unfinished$/.test(name)
 
 /** The disk may tell names apart that differ only in case or in how accents are written. Most Macs do not. */
 export const alike = (name: string) => name.normalize('NFC').toLowerCase()

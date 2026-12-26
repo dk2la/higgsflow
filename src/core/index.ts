@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
+import { StageAgain, type Staging } from './actions/action'
 import { readActivity, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
+import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import { Files, folderOf } from './files'
 import { endRun, orderOf, receiveResult } from './generating'
@@ -26,6 +28,8 @@ export { Refusal } from './refusal'
 
 const HOUR = 60 * 60 * 1000
 const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
+/** How often an Action is prepared again because something changed meanwhile. */
+const TRIES = 5
 
 /** What the core needs from outside. */
 export interface CoreOptions {
@@ -34,6 +38,11 @@ export interface CoreOptions {
   filesFolder?: string
   /** Free bytes on the disk that holds this folder: the data folder, the one for files, or one the user chose. */
   freeSpace?: (folder: string) => Promise<number>
+  /**
+   * Moves a file or folder to the system Trash. Left out, no Project can be deleted: nothing may get into the Trash of the user
+   * by oversight.
+   */
+  moveToTrash?: (path: string) => Promise<void>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
   generator?: Generator
@@ -126,12 +135,16 @@ export async function restoreBackup(folder: string, at: number, options: Pick<Co
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
   const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
+  const { moveToTrash = () => Promise.reject(new Error('This core was given no Trash')) } = options
   const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
   const files = new Files(options.filesFolder ?? join(folder, 'files'))
   const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
     throw await whyNotOpened(folder, backups, freeSpace, error)
   })
+  // Before anybody can change the Project again, and before the backup at start.
+  await finishDeletions({ database, now, freeSpace, files })
+    .catch((error: unknown) => console.error('A Project was not deleted completely. The next start tries again', error))
   try {
     await files.tidy()
     needSpace(await freeSpace())
@@ -182,10 +195,13 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   const closing = new AbortController()
   const preparing = new Set<Promise<unknown>>()
-  const staging = {
-    files, freeSpaceAt, signal: closing.signal,
-    read: <T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T> =>
-      inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
+  const staging: Omit<Staging, 'actor'> = {
+    files, freeSpaceAt, moveToTrash, signal: closing.signal,
+    read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
+    write: (work) => inTurn(async () => {
+      needSpace(await freeSpace())
+      return database.transaction((sql) => work(new RowStore(sql), sql))
+    }),
   }
 
   /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models. */
@@ -237,15 +253,31 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
-    const ready = prepare(staging, asked)
-    preparing.add(ready)
-    const prepared = await ready.finally(() => preparing.delete(ready))
-    if ('refused' in prepared) return prepared.refused
-    try {
-      return await attemptTogether(actor, prepared)
-    } finally {
-      await files.discard(prepared.flatMap(({ staged }) => staged))
+    for (let tries = 1; ; tries++) {
+      const prepared = await beforeClosing(prepare({ ...staging, actor }, asked))
+      if ('refused' in prepared) return prepared.refused
+      let outcome: Outcome | undefined
+      try {
+        outcome = await attemptTogether(actor, prepared)
+        if (outcome.ok) return outcome
+      } catch (error) {
+        if (!(error instanceof StageAgain)) throw error
+        if (closed || tries === TRIES) outcome = failedOutcome(error, asked.map(({ action }) => action).join(', '))
+      } finally {
+        await files.discard(prepared.flatMap(({ staged }) => staged))
+      }
+      // When the app quits, the next start cleans up.
+      if (!closed) for (const { cancel } of prepared) {
+        const reason = await beforeClosing(cancel?.() ?? Promise.resolve(undefined))
+        if (reason) return { ok: false, reason }
+      }
+      if (outcome) return outcome
     }
+  }
+
+  function beforeClosing<T>(work: Promise<T>): Promise<T> {
+    preparing.add(work)
+    return work.finally(() => preparing.delete(work))
   }
 
   async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {

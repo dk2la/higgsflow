@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -11,7 +12,7 @@ import { z } from 'zod'
 import type { Rows } from '../shared/changes'
 import { KINDS } from '../shared/types'
 import { needRoom } from './diskSpace'
-import { alike, folderOf, isMediaFile, safeName, type Files } from './files'
+import { alike, folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
 import { diskIsFull, Refusal } from './refusal'
 import type { RowStore } from './rows'
 
@@ -97,11 +98,11 @@ interface Outside {
 /**
  * Saves a Project with its files as one file. `path` holds the complete file afterwards, or what was there before.
  * Files that are missing are left out, and their Results still say what they were called.
- * Throws a `Refusal`. Changes made to the Project while this runs are not in it.
+ * Throws a `Refusal`. Changes made to the Project while this runs are not in it. Returns what it says about the Project.
  */
-export async function exportProject(projectId: string, path: string, { files, read, freeSpaceAt, signal }: Outside): Promise<void> {
+export async function exportProject(projectId: string, path: string, { files, read, freeSpaceAt, signal }: Outside): Promise<ProjectData> {
   const { data, folder } = await read(async (rows, sql) => ({ data: await pack(rows, sql, projectId), folder: await folderOf(sql, projectId) }))
-  const unfinished = join(dirname(path), `.${crypto.randomUUID()}.unfinished`)
+  const unfinished = join(dirname(path), unfinishedExport())
   try {
     const media: Media[] = []
     for (const name of new Set(data.results.flatMap(({ file }) => file ?? []))) {
@@ -114,6 +115,7 @@ export async function exportProject(projectId: string, path: string, { files, re
     // A file that could not be opened again would be worse than none.
     ;(await openProjectFile(unfinished)).close()
     await rename(unfinished, path)
+    return data
   } catch (error) {
     await rm(unfinished, { force: true }).catch(() => {})
     if (error instanceof NotAProjectFile) console.error('An exported Project could not be read again', error.cause)
@@ -131,17 +133,30 @@ async function pack(rows: RowStore, sql: Transaction, projectId: string): Promis
   if ((await sql.query('SELECT 1 FROM results WHERE project_id = $1 AND picture_id IS NOT NULL LIMIT 1', [projectId])).rows.length) {
     throw new Refusal('Some pictures of this Project are not saved as files yet. Check that the disk is not full, start HiggsFlow again, and then export.')
   }
+  return packProject(rows, project)
+}
+
+export async function packProject(rows: RowStore, { id: projectId, name }: Rows['projects']): Promise<ProjectData> {
   const all = async <T extends PackedTable>(table: T) =>
     (await rows.all(table, { projectId } as Partial<Rows[T]>)).map((each) => {
       const { projectId: _, position: __, ...row } = each
       return row as unknown as Packed<T>
     })
   return {
-    format: FORMAT, version: VERSION, name: project.name,
+    format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
     runs: await all('runs'), results: await all('results'),
   }
 }
+
+/**
+ * The same for the same content of a Project. The end of a Run does not count: importing one that was running finds out by
+ * itself how it ended. That some Results will never arrive does.
+ */
+export const fingerprintOf = (data: ProjectData): string =>
+  createHash('sha256').update(JSON.stringify({
+    ...data, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
+  })).digest('hex')
 
 interface Media { name: string; source: string; size: number }
 const sizeOf = (all: { size: number }[]) => all.reduce((sum, { size }) => sum + size, 0)

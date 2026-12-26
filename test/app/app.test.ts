@@ -735,6 +735,75 @@ it('exports a Project as one file and imports it as another one', async () => {
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 }, 40_000)
 
+it('deletes a Project after asking once, brings it back from its export, and goes on after the last one', async () => {
+  const names = () => page.locator('.projects .row').allInnerTexts()
+  const dialog = page.getByRole('dialog', { name: 'Delete project' })
+  // Stands in for the Trash of the Mac.
+  const trashed = async () => {
+    const places = await readdir(join(profile, 'Trash')).catch(() => [])
+    return Promise.all(places.map(async (place) => join(profile, 'Trash', place, (await readdir(join(profile, 'Trash', place)))[0]!)))
+  }
+  const before = await names()
+  await clickBoard()
+  await page.getByTitle('Delete project').click()
+  await dialog.getByText('Its folder goes to the Trash of your Mac').waitFor()
+  await shot('23-delete')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(await names()).toEqual(before)
+
+  const nodes = await page.locator('.react-flow__node').count()
+  const text = card('Scenario').getByLabel('Text')
+  await text.fill('Typed just before deleting')
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('delete project')
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Delete project' }).click()
+  await page.getByRole('status').filter({ hasText: 'is in the Trash of your Mac.' }).waitFor({ timeout: 15_000 })
+  expect(await names()).toEqual(before.slice(0, -1))
+  await page.locator('.projects .row').first().and(page.locator('.active')).waitFor()
+  await card('Scene 1').waitFor()
+  expect(await page.locator('.notice').count()).toBe(0)
+  await shot('24-deleted')
+
+  const [folder, ...others] = await trashed()
+  expect(others).toEqual([])
+  const file = (await readdir(folder!)).find((name) => name.endsWith('.higgsflow'))!
+  await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, join(folder!, file))
+  await page.getByTitle('Import project').click()
+  await expect.poll(names, { timeout: 15_000 }).toEqual(before)
+  await expect.poll(() => page.locator('.react-flow__node').count()).toBe(nodes)
+  await expect.poll(() => card('Scenario').getByLabel('Text').inputValue()).toBe('Typed just before deleting')
+
+  for (let left = before.length; left; left--) {
+    await page.getByTitle('Delete project').click()
+    await dialog.getByRole('button', { name: 'Delete project' }).click()
+    if (left > 1) await expect.poll(names, { timeout: 15_000 }).toHaveLength(left - 1)
+  }
+  await page.getByText('There is no project.').waitFor({ timeout: 15_000 })
+  if (shots) await page.waitForTimeout(700) // it fades in
+  await shot('25-no-project')
+  expect(await trashed()).toHaveLength(before.length + 1)
+  expect((await readdir(join(profile, 'HiggsFlow'))).filter((name) => !name.startsWith('.'))).toEqual([])
+
+  // Not even the example is there after a restart.
+  await app.close()
+  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(4000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.getByText('There is no project.').waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
+  await card('Text').waitFor()
+
+  // The steps after this one need a Project with pictures, also in the backup that the next start makes.
+  await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, join(folder!, file))
+  await page.getByTitle('Import project').click()
+  await card('Scene 1').waitFor({ timeout: 15_000 })
+  await app.close()
+  await launch()
+}, 120_000)
+
 it('brings the open window forward when started again, and leaves the database to it', async () => {
   // Opening the database writes its lock file anew.
   const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs

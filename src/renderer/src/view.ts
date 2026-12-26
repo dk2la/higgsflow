@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import type { Rows } from '../../shared/changes'
 
-/** `group` is the Model group whose Models are being chosen. */
-export type Dialog = { type: 'commands' } | { type: 'shortcuts' } | { type: 'models'; group: string } | null
+/** `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about. */
+export type Dialog = { type: 'commands' } | { type: 'shortcuts' } | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | null
 
 /** What is only about looking. Nothing here is saved or known to the core. */
@@ -21,6 +21,8 @@ interface View {
   changed: string[] | null
   /** The Result being dragged, so that Nodes can show whether they take it. */
   dragging: Rows['results'] | null
+  /** Projects that are being deleted. Nothing can be changed in them meanwhile. */
+  deleting: string[]
   /** What is being done that may take long, for the user to read. */
   working: string[]
   /** What the user waited for and is ready now. It goes by itself. */
@@ -32,5 +34,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, changed: null, dragging: null, working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))

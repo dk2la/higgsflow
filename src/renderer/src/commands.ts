@@ -3,6 +3,7 @@ import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
 import { addLinkedNode } from './actions/links'
 import { addNode, duplicateNode, removeNodes } from './actions/nodes'
+import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
@@ -136,6 +137,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },
+    { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]

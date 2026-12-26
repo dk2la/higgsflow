@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
@@ -16,6 +17,7 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
     return { path }
   },
   rename_project: ({ film }) => ({ id: film.id, name: 'Renamed' }),
+  delete_project: ({ film }) => ({ id: film.id }),
   add_node: ({ film }) => ({ projectId: film.id, kind: 'image', x: 5, y: 6 }),
   move_nodes: ({ anna, scene }) => ({ nodes: [{ id: anna, x: 100, y: -20.5 }, { id: scene, x: 7, y: 8 }] }),
   rename_node: ({ anna }) => ({ id: anna, name: 'Hanna' }),
@@ -44,7 +46,7 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const prepare = CASES[name as keyof typeof CASES]
   expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
   const folder = await newDataFolder()
-  const options = { generator: testGenerator().generator }
+  const options = { generator: testGenerator().generator, moveToTrash: (path: string) => rename(path, `${path} in the Trash`) }
   let core = await openTestCore(folder, options)
   const full = await fullProject(core)
   const input = await prepare(full)
@@ -54,7 +56,8 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   if (name === 'export_project') expect(after).toEqual(before)
   else expect(after).not.toEqual(before)
   if (!undoable) {
-    expect(await next(core, full.film.id)).toEqual(waiting)
+    // Nothing can be undone in a Project that is gone.
+    expect(await next(core, full.film.id)).toEqual(name === 'delete_project' ? [null, null] : waiting)
     return
   }
   const [entry] = await core.activity(1)

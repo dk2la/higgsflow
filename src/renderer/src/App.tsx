@@ -8,6 +8,7 @@ import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Media } from './components/Media'
 import { pressed } from './keys'
+import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
 import { addProject, openProject } from './actions/projects'
 import { setStatus } from './actions/results'
@@ -19,7 +20,8 @@ import { useView, type Panel } from './view'
 
 const SOURCE = { reading: 'Reading models…', fresh: 'models from Higgsfield', remembered: 'models, Higgsfield CLI not available' }
 
-function Sidebar() {
+/** `alone` leaves out what works on the open Project. */
+function Sidebar({ alone }: { alone?: boolean }) {
   const projects = useProjects()
   const project = useProject()
   const open = useView((state) => state.panel)
@@ -44,6 +46,7 @@ function Sidebar() {
           </button>
         ))}
       </div>
+      {!alone && <>
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
@@ -53,6 +56,7 @@ function Sidebar() {
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'shortcuts' } })}>
         <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
       </button>
+      </>}
     </nav>
   )
 }
@@ -145,6 +149,7 @@ function Work() {
             <ProjectName key={project.id} id={project.id} name={project.name} />
             <button className="icon" title="Show project in Finder" onClick={() => void showInFinder({ projectId: project.id })}><FolderOpen /></button>
             <button className="icon" title="Export project" onClick={() => void exportProject()}><FileOutput /></button>
+            <button className="icon" title="Delete project" onClick={() => askToDelete(project.id)}><Trash2 /></button>
             <div className="status">
               <Working />
               <span className="demo">Prototype: results and prices are fake</span>
@@ -164,6 +169,17 @@ function Work() {
   )
 }
 
+/** The open Project while it is being deleted. What would be changed in it now might be lost. */
+function BeingDeleted() {
+  return (
+    <div className="app">
+      <Sidebar alone />
+      <main className="work"><div className="start"><Working /></div></main>
+      <Notice />
+    </div>
+  )
+}
+
 /** Stands in for the Board before the data is there and when there is no Project. */
 function Start() {
   const { rows, failure } = useCopy()
@@ -178,4 +194,9 @@ function Start() {
   )
 }
 
-export const App = () => (useMaybeProject() ? <Work /> : <Start />)
+export function App() {
+  const project = useMaybeProject()
+  const deleting = useView((state) => state.deleting)
+  if (!project) return <Start />
+  return deleting.includes(project.id) ? <BeingDeleted /> : <Work />
+}

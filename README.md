@@ -40,6 +40,8 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
 - **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
   beside the list of projects adds the project from such a file.
+- **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
+  project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
 
 | Keys | |

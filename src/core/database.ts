@@ -93,7 +93,13 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise
 /** Opens a copy of the backup, which is upgraded if needed and left closed. Rejects if that does not work. */
 async function tryOut(folder: string, backups: Backups, at: number): Promise<void> {
   await backups.copyTo(at, trialIn(folder))
-  await (await openAt(trialIn(folder), async () => {})).close()
+  const database = await openAt(trialIn(folder), async () => {})
+  try {
+    // Time has passed since: a deletion that was under way then may not be finished or cleaned up after now.
+    await database.query('DELETE FROM deletions')
+  } finally {
+    await database.close()
+  }
 }
 
 /** The time of the newest backup that opens. */
