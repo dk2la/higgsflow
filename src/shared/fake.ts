@@ -1,5 +1,5 @@
 /** PROTOTYPE ONLY: stands in for real generation and prices. Nothing here reaches Higgsfield. */
-import type { MediaKind } from '../../shared/types'
+import type { MediaKind } from './types'
 
 const BASE_CREDITS: Record<MediaKind, number> = { image: 1, video: 2, audio: 0.5, '3d': 8 }
 

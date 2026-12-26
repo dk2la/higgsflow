@@ -1,9 +1,10 @@
-import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { cp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { PGlite } from '@electric-sql/pglite'
+import { expect, it } from 'vitest'
 import { openCore } from '../../src/core'
-import { accepted, newDataFolder, openTestCore } from './helper'
+import { modelGroups } from '../../src/core/migrations/1-model-groups'
+import { accepted, emptyFolder, newDataFolder, newProject, openTestCore } from './helper'
 
 /** A data folder where opening cannot work: a file stands where the database should be. */
 const brokenFolder = async () => {
@@ -37,8 +38,7 @@ it.each([
 })
 
 it('starts normally after a crash during the first creation', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
-  onTestFinished(() => rm(folder, { recursive: true, force: true }))
+  const folder = await emptyFolder()
   // What a crash leaves under the temporary name: a database that is there only in part.
   await cp(join(await newDataFolder(), 'database'), join(folder, 'database.new'), { recursive: true })
   await rm(join(folder, 'database.new', 'global'), { recursive: true })
@@ -46,4 +46,25 @@ it('starts normally after a crash during the first creation', async () => {
   expect(revision).toBe(0)
   expect(rows.modelGroups).toHaveLength(5)
   expect(await readdir(folder)).toEqual(['database'])
+})
+
+it('upgrades a database made before there were Projects, with what is in it', async () => {
+  const folder = await emptyFolder()
+  const old = await PGlite.create(join(folder, 'database'))
+  await old.exec(modelGroups)
+  await old.exec(`
+    UPDATE app_state SET schema_version = 1, revision = 1;
+    INSERT INTO model_groups VALUES ('mine', 'Clips', '["kling3_0"]', null, 0);
+    INSERT INTO activity (at, actor, action, summary, changes) VALUES (now(), '{"kind": "user"}', 'create_model_group', 'create Clips', '[]');
+  `)
+  await old.close()
+
+  const core = await openTestCore(folder)
+  const { revision, rows } = await core.snapshot()
+  expect(revision).toBe(1)
+  expect(rows.modelGroups).toEqual([{ id: 'mine', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: null, position: 0 }])
+  expect(await core.activity()).toMatchObject([{ projectId: null, actions: ['create_model_group'], summary: 'create Clips' }])
+  const film = await newProject(core)
+  await film.add('video', 'Scene')
+  expect((await film.board()).nodes).toMatchObject([{ modelId: 'kling3_0' }])
 })

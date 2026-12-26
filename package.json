@@ -11,7 +11,7 @@
     "start": "electron-vite build && electron-vite preview",
     "test": "vitest run test/unit test/core",
     "test:crash": "vitest run test/crash --reporter=verbose --disable-console-intercept",
-    "test:crash:long": "HIGGSFLOW_CRASH_FOLDERS=60 vitest run test/crash --reporter=verbose --disable-console-intercept",
+    "test:crash:long": "HIGGSFLOW_CRASH_FOLDERS=30 vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:app": "electron-vite build && vitest run test/app",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings src test"

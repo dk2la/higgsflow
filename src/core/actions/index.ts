@@ -1,10 +1,24 @@
 import { z } from 'zod'
 import { Refusal } from '../refusal'
 import type { Action } from './action'
+import { generate } from './generate'
+import { link, unlink } from './links'
 import { changeModelGroup, createModelGroup, deleteModelGroup } from './modelGroups'
+import {
+  addNode, changeSetting, changeVariants, chooseModel, deleteNodes, duplicateNode, moveNodes, renameNode, writeText,
+} from './nodes'
+import { putInPort, takeOutOfPort } from './ports'
+import { createProject, renameProject } from './projects'
+import { addPicture, keepResult, putResultOnBoard, restoreResult, trashResult } from './results'
 
 /** Every Action there is. The interface, shortcuts and Agents use these and nothing else. */
-const ACTIONS = [createModelGroup, changeModelGroup, deleteModelGroup]
+const ACTIONS = [
+  createProject, renameProject,
+  addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, changeVariants,
+  link, unlink, putInPort, takeOutOfPort,
+  addPicture, keepResult, trashResult, restoreResult, putResultOnBoard, generate,
+  createModelGroup, changeModelGroup, deleteModelGroup,
+]
 
 type Listed = (typeof ACTIONS)[number]
 /** What each Action accepts, by its name. */

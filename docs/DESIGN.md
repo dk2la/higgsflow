@@ -36,7 +36,9 @@ inside the app.
   further confirmation.
 - A Node that cannot run turns red and says what to do.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- New Results are added beside the old ones. Each remembers its prompt, Model and credits.
+- New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
+  meanwhile. Each remembers its prompt, Model, settings and credits.
+- A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
   unless the user set it.
 
@@ -67,6 +69,8 @@ inside the app.
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
 - The user's Model groups come first, then all Models, with a search over them. Groups are filled from the
   same full list.
+- The app remembers the list and the description of every Model that was used, so the Board also works without a
+  connection. Before the first answer from Higgsfield it knows a few samples.
 - A Node shows format, duration, resolution and variants. Other settings are under "More settings".
 
 ## Keyboard
@@ -85,8 +89,11 @@ inside the app.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
 - One copy of the app runs at a time. Starting it again brings the open window forward.
 - Text is saved after a short pause and on leaving the field, not letter by letter.
-- So far this holds for Model groups only. Projects are still kept in the window's storage, as in the prototype,
-  until the rest of [step 1](PLAN.md) is done.
+- Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
+  belong to one Project, because undo goes through one Project at a time.
+- An Action that asks for what is already so is accepted, but leaves no entry.
+- So far the window uses this for Model groups only. The app can already keep Projects this way, but the window still has
+  them in its own storage, as in the prototype, until the rest of [step 1](PLAN.md) is done.
 
 ## Look
 

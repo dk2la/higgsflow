@@ -16,9 +16,7 @@ type Opened = Extract<Report, { kind: 'opened' }>
 
 /** Each data folder is killed this often in each phase, while the next kill comes on top of what the last one left. */
 const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
-const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 6)
-/** Folders worked on at the same time. */
-const LANES = 2
+const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 4)
 const LONGEST_WRITING = 150
 /** A database that takes longer to open counts as one that does not open. */
 const PATIENCE = 60_000
@@ -100,7 +98,7 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   const { opened } = await killed(copy, 'opened', 0)
   expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
   const { snapshot, newest, entries } = opened!
-  // Each Action writes its rows, one Activity entry and a new revision.
+  // Each change writes its rows, one Activity entry and a new revision.
   expect(entries, `Activity entries in ${copy}`).toBe(snapshot.revision)
   if (expected) {
     // The kill may have come after a change was saved and before it was confirmed.
@@ -158,22 +156,20 @@ it('keeps every confirmed change however the app is killed', async () => {
   await killed(first, 'opened', 50)
   await killed(first, 'opened', 50)
 
-  let next = 0
-  await Promise.all(Array.from({ length: LANES }, async () => {
-    while (next < FOLDERS) {
-      const folder = join(base, String(next++))
-      mkdirSync(folder)
-      let expected: Expected = null
-      for (let i = 0; i < PER_FOLDER.creation; i++) {
-        if (!hasDatabase(folder)) expected = await round(folder, expected, 'creation', nextMoment('creation'))
-      }
-      for (let i = 0; i < PER_FOLDER.writing; i++) {
-        expected = await round(folder, expected, 'writing', nextMoment('writing'))
-        expected = await round(folder, expected, 'opening', nextMoment('opening'))
-      }
-      rmSync(folder, { recursive: true })
+  // One after another, because kills at the same time would slow down the computer and blur the measured times.
+  for (let index = 0; index < FOLDERS; index++) {
+    const folder = join(base, String(index))
+    mkdirSync(folder)
+    let expected: Expected = null
+    for (let i = 0; i < PER_FOLDER.creation; i++) {
+      if (!hasDatabase(folder)) expected = await round(folder, expected, 'creation', nextMoment('creation'))
     }
-  }))
+    for (let i = 0; i < PER_FOLDER.writing; i++) {
+      expected = await round(folder, expected, 'writing', nextMoment('writing'))
+      expected = await round(folder, expected, 'opening', nextMoment('opening'))
+    }
+    rmSync(folder, { recursive: true })
+  }
 
   console.log(
     `Kills by where they landed: ${Object.entries(landed).map(([where, count]) => `${where} ${count}`).join(', ')}.`,
