@@ -56,7 +56,7 @@ async function createDatabase(path: string): Promise<void> {
   try {
     await database.transaction(async (sql) => {
       await upgradeSchema(sql, 0)
-      await fillNewDatabase(new RowStore(sql))
+      await fillNewDatabase(new RowStore(sql), sql)
     })
   } finally {
     await database.close()

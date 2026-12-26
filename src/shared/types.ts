@@ -63,8 +63,8 @@ export interface Result {
   status: 'new' | 'kept' | 'trashed'
   origin: 'generated' | 'file'
   name: string
-  /** What to show: a data URL. Missing for 3D, which is drawn from `seed`. */
-  src: string | null
+  /** The picture to show, read with `picture` of the core. Missing for 3D, which is drawn from `seed`. */
+  pictureId: string | null
   seed: number
   prompt: string
   modelName: string | null

@@ -32,6 +32,11 @@ h2, p { margin: 0; }
 
 .app { display: grid; grid-template-columns: 216px 1fr auto; height: 100%; }
 
+/* Before there is a Board. The text fades in, because usually it is not needed. */
+.start { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; color: var(--muted); -webkit-app-region: drag; animation: appear 0.2s 0.4s backwards; }
+.start > * { -webkit-app-region: no-drag; }
+@keyframes appear { from { opacity: 0; } }
+
 /* Sidebar */
 .sidebar { display: flex; flex-direction: column; gap: 2px; padding: 48px 8px 10px; background: var(--surface); border-right: 1px solid var(--border); -webkit-app-region: drag; }
 .sidebar > *, .topbar > * { -webkit-app-region: no-drag; }

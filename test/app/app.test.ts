@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 
 /**
@@ -44,8 +44,10 @@ async function launch({ opens = true } = {}) {
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  if (!opens) return void (await page.waitForSelector('[role=alertdialog]'))
-  await page.waitForSelector('.react-flow__node')
+  // Creating the database, or trying the backups, takes seconds when the computer is busy.
+  const timeout = 20_000
+  if (!opens) return void (await page.waitForSelector('[role=alertdialog]', { timeout }))
+  await page.waitForSelector('.react-flow__node', { timeout })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
@@ -60,12 +62,31 @@ const asAgent = (action: string, input: unknown, unheard = false) =>
     webContents.send = send
     if (!outcome.ok) throw new Error(outcome.reason)
   }, [action, input, unheard] as const)
+/** The Actions done so far, newest first. */
+const actions = () =>
+  app.evaluate(async () => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+    return (await core.activity()).flatMap((entry) => entry.actions)
+  })
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
+
+/** What the prototype left in its storage. The app must not touch it: it is imported later (#80). */
+const PROTOTYPE = JSON.stringify({ state: { projects: [], projectId: 'example', groups: [{ id: 'mine', name: 'Made in the prototype' }], details: {} }, version: 0 })
+const prototypeStorage = () => page.evaluate(() => localStorage.getItem('higgsflow-prototype'))
+const project = (name: string) => page.locator('.projects .row').filter({ hasText: name })
+/** Clicks an empty part of the Board, which takes the cursor out of a field and selects nothing. */
+const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
   await launch()
+  expect(await prototypeStorage()).toBeNull()
+  await page.evaluate((stored) => localStorage.setItem('higgsflow-prototype', stored), PROTOTYPE)
 }, 60_000)
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
+})
 
 afterAll(async () => {
   await app?.close()
@@ -194,8 +215,10 @@ it('makes a node by dragging an asset to the board', async () => {
   const panel = page.getByRole('complementary', { name: 'Assets' })
   await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
+  // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before)
+  await card('Scene 1').waitFor()
 })
 
 it('links a node made by dropping a link on empty space', async () => {
@@ -213,7 +236,7 @@ it('links a node made by dropping a link on empty space', async () => {
 
 it('links two existing nodes by dragging between their dots, and unlinks with Backspace', async () => {
   await page.keyboard.press('Escape')
-  await page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
+  await clickBoard()
   await page.locator('.react-flow__edge').click({ force: true })
   await page.keyboard.press('Backspace')
   await page.locator('.react-flow__edge').waitFor({ state: 'detached' })
@@ -266,15 +289,113 @@ it('works from the keyboard', async () => {
   await card('Image').getByText('A quiet harbour').waitFor()
 })
 
-it('remembers everything after a restart', async () => {
-  const prototypeGroups = [{ id: 'mine', name: 'Made in the prototype', modelIds: [], aspectRatio: null }]
-  await page.evaluate((groups) => {
-    const stored = JSON.parse(localStorage.getItem('higgsflow-prototype')!)
-    localStorage.setItem('higgsflow-prototype', JSON.stringify({ ...stored, state: { ...stored.state, groups } }))
-  }, prototypeGroups)
+it('shows what an Agent does on the open Board, but not over a field being typed in', async () => {
+  const nodes = page.locator('.react-flow__node')
+  const text = card('Text').getByLabel('Text')
+  const id = (await nodes.filter({ has: page.locator('input[value="Text"]') }).getAttribute('data-id'))!
+  await text.fill('A quiet harbour at dawn')
+  await card('Image').getByText('A quiet harbour at dawn').waitFor() // saved after a pause, with the cursor still in the field
+  await text.press('End')
+  await page.keyboard.type(', mist')
+  await asAgent('write_text', { id, text: 'Written by an Agent' })
+  await card('Image').getByText('Written by an Agent').waitFor()
+  expect(await text.inputValue()).toBe('A quiet harbour at dawn, mist')
+  // Leaving the field saves what the user typed, which now came last.
+  await text.blur()
+  await card('Image').getByText('A quiet harbour at dawn, mist').waitFor()
+  await asAgent('write_text', { id, text: 'A quiet harbour' })
+  await expect.poll(() => text.inputValue()).toBe('A quiet harbour')
+  await asAgent('rename_node', { id, name: 'Harbour' })
+  await card('Harbour').waitFor()
+  await asAgent('rename_node', { id, name: 'Text' })
+  await card('Text').waitFor()
+})
+
+it('keeps text in its field while it cannot be saved, says so on the Node, and tries again', async () => {
+  const text = card('Text').getByLabel('Text')
+  const failing = (fail: boolean) => app.evaluate(async (_electron, fail) => {
+    const test = globalThis as unknown as { higgsflowCore: Promise<Core>; working?: Core['runTogether'] }
+    const core = await test.higgsflowCore
+    test.working ??= core.runTogether
+    core.runTogether = fail ? async () => ({ ok: false, reason: 'The disk is full.' }) : test.working
+  }, fail)
+  await failing(true)
+  await text.fill('A stormy harbour')
+  await text.blur()
+  await card('Text').getByText('The disk is full.').waitFor()
+  expect(await text.inputValue()).toBe('A stormy harbour')
+  expect(await card('Image').getByText('A stormy harbour').count()).toBe(0)
+  await failing(false)
+  await text.focus()
+  await text.blur()
+  await card('Image').getByText('A stormy harbour').waitFor()
+  await expect.poll(() => page.getByText('The disk is full.').count()).toBe(0)
+})
+
+it('keeps a Node under the mouse when something else changes, and leaves it where it was put', async () => {
+  const id = (await card('Text').getAttribute('data-id'))!
+  const header = async () => { const box = (await card('Text').boundingBox())!; return { x: box.x + 5, y: box.y + 8 } }
+  const from = await header()
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 60, from.y + 80, { steps: 5 })
+  const during = await header()
+  await asAgent('rename_node', { id, name: 'Moved' })
+  await card('Moved').waitFor()
+  await asAgent('rename_node', { id, name: 'Text' })
+  await card('Text').waitFor()
+  expect(await header()).toEqual(during)
+  await page.mouse.up()
+  // With the arrow keys too.
+  await card('Text').focus()
+  await page.keyboard.press('ArrowDown')
+  const put = await header()
+  expect(put.y).toBeGreaterThan(during.y)
+  const places = async () => (await actions()).filter((name) => name === 'move_nodes').length
+  await expect.poll(places).toBe(2)
+  expect(await header()).toEqual(put)
+})
+
+it('puts a Result in its Project when another one is open', async () => {
+  await card('Image').getByRole('button', { name: /Generate/ }).click()
+  await card('Image').locator('.waiting').first().waitFor()
+  await project('Example').click()
+  await card('Scene 1').waitFor()
+  const before = await page.locator('.result').count()
+  await expect.poll(async () => (await actions())[0], { timeout: 10_000 }).toBe('receive_result')
+  expect(await page.locator('.result').count()).toBe(before)
+  await project('Untitled').first().click()
+  await card('Image').locator('.result').waitFor()
+  expect(await card('Image').locator('.waiting').count()).toBe(0)
+})
+
+it('deletes a Node with its Links as one Action', async () => {
+  await card('Image').locator('header .dot').click()
+  await page.keyboard.press('ControlOrMeta+d')
+  await card('Image copy').waitFor()
+  await expect.poll(() => page.locator('.react-flow__edge').count()).toBe(2)
+  await page.keyboard.press('Backspace')
+  await card('Image copy').waitFor({ state: 'detached' })
+  await expect.poll(() => page.locator('.react-flow__edge').count()).toBe(1)
+  expect((await actions())[0]).toBe('delete_nodes')
+  expect(await page.getByRole('alert').count()).toBe(0)
+})
+
+it('remembers everything after a restart, also text typed just before quitting', async () => {
+  await clickBoard()
+  await card('Text').getByLabel('Text').fill('Typed at the last moment')
   await app.close()
   await launch()
-  await card('Text').getByText('A quiet harbour').waitFor()
+  // The Project of the last steps is open, not the first one.
+  await card('Image').getByText('Typed at the last moment').waitFor()
+  expect(await page.getByLabel('Project name').inputValue()).toBe('Untitled project')
+  await card('Image').locator('.result img').waitFor()
+  await expect.poll(() => card('Image').locator('.result img').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  // The whole Board is in view, also with the pictures, which arrive after it opened.
+  const area = (await page.locator('.board').boundingBox())!
+  await expect.poll(async () => { const box = (await card('Image').boundingBox())!; return box.y + box.height }).toBeLessThan(area.y + area.height)
+  await shot('14-restarted')
+
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toEqual([
     'Image gens', 'Anime image gens', 'Video gens', 'Music and voice', '3D', 'Anime clips', 'From an Agent', 'Missed',
@@ -282,12 +403,24 @@ it('remembers everything after a restart', async () => {
   const last = page.locator('.group').last()
   expect(await last.getByLabel('Preferred format').inputValue()).toBe('9:16')
   await page.locator('.group').nth(5).getByText('Kling v3').waitFor()
-  await shot('14-restarted')
-  // What the prototype stored is still there for the core to import later.
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('higgsflow-prototype')!).state.groups)).toEqual(prototypeGroups)
-  await page.getByRole('button', { name: 'Example: rainy city' }).click()
+
+  await project('Example').click()
   await page.waitForFunction(() => document.querySelectorAll('.react-flow__node').length === 5)
-}, 60_000)
+  const scene = card('Scene 1')
+  await scene.getByText('From Scenario').waitFor()
+  await scene.getByText('Anna misses the tram.').waitFor()
+  await scene.getByTitle(/^Remove .* from first frame/).waitFor()
+  await scene.locator('.result').waitFor()
+  expect(await card('Max').locator('.result.kept').count()).toBe(1)
+
+  await last.getByLabel('Group name').fill('Named while quitting')
+  await app.close()
+  await launch()
+  await card('Scene 1').waitFor()
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('Named while quitting')
+  expect(await prototypeStorage()).toBe(PROTOTYPE)
+}, 90_000)
 
 it('brings the open window forward when started again, and leaves the database to it', async () => {
   // Opening the database writes its lock file anew.
@@ -326,7 +459,7 @@ it('asks before it restores a backup of damaged data', async () => {
   expect((await readdir(data)).sort()).toEqual(['backups', 'database'])
 
   await question().getByRole('button', { name: 'Restore this backup' }).click()
-  await page.waitForSelector('.react-flow__node')
+  await page.waitForSelector('.react-flow__node', { timeout: 20_000 })
   await page.getByRole('button', { name: 'Model groups' }).click()
   await expect.poll(groupNames).toContain('From an Agent')
   await page.getByTitle('New group').click()

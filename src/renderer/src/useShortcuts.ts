@@ -2,7 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect } from 'react'
 import { commands } from './commands'
 import { pressed } from './keys'
-import { useStore } from './store'
+import { useView } from './view'
 
 /** How long after G the second key still counts. */
 const SECOND_KEY_MS = 1200
@@ -13,7 +13,7 @@ export function useShortcuts(): void {
   useEffect(() => {
     let first = { key: '', at: 0 }
     const onKey = (event: KeyboardEvent) => {
-      const { dialog, viewing } = useStore.getState()
+      const { dialog, viewing } = useView.getState()
       if (event.defaultPrevented || event.repeat || event.isComposing || dialog || viewing) return
       const target = event.target as HTMLElement
       const typing = target.matches('input, textarea, select')

@@ -4,8 +4,8 @@ A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): li
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
 **Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
-settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Model groups are saved in a
-database on this Mac; Projects are still in the prototype's own storage.
+settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
+saved in a database on this Mac, with automatic backups.
 
 ## Run it
 
