@@ -87,10 +87,12 @@ const edit = (change: (project: Project) => Partial<Project>) => editProject(get
 
 export async function loadModels(): Promise<void> {
   try {
-    set({ models: await window.higgsflow.listModels(), modelSource: 'higgsfield' })
+    set({ models: await window.higgsflow.listModels() })
     // The bundled descriptions may be old: refresh the ones in use.
     const used = new Set(get().projects.flatMap((project) => project.nodes.map((node) => node.modelId)))
     await Promise.all([...used].map((id) => id && loadModel(id, true)))
+    // Only now: a Result made before the refresh would turn Outdated by itself.
+    set({ modelSource: 'higgsfield' })
   } catch {
     set({ models: SAMPLE_MODELS, modelSource: 'samples' })
   }

@@ -59,7 +59,7 @@ CI (`.github/workflows/ci.yml`) runs these on every pull request, except `test:a
 npm run typecheck
 npm run lint
 npm test
-npm run test:app    # opens the built app and walks through it; run it before pushing a UI change
+npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
 ```
 
 ## Rules for a change

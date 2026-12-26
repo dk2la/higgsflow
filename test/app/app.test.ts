@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 
-/** Walks through the built app like a user. The steps share one window and depend on each other. */
+/**
+ * Walks through the built app like a user. The steps share one window and depend on each other.
+ * The window is never shown: Playwright's mouse and keys go to the page, not to the Mac.
+ */
 let app: ElectronApplication
 let page: Page
 let profile: string
@@ -30,7 +33,7 @@ async function centre(selector: ReturnType<Page['locator']>) {
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
-  app = await _electron.launch({ args: ['.'], env: { ...process.env, HIGGSFLOW_USER_DATA: profile } as Record<string, string> })
+  app = await _electron.launch({ args: ['.'], env: { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' } as Record<string, string> })
   page = await app.firstWindow()
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))

@@ -2,8 +2,13 @@ import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { getModel, listModels } from './higgsfield'
 
+/** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
+const unseen = process.env.HIGGSFLOW_UNSEEN === '1'
+if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited')
+
 function createWindow(): void {
   const window = new BrowserWindow({
+    show: !unseen,
     width: 1440,
     height: 900,
     minWidth: 960,
@@ -11,7 +16,7 @@ function createWindow(): void {
     title: 'HiggsFlow',
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#0a0a0a',
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs') },
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), backgroundThrottling: !unseen },
   })
   // The app is one page: nothing on it may navigate away or open windows.
   window.webContents.on('will-navigate', (event) => event.preventDefault())
