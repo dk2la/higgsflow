@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite'
 import { beforeAll, expect, it } from 'vitest'
+import { CannotOpen, openCore, restoreBackup } from '../../src/core'
 import { applyChange, type Change, type Snapshot } from '../../src/shared/changes'
 import type { Report } from './worker'
 
@@ -94,7 +95,11 @@ type Expected = Snapshot | null
 /** Opens a copy of what a kill left, checks it, and gives what it holds. */
 async function check(folder: string, expected: Expected, writing: boolean): Promise<Expected> {
   const copy = `${folder}-copy`
-  cpSync(folder, copy, { recursive: true, mode: constants.COPYFILE_FICLONE })
+  cpSync(folder, copy, {
+    recursive: true, mode: constants.COPYFILE_FICLONE,
+    // Older backups play no part in opening, and copying them all would take longer than the rest of the test.
+    filter: (path) => !path.startsWith(join(folder, 'backups')),
+  })
   const { opened } = await killed(copy, 'opened', 0)
   expect(opened, `${copy} was not opened within ${PATIENCE} ms`).toBeDefined()
   const { snapshot, newest, entries } = opened!
@@ -114,6 +119,23 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   }
   rmSync(copy, { recursive: true })
   return hasDatabase(folder) ? snapshot : null
+}
+
+/**
+ * Damages the database after all the kills, some of which came while a backup was being made: the newest complete backup
+ * must be the one that is offered, and it must open.
+ */
+async function checkBackups(folder: string): Promise<void> {
+  const newest = readdirSync(join(folder, 'backups')).filter((name) => name !== 'unfinished').sort().at(-1)!
+  rmSync(join(folder, 'database', 'global'), { recursive: true })
+  const problem: unknown = await openCore(folder).then((core) => core.close(), (error: unknown) => error)
+  expect(problem, `what is offered for ${folder}`).toBeInstanceOf(CannotOpen)
+  const { backup } = problem as CannotOpen
+  expect(backup && new Date(backup).toISOString().replaceAll(':', '-'), `the backup offered for ${folder}`).toBe(newest)
+  await restoreBackup(folder, backup!)
+  const core = await openCore(folder)
+  expect((await core.snapshot()).rows.modelGroups.length).toBeGreaterThanOrEqual(5)
+  await core.close()
 }
 
 it('keeps every confirmed change however the app is killed', async () => {
@@ -168,6 +190,7 @@ it('keeps every confirmed change however the app is killed', async () => {
       expected = await round(folder, expected, 'writing', nextMoment('writing'))
       expected = await round(folder, expected, 'opening', nextMoment('opening'))
     }
+    await checkBackups(folder)
     rmSync(folder, { recursive: true })
   }
 

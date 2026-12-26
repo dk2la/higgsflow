@@ -37,12 +37,14 @@ async function centre(selector: ReturnType<Page['locator']>) {
 
 const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
 
-async function launch() {
+/** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
+async function launch({ opens = true } = {}) {
   app = await _electron.launch({ args: ['.'], env: unseenEnv() })
   page = await app.firstWindow()
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  if (!opens) return void (await page.waitForSelector('[role=alertdialog]'))
   await page.waitForSelector('.react-flow__node')
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
@@ -304,7 +306,46 @@ it('brings the open window forward when started again, and leaves the database t
 }, 30_000)
 
 it('keeps its data in the folder it was given', async () => {
-  expect(await readdir(join(profile, 'data'))).toEqual(['database'])
+  expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])
 })
+
+it('asks before it restores a backup of damaged data', async () => {
+  const data = join(profile, 'data')
+  await app.close()
+  await rm(join(data, 'database', 'global'), { recursive: true })
+  await launch({ opens: false })
+  const question = () => page.getByRole('alertdialog', { name: 'Restore a backup?' })
+  // The newest backup is from the last start, a moment ago.
+  const today = new Date().toLocaleDateString('en-GB', { dateStyle: 'full' })
+  expect(await question().textContent()).toContain(`The newest backup that opens is from ${today}`)
+  await shot('15-restore')
+  expect((await readdir(data)).sort()).toEqual(['backups', 'database'])
+  // Leaving without an answer changes nothing.
+  await app.close()
+  await launch({ opens: false })
+  expect((await readdir(data)).sort()).toEqual(['backups', 'database'])
+
+  await question().getByRole('button', { name: 'Restore this backup' }).click()
+  await page.waitForSelector('.react-flow__node')
+  await page.getByRole('button', { name: 'Model groups' }).click()
+  await expect.poll(groupNames).toContain('From an Agent')
+  await page.getByTitle('New group').click()
+  await expect.poll(groupNames).toHaveLength(9)
+  expect((await readdir(data)).filter((name) => name.startsWith('database.damaged-'))).toHaveLength(1)
+}, 60_000)
+
+it('says so when no backup opens, and quits when asked', async () => {
+  const data = join(profile, 'data')
+  await app.close()
+  await rm(join(data, 'database', 'global'), { recursive: true })
+  for (const name of await readdir(join(data, 'backups'))) await rm(join(data, 'backups', name, 'global'), { recursive: true })
+  await launch({ opens: false })
+  const message = page.getByRole('alertdialog', { name: 'Your data is not open' })
+  expect(await message.textContent()).toContain(`it has no backup that opens. Nothing was deleted. The data is in ${join(data, 'database')}.`)
+  await shot('16-no-backup')
+  const closed = app.waitForEvent('close')
+  await message.getByRole('button', { name: 'Quit' }).click()
+  await closed
+}, 60_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))

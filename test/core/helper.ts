@@ -22,10 +22,10 @@ export async function emptyFolder(): Promise<string> {
   return folder
 }
 
-/** A data folder as it is after the first start. It is removed when the test ends. */
+/** A data folder as it is after the first start, without backups. It is removed when the test ends. */
 export async function newDataFolder(): Promise<string> {
   const folder = await emptyFolder()
-  await cp(inject('template'), folder, { recursive: true })
+  await cp(join(inject('template'), 'database'), join(folder, 'database'), { recursive: true })
   return folder
 }
 

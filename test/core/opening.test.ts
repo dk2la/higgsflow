@@ -15,7 +15,7 @@ const brokenFolder = async () => {
 
 it('says so when the data cannot be opened', async () => {
   await expect(openCore(await brokenFolder())).rejects.toThrow(
-    'HiggsFlow could not open your data. Nothing was deleted. Try starting HiggsFlow again.',
+    /^HiggsFlow could not open your data, and it has no backup that opens\. Nothing was deleted\./,
   )
 })
 
@@ -45,7 +45,7 @@ it('starts normally after a crash during the first creation', async () => {
   const { revision, rows } = await (await openTestCore(folder)).snapshot()
   expect(revision).toBe(0)
   expect(rows.modelGroups).toHaveLength(5)
-  expect(await readdir(folder)).toEqual(['database'])
+  expect((await readdir(folder)).sort()).toEqual(['backups', 'database'])
 })
 
 it('upgrades a database made before there were Projects, with what is in it', async () => {

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { openCore, type Core } from '../core'
+import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { getModel, listModels } from './higgsfield'
 import { connectWindow } from './windowConnection'
@@ -51,12 +51,12 @@ function bringForward(): void {
 }
 
 /** Waits for the last changes to be saved and the database to be closed. */
-function closeBeforeQuitting(opening: Promise<Core>): void {
+function closeBeforeQuitting(data: Data): void {
   let closed = false
   app.on('will-quit', (event) => {
     if (closed) return
     event.preventDefault()
-    void opening.then((core) => core.close()).catch((error: unknown) => console.error('The data was not closed', error)).then(() => {
+    void data.close().catch((error: unknown) => console.error('The data was not closed', error)).then(() => {
       closed = true
       // The database closes without leaving this tick, in which Electron ignores another quit and the app would hang.
       setImmediate(() => app.quit())
@@ -65,14 +65,14 @@ function closeBeforeQuitting(opening: Promise<Core>): void {
 }
 
 function start(): void {
-  const opening = openCore(join(app.getPath('userData'), 'data'), {
+  const data = openData(join(app.getPath('userData'), 'data'), {
     models: { list: listModels, get: getModel },
     generator: fakeGenerator,
   })
-  connectWindow(opening)
-  closeBeforeQuitting(opening)
+  connectWindow(data.opened)
+  closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.
-  if (unseen) Object.assign(globalThis, { higgsflowCore: opening })
+  if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   ipcMain.handle('models:list', () => listModels())
   ipcMain.handle('models:get', (_event, id: unknown) => getModel(id))
   createWindow()

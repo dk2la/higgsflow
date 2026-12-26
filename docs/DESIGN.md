@@ -87,6 +87,15 @@ inside the app.
 - When a change cannot be saved, the app says so. Nothing is changed while the disk is almost full (less than
   64 MB free), because the database could stop the whole app there.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
+- The app makes a backup of its database at start, and at most once an hour while something changes. It keeps the last
+  seven, in its own data folder. Work goes on meanwhile.
+- If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
+  before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
+  where the data is and leaves it alone. It never starts with an empty database while there are backups.
+- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. Once media are
+  normal files, they are not in it, so a file that was deleted does not come back with a backup.
+- A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
+  as it was, and the earlier version still opens it.
 - One copy of the app runs at a time. Starting it again brings the open window forward.
 - Text is saved after a short pause and on leaving the field, not letter by letter.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
