@@ -82,6 +82,8 @@ data folder it kept.
   `src/main/higgsfield.ts` talks to Higgsfield.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
+- `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - A bug fix comes with a test that fails without it.

@@ -43,17 +43,20 @@ export function Board() {
 
   // Select a Node that was just added or looked up, bring it into view, and let the user type in it.
   const added = useView((state) => state.added)
+  const isThere = cards.some((card) => card.id === added?.id)
+  useEffect(() => {
+    if (added && isThere) select(added.id)
+  }, [added, isThere, select])
   const ready = cards.some((card) => card.id === added?.id && card.measured)
   useEffect(() => {
     if (!added || !ready) return
     useView.setState({ added: null })
-    select(added.id)
     const element = document.querySelector(`.react-flow__node[data-id="${added.id}"]`)!
     const [box, area] = [element, document.querySelector('.board')!].map((each) => each.getBoundingClientRect())
     const visible = box!.left >= area!.left && box!.right <= area!.right && box!.top >= area!.top && box!.bottom <= area!.bottom
     if (!visible) void flow.fitView({ nodes: [{ id: added.id }], ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
     if (added.edit) element.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
-  }, [added, ready, flow, select])
+  }, [added, ready, flow])
 
   const edges = useMemo(
     (): Edge[] =>

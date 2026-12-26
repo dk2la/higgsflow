@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 
 /**
@@ -79,6 +79,10 @@ beforeAll(async () => {
   expect(await prototypeStorage()).toBeNull()
   await page.evaluate((stored) => localStorage.setItem('higgsflow-prototype', stored), PROTOTYPE)
 }, 60_000)
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
+})
 
 afterAll(async () => {
   await app?.close()
@@ -207,8 +211,10 @@ it('makes a node by dragging an asset to the board', async () => {
   const panel = page.getByRole('complementary', { name: 'Assets' })
   await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
+  // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before)
+  await card('Scene 1').waitFor()
 })
 
 it('links a node made by dropping a link on empty space', async () => {
@@ -299,6 +305,27 @@ it('shows what an Agent does on the open Board, but not over a field being typed
   await card('Harbour').waitFor()
   await asAgent('rename_node', { id, name: 'Text' })
   await card('Text').waitFor()
+})
+
+it('keeps text in its field while it cannot be saved, says so on the Node, and tries again', async () => {
+  const text = card('Text').getByLabel('Text')
+  const failing = (fail: boolean) => app.evaluate(async (_electron, fail) => {
+    const test = globalThis as unknown as { higgsflowCore: Promise<Core>; working?: Core['runTogether'] }
+    const core = await test.higgsflowCore
+    test.working ??= core.runTogether
+    core.runTogether = fail ? async () => ({ ok: false, reason: 'The disk is full.' }) : test.working
+  }, fail)
+  await failing(true)
+  await text.fill('A stormy harbour')
+  await text.blur()
+  await card('Text').getByText('The disk is full.').waitFor()
+  expect(await text.inputValue()).toBe('A stormy harbour')
+  expect(await card('Image').getByText('A stormy harbour').count()).toBe(0)
+  await failing(false)
+  await text.focus()
+  await text.blur()
+  await card('Image').getByText('A stormy harbour').waitFor()
+  await expect.poll(() => page.getByText('The disk is full.').count()).toBe(0)
 })
 
 it('keeps a Node under the mouse when something else changes, and leaves it where it was put', async () => {

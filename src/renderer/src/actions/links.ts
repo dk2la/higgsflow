@@ -4,7 +4,7 @@ import { canLink, defaultPort, inputPorts, type Port } from '../../../shared/por
 import type { BoardNode, Kind } from '../../../shared/types'
 import { currentProject, findModel, listedModels, useCopy, type OpenProject } from '../copy'
 import { act, actTogether, newId } from './act'
-import { addNode, showNode } from './nodes'
+import { addNode, showNew } from './nodes'
 
 const portsOf = (project: OpenProject, node: BoardNode) => inputPorts(node, findModel(node.modelId), project.links)
 
@@ -35,13 +35,11 @@ export async function addLinkedNode(kind: Kind, { x, y }: { x: number; y: number
   const add: AskedAction = { action: 'add_node', input: { id, projectId: project.id, kind, x, y } }
   const port = portOfNew(kind, from.kind)
   if (port) {
-    if (await actTogether([add, { action: 'link', input: { from: fromId, to: id, port: port.id } }])) showNode(id, true)
+    await showNew(id, actTogether([add, { action: 'link', input: { from: fromId, to: id, port: port.id } }]), true)
     return
   }
   // Nothing fits, or the Model has to be read first. The Node is worth having either way, and says why it is not linked.
-  if (!(await actTogether([add]))) return
-  showNode(id, true)
-  await act('link', { from: fromId, to: id }, id)
+  if (await showNew(id, actTogether([add]), true)) await act('link', { from: fromId, to: id }, id)
 }
 
 /** The Port a Result would go into: the one aimed at if it fits, else the first that does. */

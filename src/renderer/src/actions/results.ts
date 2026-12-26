@@ -4,7 +4,7 @@ import type { Result } from '../../../shared/types'
 import { tell } from '../core'
 import { currentProject } from '../copy'
 import { act, actTogether, newId } from './act'
-import { showNode } from './nodes'
+import { showNew } from './nodes'
 
 type Place = { x: number; y: number }
 const ACTION = { new: 'restore_result', kept: 'keep_result', trashed: 'trash_result' } as const
@@ -15,7 +15,7 @@ export const setStatus = (id: string, status: Result['status']): Promise<boolean
 /** Puts a copy of a Result on the Board, as an Asset in a Node of its own. */
 export async function assetToBoard({ id }: Rows['results'], { x, y }: Place): Promise<void> {
   const nodeId = newId()
-  if (await act('put_result_on_board', { id, nodeId, x, y })) showNode(nodeId)
+  await showNew(nodeId, act('put_result_on_board', { id, nodeId, x, y }))
 }
 
 /** Shrinks a picture until pictures are files (#82), because the database holds them. `null` if it cannot be opened. */
@@ -48,5 +48,5 @@ export async function pictureToBoard(file: File, { x, y }: Place): Promise<void>
   const projectId = currentProject().id
   const id = newId()
   const asked = await pictureAction(id, file, undefined)
-  if (asked && (await actTogether([{ action: 'add_node', input: { id, projectId, kind: 'image', x, y } }, asked]))) showNode(id)
+  if (asked) await showNew(id, actTogether([{ action: 'add_node', input: { id, projectId, kind: 'image', x, y } }, asked]))
 }
