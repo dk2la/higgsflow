@@ -1,0 +1,124 @@
+import type { Transaction } from '@electric-sql/pglite'
+import type { Actor, Steps } from '../shared/changes'
+import type { RowChange } from './rows'
+
+/**
+ * One entry of the Activity: what was done, by whom, and the affected rows before and after. Actions sent as one make
+ * one entry, and so does typing in one field. Undo and redo work from these entries and make none of their own.
+ */
+export interface ActivityEntry {
+  id: number
+  /** `null` for a change to Model groups, which no Project owns. */
+  projectId: string | null
+  at: number
+  actor: Actor
+  /** The names of the Actions, or `RECEIVE_RESULT`. */
+  actions: string[]
+  /** What undo would name, such as "delete Anna". */
+  summary: string
+  /** The rows without this entry and with it, as they were when it was last done, undone or redone. */
+  changes: RowChange[]
+  undoable: boolean
+  /** `replaced` was undone, and cannot be redone because something else was done after that. */
+  state: 'done' | 'undone' | 'replaced'
+  /** What was typed into, if more typing there may join this entry. */
+  field: string | null
+  /** Every time it was undone or redone since, oldest first. */
+  turns: Turn[]
+}
+
+export interface Turn {
+  what: 'undone' | 'redone'
+  actor: Actor
+  at: number
+}
+
+/** Undo and redo leave Runs alone, because their Credits are spent. Their Results come with an entry of their own. */
+export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs'
+
+/** Stands in the Activity for a Result that arrived, or for the end of its Run. Nobody can ask for it as an Action. */
+export const RECEIVE_RESULT = 'receive_result'
+
+const COLUMNS = 'id, project_id AS "projectId", at, actor, actions, summary, changes, undoable, state, field, turns'
+
+async function find(sql: Transaction, rest: string, values: unknown[]): Promise<ActivityEntry[]> {
+  const { rows } = await sql.query<Omit<ActivityEntry, 'at'> & { at: Date }>(`SELECT ${COLUMNS} FROM activity ${rest}`, values)
+  return rows.map((row) => ({ ...row, at: row.at.getTime() }))
+}
+
+/** What belongs to a Project, or to the Model groups. Written so that the index is used. */
+const within = (projectId: string | null) => (projectId === null ? 'project_id IS NULL AND $1::text IS NULL' : 'project_id = $1')
+
+/** A new entry, which nobody has undone yet. */
+export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<void> {
+  await sql.query(
+    `INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, field) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [entry.projectId, new Date(entry.at), entry.actor, entry.actions, entry.summary, entry.changes, entry.undoable, entry.field],
+  )
+}
+
+/** Newest first. */
+export const readActivity = (sql: Transaction, limit: number): Promise<ActivityEntry[]> => find(sql, 'ORDER BY id DESC LIMIT $1', [limit])
+
+/** The newest entry somebody made on purpose: a Result that arrives does not interrupt typing. */
+export async function newestEntry(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
+  const [entry] = await find(sql, `WHERE ${within(projectId)} AND actions <> $2 ORDER BY id DESC LIMIT 1`, [projectId, [RECEIVE_RESULT]])
+  return entry ?? null
+}
+
+/** The next entry to undo. */
+export async function toUndo(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
+  return (await find(sql, `WHERE ${within(projectId)} AND undoable AND state = 'done' ORDER BY id DESC LIMIT 1`, [projectId]))[0] ?? null
+}
+
+/** The next entry to redo. Undo goes backwards, so the oldest undone entry is the one undone last. */
+export async function toRedo(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
+  return (await find(sql, `WHERE ${within(projectId)} AND state = 'undone' ORDER BY id LIMIT 1`, [projectId]))[0] ?? null
+}
+
+/** After something new was done, what was undone before it can no longer be redone. */
+export async function endRedo(sql: Transaction, projectId: string | null): Promise<void> {
+  await sql.query(`UPDATE activity SET state = 'replaced' WHERE ${within(projectId)} AND state = 'undone'`, [projectId])
+}
+
+export async function markUndone(sql: Transaction, id: number, changes: RowChange[], revision: number, turn: Omit<Turn, 'what'>): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET state = 'undone', undone_at = $2, changes = $3, turns = turns || $4::jsonb WHERE id = $1`,
+    [id, revision, changes, [{ what: 'undone', ...turn }]],
+  )
+}
+
+export async function markRedone(sql: Transaction, id: number, changes: RowChange[], turn: Omit<Turn, 'what'>): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET state = 'done', undone_at = NULL, changes = $2, turns = turns || $3::jsonb WHERE id = $1`,
+    [id, changes, [{ what: 'redone', ...turn }]],
+  )
+}
+
+/** Undo passes over the entry from now on, or redo if it was undone. */
+export async function giveUp(sql: Transaction, id: number): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET undoable = undoable AND state <> 'done', state = CASE state WHEN 'undone' THEN 'replaced' ELSE state END WHERE id = $1`, [id],
+  )
+}
+
+/** Adds more typing to an entry. When the text is again what it was before, nothing was done. */
+export async function joinEntry(sql: Transaction, id: number, changes: RowChange[], at: number): Promise<void> {
+  if (changes.length) await sql.query('UPDATE activity SET changes = $2, at = $3 WHERE id = $1', [id, changes, new Date(at)])
+  else await sql.query('DELETE FROM activity WHERE id = $1', [id])
+}
+
+export async function readSteps(sql: Transaction, projectId: string | null): Promise<Steps> {
+  const step = async (condition: string, order: string) =>
+    (await sql.query<{ id: number; summary: string; undoneAt: number | null }>(
+      `SELECT id, summary, undone_at AS "undoneAt" FROM activity WHERE ${within(projectId)} AND ${condition} ORDER BY id ${order} LIMIT 1`,
+      [projectId],
+    )).rows[0]
+  const undo = await step(`undoable AND state = 'done'`, 'DESC')
+  const redo = await step(`state = 'undone'`, 'ASC')
+  return {
+    projectId,
+    undo: undo ? { id: undo.id, summary: undo.summary } : null,
+    redo: redo ? { id: redo.id, summary: redo.summary, undoneAt: redo.undoneAt! } : null,
+  }
+}

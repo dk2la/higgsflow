@@ -1,0 +1,90 @@
+import { basename, parse } from 'node:path'
+import { z } from 'zod'
+import type { Rows } from '../../shared/changes'
+import type { Result } from '../../shared/types'
+import { Refusal } from '../refusal'
+import type { RowStore } from '../rows'
+import { defineAction } from './action'
+import { existing, idFor, nameOf, newId, nodeId, resultId, x, y } from './board'
+import { attach } from './ports'
+
+export const addPicture = defineAction({
+  name: 'add_picture',
+  description: 'Adds a picture of the user\'s own as an Asset: of an Image Node, or straight into a Port of any Node. Returns the id of the Result.',
+  input: z.strictObject({
+    id: newId, nodeId,
+    port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
+    path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
+      .describe('The full path of the picture on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
+  }),
+  stage: async (input, { files }) => ({ staged: [await files.stagePicture(input.path)] }),
+  async run({ input, rows, models, staged, place, now }) {
+    const node = await existing(rows, 'nodes', input.nodeId)
+    if (input.port === undefined && node.kind !== 'image') {
+      throw new Refusal(`"${nameOf(node)}" cannot hold a picture. Add it to an Image Node or put it into a Port.`)
+    }
+    const result: Rows['results'] = {
+      id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
+      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
+      position: await rows.nextPosition(),
+    }
+    await rows.insert('results', result)
+    if (input.port !== undefined) await attach(rows, models, result, node.id, input.port)
+    // Last, when nothing can be refused any more. One in a Port belongs to no Node, so it keeps its own name.
+    const named = { kind: result.kind, name: input.port === undefined ? node.name : parse(input.path).name }
+    await rows.update('results', result.id, { file: await place(staged[0]!, node.projectId, named) })
+    return { summary: `add ${result.name} to ${nameOf(node)}`, result: { id: result.id } }
+  },
+})
+
+async function setStatus(rows: RowStore, id: string, status: Result['status']): Promise<Rows['results']> {
+  const result = await existing(rows, 'results', id)
+  await rows.update('results', id, { status })
+  return result
+}
+
+export const keepResult = defineAction({
+  name: 'keep_result',
+  description: 'Keeps a Result, which makes it an Asset. Only Assets reach other Nodes.',
+  input: z.strictObject({ id: resultId }),
+  run: async ({ input, rows }) => ({ summary: `keep ${(await setStatus(rows, input.id, 'kept')).name}` }),
+})
+
+export const trashResult = defineAction({
+  name: 'trash_result',
+  description: 'Moves a Result to the Trash. It can be restored.',
+  input: z.strictObject({ id: resultId }),
+  run: async ({ input, rows }) => ({ summary: `trash ${(await setStatus(rows, input.id, 'trashed')).name}` }),
+})
+
+export const restoreResult = defineAction({
+  name: 'restore_result',
+  description: 'Makes a Result undecided again: takes it out of the Trash, or stops keeping it.',
+  input: z.strictObject({ id: resultId }),
+  async run({ input, rows }) {
+    const { status, name } = await setStatus(rows, input.id, 'new')
+    return { summary: `${status === 'kept' ? 'stop keeping' : 'restore'} ${name}` }
+  },
+})
+
+export const putResultOnBoard = defineAction({
+  name: 'put_result_on_board',
+  description: 'Puts a copy of a Result on the Board, as an Asset in a new Node of its own. Returns the ids of the Node and the copy.',
+  input: z.strictObject({ id: resultId, nodeId: newId, x, y }),
+  async run({ input: { id, nodeId: chosen, x, y }, rows, models }) {
+    const result = await existing(rows, 'results', id)
+    const { projectId, kind, name } = result
+    const newNode = await idFor(rows, 'nodes', chosen)
+    await rows.insert('nodes', {
+      id: newNode, projectId, kind, name, text: '', modelId: await models.favourite(kind), settings: {}, variants: 1, x, y,
+      position: await rows.nextPosition(),
+    })
+    const copy: Rows['results'] = {
+      ...result, id: crypto.randomUUID(), nodeId: newNode, runId: null, status: 'kept', origin: 'file', credits: 0,
+      position: await rows.nextPosition(),
+    }
+    await rows.insert('results', copy)
+    return { summary: `put ${name} on the Board`, result: { nodeId: newNode, resultId: copy.id } }
+  },
+})

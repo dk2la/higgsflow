@@ -1,0 +1,53 @@
+import type { Snapshot } from './changes'
+
+/** The names of the messages between the main process and the window. */
+export const CORE_RUN = 'core:run'
+export const CORE_UNDO = 'core:undo'
+export const CORE_REDO = 'core:redo'
+export const CORE_SNAPSHOT = 'core:snapshot'
+export const CORE_CHANGE = 'core:change'
+export const CORE_MISSING_FILES = 'core:missing-files'
+export const CORE_USE_PROJECT = 'core:use-project'
+export const CORE_REFRESH_MODELS = 'core:refresh-models'
+export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
+/** Tells main which file of their own the user gave to the window. Only such a file may be added. */
+export const FILES_CHOSEN = 'files:chosen'
+export const FILES_SHOW = 'files:show'
+/** Asks the user for a Project file, in a dialog of the Mac. */
+export const FILES_CHOOSE = 'files:choose'
+/** Asks the window to send what was typed before it closes, and its answer. */
+export const WINDOW_CLOSING = 'window:closing'
+export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
+
+/** The Result whose file to show in Finder, or the Project whose folder. */
+export type FileToShow = { resultId: string; projectId?: never } | { projectId: string; resultId?: never }
+
+/** With the name of a Project, where to export it to. Without, a file to import. */
+export type FileToChoose = { exportOf?: string }
+
+/** The app's own protocol, through which the window gets the files of Results. */
+export const MEDIA_SCHEME = 'higgsflow-media'
+export const mediaUrl = (resultId: string): string => `${MEDIA_SCHEME}://result/${encodeURIComponent(resultId)}`
+/** `null` if the address does not name a Result. */
+export function resultInUrl(url: string): string | null {
+  const { host, pathname } = new URL(url)
+  try {
+    return host === 'result' ? decodeURIComponent(pathname.slice(1)) : null
+  } catch {
+    return null
+  }
+}
+
+/** Electron adds words of its own to a rejected message, so a failure is sent as an answer. */
+export type SnapshotAnswer = { ok: true; snapshot: Snapshot } | { ok: false; reason: string }
+
+export const DATA_PROBLEM = 'data:problem'
+export const DATA_RESTORE = 'data:restore'
+export const APP_QUIT = 'app:quit'
+
+/** Why the data is not open. */
+export interface DataProblem {
+  reason: string
+  /** The time of the backup the user may restore. */
+  backup: number | null
+}
