@@ -207,7 +207,13 @@ it('keeps every confirmed change however the app is killed', async () => {
     ]++
     confirmed += changes.length
     if (report && expected) expect(report.snapshot, `what ${folder} holds`).toEqual(expected)
-    arrived += changes.flatMap(({ written }) => written).filter(({ table, row }) => table === 'results' && row?.status === 'new').length
+    // Undo writes Results too, so only those of a Run that were not there before count.
+    const known = new Set((report?.snapshot ?? expected)?.rows.results.map(({ id }) => id))
+    for (const { table, id, row } of changes.flatMap(({ written }) => written)) {
+      if (table !== 'results' || !row?.runId || known.has(id)) continue
+      known.add(id)
+      arrived++
+    }
     let now = report ? report.snapshot : expected
     for (const change of changes) now = applyChange(now!, change)
     const left = await check(folder, now, Boolean(report))
