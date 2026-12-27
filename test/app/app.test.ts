@@ -860,6 +860,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   // The same at the next start, because it was the last one open.
   await page.reload()
   await sentence.waitFor({ timeout: 30_000 })
+  if (shots) await page.waitForTimeout(700) // it fades in
   await shot('27-not-drawn')
   await page.getByRole('button', { name: 'Try again' }).click()
   await sentence.waitFor()
@@ -871,6 +872,9 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await page.getByRole('dialog', { name: 'Delete project' }).getByRole('button', { name: 'Delete project' }).click()
   await project('Broken').waitFor({ state: 'detached', timeout: 15_000 })
   await page.locator('.react-flow__node').first().waitFor()
+  // The next steps need one with pictures.
+  await project('Example').click()
+  await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
   await app.close()

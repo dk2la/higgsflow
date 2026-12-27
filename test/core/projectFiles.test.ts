@@ -335,27 +335,25 @@ it('reads the descriptions of a few Models at a time, and first those that someb
   const file = await rebuilt(path, (all) => {
     for (let index = 0; index < 9; index++) all.nodes.push({ ...all.nodes[0], id: `n${index}`, modelId: `new_${index}` })
   })
+  let isSlow = false
   const asked: string[] = []
   const answers: (() => void)[] = []
   const describe = (id: string) => ({ id, name: id, kind: 'image' as const, params: [], rules: [] })
   const { core: other } = await anotherMac({ models: {
-    list: async () => [describe('wanted'), describe('z_image')],
-    get: async (id: string) => { asked.push(id); await new Promise<void>((resolve) => answers.push(resolve)); return describe(id) },
+    list: async () => [describe('z_image'), describe('wanted')],
+    async get(id: string) {
+      if (isSlow) await new Promise<void>((resolve) => { asked.push(id); answers.push(resolve) })
+      return describe(id)
+    },
   } })
-  const listed = other.refreshModels()
-  await expect.poll(() => asked.length).toBeGreaterThan(0)
-  // Those of the example, which are in use.
-  while (answers.length) { answers.pop()!(); await new Promise((resolve) => setTimeout(resolve, 200)) }
-  await listed
-  asked.length = 0
+  await other.refreshModels()
   const mine = await newProject(other, 'Mine')
-  const node = await mine.add('image', 'Max')
-  while (answers.length) { answers.pop()!(); await new Promise((resolve) => setTimeout(resolve, 200)) }
-  asked.length = 0
+  const node = await mine.add('image', 'Max', '', 'z_image')
 
+  isSlow = true
   await importFrom(other, file)
   await expect.poll(() => asked.length).toBe(4)
-  const chosen = mine.act('choose_model', { id: node, modelId: 'wanted' })
+  const chosen = mine.act('choose_model', { id: node, modelId: 'wanted', groupId: 'anime' })
   await mine.act('move_nodes', { nodes: [{ id: node, x: 1, y: 1 }] })
   expect(asked).toHaveLength(4)
   answers.shift()!()
