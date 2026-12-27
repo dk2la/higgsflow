@@ -1,9 +1,29 @@
-import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { homedir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
+import { app, BrowserWindow } from 'electron'
+import { openData, type Data } from './data'
+import { fakeGenerator } from './fakeGenerator'
+import { connectFileDialogs } from './fileDialogs'
 import { getModel, listModels } from './higgsfield'
+import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { saveBeforeClosing } from './saveBeforeClosing'
+import { connectFinder } from './showInFinder'
+import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { connectWindow } from './windowConnection'
+
+/** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
+const unseen = process.env.HIGGSFLOW_UNSEEN === '1'
+if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited')
+
+/** Not thrown: Electron would show the error in a dialog. */
+function refuseToStart(reason: string): never {
+  console.error(reason)
+  process.exit(1)
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
+    show: !unseen,
     width: 1440,
     height: 900,
     minWidth: 960,
@@ -11,11 +31,12 @@ function createWindow(): void {
     title: 'HiggsFlow',
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#0a0a0a',
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs') },
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), backgroundThrottling: !unseen },
   })
   // The app is one page: nothing on it may navigate away or open windows.
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  saveBeforeClosing(window)
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) void window.loadURL(devServer)
@@ -24,15 +45,71 @@ function createWindow(): void {
 
 // Tests start from an empty profile instead of the user's boards.
 if (process.env.HIGGSFLOW_USER_DATA) app.setPath('userData', process.env.HIGGSFLOW_USER_DATA)
+else if (unseen) refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, so that a test never opens the data of the user')
 
-void app.whenReady().then(() => {
-  ipcMain.handle('models:list', () => listModels())
-  ipcMain.handle('models:get', (_event, id: unknown) => getModel(id))
+/** Where the user finds the files of the Projects. */
+const usersFiles = join(homedir(), 'HiggsFlow')
+const filesFolder = resolve(process.env.HIGGSFLOW_FILES || usersFiles)
+if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).toLowerCase())) {
+  refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
+}
+
+allowMediaProtocol()
+
+/** Shows the open window to a user who started the app a second time. */
+function bringForward(): void {
+  const [window] = BrowserWindow.getAllWindows()
+  if (!window) return createWindow()
+  if (unseen) {
+    const test = globalThis as { timesBroughtForward?: number }
+    test.timesBroughtForward = (test.timesBroughtForward ?? 0) + 1
+    return
+  }
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+  // Without this macOS may leave the window behind the program the app was started from.
+  app.focus({ steal: true })
+}
+
+/**
+ * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
+ * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
+ * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ */
+function closeBeforeQuitting(data: Data): void {
+  app.on('will-quit', (event) => {
+    event.preventDefault()
+    void data.close().catch((error: unknown) => console.error('The data was not closed', error))
+      .then(() => process.kill(process.pid, 'SIGKILL'))
+  })
+}
+
+function start(): void {
+  const data = openData(join(app.getPath('userData'), 'data'), {
+    models: { list: listModels, get: getModel },
+    generator: fakeGenerator,
+    filesFolder,
+    moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
+  })
+  const chosenFiles = new Set<string>()
+  connectWindow(data.opened, chosenFiles)
+  connectFileDialogs(chosenFiles, unseen)
+  connectFinder(data.opened, unseen)
+  serveMedia(data.opened)
+  closeBeforeQuitting(data)
+  // Lets a test act as somebody other than the user of the window.
+  if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-})
+  app.on('second-instance', bringForward)
+}
+
+// One copy per user data folder. Two would damage the database, which the core opens as if nobody else had it.
+if (app.requestSingleInstanceLock()) void app.whenReady().then(start)
+else app.quit()
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

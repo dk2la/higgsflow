@@ -1,15 +1,19 @@
 import { useReactFlow } from '@xyflow/react'
-import { X } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
-import { openProject, updateGroup, useProject, useStore } from '../store'
+import { deleteProject } from '../actions/deleteProject'
+import { changeGroup } from '../actions/modelGroups'
+import { openProject } from '../actions/projects'
+import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
+import { useView } from '../view'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { SearchList, type Section } from './SearchList'
 import { useDismiss } from './useDismiss'
 
-const close = () => useStore.setState({ dialog: null })
+const close = () => useView.setState({ dialog: null })
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
@@ -24,11 +28,11 @@ function Modal({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Go to']
+const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
 
 function CommandMenu() {
   const flow = useReactFlow()
-  const projects = useStore((state) => state.projects)
+  const projects = useProjects()
   const project = useProject()
   // Fixed when the menu opens: by then the focus has moved, but the selection has not.
   const [available] = useState(() => commands(flow).filter((command) => command.run && command.name !== 'Command menu'))
@@ -48,7 +52,7 @@ function CommandMenu() {
       items: project.nodes.map((node) => ({
         id: node.id,
         text: `${node.name} ${node.kind}`,
-        pick: pick(() => useStore.setState({ added: { id: node.id, edit: false } })),
+        pick: pick(() => useView.setState({ added: { id: node.id, edit: false } })),
         content: <><KindIcon kind={node.kind} /><span className="grow">{node.name}</span></>,
       })),
     },
@@ -89,13 +93,13 @@ function Shortcuts() {
 const MEDIA_KINDS = KINDS.filter((kind): kind is MediaKind => kind !== 'text')
 
 function ModelBrowser({ group }: { group: ModelGroup }) {
-  const models = useStore((state) => state.models)
+  const models = useModels()
   // Start with the kind the group already holds.
   const [kind, setKind] = useState<MediaKind | null>(() => models.find((model) => group.modelIds.includes(model.id))?.kind ?? null)
   const toggle = (id: string) =>
-    updateGroup(group.id, {
-      modelIds: group.modelIds.includes(id) ? group.modelIds.filter((other) => other !== id) : [...group.modelIds, id],
-    })
+    changeGroup(group.id, ({ modelIds }) => ({
+      modelIds: modelIds.includes(id) ? modelIds.filter((other) => other !== id) : [...modelIds, id],
+    }))
   const sections = MEDIA_KINDS.filter((each) => !kind || each === kind).map((each) => ({
     title: KIND_LABEL[each],
     items: models.filter((model) => model.kind === each).map((model) => ({
@@ -125,11 +129,33 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
+export function DeleteProject({ id }: { id: string }) {
+  const project = useProjects().find((each) => each.id === id)
+  const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
+  if (!project) return null
+  const name = project.name || 'Untitled project'
+  return (
+    <Modal label="Delete project">
+      <header>Delete “{name}”?</header>
+      <p className="hint">
+        Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
+        before you empty the Trash. Undo does not bring it back.
+      </p>
+      {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      <div className="answer">
+        <button className="secondary" autoFocus onClick={close}>Cancel</button>
+        <button className="secondary danger" onClick={() => { close(); void deleteProject(id) }}><Trash2 />Delete project</button>
+      </div>
+    </Modal>
+  )
+}
+
 export function OpenDialog() {
-  const dialog = useStore((state) => state.dialog)
-  const groups = useStore((state) => state.groups)
+  const dialog = useView((state) => state.dialog)
+  const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : null
 }

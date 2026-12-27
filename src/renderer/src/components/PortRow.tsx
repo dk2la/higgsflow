@@ -4,12 +4,13 @@ import { useRef, useState } from 'react'
 import { assetsOf, linkedAssets } from '../../../shared/board'
 import type { Port } from '../../../shared/ports'
 import type { BoardNode, Model, Result } from '../../../shared/types'
-import { addPicture, attach, detach, useProject, useStore } from '../store'
-import { KIND_LABEL, KindIcon } from './kinds'
+import { attach, detach } from '../actions/links'
+import { addPicture } from '../actions/results'
+import { useProject } from '../copy'
+import { useView } from '../view'
+import { KIND_LABEL } from './kinds'
+import { Thumb } from './Media'
 import { useDismiss } from './useDismiss'
-
-const Thumb = ({ result }: { result: Result }) =>
-  result.src ? <img src={result.src} alt={result.name} draggable={false} /> : <KindIcon kind={result.kind} />
 
 /** Everything in the Project that fits the Port, Assets first. Picking a new Result keeps it. */
 function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close: () => void }) {
@@ -23,7 +24,7 @@ function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close
       <div className="label">{title}</div>
       <div className="thumbs">
         {results.map((result) => (
-          <button key={result.id} className="thumb" title={result.name} onClick={() => { attach(node.id, result, port.id); close() }}>
+          <button key={result.id} className="thumb" title={result.name} onClick={() => { void attach(node.id, result.id, port.id); close() }}>
             <Thumb result={result} />
           </button>
         ))}
@@ -54,7 +55,7 @@ function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close
 /** An input of a Node with what reaches it, linked or put in directly. */
 export function PortRow({ node, port, model }: { node: BoardNode; port: Port; model: Model | undefined }) {
   const project = useProject()
-  const fits = useStore((state) => state.dragging?.kind === port.kind && !port.unsupported)
+  const fits = useView((state) => state.dragging?.kind === port.kind && !port.unsupported)
   const [choosing, setChoosing] = useState(false)
   const attached = node.attached?.[port.id] ?? []
   const media = port.kind !== 'text'
@@ -81,7 +82,7 @@ export function PortRow({ node, port, model }: { node: BoardNode; port: Port; mo
             key={result.id}
             className="thumb small removable nodrag"
             title={`Remove ${result.name} from ${port.label}`}
-            onClick={() => detach(node.id, port.id, result.id)}
+            onClick={() => void detach(node.id, port.id, result.id)}
           >
             <Thumb result={result} /><X />
           </button>

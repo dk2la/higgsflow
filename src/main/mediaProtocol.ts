@@ -1,0 +1,60 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { extname } from 'node:path'
+import { Readable } from 'node:stream'
+import type { ReadableStream } from 'node:stream/web'
+import { protocol } from 'electron'
+import type { Core } from '../core'
+import { MEDIA_SCHEME, resultInUrl } from '../shared/connection'
+
+const TYPES: Record<string, string> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+}
+
+/** Has to be called before the app is ready. */
+export function allowMediaProtocol(): void {
+  // `stream` is what lets a video be played and searched before all of it was read.
+  protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true } }])
+}
+
+/**
+ * Lets the window show the files of Results, and nothing else on the disk: it names a Result, never a path, and the core
+ * says where the file is.
+ */
+export function serveMedia(opening: Promise<Core>): void {
+  protocol.handle(MEDIA_SCHEME, async (request) => {
+    const id = resultInUrl(request.url)
+    const path = id === null ? null : await opening.then((core) => core.fileOf(id)).catch(() => null)
+    return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
+  })
+}
+
+/** The file, or the part of it that is asked for. */
+async function fileResponse(path: string, range: string | null): Promise<Response> {
+  const { size } = await stat(path)
+  const headers: Record<string, string> = {
+    'content-type': TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream',
+    'x-content-type-options': 'nosniff',
+    'accept-ranges': 'bytes',
+    // The user may change the file in another program.
+    'cache-control': 'no-cache',
+  }
+  const part = range === null ? null : partOf(range, size)
+  if (part === 'outside') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } })
+  const { start, end } = part ?? { start: 0, end: size - 1 }
+  headers['content-length'] = String(end - start + 1)
+  if (part) headers['content-range'] = `bytes ${start}-${end}/${size}`
+  const body = size === 0 ? null : (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream<Uint8Array> as BodyInit)
+  return new Response(body, { status: part ? 206 : 200, headers })
+}
+
+/** `null` for a range that is not understood, which means the whole file. Several ranges at once are not needed. */
+function partOf(range: string, size: number): { start: number; end: number } | 'outside' | null {
+  const [, first, last] = /^bytes=(\d*)-(\d*)$/.exec(range) ?? []
+  if (!first && !last) return null
+  const start = first ? Number(first) : Math.max(0, size - Number(last))
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1
+  if (first && last && Number(last) < start) return null
+  return start < size ? { start, end } : 'outside'
+}

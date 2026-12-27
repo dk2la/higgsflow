@@ -1,0 +1,75 @@
+import { join } from 'node:path'
+import { rename } from 'node:fs/promises'
+import { expect, it } from 'vitest'
+import { listActions } from '../../src/core'
+import type { ActionInputs } from '../../src/core/actions'
+import { accepted, emptyFolder, newDataFolder, openTestCore, pictureFile, testGenerator } from './helper'
+import { fullProject, next, redo, rowsOf, undo } from './undoing'
+type Full = Awaited<ReturnType<typeof fullProject>>
+
+/** For every Action, what to do with it. A new Action needs a case here. */
+const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] | Promise<ActionInputs[Name]> } = {
+  create_project: () => ({ name: 'Another' }),
+  export_project: async ({ film }) => ({ id: film.id, path: join(await emptyFolder(), 'Film.higgsflow') }),
+  import_project: async ({ film }) => {
+    const path = join(await emptyFolder(), 'Film.higgsflow')
+    await film.act('export_project', { id: film.id, path })
+    return { path }
+  },
+  rename_project: ({ film }) => ({ id: film.id, name: 'Renamed' }),
+  delete_project: ({ film }) => ({ id: film.id }),
+  add_node: ({ film }) => ({ projectId: film.id, kind: 'image', x: 5, y: 6 }),
+  move_nodes: ({ anna, scene }) => ({ nodes: [{ id: anna, x: 100, y: -20.5 }, { id: scene, x: 7, y: 8 }] }),
+  rename_node: ({ anna }) => ({ id: anna, name: 'Hanna' }),
+  duplicate_node: ({ scene }) => ({ id: scene }),
+  delete_nodes: ({ anna, scene }) => ({ ids: [anna, scene] }),
+  write_text: ({ text }) => ({ id: text, text: 'snow' }),
+  choose_model: ({ anna }) => ({ id: anna, modelId: 'z_image', groupId: 'anime' }),
+  change_setting: ({ anna }) => ({ id: anna, name: 'aspect_ratio', value: '16:9' }),
+  change_variants: ({ anna }) => ({ id: anna, variants: 3 }),
+  link: ({ max, scene }) => ({ from: max, to: scene, port: 'end_image' }),
+  unlink: ({ link }) => ({ ids: [link] }),
+  put_in_port: ({ scene, second }) => ({ nodeId: scene, resultId: second, port: 'start_image' }),
+  take_out_of_port: ({ scene, portrait }) => ({ nodeId: scene, resultId: portrait, port: 'end_image' }),
+  add_picture: async ({ scene }) => ({ nodeId: scene, port: 'start_image', path: await pictureFile('own.png') }),
+  keep_result: async ({ film, portrait }) => { await film.act('trash_result', { id: portrait }); return { id: portrait } },
+  trash_result: ({ portrait }) => ({ id: portrait }),
+  restore_result: ({ portrait }) => ({ id: portrait }),
+  put_result_on_board: ({ portrait }) => ({ id: portrait, x: 1, y: 2 }),
+  generate: ({ anna }) => ({ id: anna }),
+  create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
+  change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
+  delete_model_group: () => ({ id: 'videos' }),
+}
+
+it.each(listActions())('takes back and brings back exactly what $name changed, or leaves it alone', async ({ name, undoable }) => {
+  const prepare = CASES[name as keyof typeof CASES]
+  expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
+  const folder = await newDataFolder()
+  const options = { generator: testGenerator().generator, moveToTrash: (path: string) => rename(path, `${path} in the Trash`) }
+  let core = await openTestCore(folder, options)
+  const full = await fullProject(core)
+  const input = await prepare(full)
+  const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]
+  await accepted(core, name, input)
+  const after = await rowsOf(core)
+  if (name === 'export_project') expect(after).toEqual(before)
+  else expect(after).not.toEqual(before)
+  if (!undoable) {
+    // Nothing can be undone in a Project that is gone.
+    expect(await next(core, full.film.id)).toEqual(name === 'delete_project' ? [null, null] : waiting)
+    return
+  }
+  const [entry] = await core.activity(1)
+  const { projectId, summary } = entry!
+  expect(await next(core, projectId)).toEqual([summary, null])
+  await undo(core, projectId)
+  expect(await rowsOf(core)).toEqual(before)
+  await core.close()
+  core = await openTestCore(folder, options)
+  expect((await next(core, projectId))[1]).toBe(summary)
+  await redo(core, projectId)
+  expect(await rowsOf(core)).toEqual(after)
+  await undo(core, projectId)
+  expect(await rowsOf(core)).toEqual(before)
+})

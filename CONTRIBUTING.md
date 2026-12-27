@@ -59,8 +59,19 @@ CI (`.github/workflows/ci.yml`) runs these on every pull request, except `test:a
 npm run typecheck
 npm run lint
 npm test
-npm run test:app    # opens the built app and walks through it; run it before pushing a UI change
+npm run test:crash  # kills processes that write to a database, and checks that nothing is lost and that backups open; about a minute
+npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
 ```
+
+After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
+crash test. It makes about 300 kills and takes about ten minutes:
+
+```sh
+npm run test:crash:long
+```
+
+It prints how many kills landed in the first creation, in opening and in writing. If it fails, the message names the
+data folder it kept.
 
 ## Rules for a change
 
@@ -69,5 +80,17 @@ npm run test:app    # opens the built app and walks through it; run it before pu
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
+  outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
+- A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
+  changes what is in it raises its version and goes on reading the older ones.
+- `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
+  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+- Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
+  one takes about half a second, so check several refusals in one test.
+- `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
+  folders of its own in place of the user's data and `~/HiggsFlow`, and refuses to start without them.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.**

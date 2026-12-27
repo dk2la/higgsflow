@@ -1,9 +1,56 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import type { Model, ModelSummary } from '../shared/types'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { AskedAction } from '../core/actions'
+import type { Change, Outcome, Snapshot } from '../shared/changes'
+import {
+  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
+  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING,
+  WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
+} from '../shared/connection'
 
 const api = {
-  listModels: (): Promise<ModelSummary[]> => ipcRenderer.invoke('models:list'),
-  getModel: (id: string): Promise<Model> => ipcRenderer.invoke('models:get', id),
+  /** Answers when it is clear whether the data opens. `null` if it does. */
+  dataProblem: (): Promise<DataProblem | null> => ipcRenderer.invoke(DATA_PROBLEM),
+  /** Restores the backup named in the problem and opens the data. Answers like `dataProblem`. */
+  restoreBackup: (): Promise<DataProblem | null> => ipcRenderer.invoke(DATA_RESTORE),
+  quit: (): Promise<void> => ipcRenderer.invoke(APP_QUIT),
+  /** Does several Actions as one. */
+  run: (asked: AskedAction[]): Promise<Outcome> => ipcRenderer.invoke(CORE_RUN, asked),
+  /** `seen` is the id of the step that was named to the user. */
+  undo: (projectId: string | null, seen: number): Promise<Outcome> => ipcRenderer.invoke(CORE_UNDO, projectId, seen),
+  redo: (projectId: string | null): Promise<Outcome> => ipcRenderer.invoke(CORE_REDO, projectId),
+  snapshot: async (): Promise<Snapshot> => {
+    const answer: SnapshotAnswer = await ipcRenderer.invoke(CORE_SNAPSHOT)
+    if (!answer.ok) throw new Error(answer.reason)
+    return answer.snapshot
+  },
+  /** Returns a function that stops listening. */
+  onChange: (listener: (change: Change) => void): (() => void) => {
+    const hear = (_event: unknown, change: Change) => listener(change)
+    ipcRenderer.on(CORE_CHANGE, hear)
+    return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
+  },
+  /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
+  pathOf: (file: File): string => {
+    const path = webUtils.getPathForFile(file)
+    if (path) ipcRenderer.send(FILES_CHOSEN, path)
+    return path
+  },
+  /** The ids of the Results of a Project whose files are not there. */
+  missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
+  /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
+  showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
+  /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
+  chooseFile: (what: FileToChoose): Promise<string | null> => ipcRenderer.invoke(FILES_CHOOSE, what),
+  /** Remembers which Project to open at the next start. */
+  useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
+  /** Reads the Models from Higgsfield again. False if it did not answer. */
+  refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
+  /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
+  importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
+  /** The window closes only when what `save` returns is done. */
+  onClosing: (save: () => Promise<unknown>): void => {
+    ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))
+  },
 }
 
 export type HiggsflowApi = typeof api

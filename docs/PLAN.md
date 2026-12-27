@@ -5,7 +5,7 @@ Each step ends with something to try. A step starts only after the one before it
 | Step | Status |
 |---|---|
 | 0. Clickable prototype | done, the user likes it |
-| 1. Projects that last | next |
+| 1. Projects that last | in progress |
 | 2. Agents | |
 | 3. Real images | |
 | 4. Real video: version 1 is done | |
@@ -34,7 +34,8 @@ and shortcuts.
 - Undo and redo of Actions; delete a Project (to the system Trash).
 - Export and import a Project as one file, since copying its folder does not copy the Board.
 - **Check first:** kill the app in the middle of writes, 50 times, and reopen the database. If it does not
-  survive, reconsider ADR 0006 before building on it.
+  survive, reconsider ADR 0006 before building on it. **Answer:** it survives, with the care described in ADR 0006.
+  The crash test is now part of the repository.
 
 **Done when** a Project survives a crash, moves to another folder through export, and every change on the Board
 can be undone.

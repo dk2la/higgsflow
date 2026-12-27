@@ -29,6 +29,8 @@ inside the app.
 - An Asset can also be put straight into a Port, without a Node for it: choose it with "+", or drag a Result
   or a picture file there. A Port for one file holds either a Link or an Asset, whichever came last.
 - Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why.
+- The full text of a Node, with what is passed down to it, has at most 250,000 characters. A Link or a text that would make
+  one longer is refused, because texts linked in layers could otherwise grow until nothing works any more.
 
 ## Generating
 
@@ -36,7 +38,15 @@ inside the app.
   further confirmation.
 - A Node that cannot run turns red and says what to do.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- New Results are added beside the old ones. Each remembers its prompt, Model and credits.
+- New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
+  meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
+- A Run is saved before anything is sent. If the app quits or crashes before all its Results arrived, the Node says that it
+  was interrupted, until it generates again. Results that had arrived are kept, and nothing starts again by itself.
+- If the end of a Run cannot be saved, for example because the disk is full, the app goes on trying, so that the Node can
+  generate again.
+- The Credits a Project used are those of its Runs. A Run counts in full from its start, also when it was interrupted or a
+  Result did not arrive, because Higgsfield may have charged for it. Trashing Results and deleting Nodes changes nothing.
+- A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
   unless the user set it.
 
@@ -49,7 +59,7 @@ inside the app.
   that they can compare Results.
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
-- The user can stop an Agent at any time, and undo what it did.
+- The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
 - **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
   price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
   approve its own request or change its Budget. Deleting a Project always waits for the user.
@@ -62,11 +72,62 @@ inside the app.
   newest.
 - Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
 
+## Files
+
+- Every picture, video, sound and 3D file is a normal file in `~/HiggsFlow/<project>/`, which any program can open.
+  "Show in Finder" is on every Result that has one, and on the Project.
+- The folder is made with the first file and named after the Project at that moment. It is not renamed with the
+  Project, because other programs may use its files.
+- A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- The user's own pictures are copied unchanged, so the originals are not needed any more. One that is damaged is refused
+  when the user adds it: the app draws the whole picture first.
+- The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
+  the Trash of the Mac.
+- A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
+  says so. It is found again when it is put back.
+
+## Project files
+
+- A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
+  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac.
+- Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
+  when it was exported is shown as interrupted.
+- Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
+  version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
+  long. A Project that an older version let get so can still be exported and deleted.
+- A file that is missing from the Project's folder does not stop the export. It is shown as missing after the import too.
+- Exporting and importing are Actions, but cannot be undone. Exporting changes nothing in the Project, so it leaves no entry
+  in the Activity. The user can go on working meanwhile. Quitting stops an export or import, and leaves nothing half done.
+
+## Deleting a Project
+
+- After the user confirmed once, an export is written into the Project's folder, the folder goes to the Trash of the Mac, and
+  then the Project is removed. Importing that export brings the whole Project back. Everything else in the folder goes along.
+  A Project that never had a file gets a folder for this.
+- If the export or the move fails, for example because the disk has no room for a second copy of the media, the Project
+  stays as it was and the app says why.
+- Everything that is deleted is in the export. If the Project changes while it is written, it is written again, and after
+  five times the app gives up and the Project stays. The user cannot change the Project meanwhile, but can work on others.
+- A Project can be deleted while something is being generated in it. The question says that Results which have not arrived
+  will be lost and that their Credits are used. After importing, such a Run is shown as interrupted.
+- It is an Action with an entry in the Activity, but cannot be undone.
+- When the app crashes on the way, the next start settles it by itself: if the folder is in the Trash already, the Project is
+  removed too, otherwise it stays whole. The same goes for a removal that fails although the folder is in the Trash. Until the
+  next start nothing in that Project can be changed, and Results that arrive for it are left out.
+- Restoring a backup from before the deletion brings the Project back, but not its files: its Results are shown as missing.
+  The export in the Trash of the Mac has them. No other Project ever gets the folder name of a deleted one, or its files could
+  be taken for those of the Project that came back. The names are kept in `.trashed-folders` in the HiggsFlow folder.
+- Another Project opens afterwards. The last one can be deleted as well: the app then offers a new Project or an import.
+
 ## Models
 
 - The list, settings and rules are read from Higgsfield's CLI, so new Models need no release.
 - The user's Model groups come first, then all Models, with a search over them. Groups are filled from the
   same full list.
+- The app remembers the list and the description of every Model that was used, so the Board also works without a
+  connection. Before the first answer from Higgsfield it knows a few samples.
+- Descriptions are read four at a time, those an Action waits for first. Quitting waits for none of them: a chosen Model is
+  saved without the format of its group, and a Link or Generate that needs the description is refused.
 - A Node shows format, duration, resolution and variants. Other settings are under "More settings".
 
 ## Keyboard
@@ -75,6 +136,64 @@ inside the app.
   README has them too.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
+
+## Saving
+
+- Every change is an Action that the app checks, saves completely or not at all, and records with who did it.
+  There is no Save button. An Action that is refused changes nothing and says why.
+- When a change cannot be saved, the app says so. Nothing is changed while the disk is almost full (less than
+  64 MB free), because the database could stop the whole app there.
+- After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
+- The app makes a backup of its database at start, and at most once an hour while something changes. It keeps the last
+  seven, in its own data folder. Work goes on meanwhile.
+- If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
+  before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
+  where the data is and leaves it alone. It never starts with an empty database while there are backups.
+- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. It does not hold
+  the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
+  there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
+- A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
+  as it was, and the earlier version still opens it.
+- One copy of the app runs at a time. Starting it again brings the open window forward.
+- Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
+  by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays
+  in its field and is tried again.
+- Moving Nodes is one Action when they are let go, and does not come undone by a change arriving meanwhile.
+- The window only shows a copy of what is saved. A change appears on the Board once it is saved, whoever made it.
+- Why an Action was refused is shown on the Node it was about, otherwise above the Board.
+- If a Project cannot be drawn, the app says so in place of its Board. The user can try again, open another Project or
+  delete this one.
+- Selection, zoom, open panels and dialogs, and searching are not saved. The app opens on the Project used last.
+- The example Project is made on the very first start only.
+- Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
+  belong to one Project, because undo goes through one Project at a time.
+- An Action that asks for what is already so is accepted, but leaves no entry.
+- Projects and Model groups made in the prototype are brought in once, all or nothing, when the app starts, and its own
+  storage is left as it is. If that fails, the app says so and tries again at the next start. It cannot be undone.
+  What was already made in this version stays. The prototype's example and default Model groups are brought in only if
+  the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
+  default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## Undo
+
+- `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
+  Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
+  undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
+- Generating, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions sent as one with
+  Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not generate again.
+  Generating alone does not end what can be redone.
+- Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
+  go to the Trash. Redo brings them back.
+- Model groups belong to no Project. While their panel is open, `⌘Z` takes back the newest change of the Board or the
+  groups, whichever came last; otherwise only of the Board.
+- Changes to the same field by the same actor, each within a minute of the last, are one change. With the cursor in a
+  text field, `⌘Z` undoes the typing as in any Mac app; after leaving the field, all of it at once.
+- The Nodes that undo changed are selected and brought into view. `⌘K` and the list of shortcuts name what comes next,
+  such as "Undo: delete Anna".
+- If an Agent changed something in the moment before the user pressed `⌘Z`, the app names that change instead of undoing
+  it. An undo or redo that would overwrite a later change or break the Board's rules is refused and changes nothing. That can
+  only happen when the later change is one that undo passes over. The refused step is passed over from then on, so that the
+  next `⌘Z` goes on with the one before it.
 
 ## Look
 

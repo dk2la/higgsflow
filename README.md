@@ -4,7 +4,9 @@ A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): li
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
 **Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
-settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown.
+settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
+saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
+`~/HiggsFlow`.
 
 ## Run it
 
@@ -30,8 +32,16 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
+- **Click a result** to see it large, with the prompt, model, settings and credits it was made with.
 - **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
   picture file onto it.
+- **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
+  open, it covers them too.
+- **Show in Finder** opens the folder with the file of a result, or of the whole project.
+- **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
+  beside the list of projects adds the project from such a file.
+- **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
+  project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
 
 | Keys | |
@@ -43,6 +53,7 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 | `⌘↵` | generate |
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
+| `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
 | `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
 
 ## Documents

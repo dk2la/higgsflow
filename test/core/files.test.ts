@@ -1,0 +1,196 @@
+import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import type { Core } from '../../src/core'
+import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+
+/** A core with its own empty HiggsFlow folder. */
+async function openWithFiles(folder?: string, more = {}) {
+  const files = join(await emptyFolder(), 'HiggsFlow')
+  await mkdir(files)
+  const data = folder ?? (await newDataFolder())
+  const open = () => openTestCore(data, { filesFolder: files, ...more })
+  return { files, open, core: await open() }
+}
+const fileNames = async (core: Core) => (await core.snapshot()).rows.results.flatMap((result) => (result.projectId === 'example' ? [] : result.file))
+
+it('copies a picture of the user byte for byte, and does not need the original again', async () => {
+  const { core, files, open } = await openWithFiles()
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna')
+  const bytes = Buffer.concat([PNG, Buffer.from(Array.from({ length: 300_000 }, (_, index) => (index * 7) % 256))])
+  const original = await pictureFile('IMG_0042.png', bytes)
+  const { id } = await film.act('add_picture', { nodeId: anna, path: original })
+  await rm(original)
+  await core.close()
+
+  const again = await open()
+  expect((await film.board(again)).results).toMatchObject([{ id, name: 'IMG_0042.png', file: 'Anna.png', kind: 'image', status: 'kept' }])
+  expect(await readFile((await again.fileOf(id))!)).toEqual(bytes)
+  expect(await readdir(join(files, 'Film'))).toEqual(['Anna.png'])
+  expect((await readdir(files)).filter((name) => !name.startsWith('.'))).toContain('Film')
+})
+
+it('writes generated Results as files, each with an extension that says what it is', async () => {
+  const fake = testGenerator()
+  const { core, files } = await openWithFiles(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const clip = await film.add('video', 'Clip', 'a')
+  await film.act('change_variants', { id: clip, variants: 2 })
+  await film.act('generate', { id: clip })
+  fake.finish('Clip', 'one')
+  fake.finish('Clip', 'two')
+  await expect.poll(() => fileNames(core)).toEqual(['Clip.png', 'Clip 2.png'])
+  const { results } = await film.board()
+  const read = await Promise.all(results.map(async ({ id }) => readFile((await core.fileOf(id))!, 'utf8')))
+  expect(read.toSorted()).toEqual(['one', 'two'])
+  expect(await readdir(join(files, '.unfinished'))).toEqual([])
+})
+
+it('gives Nodes and Projects of the same name files of their own, also when they differ only in case', async () => {
+  const { core, files } = await openWithFiles()
+  await mkdir(join(files, 'Film')) // made by the user
+  const [one, two] = [await newProject(core), await newProject(core, 'film')]
+  for (const project of [one, two]) {
+    for (const name of ['Anna', 'anna', 'Anna']) await project.picture(await project.add('image', name), 'a.png')
+  }
+  expect((await readdir(files)).filter((name) => /film/i.test(name)).toSorted()).toEqual(['Film', 'Film 2', 'film 3'])
+  expect((await readdir(join(files, 'Film 2'))).toSorted()).toEqual(['Anna 3.png', 'Anna.png', 'anna 2.png'])
+  expect(await readdir(join(files, 'Film'))).toEqual([])
+})
+
+it('makes readable names out of ones that files cannot have', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core, '../Rain: the/end?')
+  for (const name of ['../../Anna', 'a/b\\c:d\n*', '...', '', '雨 😀'.repeat(200), 'CON.']) {
+    await film.picture(await film.add('image', name), 'x.png')
+  }
+  expect((await readdir(files)).filter((name) => !name.startsWith('.') && !name.startsWith('Example'))).toEqual(['Rain the end'])
+  const names = await fileNames(core)
+  expect([names[0], names[1], names[2], names[3], names[5]]).toEqual(['Anna.png', 'a b c d.png', 'Image.png', 'Image 2.png', 'CON.png'])
+  expect(names[4]).toMatch(/^雨 😀雨 .*\.png$/u)
+  expect((await readdir(join(files, 'Rain the end'))).length).toBe(6)
+  // An empty name, and one that Finder would take for a program.
+  const [unnamed, program] = [await newProject(core, ''), await newProject(core, 'Movie.app')]
+  for (const project of [unnamed, program]) await project.picture(await project.add('image', 'Anna'), 'x.png')
+  expect(await readdir(files)).toEqual(expect.arrayContaining(['Untitled project', 'Movie app']))
+})
+
+it('leaves the folder of a renamed Project where it is', async () => {
+  const { core, files, open } = await openWithFiles()
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna')
+  const first = await film.picture(anna, 'a.png')
+  await film.act('rename_project', { id: film.id, name: 'Rain' })
+  await core.close()
+  const again = await open()
+  await accepted(again, 'add_picture', { nodeId: anna, path: await pictureFile('b.png') })
+  expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Anna 2.png', 'Anna.png'])
+  expect(await readdir(files)).not.toContain('Rain')
+  expect(await again.fileOf(first)).toMatch(/Film\/Anna\.png$/)
+  expect(await again.folderOf(film.id)).toMatch(/HiggsFlow\/Film$/)
+})
+
+it('has no folder for a Project without files', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  expect(await core.folderOf(film.id)).toBeNull()
+  expect(await core.folderOf('gone')).toBeNull()
+  expect(await readdir(files)).not.toContain('Film')
+})
+
+it('keeps the file of a Result in the Trash and of a deleted Node', async () => {
+  const { core } = await openWithFiles()
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna')
+  const id = await film.picture(anna, 'a.png')
+  await film.act('trash_result', { id })
+  expect(await core.fileOf(id)).not.toBeNull()
+  await film.act('restore_result', { id })
+  await film.act('delete_nodes', { ids: [anna] })
+  expect(await film.results()).toEqual(['a.png: trashed'])
+  expect(await readFile((await core.fileOf(id))!)).toEqual(await readFile(await pictureFile('a.png')))
+})
+
+it('says which files are missing, on the Result and when a Node needs one, until they are back', async () => {
+  const fake = testGenerator()
+  const { core, files } = await openWithFiles(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const [anna, scene] = [await film.add('image', 'Anna'), await film.add('video', 'Scene', 'rain')]
+  const portrait = await film.picture(anna, 'portrait.png')
+  await film.act('link', { from: anna, to: scene, port: 'image_references' })
+  const pose = await film.picture(scene, 'pose.png', 'image_references')
+  expect(await core.missingFiles(film.id)).toEqual([])
+
+  const at = (name: string) => join(files, 'Film', name)
+  await rename(at('Anna.png'), at('elsewhere.png'))
+  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await core.fileOf(portrait)).toBeNull()
+  expect(await core.run(USER, 'generate', { id: scene })).toMatchObject({
+    ok: false, reasons: ['The file "Anna.png" is missing from the folder of this Project. Put it back, or use another Asset.'],
+  })
+  // A new file does not take the place of the missing one.
+  await film.picture(anna, 'other.png')
+  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await readdir(join(files, 'Film'))).toContain('Anna 2.png')
+
+  await rename(at('elsewhere.png'), at('Anna.png'))
+  expect(await core.missingFiles(film.id)).toEqual([])
+  await film.act('generate', { id: scene })
+  await rm(join(files, 'Film'), { recursive: true })
+  expect(await core.missingFiles(film.id)).toHaveLength(3)
+  expect(await core.folderOf(film.id)).toBeNull()
+  expect(await core.fileOf(pose)).toBeNull()
+  // The next file makes the folder again.
+  fake.finish('Scene')
+  await expect.poll(() => core.folderOf(film.id)).toMatch(/Film$/)
+})
+
+it('gives no file that lies outside the Project\'s folder, and none that no Result has', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const id = await film.picture(await film.add('image', 'Anna'), 'a.png')
+  const other = await newProject(core, 'Other')
+  await other.picture(await other.add('image', 'Max'), 'b.png')
+  const file = join(files, 'Film', 'Anna.png')
+  for (const target of [await pictureFile('secret.png'), join(files, 'Other', 'Max.png'), join(files, 'Film')]) {
+    await unlink(file)
+    await symlink(target, file)
+    expect(await core.fileOf(id)).toBeNull()
+  }
+  await writeFile(join(files, 'Film', 'notes.txt'), 'mine')
+  for (const asked of ['notes.txt', 'Film/notes.txt', '../Film/Anna.png', join(files, 'Film', 'notes.txt'), '', film.id]) {
+    expect(await core.fileOf(asked)).toBeNull()
+  }
+})
+
+it('leaves no file and no folder behind when a picture is refused', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const scene = await film.add('video', 'Scene')
+  const path = await pictureFile('a.png')
+  expect(await refused(core, 'add_picture', { nodeId: scene, path })).toMatch(/cannot hold a picture/)
+  const outcome = await core.runTogether(USER, [
+    { action: 'add_picture', input: { nodeId: scene, path, port: 'start_image' } },
+    { action: 'keep_result', input: { id: 'gone' } },
+  ])
+  expect(outcome.ok).toBe(false)
+  expect(await readdir(files)).not.toContain('Film')
+  expect(await readdir(join(files, '.unfinished'))).toEqual([])
+  expect(await core.folderOf(film.id)).toBeNull()
+})
+
+it('says so when a file cannot be written, and changes nothing', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna')
+  await chmod(files, 0o500)
+  try {
+    expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('a.png') })).toBe(
+      'The file could not be saved in the HiggsFlow folder. Check that the folder can be written to, and try again.',
+    )
+  } finally {
+    await chmod(files, 0o700)
+  }
+  expect(await film.results()).toEqual([])
+})

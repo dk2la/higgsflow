@@ -1,0 +1,363 @@
+import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { basename, extname, isAbsolute, join, sep } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import type { Transaction } from '@electric-sql/pglite'
+import type { Rows } from '../shared/changes'
+import { diskIsFull, Refusal } from './refusal'
+
+/**
+ * The media of all Projects: a folder for each in the HiggsFlow folder, which the user can open without the app.
+ *
+ * Two steps save a file. First its content is staged: written beside the Projects under a name of no meaning, which may take
+ * long. Then, inside the transaction that saves its Result, it is placed: only renamed. So a crash can leave a file without a
+ * Result, but never a Result without its file. Files are never changed or deleted once their Result is saved.
+ */
+export interface Staged {
+  /** Where the content is until it is placed. A folder for the files of a whole Project. */
+  readonly path: string
+  /** Says what the content is, whatever the original was called. Empty for a folder. */
+  readonly extension: string
+  /** Set while it is placed. `madeFolder` is there if the folder had to be made for it. */
+  placed?: { path: string; madeFolder?: string }
+}
+
+/** What a file is named after. */
+type Named = Pick<Rows['results'], 'kind' | 'name'>
+
+/** Hidden, and in the same folder as the Projects, because a file can only be renamed within one disk. */
+const UNFINISHED = '.unfinished'
+/**
+ * The names of folders that went to the Trash with their Projects, one a line. No Project gets such a name again, because a
+ * backup may bring the deleted one back, which would then show the files of the other as its own. It is not in the
+ * database, which forgets when a backup is restored.
+ */
+const TRASHED = '.trashed-folders'
+const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
+
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp',
+  'image/svg+xml': 'svg', 'model/obj': 'obj',
+}
+/**
+ * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
+ * not get into the user's folders. Every ending the app gives to a file has to be here.
+ */
+const MEDIA_EXTENSIONS = new Set([
+  ...Object.values(EXTENSIONS), 'bin', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+])
+/** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
+export const isMediaFile = (name: string): boolean =>
+  // oxlint-disable-next-line no-control-regex
+  !/^\.|[\u0000-\u001f\u007f/\\:]/.test(name) && Buffer.byteLength(name) <= 255 && MEDIA_EXTENSIONS.has(extname(name).slice(1))
+
+export class Files {
+  readonly #root: string
+
+  constructor(root: string) {
+    this.#root = root
+  }
+
+  /** Removes what a crash left unfinished. Only for when nothing is being staged. */
+  tidy = (): Promise<void> => rm(join(this.#root, UNFINISHED), { recursive: true, force: true })
+
+  /** Copies a picture of the user's, unchanged. */
+  async stagePicture(path: string): Promise<Staged> {
+    const extension = await pictureExtension(path)
+    return this.#stage(createReadStream(path), extension)
+  }
+
+  /** Writes a file that is given as a data URL. */
+  async stageDataUrl(src: string): Promise<Staged> {
+    const response = await fetch(src)
+    const type = response.headers.get('content-type')?.split(';')[0] ?? ''
+    return this.#stage(new Uint8Array(await response.arrayBuffer()), EXTENSIONS[type] ?? 'bin')
+  }
+
+  async #stage(content: Uint8Array | NodeJS.ReadableStream, extension: string): Promise<Staged> {
+    const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
+    try {
+      await mkdir(join(this.#root, UNFINISHED), { recursive: true })
+      await writeFile(staged.path, content, { flag: 'wx' })
+      return staged
+    } catch (error) {
+      await this.discard([staged])
+      throw notWritten(error)
+    }
+  }
+
+  /** The HiggsFlow folder, made if need be. */
+  async makeRoot(): Promise<string> {
+    await mkdir(this.#root, { recursive: true }).catch((error: unknown) => { throw notWritten(error) })
+    return this.#root
+  }
+
+  /** Writes the files of a new Project, whose names have been checked, into one folder. Stops when the signal says so. */
+  async stageFolder(content: { name: string; read(): Promise<AsyncIterable<Uint8Array>> }[], signal: AbortSignal): Promise<Staged> {
+    const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension: '' }
+    try {
+      await mkdir(staged.path, { recursive: true })
+      for (const { name, read } of content) {
+        await pipeline(await read(), createWriteStream(join(staged.path, name), { flags: 'wx' }), { signal })
+      }
+      return staged
+    } catch (error) {
+      await this.discard([staged])
+      throw notWritten(error)
+    }
+  }
+
+  /** Makes a staged folder the one of a Project that has none yet. If the transaction then fails, call `takeBack`. */
+  async placeFolder(sql: Transaction, staged: Staged, projectId: string): Promise<void> {
+    const path = join(this.#root, await this.chooseFolder(sql, projectId))
+    await rename(staged.path, path).catch((error: unknown) => { throw notWritten(error) })
+    staged.placed = { path }
+  }
+
+  /**
+   * Gives a staged file its name in the Project's folder, made from `name`, without taking one that is or was used.
+   * Returns the path to save in the Result. If the transaction then fails, call `takeBack`.
+   * With `again`, the same may have been tried before a crash: a file of the same content that no Result has is taken over.
+   */
+  async place(sql: Transaction, staged: Staged, projectId: string, { kind, name }: Named, again = false): Promise<string> {
+    const folder = join(this.#root, await this.chooseFolder(sql, projectId))
+    let madeFolder: string | undefined
+    try {
+      madeFolder = await mkdir(folder, { recursive: true })
+      // Also those of missing files, and of Results that redo can bring back: a new file under their name would show up in
+      // place of theirs.
+      const { rows } = await sql.query<{ file: string }>(
+        `SELECT file FROM results WHERE project_id = $1 AND file IS NOT NULL
+         UNION SELECT change->'after'->>'file' FROM activity, jsonb_array_elements(changes) AS change
+         WHERE project_id = $1 AND state = 'undone' AND change->>'table' = 'results' AND change->'after'->>'file' IS NOT NULL`,
+        [projectId],
+      )
+      const used = new Set(rows.map(({ file }) => alike(file)))
+      for (const file of candidates(safeName(name) || FALLBACK[kind], staged.extension)) {
+        const path = join(folder, file)
+        if (used.has(alike(file)) || !((await reserve(path)) || (again && (await isSame(path, staged.path))))) continue
+        await rename(staged.path, path)
+        staged.placed = { path, ...(madeFolder && { madeFolder: folder }) }
+        return file
+      }
+    } catch (error) {
+      if (madeFolder) await rmdir(folder).catch(() => {})
+      throw notWritten(error)
+    }
+    throw new Error('There are always more names')
+  }
+
+  /** The name of the Project's folder. Chosen when the first file comes, and the same from then on. Does not make it. */
+  async chooseFolder(sql: Transaction, projectId: string): Promise<string> {
+    const { rows } = await sql.query<{ id: string; name: string; folder: string | null }>('SELECT id, name, folder FROM projects')
+    const project = rows.find(({ id }) => id === projectId)
+    if (!project) throw new Error(`There is no Project ${projectId}`)
+    if (project.folder) return project.folder
+    const there = await readdir(this.#root).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw notWritten(error)
+    })
+    const used = new Set([...there, ...(await this.#trashed()), ...rows.flatMap(({ folder }) => folder ?? [])].map(alike))
+    // Finder takes a folder called "Movie.app" for a program.
+    const name = safeName(project.name).replace(/\.(?=[a-z]+$)/i, ' ') || FALLBACK.project
+    for (const folder of candidates(name)) {
+      if (used.has(alike(folder))) continue
+      await sql.query('UPDATE projects SET folder = $2 WHERE id = $1', [projectId, folder])
+      return folder
+    }
+    throw new Error('There are always more names')
+  }
+
+  async #trashed(): Promise<string[]> {
+    const names = await readFile(join(this.#root, TRASHED), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return ''
+      throw notWritten(error)
+    })
+    return names.split('\n').filter(Boolean)
+  }
+
+  /** Remembers that the folder of a deleted Project had this name. Call it before the folder goes. */
+  async rememberTrashed(folder: string): Promise<void> {
+    if ((await this.#trashed()).includes(folder)) return
+    // On a line of its own, also when the one before was cut short.
+    await appendFile(join(this.#root, TRASHED), `\n${folder}\n`, { flush: true }).catch((error: unknown) => { throw notWritten(error) })
+  }
+
+  /** The folder of a Project, made if need be. */
+  async makeFolder(folder: string): Promise<string> {
+    const path = join(this.#root, folder)
+    await mkdir(path, { recursive: true }).catch((error: unknown) => { throw notWritten(error) })
+    return path
+  }
+
+  /** A name nothing in the folder has. */
+  async freeName(folder: string, name: string, extension: string): Promise<string> {
+    for (const file of candidates(safeName(name) || FALLBACK.project, extension)) {
+      if (await isAbsent(join(this.#root, folder, file))) return file
+    }
+    throw new Error('There are always more names')
+  }
+
+  /** Removes an export that was made to delete a Project, and its folder if nothing else is in it. Says whether it was. */
+  async removeExport(folder: string, file: string): Promise<boolean> {
+    await rm(join(this.#root, folder, file), { force: true })
+    return rmdir(join(this.#root, folder)).then(() => true, () => false)
+  }
+
+  /** Removes exports that a crash cut short. Only for when nothing is being exported. */
+  async removeUnfinished(folder: string): Promise<void> {
+    for (const name of await readdir(join(this.#root, folder))) {
+      if (isUnfinishedExport(name)) await rm(join(this.#root, folder, name), { force: true })
+    }
+  }
+
+  hasRoot = (): Promise<boolean> => stat(this.#root).then((root) => root.isDirectory(), () => false)
+
+  /** Whether nothing is where the folder of a Project was. Throws if that cannot be told. */
+  isGone = (folder: string): Promise<boolean> => isAbsent(join(this.#root, folder))
+
+  /** Undoes `place` after its transaction failed, so that the files can be placed again. */
+  async takeBack(all: Staged[]): Promise<void> {
+    for (const staged of all.toReversed()) {
+      const { placed } = staged
+      if (!placed) continue
+      delete staged.placed
+      // Something else may have happened to the file or the folder. An unused file does no harm.
+      await rename(placed.path, staged.path).catch(() => {})
+      if (placed.madeFolder) await rmdir(placed.madeFolder).catch(() => {})
+    }
+  }
+
+  /** Removes the content of what was staged and is not placed. */
+  async discard(all: Staged[]): Promise<void> {
+    for (const { path } of all) await rm(path, { recursive: true, force: true }).catch(() => {})
+  }
+
+  /** The real path of a file of a Project, or `null` if it is missing or lies outside the folder of the Project. */
+  async find(folder: string | null, file: string | null): Promise<string | null> {
+    if (!folder || !file) return null
+    try {
+      const inside = await realpath(join(this.#root, folder))
+      const path = await realpath(join(inside, file))
+      return path.startsWith(inside + sep) && (await stat(path)).isFile() ? path : null
+    } catch {
+      return null
+    }
+  }
+
+  async findFolder(folder: string | null): Promise<string | null> {
+    if (!folder) return null
+    const path = join(this.#root, folder)
+    return stat(path).then((found) => (found.isDirectory() ? path : null), () => null)
+  }
+
+  /** Whether the Result should have a file and it is not there. 3D Results from before there were files never had one. */
+  async isMissing(folder: string | null, { file, kind }: Pick<Rows['results'], 'file' | 'kind'>): Promise<boolean> {
+    if (!file) return kind !== '3d'
+    return (await this.find(folder, file)) === null
+  }
+}
+
+async function isAbsent(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return false
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true
+    throw error
+  }
+}
+
+/** What an export is called while it is being written, beside the file it will be. */
+export const unfinishedExport = (): string => `.${crypto.randomUUID()}.unfinished`
+const isUnfinishedExport = (name: string): boolean => /^\.[0-9a-f-]{36}\.unfinished$/.test(name)
+
+/** The disk may tell names apart that differ only in case or in how accents are written. Most Macs do not. */
+export const alike = (name: string) => name.normalize('NFC').toLowerCase()
+
+/** "Anna.png", "Anna 2.png", "Anna 3.png" and so on. */
+function* candidates(name: string, extension?: string): Generator<string> {
+  const ending = extension ? `.${extension}` : ''
+  yield name + ending
+  for (let number = 2; ; number++) yield `${name} ${number}${ending}`
+}
+
+/** Room for a number and an extension in the 255 bytes a name may have. */
+const LONGEST = 200
+
+/** The nearest name that every disk accepts. Empty if nothing is left. */
+export function safeName(name: string): string {
+  let short = ''
+  // oxlint-disable-next-line no-control-regex
+  const clean = name.normalize('NFC').replace(/\p{Surrogate}/gu, '').replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '')
+  for (const letter of clean) {
+    if (Buffer.byteLength(short + letter) > LONGEST) break
+    short += letter
+  }
+  return short.replace(/[. ]+$/, '')
+}
+
+/** Takes a name with an empty file, unless something has it. Renaming alone would replace what is there. */
+async function reserve(path: string): Promise<boolean> {
+  try {
+    await (await open(path, 'wx')).close()
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
+    throw error
+  }
+}
+
+/** Whether a file holds this content, or is one that was only reserved. */
+async function isSame(path: string, content: string): Promise<boolean> {
+  const [there, ours] = await Promise.all([lstat(path), stat(content)])
+  if (!there.isFile() || (there.size && there.size !== ours.size)) return false
+  return !there.size || (await readFile(path)).equals(await readFile(content))
+}
+
+function notWritten(error: unknown): Refusal {
+  if (error instanceof Refusal) return error
+  return new Refusal(
+    diskIsFull(error)
+      ? 'The file was not saved because the disk is full. Free some space and try again.'
+      : 'The file could not be saved in the HiggsFlow folder. Check that the folder can be written to, and try again.',
+    { cause: error },
+  )
+}
+
+/** What kind of picture it is, by its content: names can be wrong. */
+async function pictureExtension(path: string): Promise<string> {
+  const name = basename(path)
+  const start = await startOf(path).catch((error: unknown) => {
+    throw new Refusal(`"${name}" could not be read.`, { cause: error })
+  })
+  const text = start.toString('latin1')
+  const extension =
+    text.startsWith('\x89PNG\r\n\x1a\n') ? 'png'
+    : text.startsWith('\xff\xd8\xff') ? 'jpg'
+    : /^GIF8[79]a/.test(text) ? 'gif'
+    : /^RIFF[^]{4}WEBP/.test(text) ? 'webp'
+    : /^[^]{4}ftypavi[fs]/.test(text) ? 'avif'
+    : text.startsWith('BM') ? 'bmp'
+    : /<svg[\s>]/.test(text) ? 'svg'
+    : null
+  if (!extension) throw new Refusal(`"${name}" is not a picture this app can open.`)
+  return extension
+}
+
+async function startOf(path: string): Promise<Buffer> {
+  // Anything else, such as a pipe, might never end.
+  if (!isAbsolute(path) || !(await stat(path)).isFile()) throw new Error('Not a file')
+  const file = await open(path)
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(1024), 0, 1024, 0)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await file.close()
+  }
+}
+
+/** The name of a Project's folder, or `null` if it has had no file yet. */
+export async function folderOf(sql: Transaction, projectId: string): Promise<string | null> {
+  return (await sql.query<{ folder: string | null }>('SELECT folder FROM projects WHERE id = $1', [projectId])).rows[0]?.folder ?? null
+}

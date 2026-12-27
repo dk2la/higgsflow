@@ -32,6 +32,11 @@ h2, p { margin: 0; }
 
 .app { display: grid; grid-template-columns: 216px 1fr auto; height: 100%; }
 
+/* Without a Board. The text fades in, because usually it is not needed. */
+.start { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; color: var(--muted); -webkit-app-region: drag; animation: appear 0.2s 0.4s backwards; }
+.start > * { -webkit-app-region: no-drag; }
+@keyframes appear { from { opacity: 0; } }
+
 /* Sidebar */
 .sidebar { display: flex; flex-direction: column; gap: 2px; padding: 48px 8px 10px; background: var(--surface); border-right: 1px solid var(--border); -webkit-app-region: drag; }
 .sidebar > *, .topbar > * { -webkit-app-region: no-drag; }
@@ -64,6 +69,7 @@ h2, p { margin: 0; }
 
 .addbar { position: absolute; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; }
 .floating { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 32px rgb(0 0 0 / 45%); }
+.notice { position: fixed; z-index: 60; top: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 8px 8px 14px; border-color: var(--danger); }
 .addbar button, .menu button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px; color: var(--muted); }
 .addbar button:hover, .menu button:hover { background: var(--hover); color: var(--text); }
 .menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 150px; padding: 4px; }
@@ -138,6 +144,8 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .selected .result.next { outline: 2px solid var(--text); outline-offset: -1px; }
 .result .open { display: block; width: 100%; }
 .result img { display: block; width: 100%; max-height: 210px; object-fit: cover; }
+.missing { display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; color: var(--muted); }
+.result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
 .result .badge { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
@@ -175,6 +183,9 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 70vh; padding: 8px; }
 .dialog > header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 8px 8px; font-weight: 550; }
 .dialog .hint { padding: 8px; color: var(--muted); font-size: 12px; }
+.dialog .note { color: var(--warning); }
+.answer { display: flex; justify-content: flex-end; gap: 6px; padding: 8px; }
+.secondary.danger { border-color: var(--danger); color: oklch(77% 0.12 23); }
 .tabs { display: flex; gap: 2px; padding-bottom: 8px; }
 .tabs button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; color: var(--muted); }
 .tabs button:hover { background: var(--hover); }
@@ -187,4 +198,17 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .viewer .card { display: flex; flex-direction: column; gap: 12px; width: min(760px, 100%); max-height: 100%; padding: 14px; overflow-y: auto; }
 .viewer img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
 .viewer .prompt { white-space: pre-wrap; color: var(--muted); user-select: text; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; user-select: text; }
+.facts div { display: flex; gap: 6px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
+
+/* Instead of the app, when the data did not open */
+.data-problem { display: grid; place-items: center; height: 100%; padding: 48px; -webkit-app-region: drag; }
+.data-problem > div { display: flex; flex-direction: column; gap: 12px; width: min(460px, 100%); padding: 20px; -webkit-app-region: no-drag; }
+.data-problem h1 { margin: 0; font-size: 15px; font-weight: 550; }
+.data-problem p { color: var(--muted); overflow-wrap: anywhere; user-select: text; }
+.data-problem strong { font-weight: 550; color: var(--text); }
+.data-problem .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.data-problem .primary { flex: none; }

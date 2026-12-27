@@ -2,9 +2,13 @@ import { useReactFlow } from '@xyflow/react'
 import { Plus, SquarePlus, Trash2, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ModelGroup } from '../../../shared/types'
-import { addGroup, assetToBoard, removeGroup, updateGroup, useProject, useStore } from '../store'
+import { changeGroup, createGroup, deleteGroup } from '../actions/modelGroups'
+import { assetToBoard } from '../actions/results'
+import { useModelGroups, useModels, useProject } from '../copy'
+import { useView } from '../view'
 import { KindIcon } from './kinds'
 import { ResultCard } from './ResultCard'
+import { GroupName } from './TextFields'
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
@@ -13,7 +17,7 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
         {title}
         <span>
           {action}
-          <button className="icon" title="Close" onClick={() => useStore.setState({ panel: null })}><X /></button>
+          <button className="icon" title="Close" onClick={() => useView.setState({ panel: null })}><X /></button>
         </span>
       </header>
       <div className="scroll">{children}</div>
@@ -32,7 +36,7 @@ function Results({ title, status, hint }: { title: string; status: 'kept' | 'tra
         {results.toReversed().map((result) => (
           <ResultCard key={result.id} result={result}>
             {status === 'kept' && (
-              <button className="icon" title="Add to the board" onClick={() => assetToBoard(result, toBoard())}><SquarePlus /></button>
+              <button className="icon" title="Add to the board" onClick={() => void assetToBoard(result, toBoard())}><SquarePlus /></button>
             )}
           </ResultCard>
         ))}
@@ -42,12 +46,13 @@ function Results({ title, status, hint }: { title: string; status: 'kept' | 'tra
 }
 
 function Group({ group }: { group: ModelGroup }) {
-  const models = useStore((state) => state.models)
+  const models = useModels()
+  const prefer = (aspectRatio: string | null) => changeGroup(group.id, () => ({ aspectRatio }))
   return (
     <section className="group">
       <div className="line">
-        <input className="bare" aria-label="Group name" value={group.name} onChange={(event) => updateGroup(group.id, { name: event.target.value })} />
-        <button className="icon" title="Delete group" onClick={() => removeGroup(group.id)}><Trash2 /></button>
+        <GroupName group={group} />
+        <button className="icon" title="Delete group" onClick={() => void deleteGroup(group.id)}><Trash2 /></button>
       </div>
       {group.modelIds.flatMap((id) => {
         const model = models.find((each) => each.id === id)
@@ -55,14 +60,14 @@ function Group({ group }: { group: ModelGroup }) {
           <div key={id} className="model-line">
             <KindIcon kind={model.kind} />
             <span className="grow">{model.name}</span>
-            <button className="icon" title={`Remove ${model.name}`} onClick={() => updateGroup(group.id, { modelIds: group.modelIds.filter((other) => other !== id) })}><X /></button>
+            <button className="icon" title={`Remove ${model.name}`} onClick={() => changeGroup(group.id, ({ modelIds }) => ({ modelIds: modelIds.filter((other) => other !== id) }))}><X /></button>
           </div>
         ) : []
       })}
-      <button className="secondary" onClick={() => useStore.setState({ dialog: { type: 'models', group: group.id } })}><Plus />Choose models</button>
+      <button className="secondary" onClick={() => useView.setState({ dialog: { type: 'models', group: group.id } })}><Plus />Choose models</button>
       <label className="model-line">
         <span className="grow">Preferred format</span>
-        <select className="field" style={{ width: 90 }} value={group.aspectRatio ?? ''} onChange={(event) => updateGroup(group.id, { aspectRatio: event.target.value || null })}>
+        <select className="field" style={{ width: 90 }} value={group.aspectRatio ?? ''} onChange={(event) => prefer(event.target.value || null)}>
           <option value="">Any</option>
           {['16:9', '9:16', '1:1', '4:3', '3:4'].map((ratio) => <option key={ratio}>{ratio}</option>)}
         </select>
@@ -72,13 +77,13 @@ function Group({ group }: { group: ModelGroup }) {
 }
 
 export function OpenPanel() {
-  const panel = useStore((state) => state.panel)
-  const groups = useStore((state) => state.groups)
+  const panel = useView((state) => state.panel)
+  const groups = useModelGroups()
   if (panel === 'assets') return <Results title="Assets" status="kept" hint="Results you keep appear here, ready to reuse." />
   if (panel === 'trash') return <Results title="Trash" status="trashed" hint="Nothing here. Results you reject can be restored from here." />
   if (panel === 'models') {
     return (
-      <Panel title="Model groups" action={<button className="icon" title="New group" onClick={addGroup}><Plus /></button>}>
+      <Panel title="Model groups" action={<button className="icon" title="New group" onClick={() => void createGroup()}><Plus /></button>}>
         {groups.map((group) => <Group key={group.id} group={group} />)}
       </Panel>
     )
