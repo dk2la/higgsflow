@@ -133,8 +133,9 @@ function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: st
 
 /** Whether the only difference is what one entry changed, by being done, joined, undone or redone. */
 function isOneEntryMore(expected: Snapshot, found: Snapshot, activity: ActivityEntry[]): boolean {
-  return activity.some(({ actor, changes, state }) => {
-    const written = changes.map(({ table, id, before, after }) => ({ table, id, row: state === 'undone' ? before : after }) as Change['written'][number])
+  return activity.some(({ actor, changes, state, turns }) => {
+    // Undo and redo leave Runs alone.
+    const written = changes.filter(({ table }) => table !== 'runs' || !turns.length).map(({ table, id, before, after }) => ({ table, id, row: state === 'undone' ? before : after }) as Change['written'][number])
     const next = applyChange(expected, { revision: found.revision, actor, written })!
     // `checkActivity` compares what can be undone.
     return isDeepStrictEqual({ ...opened(next), steps: null }, { ...found, steps: null })
