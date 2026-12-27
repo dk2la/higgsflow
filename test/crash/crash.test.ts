@@ -21,7 +21,7 @@ type Opened = Extract<Report, { kind: 'opened' }>
 const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
 const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 4)
 const LONGEST_WRITING = 150
-const MOST_EXTRA = 30
+const MOST_EXTRA = 20
 /** A database that takes longer to open counts as one that does not open. */
 const PATIENCE = 60_000
 
@@ -193,7 +193,7 @@ it('keeps every confirmed change however the app is killed', async () => {
   let arrived = 0
   let interrupted = 0
 
-  /** One kill, and the check after it. `moment` is from 0 to 1. */
+  /** One kill, and the check after it. `moment` is from 0 to 1, or more to let the process live longer than usual. */
   async function round(folder: string, expected: Expected, phase: Phase, moment: number): Promise<Expected> {
     const { opened: report, changes } = phase === 'writing'
       ? await killed(folder, 'opened', moment * LONGEST_WRITING)
@@ -243,10 +243,10 @@ it('keeps every confirmed change however the app is killed', async () => {
       expected = await round(folder, expected, 'writing', nextMoment('writing'))
       expected = await round(folder, expected, 'opening', nextMoment('opening'))
     }
-    // On a slow computer few Results arrive before the kills: go on until some did and some Runs were interrupted.
+    // On a slow computer no Result arrives before the kills: let the process live longer each time until one did.
     const last = index === FOLDERS - 1
     for (let i = 0; last && i < MOST_EXTRA && !(arrived && interrupted); i++) {
-      expected = await round(folder, expected, 'writing', nextMoment('writing'))
+      expected = await round(folder, expected, 'writing', 2 + i)
     }
     await checkBackups(folder)
     rmSync(folder, { recursive: true })
