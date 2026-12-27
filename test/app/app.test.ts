@@ -651,14 +651,14 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   const clip = () => card('Clip') // of the window that is open now
   await clip().getByRole('button', { name: /Generate/ }).waitFor()
   const before = await used()
-  const price = Number.parseFloat((await clip().getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
+  const credits = Number.parseFloat((await clip().getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
   await clip().getByRole('button', { name: /Generate/ }).click()
   await clip().locator('.waiting').waitFor()
   await app.close() // long before a fake video is ready
   await launch()
   await clip().getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
   expect(await clip().locator('.waiting').count()).toBe(0)
-  expect(await used()).toBe(before + price)
+  expect(await used()).toBe(before + credits)
   await shot('15-interrupted')
 
   await clip().getByRole('button', { name: /Generate/ }).click()
@@ -675,13 +675,13 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
   const facts = await viewer.locator('.facts > div').allInnerTexts()
   expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
-  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${price} credits`)
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${credits} credits`)
   await shot('16-details')
 
   await viewer.getByRole('button', { name: 'Trash' }).click()
   await asAgent('delete_nodes', { ids: [id] })
   await clip().waitFor({ state: 'detached' })
-  expect(await used()).toBe(before + 2 * price)
+  expect(await used()).toBe(before + 2 * credits)
 }, 90_000)
 
 it('exports a Project as one file and imports it as another one', async () => {
@@ -803,6 +803,83 @@ it('deletes a Project after asking once, brings it back from its export, and goe
   await app.close()
   await launch()
 }, 120_000)
+
+it('refuses a damaged picture on the Node, leaves the file as it is, and takes a drawing', async () => {
+  const anna = card('Anna')
+  const input = anna.locator('input[type="file"]').last()
+  const before = await anna.locator('.result').count()
+  // Begins like a good one, which is all the core looks at.
+  const whole = Buffer.from(await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(300, 300)
+    const context = canvas.getContext('2d')!
+    for (let x = 0; x < 300; x += 3) { context.fillStyle = `hsl(${x} 80% 50%)`; context.fillRect(x, x / 2, 40, 90) }
+    return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())]
+  }))
+  for (const [name, content] of [
+    ['Half.png', whole.subarray(0, whole.length / 2)], ['Header.png', whole.subarray(0, 8)], ['Broken.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect')],
+  ] as const) {
+    const path = join(profile, name)
+    await writeFile(path, content)
+    await input.setInputFiles(path)
+    await expect.poll(() => anna.getByRole('alert').textContent()).toBe(`“${name}” is damaged or not a picture this app can show, so it was not added.`)
+    expect(await readFile(path)).toEqual(content)
+  }
+  await shot('26-damaged-picture')
+  expect(await anna.locator('.result').count()).toBe(before)
+  for (const [name, content] of [
+    ['Whole.png', whole], ['Drawing.svg', Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>')],
+  ] as const) {
+    await writeFile(join(profile, name), content)
+    await input.setInputFiles(join(profile, name))
+    await anna.locator(`img[alt="${name}"]`).waitFor()
+  }
+  expect(await anna.getByRole('alert').count()).toBe(0)
+}, 30_000)
+
+it('lets the user get to another Project, or delete it, when one cannot be drawn', async () => {
+  const seen = errors.length
+  const id = crypto.randomUUID()
+  await asAgent('create_project', { id, name: 'Broken' })
+  await asAgent('add_node', { projectId: id, kind: 'text', name: 'Style', x: 0, y: 0 })
+  await project('Broken').waitFor()
+  // Stands in for data that this version cannot draw.
+  await app.evaluate(async (_, id) => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+    const { snapshot } = core
+    core.snapshot = async () => {
+      const all = await snapshot()
+      const nodes = all.rows.nodes.map((node) => (node.projectId === id ? { ...node, text: null as unknown as string, name: { no: 'text' } as unknown as string } : node))
+      return { ...all, rows: { ...all.rows, nodes } }
+    }
+  }, id)
+  await page.reload()
+  await opened()
+  const sentence = page.getByRole('alert').filter({ hasText: '“Broken” cannot be shown. Nothing in it was changed, and your other projects still work.' })
+  await project('Broken').click()
+  await sentence.waitFor()
+  // The same at the next start, because it was the last one open.
+  await page.reload()
+  await sentence.waitFor({ timeout: 30_000 })
+  if (shots) await page.waitForTimeout(700) // it fades in
+  await shot('27-not-drawn')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await sentence.waitFor()
+  await page.locator('.projects .row').first().click()
+  await page.locator('.react-flow__node').first().waitFor()
+
+  await project('Broken').click()
+  await page.getByRole('button', { name: 'Delete project' }).click()
+  await page.getByRole('dialog', { name: 'Delete project' }).getByRole('button', { name: 'Delete project' }).click()
+  await project('Broken').waitFor({ state: 'detached', timeout: 15_000 })
+  await page.locator('.react-flow__node').first().waitFor()
+  // The next steps need one with pictures.
+  await project('Example').click()
+  await card('Scene 1').waitFor()
+  // Only what was made to happen here.
+  expect(errors.splice(seen).length).toBeGreaterThan(0)
+  await app.close()
+  await launch()
+}, 90_000)
 
 it('brings the open window forward when started again, and leaves the database to it', async () => {
   // Opening the database writes its lock file anew.

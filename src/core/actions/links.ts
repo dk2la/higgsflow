@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { canLink, defaultPort, type Port } from '../../shared/ports'
+import { canLink, type Port } from '../../shared/ports'
 import type { Link } from '../../shared/types'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
-import { countOf, emptyPort, existing, idFor, KIND_NAMES, nameOf, newId, nodeOnBoard, portsOf, type NodeOnBoard } from './board'
+import { countOf, emptyPort, existing, idFor, KIND_NAMES, nameOf, needShortTexts, newId, nodeOnBoard, portFor, type NodeOnBoard } from './board'
 
 /** Why `canLink` said no. */
 function whyNot(from: NodeOnBoard, to: NodeOnBoard, port: Port, links: Link[]): string {
@@ -31,19 +31,13 @@ export const link = defineAction({
       await existing(rows, 'nodes', input.from)
       throw new Refusal('Only Nodes of the same Project can be linked.')
     }
-    const { ports, owner } = await portsOf(models, to, board)
-    const port = input.port === undefined ? defaultPort(ports, from.kind) : ports.find((each) => each.id === input.port)
-    if (!port || port.unsupported) {
-      throw new Refusal(input.port === undefined
-        ? `${owner} takes no ${KIND_NAMES[from.kind]} input.`
-        : `${owner} has no "${port?.label ?? input.port}" input.`)
-    }
+    const port = await portFor(models, to, board, from.kind, input.port)
     if (!canLink(from, to, port, board.links)) throw new Refusal(whyNot(from, to, port, board.links))
     if (!port.many) await emptyPort(rows, to, port.id)
     const id = await idFor(rows, 'links', input.id)
-    await rows.insert('links', {
-      id, projectId: to.projectId, from: from.id, to: to.id, port: port.id, position: await rows.nextPosition(),
-    })
+    const added = { id, projectId: to.projectId, from: from.id, to: to.id, port: port.id, position: await rows.nextPosition() }
+    if (from.kind === 'text') needShortTexts(board, { ...board, links: [...board.links, added] })
+    await rows.insert('links', added)
     return { summary: `link ${nameOf(from)} to ${nameOf(to)}`, result: { id } }
   },
 })

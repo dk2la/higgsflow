@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { boardOf, type BoardOfRows } from '../../shared/boardOf'
 import type { Rows, Table } from '../../shared/changes'
-import { inputPorts, type Port } from '../../shared/ports'
-import type { Kind, Model } from '../../shared/types'
+import { LONGEST_TEXT, tooLong } from '../../shared/board'
+import { defaultPort, inputPorts, type Port } from '../../shared/ports'
+import type { Board, Kind, Model } from '../../shared/types'
 import type { KnownModels } from '../models'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
@@ -59,10 +60,25 @@ export async function modelOf(models: KnownModels, node: Rows['nodes']): Promise
 }
 
 /** The Ports the Node has now, and what offers them, for a sentence. */
-export async function portsOf(models: KnownModels, node: NodeOnBoard, board: BoardOfRows): Promise<{ ports: Port[]; owner: string }> {
+async function portsOf(models: KnownModels, node: NodeOnBoard, board: BoardOfRows): Promise<{ ports: Port[]; owner: string }> {
   if (node.kind === 'text') return { ports: inputPorts(node, undefined, board.links), owner: 'A Text Node' }
   const model = await modelOf(models, node)
   return { ports: inputPorts(node, model, board.links), owner: model.name }
+}
+
+/** The Port aimed at, else the first that fits something of this kind. Whether the kind fits one aimed at is still to be checked. */
+export async function portFor(models: KnownModels, node: NodeOnBoard, board: BoardOfRows, kind: Kind, aimedAt: string | undefined): Promise<Port> {
+  const { ports, owner } = await portsOf(models, node, board)
+  const port = aimedAt === undefined ? defaultPort(ports, kind) : ports.find((each) => each.id === aimedAt)
+  if (port && !port.unsupported) return port
+  throw new Refusal(aimedAt === undefined ? `${owner} takes no ${KIND_NAMES[kind]} input.` : `${owner} has no "${port?.label ?? aimedAt}" input.`)
+}
+
+/** Refuses a change that makes the full text of a Node too long, be it far down the Links. */
+export function needShortTexts(before: Pick<Board, 'nodes' | 'links'>, after: Pick<Board, 'nodes' | 'links'>): void {
+  const node = tooLong(after, before)
+  if (!node) return
+  throw new Refusal(`The full text of "${nameOf(node)}", with what is passed down to it, would be longer than ${LONGEST_TEXT.toLocaleString('en-US')} characters. Shorten a text or remove a Link.`)
 }
 
 /** Empties a Port that takes one file, except for what is given. It holds either a Link or an Asset. */

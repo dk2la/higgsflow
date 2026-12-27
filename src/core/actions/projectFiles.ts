@@ -2,12 +2,12 @@ import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
-import { isLinkedParam } from '../../shared/ports'
 import { missingResults } from '../../shared/runs'
 import { projectName } from '../deleting'
 import { needRoom } from '../diskSpace'
-import { exportProject, openProjectFile, PROJECT_FILE_EXTENSION, type ProjectData } from '../projectFile'
+import { exportProject, openFileToImport, PROJECT_FILE_EXTENSION, type ProjectData } from '../projectFile'
 import { Refusal } from '../refusal'
+import { madeFromWithResultIds, withResultIds } from '../sentValues'
 import { defineAction } from './action'
 import { existing, idFor, newId } from './board'
 
@@ -41,7 +41,7 @@ export const importProject = defineAction({
   undoable: false,
   alone: true,
   async stage(input, { files, freeSpaceAt, signal }) {
-    const file = await openProjectFile(input.path)
+    const file = await openFileToImport(input.path)
     try {
       if (!file.media.length) return { staged: [], found: file.data }
       needRoom(await freeSpaceAt(await files.makeRoot()), file.media.reduce((sum, { size }) => sum + size, 0))
@@ -70,9 +70,6 @@ export const importProject = defineAction({
   },
 })
 
-/** Texts can look like an id, so nothing is replaced in them. */
-const holdsResults = (param: string) => isLinkedParam(param) && param !== 'prompt' && param !== 'dialogue'
-
 /** The Project with an id of its own for everything, so that it can be imported beside the one it was made from. */
 function withNewIds({ nodes, links, attachedAssets, runs, results, ...project }: ProjectData): ProjectData {
   const chosen = new Map<string, string>()
@@ -84,15 +81,9 @@ function withNewIds({ nodes, links, attachedAssets, runs, results, ...project }:
   // Also Nodes that were deleted. What one Node made stays together. An empty id stands for no Node.
   const nodeOf = (id: string) => id && idOf('node', id)
   const known = new Set(results.map(({ id }) => id))
-  const resultsIn = (value: unknown): unknown =>
-    Array.isArray(value) ? value.map(resultsIn) : typeof value === 'string' && known.has(value) ? idOf('result', value) : value
-  const sent = (settings: Record<string, unknown>) =>
-    Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, holdsResults(name) ? resultsIn(value) : value]))
-  // It is compared as text to tell whether a Node is Outdated, so the order has to stay.
-  const inputs = (madeFrom: string) => {
-    const [modelId, settings] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
-    return JSON.stringify([modelId, sent(settings)])
-  }
+  const resultOf = (id: string) => (known.has(id) ? idOf('result', id) : id)
+  const sent = (settings: Record<string, unknown>) => withResultIds(settings, resultOf)
+  const inputs = (madeFrom: string) => madeFromWithResultIds(madeFrom, resultOf).madeFrom
   const newRuns = runs.map((run) => ({
     ...run, id: idOf('run', run.id), nodeId: nodeOf(run.nodeId), settings: sent(run.settings), madeFrom: inputs(run.madeFrom),
   }))

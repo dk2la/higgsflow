@@ -9,7 +9,9 @@ import type { Transaction } from '@electric-sql/pglite'
 import * as yauzl from 'yauzl'
 import * as yazl from 'yazl'
 import { z } from 'zod'
+import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
+import { isPortName } from '../shared/ports'
 import { KINDS } from '../shared/types'
 import { needRoom } from './diskSpace'
 import { alike, folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
@@ -33,6 +35,8 @@ export const PROJECT_FILE_EXTENSION = '.higgsflow'
 /** Far more than anybody puts on a Board. Everything in `project.json` is held in memory. */
 const MOST_BYTES_OF_DATA = 64 * 1024 * 1024
 const MOST_ROWS = 100_000
+/** Each is read from Higgsfield after the import, which offers about 170. */
+const MOST_MODELS = 300
 
 /** A row as it is in the file: its Project is the only one there, and its place in the list says its position. */
 type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'results'
@@ -208,7 +212,7 @@ export interface OpenProjectFile {
  * Opens a Project file, which anybody may have made, and checks everything in it except the content of the media.
  * Throws a `Refusal`. Nothing from it is used as a path: media are given by their names, which are names of media files only.
  */
-export async function openProjectFile(path: string): Promise<OpenProjectFile> {
+async function openProjectFile(path: string): Promise<OpenProjectFile> {
   let archive: yauzl.ZipFile | undefined
   try {
     // Anything else, such as a pipe, might never end.
@@ -255,6 +259,28 @@ export async function openProjectFile(path: string): Promise<OpenProjectFile> {
   } catch (error) {
     archive?.close()
     throw error instanceof Refusal ? error : damaged(path, error)
+  }
+}
+
+/**
+ * Opens a Project file and also refuses what this app could not go on working with. Exporting does not ask for that: a
+ * Project that got so by an older version can still be deleted, which needs an export.
+ */
+export async function openFileToImport(path: string): Promise<OpenProjectFile> {
+  const file = await openProjectFile(path)
+  try {
+    const { nodes, links, attachedAssets } = file.data
+    for (const { port } of [...links, ...attachedAssets]) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    if (new Set(nodes.flatMap(({ modelId }) => modelId ?? [])).size > MOST_MODELS) {
+      throw new Refusal(`"${basename(path)}" uses more than ${MOST_MODELS} different Models. Nothing was imported.`)
+    }
+    if (tooLong({ nodes, links })) {
+      throw new Refusal(`The texts passed down in "${basename(path)}" add up to more than ${LONGEST_TEXT.toLocaleString('en-US')} characters for one Node. Nothing was imported.`)
+    }
+    return file
+  } catch (error) {
+    file.close()
+    throw error
   }
 }
 

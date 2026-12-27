@@ -62,7 +62,12 @@ async function change(core: Core): Promise<void> {
     // An Image Node with a linked text has a prompt, and nothing else it needs.
     const ready = nodes.filter(({ id, kind }) =>
       kind === 'image' && links.some((link) => link.to === id) && !runs.some((run) => run.nodeId === id && run.state === 'running'))
-    if (chance < 0.5 && ready.length) return [{ action: 'generate', input: { id: pick(ready).id } }]
+    if (chance < 0.5 && ready.length) {
+      const { id } = pick(ready)
+      const generate = { action: 'generate', input: { id } }
+      // Undo takes back the variants and leaves the Run alone.
+      return Math.random() < 0.5 ? [generate] : [{ action: 'change_variants', input: { id, variants: pick([1, 2, 3]) } }, generate]
+    }
     if (nodes.length < 6 || (chance < 0.68 && nodes.length < 40)) {
       const [from, to] = [uuid(), uuid()]
       return [

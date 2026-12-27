@@ -26,6 +26,65 @@ export class ModelNeeded extends Error {
   }
 }
 
+/** Each one read at a time is a process of Higgsfield's CLI. */
+const AT_ONCE = 4
+
+/** Reads descriptions, a few at a time and none twice at once. */
+export class ModelReader {
+  readonly #read: (id: string) => Promise<void>
+  /** Waiting or being read. */
+  readonly #asked = new Map<string, Promise<boolean>>()
+  readonly #waiting = new Map<string, () => void>()
+  #busy = 0
+  #stopped = false
+
+  /** `read` reads a description and remembers it. */
+  constructor(read: (id: string) => Promise<void>) {
+    this.#read = read
+  }
+
+  /** False if that did not work, which is normal without a connection. With `first`, an Action waits for it. */
+  read(id: string, first = false): Promise<boolean> {
+    if (this.#stopped) return Promise.resolve(false)
+    let asked = this.#asked.get(id)
+    if (!asked) {
+      asked = new Promise<void>((begin) => { this.#waiting.set(id, begin) })
+        .then(() => this.#read(id))
+        .then(() => true, () => false)
+        .finally(() => {
+          this.#asked.delete(id)
+          this.#busy--
+          this.#goOn()
+        })
+      this.#asked.set(id, asked)
+    }
+    this.#goOn(first ? id : undefined)
+    return asked
+  }
+
+  /** Begins no more. Those that wait are never read. */
+  stop(): void {
+    this.#stopped = true
+  }
+
+  #goOn(first?: string): void {
+    const begin = first === undefined ? undefined : this.#waiting.get(first)
+    if (first !== undefined && begin) {
+      // To the front of those that wait.
+      const others = [...this.#waiting].filter(([id]) => id !== first)
+      this.#waiting.clear()
+      for (const [id, each] of [[first, begin] as const, ...others]) this.#waiting.set(id, each)
+    }
+    while (!this.#stopped && this.#busy < AT_ONCE) {
+      const [next] = this.#waiting
+      if (!next) return
+      this.#waiting.delete(next[0])
+      this.#busy++
+      next[1]()
+    }
+  }
+}
+
 /** The Models as they were last read from Higgsfield, for one Action. */
 export class KnownModels {
   /** Models that were used without their descriptions. They are read after the Action is saved. */

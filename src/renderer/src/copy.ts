@@ -43,17 +43,21 @@ const projectOf = remember((
   id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
 }))
 
+const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined =>
+  rows?.projects.find((each) => each.id === id) ?? rows?.projects[0]
+
 function openProjectIn(rows: AllRows | null, id: string | null): OpenProject | undefined {
-  const project = rows?.projects.find((each) => each.id === id) ?? rows?.projects[0]
+  const project = openRowIn(rows, id)
   if (!rows || !project) return undefined
   return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs)
 }
 
 /** `undefined` until the data is there, and when there is no Project. */
 export const findProject = (): OpenProject | undefined => openProjectIn(useCopy.getState().rows, useView.getState().projectId)
-export function useMaybeProject(): OpenProject | undefined {
+/** The open Project without its Board, which also works for one that cannot be drawn. */
+export function useOpenRow(): Rows['projects'] | undefined {
   const id = useView((view) => view.projectId)
-  return useCopy((copy) => openProjectIn(copy.rows, id))
+  return useCopy((copy) => openRowIn(copy.rows, id))
 }
 
 const there = (project: OpenProject | undefined): OpenProject => {
@@ -62,7 +66,10 @@ const there = (project: OpenProject | undefined): OpenProject => {
 }
 /** For what is only shown while a Project is open. */
 export const currentProject = (): OpenProject => there(findProject())
-export const useProject = (): OpenProject => there(useMaybeProject())
+export function useProject(): OpenProject {
+  const id = useView((view) => view.projectId)
+  return there(useCopy((copy) => openProjectIn(copy.rows, id)))
+}
 
 const NONE: never[] = []
 export const useProjects = (): Rows['projects'][] => useCopy((copy) => copy.rows?.projects ?? NONE)

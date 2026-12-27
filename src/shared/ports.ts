@@ -10,8 +10,11 @@ export interface Port {
   unsupported?: boolean
 }
 
-/** Model parameters that are filled by Links, in the order they are shown. */
-const LINKED_PARAMS: Record<string, Omit<Port, 'id'>> = {
+/**
+ * Model parameters that are filled by Links, in the order they are shown. A map, because the names that are looked up come from
+ * files and Agents too, and an object also has names such as "constructor". Whoever adds one raises the version of Project files.
+ */
+const LINKED_PARAMS: ReadonlyMap<string, Omit<Port, 'id'>> = new Map(Object.entries({
   prompt: { label: 'prompt', kind: 'text', many: true },
   dialogue: { label: 'dialogue', kind: 'text', many: true },
   image_references: { label: 'image references', kind: 'image', many: true },
@@ -20,21 +23,24 @@ const LINKED_PARAMS: Record<string, Omit<Port, 'id'>> = {
   video_references: { label: 'video references', kind: 'video', many: true },
   audio_references: { label: 'audio references', kind: 'audio', many: true },
   model_url: { label: '3D model', kind: '3d', many: false },
-}
+} satisfies Record<string, Omit<Port, 'id'>>))
 
 const TEXT_PORT: Port = { id: 'text', label: 'text', kind: 'text', many: true }
 
 /** Whether a Port of this name takes several Links or Assets, on whichever Model. */
-export const takesMany = (port: string): boolean => LINKED_PARAMS[port]?.many ?? true
+export const takesMany = (port: string): boolean => LINKED_PARAMS.get(port)?.many ?? true
 
-export const isLinkedParam = (name: string): boolean => name in LINKED_PARAMS
+export const isLinkedParam = (name: string): boolean => LINKED_PARAMS.has(name)
+
+/** Whether any Node could have a Port of this name. */
+export const isPortName = (name: string): boolean => name === TEXT_PORT.id || isLinkedParam(name)
 
 /** The Ports a Node offers now, plus any still in use that its Model no longer supports. */
 export function inputPorts(node: BoardNode, model: Model | undefined, links: Link[]): Port[] {
   if (node.kind === 'text') return [TEXT_PORT]
   if (!model) return []
   const names = new Set(model.params.map((param) => param.name))
-  const ports: Port[] = Object.entries(LINKED_PARAMS)
+  const ports: Port[] = [...LINKED_PARAMS]
     .filter(([name]) => names.has(name))
     .map(([id, port]) => ({ id, ...port }))
   const offered = new Set(ports.map((port) => port.id))
@@ -43,7 +49,7 @@ export function inputPorts(node: BoardNode, model: Model | undefined, links: Lin
   for (const id of [...linked, ...attached]) {
     if (offered.has(id)) continue
     offered.add(id)
-    ports.push({ id, ...(LINKED_PARAMS[id] ?? { label: id, kind: 'text', many: true }), unsupported: true })
+    ports.push({ id, ...(LINKED_PARAMS.get(id) ?? { label: id, kind: 'text', many: true }), unsupported: true })
   }
   return ports
 }

@@ -128,6 +128,28 @@ it('lets a Node generate again after a Result did not arrive, and keeps the ones
   logged.mockRestore()
 })
 
+it('saves the end of a Run again until it works, so that its Node can generate again', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  let free = 1e12
+  const core = await openTestCore(undefined, { generator: fake.generator, freeSpace: async () => free })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'a')
+  await film.act('generate', { id: anna })
+  free = 0
+  fake.finish('Anna')
+  await expect.poll(() => logged.mock.calls.map(([message]) => message as unknown)).toEqual([
+    'A Result did not arrive', 'The end of a Run was not saved. It is tried again',
+  ])
+  expect((await core.snapshot()).rows.runs).toMatchObject([{ state: 'running' }])
+  free = 1e12
+  await expect.poll(async () => (await core.snapshot()).rows.runs[0]!.state, { timeout: 30_000 }).toBe('failed')
+  await film.act('generate', { id: anna })
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  logged.mockRestore()
+})
+
 it('has saved the Run before the generator is asked', async () => {
   const fake = testGenerator()
   const states: Promise<string[]>[] = []

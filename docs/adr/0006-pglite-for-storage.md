@@ -8,7 +8,9 @@ Found while building on it: when PGlite cannot write its log, it does not report
 
 A file and the row that refers to it cannot be saved in one transaction. The file is therefore written completely and renamed first, so a crash can leave an unused file but never a Result without one. Where a Project's folder is belongs to the database but not to the Activity, so undo never moves it.
 
-Deleting a Project spans both as well: its folder goes to the system Trash, which no transaction can take back. The deletion is therefore written down with a fingerprint of what was exported. The folder is moved inside the transaction that removes the Project, as its last step, so a failed move changes nothing. When a crash comes between the move and the end of the transaction, the next start finds the folder gone, compares the Project with the fingerprint, and finishes. A Project that was changed since then stays, because the export would not hold all of it.
+Deleting a Project spans both as well: its folder goes to the system Trash, which no transaction can take back. The deletion is therefore written down with a fingerprint of what was exported. The folder is moved inside the transaction that removes the Project, as its last step, so a failed move changes nothing. When a crash comes between the move and the end of the transaction, the next start finds the folder gone, compares the Project with the fingerprint, and finishes. A Project that was changed since then stays, because the export would not hold all of it. When the end of the transaction fails without a crash, the core refuses changes to that Project until then, so that this does not happen.
+
+The names of folders that went to the Trash are kept in a file in the HiggsFlow folder and not in the database. A restored backup brings back a database that knows nothing of them, and another Project with the same folder name would then seem to be the deleted one.
 
 The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder.
 

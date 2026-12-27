@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { stepsOf } from '../../src/shared/changes'
 import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator, USER } from './helper'
-import { fullProject, next, redo, rowsOf, undo } from './undoing'
+import { fullProject, inDatabase, next, redo, rowsOf, undo } from './undoing'
 
 const reason = async (outcome: ReturnType<Core['undo']>) => { const done = await outcome; return done.ok ? 'done' : done.reason }
 
@@ -199,47 +199,171 @@ it('does not take back what somebody else did a moment ago and the user has not 
   expect((await film.node(anna)).x).toBe(0)
 })
 
-it('refuses to undo over a later change that cannot be undone, and changes nothing', async () => {
-  const core = await openTestCore(undefined, { generator: testGenerator().generator })
-  const film = await newProject(core)
-  const [anna, scene] = [await film.add('image', 'Anna', 'red coat'), await film.add('video', 'Scene', 'push', 'kling3_0')]
-  const together = async (...asked: { action: string; input: unknown }[]) =>
-    expect(await core.runTogether(AGENT, asked)).toMatchObject({ ok: true })
-  // Generating cannot be undone, and so neither can what was sent with it.
-  await film.act('rename_node', { id: anna, name: 'Hanna' })
-  await together({ action: 'rename_node', input: { id: anna, name: 'Joanna' } }, { action: 'generate', input: { id: anna } })
-  const before = await core.snapshot()
-  expect(await reason(core.undo(USER, film.id))).toBe('Undoing "rename Anna" would damage a later change, so nothing was done.')
-  expect(await core.snapshot()).toEqual(before)
+/** Makes undo pass over the newest entry of each Project, as it does over what an older version could not undo. */
+const PASS_OVER = 'UPDATE activity SET undoable = false WHERE id IN (SELECT max(id) FROM activity GROUP BY project_id)'
 
-  // A Node that a later Link needs.
-  const max = await film.add('image', 'Max', 'beard')
-  await together({ action: 'link', input: { from: max, to: scene, port: 'start_image' } }, { action: 'generate', input: { id: max } })
-  await undo(core, film.id) // his text
-  expect(await reason(core.undo(USER, film.id))).toBe('Undoing "add Max" would damage a later change, so nothing was done.')
-  expect(await film.links()).toEqual(['Max > start_image of Scene'])
+it('refuses to undo over a later change that stays, changes nothing, and goes on with the change before it', async () => {
+  const folder = await newDataFolder()
+  const first = await openTestCore(folder)
+  const film = await newProject(first)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  const style = await film.add('text', 'Style')
+  await film.act('rename_node', { id: anna, name: 'Hanna' })
+  await film.act('rename_node', { id: style, name: 'Look' })
+  await accepted(first, 'rename_node', { id: anna, name: 'Joanna' }, AGENT)
+  await first.close()
+  await inDatabase(folder, PASS_OVER)
+
+  const core = await openTestCore(folder)
+  await undo(core, film.id) // the name of the text
+  const before = await rowsOf(core)
+  const changes: unknown[] = []
+  core.onChange((change) => changes.push(change))
+  expect(await reason(core.undo(USER, film.id))).toBe(
+    'Undoing "rename Anna" would damage a later change, so nothing was done. Undo again to take back the change before it.',
+  )
+  expect(await rowsOf(core)).toEqual(before)
+  // The window learns what is next.
+  expect(changes).toMatchObject([{ written: [], steps: { undo: { summary: 'add Style' }, redo: { summary: 'rename Style' } } }])
+  await undo(core, film.id)
+  await undo(core, film.id)
+  expect((await film.board(core)).nodes).toMatchObject([{ name: 'Joanna', text: '' }])
+  // She cannot be taken away either, and then there is nothing more.
+  expect(await reason(core.undo(USER, film.id))).toMatch(/^Undoing "add Anna" would damage a later change/)
+  expect(await reason(core.undo(USER, film.id))).toBe('There is nothing to undo.')
+  expect((await redo(core, film.id)).nodeIds).toEqual([anna])
 })
 
-it('refuses an undo that would make a loop or fill a Port twice', async () => {
-  const core = await openTestCore(undefined, { generator: testGenerator().generator })
-  const film = await newProject(core)
-  const [a, b, c] = [await film.add('text', 'A', 'a'), await film.add('text', 'B', 'b'), await film.add('image', 'C', 'c')]
-  const together = async (...asked: { action: string; input: unknown }[]) =>
-    expect(await core.runTogether(AGENT, [...asked, { action: 'generate', input: { id: c } }])).toMatchObject({ ok: true })
-  await film.act('link', { from: a, to: b })
-  await film.act('unlink', { ids: [(await film.board()).links[0]!.id] })
-  await together({ action: 'link', input: { from: b, to: a } })
-  expect(await reason(core.undo(USER, film.id))).toBe('Undoing "unlink A from B" would damage a later change, so nothing was done.')
+it('refuses to redo what does not fit any more, and goes on with the change after it', async () => {
+  const folder = await newDataFolder()
+  const first = await openTestCore(folder)
+  const film = await newProject(first)
+  const anna = await film.add('image', 'Anna')
+  await film.act('rename_node', { id: anna, name: 'Hanna' })
+  await film.act('write_text', { id: anna, text: 'red coat' })
+  await undo(first, film.id)
+  await undo(first, film.id)
+  await first.close()
+  await inDatabase(folder, `UPDATE nodes SET name = 'Joanna' WHERE name = 'Anna' AND project_id = '${film.id}'`)
+  const core = await openTestCore(folder)
+  expect(await reason(core.redo(USER, film.id))).toBe(
+    'Redoing "rename Anna" would damage a later change, so nothing was done. Redo again to bring back the change after it.',
+  )
+  await redo(core, film.id)
+  expect((await film.board(core)).nodes).toMatchObject([{ name: 'Joanna', text: 'red coat' }])
+  expect(await reason(core.redo(USER, film.id))).toBe('There is nothing to redo.')
+})
 
-  const other = await newProject(core, 'Other')
-  const [x, y, run] = [await other.add('image', 'X', 'x'), await other.add('image', 'Y', 'y'), await other.add('image', 'Run', 'r')]
-  const scene = await other.add('video', 'Scene', 'push', 'kling3_0')
-  const { id } = await other.act('link', { from: x, to: scene, port: 'start_image' })
-  await other.act('unlink', { ids: [id] })
+it('refuses an undo that would make a loop, fill a Port twice or make a text too long', async () => {
+  const folder = await newDataFolder()
+  const first = await openTestCore(folder)
+  const loop = await newProject(first)
+  const [a, b] = [await loop.add('text', 'A', 'a'), await loop.add('text', 'B', 'b')]
+  await loop.act('unlink', { ids: [(await loop.act('link', { from: a, to: b })).id] })
+  await loop.act('link', { from: b, to: a })
+
+  const port = await newProject(first, 'Port')
+  const [x, y] = [await port.add('image', 'X', 'x'), await port.add('image', 'Y', 'y')]
+  const scene = await port.add('video', 'Scene', 'push', 'kling3_0')
+  await port.act('unlink', { ids: [(await port.act('link', { from: x, to: scene, port: 'start_image' })).id] })
+  await port.act('link', { from: y, to: scene, port: 'start_image' })
+
+  const long = await newProject(first, 'Long')
+  const [one, two] = [await long.add('text', 'One', 'x'.repeat(200_000)), await long.add('text', 'Two', 'y'.repeat(100_000))]
+  const anna = await long.add('image', 'Anna')
+  await long.act('link', { from: one, to: anna })
+  await long.act('write_text', { id: one, text: 'short' })
+  await long.act('link', { from: two, to: anna })
+  await first.close()
+  await inDatabase(folder, PASS_OVER)
+
+  const core = await openTestCore(folder)
+  expect(await reason(core.undo(USER, loop.id))).toMatch(/^Undoing "unlink A from B" would damage a later change, so nothing was done\./)
+  expect(await reason(core.undo(USER, port.id))).toMatch(/^Undoing "unlink X from Scene" would damage a later change, so nothing was done\./)
+  expect(await reason(core.undo(USER, long.id))).toMatch(/^Undoing "change the text of One" would damage a later change, so nothing was done\./)
+  expect((await long.board(core)).nodes[0]!.text).toBe('short')
+})
+
+it('takes back what was sent together with generating, and leaves the Run and its Results alone', async () => {
+  const fake = testGenerator()
+  const folder = await newDataFolder()
+  let core = await openTestCore(folder, { generator: fake.generator })
+  const film = await newProject(core)
+  const [anna, max] = [await film.add('image', 'Anna', 'red coat'), await film.add('image', 'Max', 'beard')]
+  await film.act('rename_node', { id: max, name: 'Tom' })
+  await undo(core, film.id)
+  // Generating alone changes nothing on the Board, so what was undone can still be redone.
+  await film.act('generate', { id: max })
+  expect(await next(core, film.id)).toEqual(['change the text of Max', 'rename Max'])
+  fake.finish('Max')
+  await expect.poll(() => film.results()).toEqual(['Max: new'])
+
   expect(await core.runTogether(AGENT, [
-    { action: 'link', input: { from: y, to: scene, port: 'start_image' } }, { action: 'generate', input: { id: run } },
+    { action: 'write_text', input: { id: anna, text: 'blue coat' } }, { action: 'generate', input: { id: anna } },
+    { action: 'change_variants', input: { id: anna, variants: 2 } },
   ])).toMatchObject({ ok: true })
-  expect(await reason(core.undo(USER, other.id))).toBe('Undoing "unlink X from Scene" would damage a later change, so nothing was done.')
+  expect(await next(core, film.id)).toEqual(['change the text of Anna and 2 more changes', null])
+  expect(await undo(core, film.id)).toEqual({ nodeIds: [anna] })
+  expect(await film.node(anna)).toMatchObject({ text: 'red coat', variants: 1 })
+  expect((await rowsOf(core)).runs).toMatchObject([{ name: 'Max' }, { name: 'Anna', state: 'running', prompt: 'blue coat' }])
+  // What is paid for still arrives, and does not come between undo and redo.
+  fake.finish('Anna')
+  await expect.poll(async () => (await rowsOf(core)).runs.map(({ state }) => state)).toEqual(['done', 'done'])
+  expect(await film.results()).toEqual(['Max: new', 'Anna: new'])
+  const runs = (await rowsOf(core)).runs
+  await core.close()
+
+  core = await openTestCore(folder, { generator: fake.generator })
+  await redo(core, film.id)
+  expect((await film.board(core)).nodes[0]).toMatchObject({ text: 'blue coat', variants: 2 })
+  await undo(core, film.id)
+  expect((await film.board(core)).nodes[0]).toMatchObject({ text: 'red coat', variants: 1 })
+  expect((await rowsOf(core)).runs).toEqual(runs)
+  expect(await film.results(core)).toEqual(['Max: new', 'Anna: new'])
+  // Nothing was generated once more.
+  expect(fake.orders()).toEqual([])
+})
+
+it('takes a Node away that was added and generated as one, and brings it back with what arrived', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const id = crypto.randomUUID()
+  await core.runTogether(AGENT, [
+    { action: 'add_node', input: { id, projectId: film.id, kind: 'image', name: 'Anna', x: 0, y: 0 } },
+    { action: 'write_text', input: { id, text: 'red coat' } }, { action: 'generate', input: { id } },
+  ])
+  fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  await undo(core, film.id)
+  expect((await film.board()).nodes).toEqual([])
+  expect(await film.results()).toEqual(['Anna: trashed'])
+  await redo(core, film.id)
+  expect((await film.board()).nodes).toMatchObject([{ name: 'Anna', text: 'red coat' }])
+  expect(await film.results()).toEqual(['Anna: new'])
+  expect((await rowsOf(core)).runs).toMatchObject([{ state: 'done' }])
+})
+
+it('says in the Activity who undid and redid something, and when', async () => {
+  let now = NOON
+  const folder = await newDataFolder()
+  let core = await openTestCore(folder, { now: () => now })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna')
+  await film.act('write_text', { id: anna, text: 'red' })
+  const turns = async () => (await core.activity(1))[0]!.turns
+  expect(await turns()).toEqual([])
+  now += 1000
+  await undo(core, film.id, AGENT)
+  now += 1000
+  await redo(core, film.id)
+  await core.close()
+  core = await openTestCore(folder, { now: () => now })
+  expect(await turns()).toEqual([{ what: 'undone', actor: AGENT, at: NOON + 1000 }, { what: 'redone', actor: USER, at: NOON + 2000 }])
+  // More typing right after does not become part of what somebody undid and redid.
+  await accepted(core, 'write_text', { id: anna, text: 'red coat' })
+  expect(await turns()).toEqual([])
+  expect((await core.activity(2))[1]!.turns).toHaveLength(2)
 })
 
 it('keeps the file of an added picture for redo, and gives its name to no other Result meanwhile', async () => {

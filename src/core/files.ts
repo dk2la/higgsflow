@@ -1,4 +1,4 @@
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { basename, extname, isAbsolute, join, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -27,6 +27,12 @@ type Named = Pick<Rows['results'], 'kind' | 'name'>
 
 /** Hidden, and in the same folder as the Projects, because a file can only be renamed within one disk. */
 const UNFINISHED = '.unfinished'
+/**
+ * The names of folders that went to the Trash with their Projects, one a line. No Project gets such a name again, because a
+ * backup may bring the deleted one back, which would then show the files of the other as its own. It is not in the
+ * database, which forgets when a backup is restored.
+ */
+const TRASHED = '.trashed-folders'
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
 const EXTENSIONS: Record<string, string> = {
@@ -151,7 +157,7 @@ export class Files {
       if (error.code === 'ENOENT') return []
       throw notWritten(error)
     })
-    const used = new Set([...there, ...rows.flatMap(({ folder }) => folder ?? [])].map(alike))
+    const used = new Set([...there, ...(await this.#trashed()), ...rows.flatMap(({ folder }) => folder ?? [])].map(alike))
     // Finder takes a folder called "Movie.app" for a program.
     const name = safeName(project.name).replace(/\.(?=[a-z]+$)/i, ' ') || FALLBACK.project
     for (const folder of candidates(name)) {
@@ -160,6 +166,21 @@ export class Files {
       return folder
     }
     throw new Error('There are always more names')
+  }
+
+  async #trashed(): Promise<string[]> {
+    const names = await readFile(join(this.#root, TRASHED), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return ''
+      throw notWritten(error)
+    })
+    return names.split('\n').filter(Boolean)
+  }
+
+  /** Remembers that the folder of a deleted Project had this name. Call it before the folder goes. */
+  async rememberTrashed(folder: string): Promise<void> {
+    if ((await this.#trashed()).includes(folder)) return
+    // On a line of its own, also when the one before was cut short.
+    await appendFile(join(this.#root, TRASHED), `\n${folder}\n`, { flush: true }).catch((error: unknown) => { throw notWritten(error) })
   }
 
   /** The folder of a Project, made if need be. */

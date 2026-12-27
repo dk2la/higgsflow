@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PGlite, Transaction } from '@electric-sql/pglite'
 import { z } from 'zod'
 import type { Rows, Table } from '../shared/changes'
+import { isPortName } from '../shared/ports'
 import { KINDS, type Model, type ModelGroup, type Setting } from '../shared/types'
 import { EXAMPLE_ID } from './example'
 import { GROUPS } from './firstStart'
@@ -9,6 +10,7 @@ import { rememberModel } from './models'
 import { addToMove } from './oldPictures'
 import type { Entry } from './save'
 import type { RowStore } from './rows'
+import { madeFromWithResultIds } from './sentValues'
 
 /** What the prototype kept in the browser storage under `higgsflow-prototype`. JSON has turned numbers that are none into null. */
 const settings = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).transform((all) =>
@@ -59,7 +61,7 @@ export async function importPrototype(rows: RowStore, sql: Transaction, stored: 
 
   // Without a connection, a Node works only if the description of its Model is known. One known here is newer.
   for (const id of new Set(state.projects.flatMap(({ nodes }) => nodes.map((node) => node.modelId)))) {
-    const model = id === null ? undefined : state.details[id]
+    const model = id !== null && Object.hasOwn(state.details, id) ? state.details[id] : undefined
     if (model && !(await rows.get('models', model.id))?.params) await rememberModel(rows, model)
   }
   await sql.query(
@@ -97,6 +99,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     const nodeId = nodeIds.of(node.id)
     await rows.insert('nodes', { ...node, id: nodeId, projectId, position: await rows.nextPosition() })
     for (const [port, assets] of Object.entries(attached)) {
+      if (!isPortName(port)) continue
       for (const asset of new Set(assets)) {
         if (!results.has(asset)) continue
         await rows.insert('attachedAssets', {
@@ -106,7 +109,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     }
   }
   for (const { from, to, port } of project.links) {
-    if (!nodes.has(from) || !nodes.has(to)) continue
+    if (!nodes.has(from) || !nodes.has(to) || !isPortName(port)) continue
     await rows.insert('links', {
       id: crypto.randomUUID(), projectId, from: nodeIds.of(from), to: nodeIds.of(to), port, position: await rows.nextPosition(),
     })
@@ -149,18 +152,22 @@ class Ids {
  */
 function howItWasMade(madeFrom: string | null, resultIds: Ids): Pick<Rows['results'], 'madeFrom' | 'modelId' | 'settings'> {
   if (madeFrom === null) return { madeFrom, modelId: null, settings: null }
-  const [modelId, sent] = z.tuple([z.string(), z.record(z.string(), z.unknown())]).parse(JSON.parse(madeFrom))
-  const renamed = (value: unknown): unknown =>
-    typeof value === 'string' ? resultIds.of(value) : Array.isArray(value) ? value.map(renamed) : value
-  const settings = Object.fromEntries(Object.entries(sent).map(([name, value]) =>
-    [name, name === 'prompt' || name === 'dialogue' ? value : renamed(value)]))
-  return { madeFrom: JSON.stringify([modelId, settings]), modelId, settings }
+  z.tuple([z.string(), z.record(z.string(), z.unknown())]).parse(JSON.parse(madeFrom))
+  return madeFromWithResultIds(madeFrom, (id) => resultIds.of(id))
 }
 
+/**
+ * The user finds the Model groups as they left them in the prototype, also without the default ones they deleted there. Those
+ * made or changed here stay as they are.
+ */
 async function importGroups(rows: RowStore, sql: Transaction, groups: ModelGroup[]): Promise<void> {
   const changedHere = new Set((await sql.query<{ id: string }>(
     `SELECT DISTINCT change->>'id' AS id FROM activity, jsonb_array_elements(changes) AS change WHERE change->>'table' = 'modelGroups'`,
   )).rows.map(({ id }) => id))
+  const kept = new Set(groups.map(({ id }) => id))
+  for (const { id } of GROUPS) {
+    if (!kept.has(id) && !changedHere.has(id) && (await rows.get('modelGroups', id))) await rows.remove('modelGroups', id)
+  }
   let position = Math.max(-1, ...(await rows.all('modelGroups')).map((group) => group.position))
   for (const { id, ...group } of groups) {
     const original = GROUPS.find((each) => each.id === id)

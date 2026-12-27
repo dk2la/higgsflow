@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { ModelSource } from '../../src/core'
 import type { Model } from '../../src/shared/types'
 import { inputPorts } from '../../src/shared/ports'
-import { accepted, newDataFolder, newProject, openTestCore, refused } from './helper'
+import { accepted, newDataFolder, newProject, openTestCore, refused, USER } from './helper'
 
 const veo = (more: Partial<Model> = {}): Model => ({
   id: 'veo3_1', name: 'Veo 3.1', kind: 'video', rules: [],
@@ -125,4 +125,39 @@ it('follows what Higgsfield changes, and keeps a Model in use that it no longer 
   higgsfield.state.all = []
   await core.refreshModels()
   expect(await known()).toMatchObject({ listed: false, params: [{ name: 'prompt' }] })
+})
+
+it('saves the choice of a Model when the app quits while its description is read, and refuses what needs it', async () => {
+  const folder = await newDataFolder()
+  const asked: string[] = []
+  const known = testModels([veo()])
+  const core = await openTestCore(folder, { models: { ...known.source, get: (id) => { asked.push(id); return new Promise(() => {}) } } })
+  const film = await newProject(core)
+  const [anna, scene, other] = [await film.add('image', 'Anna'), await film.add('video', 'Scene', 'rain'), await film.add('video', 'Other', 'x')]
+  const listed = core.refreshModels()
+  await expect.poll(async () => (await core.snapshot()).rows.models.some(({ id }) => id === 'veo3_1')).toBe(true)
+  const chosen = core.run(USER, 'choose_model', { id: scene, modelId: 'veo3_1', groupId: 'anime' })
+  await expect.poll(() => asked).toContain('veo3_1')
+  await accepted(core, 'rename_node', { id: other, name: 'Clip' })
+  // Asked for in the moment before.
+  const together = core.runTogether(USER, [
+    { action: 'choose_model', input: { id: other, modelId: 'veo3_1' } }, { action: 'link', input: { from: anna, to: other, port: 'start_image' } },
+  ])
+  const generated = core.runTogether(USER, [{ action: 'choose_model', input: { id: other, modelId: 'veo3_1' } }, { action: 'generate', input: { id: other } }])
+  await accepted(core, 'rename_node', { id: anna, name: 'Hanna' })
+  const begun = Date.now()
+  await core.close()
+  // Higgsfield never answers here.
+  expect(Date.now() - begun).toBeLessThan(25_000)
+  const NOT_READ = 'The settings of Veo 3.1 could not be read from Higgsfield. Check your connection and try again.'
+  expect(await chosen).toMatchObject({ ok: true })
+  expect(await together).toMatchObject({ ok: false, reason: NOT_READ })
+  expect(await generated).toMatchObject({ ok: false, reason: NOT_READ })
+  void listed
+
+  const { nodes, links } = await film.board(await openTestCore(folder))
+  expect(nodes.map(({ name, settings }) => [name, settings])).toEqual([['Hanna', {}], ['Scene', {}], ['Clip', {}]])
+  expect(nodes[1]!.modelId).toBe('veo3_1')
+  expect(nodes[2]!.modelId).not.toBe('veo3_1')
+  expect(links).toEqual([])
 })

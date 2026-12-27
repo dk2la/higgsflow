@@ -46,4 +46,4 @@ export interface ActionDescription {
 }
 
 export const listActions = (): ActionDescription[] =>
-  ACTIONS.map(({ name, description, undoable, input }: Action) => ({ name, description, undoable: undoable !== false, input: z.toJSONSchema(input, { io: 'input' }) }))
+  ACTIONS.map(({ name, description, undoable, input }: Action) => ({ name, description, undoable: undoable === undefined, input: z.toJSONSchema(input, { io: 'input' }) }))

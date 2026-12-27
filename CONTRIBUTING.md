@@ -86,8 +86,8 @@ data folder it kept.
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
-- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that spends
-  Credits or creates, imports, exports or deletes a Project says `undoable: false`.
+- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
+  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,

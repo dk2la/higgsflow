@@ -15,6 +15,7 @@ import { save, type Entry, type Surroundings } from './save'
  * The folder is moved while the transaction that removes the Project is open, so nothing can change between the comparison with
  * the export and the removal, and the Project stays if moving fails. Only a crash or a failing database can come between the
  * move and the end of the transaction. For that the deletion is written down before it begins, and the next start finishes it.
+ * Until then nothing in the Project may change: it would be lost, or make the folder again as if nothing had been deleted.
  */
 export interface Deletion {
   /** What was exported. The Project may only be removed if it is still the same. */
@@ -23,25 +24,30 @@ export interface Deletion {
   toTrash(): Promise<void>
 }
 
+/** Said until the next start, for everything that would change such a Project: that would not be in the export. */
+const halfDeletedReason = (name: string) => `The folder of "${name}" is in the Trash, but the Project could not be removed. Start HiggsFlow again to finish deleting it.`
+
 export const projectName = (name: string) => name.trim() || 'Untitled project'
 
 /** Exports the Project into its folder, which is made if need be. `cancel` takes that back. */
 export async function prepareDeletion(
   projectId: string, staging: Staging,
 ): Promise<{ deletion: Deletion; cancel(): Promise<string | undefined> }> {
-  const { files, write, moveToTrash, actor } = staging
+  const { files, write, moveToTrash, actor, halfDeleted } = staging
   const id = crypto.randomUUID()
   const { name, folder, file } = await write(async (rows, sql) => {
     const project = await existing(rows, 'projects', projectId)
+    const reason = halfDeleted.get(projectId)
+    if (reason) throw new Refusal(reason)
     const chosen = await files.chooseFolder(sql, projectId)
     const free = await files.freeName(chosen, project.name, PROJECT_FILE_EXTENSION.slice(1))
     await sql.query('INSERT INTO deletions (id, project_id, actor, file) VALUES ($1, $2, $3, $4)', [id, projectId, actor, free])
     return { name: projectName(project.name), folder: chosen, file: free }
   })
-  let trashed = false
   const cancel = async () => {
     // It stays written down, so that the next start can finish it.
-    if (trashed) return `The folder of "${name}" is in the Trash, but the Project could not be removed. Start HiggsFlow again to finish deleting it.`
+    const reason = halfDeleted.get(projectId)
+    if (reason) return reason
     await write((_, sql) => takeBack(sql, files, { id, projectId, folder, file }))
       .catch((error: unknown) => console.error('The export of a Project that was not deleted is still in its folder', error))
     return undefined
@@ -55,11 +61,13 @@ export async function prepareDeletion(
       deletion: {
         fingerprint,
         async toTrash() {
+          await files.rememberTrashed(folder)
           const failure = await moveToTrash(path).then(() => null, (error: unknown) => error)
           if (!(await files.isGone(folder))) {
             throw new Refusal(`The folder of "${name}" could not be moved to the Trash, so the Project was not deleted.`, { cause: failure })
           }
-          trashed = true
+          // Of no meaning once the transaction is through: then the Project is gone.
+          halfDeleted.set(projectId, halfDeletedReason(name))
         },
       },
     }
@@ -100,10 +108,10 @@ async function takeBack(sql: Transaction, files: Files, { id, projectId, folder,
  * Settles what a crash left of deletions, before anything else can change. If the folder is in the Trash, the Project is
  * removed, as the user wanted. Otherwise it stays, without the export.
  */
-export async function finishDeletions(surroundings: Surroundings & { files: Files }): Promise<void> {
-  const { database, files } = surroundings
-  const { rows: begun } = await database.query<Begun & { actor: Actor; fingerprint: string | null }>(
-    `SELECT deletions.id, project_id AS "projectId", folder, file, actor, fingerprint FROM deletions JOIN projects ON projects.id = project_id`,
+export async function finishDeletions(surroundings: Surroundings & { files: Files; halfDeleted: Map<string, string> }): Promise<void> {
+  const { database, files, halfDeleted } = surroundings
+  const { rows: begun } = await database.query<Begun & { name: string; actor: Actor; fingerprint: string | null }>(
+    `SELECT deletions.id, project_id AS "projectId", name, folder, file, actor, fingerprint FROM deletions JOIN projects ON projects.id = project_id`,
   )
   for (const each of begun) {
     // Without the HiggsFlow folder nothing can be said. It may be on a disk that is not there now.
@@ -114,6 +122,9 @@ export async function finishDeletions(surroundings: Surroundings & { files: File
         const project = await rows.get('projects', each.projectId)
         const isExported = project && fingerprintOf(await packProject(rows, project)) === each.fingerprint
         return { ...(isExported ? await removeProject(rows, each.projectId) : { actions: [], summary: '' }), result: isExported }
+      }).catch((error: unknown) => {
+        halfDeleted.set(each.projectId, halfDeletedReason(projectName(each.name)))
+        throw error
       })
       if (removed.result) continue
     } else await files.removeUnfinished(each.folder)

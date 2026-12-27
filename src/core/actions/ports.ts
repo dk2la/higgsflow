@@ -1,11 +1,10 @@
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
-import { defaultPort } from '../../shared/ports'
 import type { KnownModels } from '../models'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
-import { emptyPort, existing, KIND_NAMES, nameOf, nodeId, nodeOnBoard, portsOf, resultId } from './board'
+import { emptyPort, existing, KIND_NAMES, nameOf, nodeId, nodeOnBoard, portFor, resultId } from './board'
 
 const portName = z.string().describe('The name of the Port, such as "start_image".')
 
@@ -15,13 +14,7 @@ export async function attach(
 ): Promise<string> {
   const { node, board } = await nodeOnBoard(rows, toNode)
   if (result.projectId !== node.projectId) throw new Refusal('This Result is in another Project.')
-  const { ports, owner } = await portsOf(models, node, board)
-  const port = aimedAt === undefined ? defaultPort(ports, result.kind) : ports.find((each) => each.id === aimedAt)
-  if (!port || port.unsupported) {
-    throw new Refusal(aimedAt === undefined
-      ? `${owner} takes no ${KIND_NAMES[result.kind]} input.`
-      : `${owner} has no "${port?.label ?? aimedAt}" input.`)
-  }
+  const port = await portFor(models, node, board, result.kind, aimedAt)
   if (port.kind !== result.kind) {
     throw new Refusal(`"${port.label}" takes ${KIND_NAMES[port.kind]}, and "${result.name}" is ${KIND_NAMES[result.kind]}.`)
   }

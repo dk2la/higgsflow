@@ -6,23 +6,23 @@ import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
+import { Notice, ProjectList, Working } from './components/Frame'
 import { Media } from './components/Media'
+import { DrawnOrNot } from './components/NotDrawn'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
-import { addProject, openProject } from './actions/projects'
+import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
-import { useCopy, useMaybeProject, useModels, useProject, useProjects } from './copy'
+import { useCopy, useModels, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 
 const SOURCE = { reading: 'Reading models…', fresh: 'models from Higgsfield', remembered: 'models, Higgsfield CLI not available' }
 
-/** `alone` leaves out what works on the open Project. */
-function Sidebar({ alone }: { alone?: boolean }) {
-  const projects = useProjects()
+function Sidebar() {
   const project = useProject()
   const open = useView((state) => state.panel)
   const count = (status: string) => project.results.filter((result) => result.status === status).length || null
@@ -33,20 +33,7 @@ function Sidebar({ alone }: { alone?: boolean }) {
   )
   return (
     <nav className="sidebar">
-      <div className="heading">Projects
-        <span>
-          <button className="icon" title="Import project" onClick={() => void importProject()}><FileInput /></button>
-          <button className="icon" title="New project" onClick={() => void addProject()}><Plus /></button>
-        </span>
-      </div>
-      <div className="projects">
-        {projects.map(({ id, name }) => (
-          <button key={id} className={`row ${id === project.id ? 'active' : ''}`} onClick={() => openProject(id)}>
-            <span className="grow">{name || 'Untitled project'}</span>
-          </button>
-        ))}
-      </div>
-      {!alone && <>
+      <ProjectList />
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
@@ -56,7 +43,6 @@ function Sidebar({ alone }: { alone?: boolean }) {
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'shortcuts' } })}>
         <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
       </button>
-      </>}
     </nav>
   )
 }
@@ -112,23 +98,6 @@ function Viewer() {
   )
 }
 
-function Notice() {
-  const notice = useView((state) => state.notice)
-  if (!notice) return null
-  return (
-    <div className="notice floating" role="alert">
-      <span>{notice}</span>
-      <button className="icon" title="Dismiss" onClick={() => useView.setState({ notice: null })}><X /></button>
-    </div>
-  )
-}
-
-function Working() {
-  const working = useView((state) => state.working)
-  const ready = useView((state) => state.ready)
-  return <span role="status">{working.join(' ') || ready}</span>
-}
-
 function Shortcuts() {
   useShortcuts()
   return null
@@ -173,7 +142,7 @@ function Work() {
 function BeingDeleted() {
   return (
     <div className="app">
-      <Sidebar alone />
+      <nav className="sidebar"><ProjectList /></nav>
       <main className="work"><div className="start"><Working /></div></main>
       <Notice />
     </div>
@@ -195,8 +164,9 @@ function Start() {
 }
 
 export function App() {
-  const project = useMaybeProject()
+  const open = useOpenRow()
   const deleting = useView((state) => state.deleting)
-  if (!project) return <Start />
-  return deleting.includes(project.id) ? <BeingDeleted /> : <Work />
+  if (!open) return <Start />
+  // By Project, so that another one is drawn even when this one cannot be.
+  return deleting.includes(open.id) ? <BeingDeleted /> : <DrawnOrNot key={open.id}><Work /></DrawnOrNot>
 }
