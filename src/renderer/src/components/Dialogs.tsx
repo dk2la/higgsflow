@@ -129,7 +129,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
-function DeleteProject({ id }: { id: string }) {
+export function DeleteProject({ id }: { id: string }) {
   const project = useProjects().find((each) => each.id === id)
   const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
   if (!project) return null

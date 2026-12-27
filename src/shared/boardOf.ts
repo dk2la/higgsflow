@@ -12,9 +12,10 @@ export interface BoardOfRows extends Board {
 /** The Board of a Project in the shape the Board logic works with. */
 export function boardOf(rows: BoardTables, projectId: string): BoardOfRows {
   const own = <Each extends { projectId: string }>(all: Each[]) => all.filter((each) => each.projectId === projectId)
+  // Without a prototype, so that a Port of any name is only what was put in here.
   const attached = new Map<string, Record<string, string[]>>()
   for (const { nodeId, port, resultId } of own(rows.attachedAssets)) {
-    const ports = attached.get(nodeId) ?? {}
+    const ports = attached.get(nodeId) ?? (Object.create(null) as Record<string, string[]>)
     attached.set(nodeId, ports)
     ;(ports[port] ??= []).push(resultId)
   }

@@ -279,6 +279,9 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
     ['half a letter', (all) => { all.runs[0].settings.prompt = '\ud800' }],
     ['the same id twice', (all) => { all.nodes[1].id = all.nodes[0].id }],
     ['a Link to nowhere', (all) => { all.links[0].to = 'nowhere' }],
+    ...['constructor', 'toString', 'valueOf', '__proto__', 'nothing'].map(
+      (port): [string, (all: Data) => void] => [`a Link to ${port}`, (all) => { all.links[0].port = port }]),
+    ['an Asset in no known Port', (all) => { all.attachedAssets[0].port = 'constructor' }],
     ['a loop', (all) => { all.links.push({ id: 'l', port: 'text', from: all.links[0].to, to: all.links[0].from }) }],
     ['a Link to itself', (all) => { all.links.push({ id: 'l', port: 'text', from: all.nodes[0].id, to: all.nodes[0].id }) }],
     ['an Asset that is not there', (all) => { all.attachedAssets[0].resultId = 'x' }],
@@ -292,6 +295,79 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   expect(await core.snapshot()).toEqual(before)
   // The file as it was is still fine.
   await importFrom(core, path)
+})
+
+it('refuses texts that grow too long along the Links, and more Models than there are', async () => {
+  const { core } = await anotherMac()
+  const film = await newProject(core)
+  await film.add('text', 'Style', 'soft light')
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  // Each layer has the text of the one before twice. The last one would have more characters than there are atoms.
+  const layered = await rebuilt(path, (all) => {
+    for (let layer = 0; layer < 300; layer++) {
+      all.nodes.push({ ...all.nodes[0], id: `n${layer}` })
+      for (const side of [1, 2]) all.links.push({ id: `${layer}.${side}`, from: layer ? `n${layer - 1}` : all.nodes[0].id, to: `m${layer}.${side}`, port: 'text' })
+      for (const side of [1, 2]) {
+        all.nodes.push({ ...all.nodes[0], id: `m${layer}.${side}` })
+        all.links.push({ id: `${layer}.${side} down`, from: `m${layer}.${side}`, to: `n${layer}`, port: 'text' })
+      }
+    }
+  })
+  const before = await core.snapshot()
+  expect(await refused(core, 'import_project', { path: layered })).toBe(
+    'The texts passed down in "Bad.higgsflow" add up to more than 250,000 characters for one Node. Nothing was imported.',
+  )
+  const models = (count: number) => rebuilt(path, (all) => {
+    for (let index = 0; index < count; index++) all.nodes.push({ ...all.nodes[0], kind: 'image', id: `n${index}`, modelId: `model_${index}` })
+  })
+  expect(await refused(core, 'import_project', { path: await models(301) })).toBe('"Bad.higgsflow" uses more than 300 different Models. Nothing was imported.')
+  expect(await core.snapshot()).toEqual(before)
+  await importFrom(core, await models(300))
+})
+
+it('reads the descriptions of a few Models at a time, and first those that somebody waits for', async () => {
+  const { core } = await anotherMac()
+  const film = await newProject(core)
+  await film.add('image', 'Anna', '', 'z_image')
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  const file = await rebuilt(path, (all) => {
+    for (let index = 0; index < 9; index++) all.nodes.push({ ...all.nodes[0], id: `n${index}`, modelId: `new_${index}` })
+  })
+  const asked: string[] = []
+  const answers: (() => void)[] = []
+  const describe = (id: string) => ({ id, name: id, kind: 'image' as const, params: [], rules: [] })
+  const { core: other } = await anotherMac({ models: {
+    list: async () => [describe('wanted'), describe('z_image')],
+    get: async (id: string) => { asked.push(id); await new Promise<void>((resolve) => answers.push(resolve)); return describe(id) },
+  } })
+  const listed = other.refreshModels()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  // Those of the example, which are in use.
+  while (answers.length) { answers.pop()!(); await new Promise((resolve) => setTimeout(resolve, 200)) }
+  await listed
+  asked.length = 0
+  const mine = await newProject(other, 'Mine')
+  const node = await mine.add('image', 'Max')
+  while (answers.length) { answers.pop()!(); await new Promise((resolve) => setTimeout(resolve, 200)) }
+  asked.length = 0
+
+  await importFrom(other, file)
+  await expect.poll(() => asked.length).toBe(4)
+  const chosen = mine.act('choose_model', { id: node, modelId: 'wanted' })
+  await mine.act('move_nodes', { nodes: [{ id: node, x: 1, y: 1 }] })
+  expect(asked).toHaveLength(4)
+  answers.shift()!()
+  await expect.poll(() => asked).toHaveLength(5)
+  expect(asked[4]).toBe('wanted')
+  for (let answered = 1; answered < 10; answered++) {
+    await expect.poll(() => answers.length).toBeGreaterThan(0)
+    expect(answers.length).toBeLessThanOrEqual(4)
+    answers.shift()!()
+  }
+  await chosen
+  await expect.poll(async () => (await other.snapshot()).rows.models.filter(({ id }) => id.startsWith('new_')).length).toBe(9)
 })
 
 it('needs enough space, and leaves nothing behind when writing fails', async () => {

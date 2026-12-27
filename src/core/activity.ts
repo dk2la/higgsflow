@@ -23,12 +23,23 @@ export interface ActivityEntry {
   state: 'done' | 'undone' | 'replaced'
   /** What was typed into, if more typing there may join this entry. */
   field: string | null
+  /** Every time it was undone or redone since, oldest first. */
+  turns: Turn[]
 }
+
+export interface Turn {
+  what: 'undone' | 'redone'
+  actor: Actor
+  at: number
+}
+
+/** Undo and redo leave Runs alone, because their Credits are spent. Their Results come with an entry of their own. */
+export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs'
 
 /** Stands in the Activity for a Result that arrived, or for the end of its Run. Nobody can ask for it as an Action. */
 export const RECEIVE_RESULT = 'receive_result'
 
-const COLUMNS = 'id, project_id AS "projectId", at, actor, actions, summary, changes, undoable, state, field'
+const COLUMNS = 'id, project_id AS "projectId", at, actor, actions, summary, changes, undoable, state, field, turns'
 
 async function find(sql: Transaction, rest: string, values: unknown[]): Promise<ActivityEntry[]> {
   const { rows } = await sql.query<Omit<ActivityEntry, 'at'> & { at: Date }>(`SELECT ${COLUMNS} FROM activity ${rest}`, values)
@@ -38,7 +49,8 @@ async function find(sql: Transaction, rest: string, values: unknown[]): Promise<
 /** What belongs to a Project, or to the Model groups. Written so that the index is used. */
 const within = (projectId: string | null) => (projectId === null ? 'project_id IS NULL AND $1::text IS NULL' : 'project_id = $1')
 
-export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state'>): Promise<void> {
+/** A new entry, which nobody has undone yet. */
+export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<void> {
   await sql.query(
     `INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, field) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [entry.projectId, new Date(entry.at), entry.actor, entry.actions, entry.summary, entry.changes, entry.undoable, entry.field],
@@ -69,12 +81,25 @@ export async function endRedo(sql: Transaction, projectId: string | null): Promi
   await sql.query(`UPDATE activity SET state = 'replaced' WHERE ${within(projectId)} AND state = 'undone'`, [projectId])
 }
 
-export async function markUndone(sql: Transaction, id: number, changes: RowChange[], revision: number): Promise<void> {
-  await sql.query(`UPDATE activity SET state = 'undone', undone_at = $2, changes = $3 WHERE id = $1`, [id, revision, changes])
+export async function markUndone(sql: Transaction, id: number, changes: RowChange[], revision: number, turn: Omit<Turn, 'what'>): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET state = 'undone', undone_at = $2, changes = $3, turns = turns || $4::jsonb WHERE id = $1`,
+    [id, revision, changes, [{ what: 'undone', ...turn }]],
+  )
 }
 
-export async function markRedone(sql: Transaction, id: number, changes: RowChange[]): Promise<void> {
-  await sql.query(`UPDATE activity SET state = 'done', undone_at = NULL, changes = $2 WHERE id = $1`, [id, changes])
+export async function markRedone(sql: Transaction, id: number, changes: RowChange[], turn: Omit<Turn, 'what'>): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET state = 'done', undone_at = NULL, changes = $2, turns = turns || $3::jsonb WHERE id = $1`,
+    [id, changes, [{ what: 'redone', ...turn }]],
+  )
+}
+
+/** Undo passes over the entry from now on, or redo if it was undone. */
+export async function giveUp(sql: Transaction, id: number): Promise<void> {
+  await sql.query(
+    `UPDATE activity SET undoable = undoable AND state <> 'done', state = CASE state WHEN 'undone' THEN 'replaced' ELSE state END WHERE id = $1`, [id],
+  )
 }
 
 /** Adds more typing to an entry. When the text is again what it was before, nothing was done. */

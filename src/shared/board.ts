@@ -4,19 +4,74 @@ import type { Board, BoardNode, Model, Param, Result, Setting } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
 
+const BETWEEN_TEXTS = '\n\n'
+
+/**
+ * Works something out for Nodes from what is worked out for the Text Nodes linked to them. Each Node is done once, after those
+ * that lead to it: there can be more ways through the Links than anybody could follow. Gives it for all Nodes on the way.
+ */
+function alongTexts<Made>(board: Pick<Board, 'nodes' | 'links'>, goals: BoardNode[], make: (node: BoardNode, linked: Made[]) => Made): Map<string, Made> {
+  const nodes = new Map(board.nodes.map((node) => [node.id, node]))
+  const into = Map.groupBy(board.links, (link) => link.to)
+  const textsInto = (node: BoardNode) => (into.get(node.id) ?? []).flatMap((link) => {
+    const from = nodes.get(link.from)
+    return from?.kind === 'text' ? [from] : []
+  })
+  const made = new Map<string, Made>()
+  const begun = new Set<string>()
+  const left = [...goals]
+  for (let node = left.at(-1); node; node = left.at(-1)) {
+    if (!begun.has(node.id)) {
+      begun.add(node.id)
+      for (const from of textsInto(node)) if (!begun.has(from.id)) left.push(from)
+      continue
+    }
+    left.pop()
+    // One that is missing would be part of a loop, which no Board has.
+    if (!made.has(node.id)) made.set(node.id, make(node, textsInto(node).flatMap(({ id }) => (made.has(id) ? [made.get(id)!] : []))))
+  }
+  return made
+}
+
+const textsUpTo = (board: Board, node: BoardNode): Map<string, string> =>
+  alongTexts<string>(board, [node], ({ text }, linked) => [...linked, text.trim()].filter(Boolean).join(BETWEEN_TEXTS))
+
 /** The texts linked to the Node, in the order they were linked, and which Node each came from. */
-export const passedDown = (board: Board, node: BoardNode): { from: BoardNode; text: string }[] =>
-  board.links
+export function passedDown(board: Board, node: BoardNode): { from: BoardNode; text: string }[] {
+  const texts = textsUpTo(board, node)
+  return board.links
     .filter((link) => link.to === node.id)
     .flatMap((link) => {
       const from = byId(board, link.from)
-      const text = from?.kind === 'text' ? fullText(board, from) : ''
+      const text = from?.kind === 'text' ? texts.get(from.id) : ''
       return from && text ? [{ from, text }] : []
     })
+}
 
 /** The Node's own text after everything passed down to it. */
-export const fullText = (board: Board, node: BoardNode): string =>
-  [...passedDown(board, node).map(({ text }) => text), node.text.trim()].filter(Boolean).join('\n\n')
+export const fullText = (board: Board, node: BoardNode): string => textsUpTo(board, node).get(node.id)!
+
+/** More than a film script has. Each layer of Links can double a text, so without a limit a few dozen Nodes would stop the app. */
+export const LONGEST_TEXT = 250_000
+
+/** How long the full text of each Node is, without making it. */
+const textLengths = (board: Pick<Board, 'nodes' | 'links'>): Map<string, number> =>
+  alongTexts<number>(board, board.nodes, ({ text }, linked) => {
+    const lengths = [...linked, text.trim().length].filter(Boolean)
+    return lengths.reduce((sum, length) => sum + length, 0) + BETWEEN_TEXTS.length * Math.max(0, lengths.length - 1)
+  })
+
+/**
+ * A Node whose full text is too long, if there is one. With the Board as it was `before`, only one whose text has become longer:
+ * a text that is too long already may still be made shorter.
+ */
+export function tooLong(board: Pick<Board, 'nodes' | 'links'>, before?: Pick<Board, 'nodes' | 'links'>): BoardNode | undefined {
+  const lengths = textLengths(board)
+  const long = board.nodes.filter(({ id }) => lengths.get(id)! > LONGEST_TEXT)
+  if (!long.length || !before) return long[0]
+  const were = textLengths(before)
+  return long.find(({ id }) => lengths.get(id)! > (were.get(id) ?? 0))
+}
 
 export const assetsOf = (board: Board, nodeId: string): Result[] =>
   board.results.filter((result) => result.nodeId === nodeId && result.status === 'kept')

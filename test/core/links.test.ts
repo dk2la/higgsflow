@@ -106,3 +106,20 @@ it('refuses what does not fit, with a sentence, and changes nothing', async () =
   expect(await refused(core, 'take_out_of_port', { nodeId: scene, resultId: portrait, port: 'start_image' })).toBe('"portrait.png" is not in this Port.')
   expect(await core.snapshot()).toEqual(before)
 })
+
+it('refuses a Link or a text that would make the full text of a Node too long, also further down', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const [one, two] = [await film.add('text', 'One', 'x'.repeat(150_000)), await film.add('text', 'Two', 'y'.repeat(50_000))]
+  const [both, anna] = [await film.add('text', 'Both'), await film.add('image', 'Anna', 'red coat')]
+  await film.act('link', { from: one, to: both })
+  await film.act('link', { from: two, to: both })
+  await film.act('link', { from: both, to: anna })
+  const REASON = 'The full text of "Anna", with what is passed down to it, would be longer than 250,000 characters. Shorten a text or remove a Link.'
+  expect(await refused(core, 'link', { from: two, to: anna })).toBe(REASON)
+  expect(await film.links()).toHaveLength(3)
+  expect(await refused(core, 'write_text', { id: two, text: 'y'.repeat(99_995) })).toBe(REASON)
+  expect((await film.node(two)).text).toHaveLength(50_000)
+  await film.act('write_text', { id: one, text: 'short' })
+  await film.act('link', { from: two, to: anna })
+})

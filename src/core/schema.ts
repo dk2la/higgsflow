@@ -5,13 +5,14 @@ import { files } from './migrations/3-files'
 import { prototype } from './migrations/4-prototype'
 import { undo } from './migrations/5-undo'
 import { deletions } from './migrations/6-deletions'
+import { turns } from './migrations/7-turns'
 import { Refusal } from './refusal'
 
 /**
  * The steps from an empty database to the current schema. The version of a database is how many of them it has had,
  * so a step that has reached a user is never changed: add another one at the end.
  */
-const MIGRATIONS = [modelGroups, board, files, prototype, undo, deletions]
+const MIGRATIONS = [modelGroups, board, files, prototype, undo, deletions, turns]
 export const LATEST_VERSION = MIGRATIONS.length
 
 /** 0 for a database that was just created. */

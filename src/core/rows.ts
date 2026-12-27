@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { withSteps, type Rows, type Snapshot, type Table } from '../shared/changes'
 import { readSteps } from './activity'
+import { Refusal } from './refusal'
 import { ALL_TABLES, TABLES } from './tables'
 
 /** A row as it was before the Action and as it is after it. `null` where there was or is none. */
@@ -17,11 +18,16 @@ const selected = (table: Table) =>
  */
 export class RowStore {
   readonly #sql: Transaction
+  readonly #closed: ReadonlyMap<string, string>
   readonly #changes = new Map<string, RowChange>()
 
-  constructor(sql: Transaction) {
+  /** `closed` are Projects in which nothing may be changed, each with the reason. */
+  constructor(sql: Transaction, closed: ReadonlyMap<string, string> = new Map()) {
     this.#sql = sql
+    this.#closed = closed
   }
+
+  mayChange = (projectId: string): boolean => !this.#closed.has(projectId)
 
   /** What is different now, in the order the rows were first touched. */
   get changes(): RowChange[] {
@@ -86,6 +92,9 @@ export class RowStore {
   }
 
   #remember<T extends Table>(table: T, id: string, before: Rows[T] | null, after: Rows[T] | null): void {
+    const row = (after ?? before) as Rows[Table]
+    const reason = this.#closed.get(table === 'projects' ? id : 'projectId' in row ? row.projectId : '')
+    if (reason) throw new Refusal(reason)
     const key = `${table} ${id}`
     const earlier = this.#changes.get(key)
     this.#changes.set(key, { table, id, before: earlier ? earlier.before : before, after } as RowChange)

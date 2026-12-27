@@ -12,7 +12,7 @@ export async function macWithTrash(options: CoreOptions = {}) {
   const openAgain = (more: CoreOptions = {}) => openTestCore(data, { ...all, ...more })
   return { data, files, trash, moveToTrash, openAgain, core: await openAgain() }
 }
-export const visible = async (folder: string) => (await readdir(folder)).filter((name) => name !== '.unfinished').toSorted()
+export const visible = async (folder: string) => (await readdir(folder)).filter((name) => !name.startsWith('.')).toSorted()
 export const projectNames = async (core: Core) => (await core.snapshot()).rows.projects.map(({ name }) => name)
 
 /** Imports a Project file, and gives what is in the new Project. */

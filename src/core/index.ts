@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
 import { StageAgain, type Staging } from './actions/action'
@@ -10,14 +11,14 @@ import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import { Files, folderOf } from './files'
 import { endRun, orderOf, receiveResult } from './generating'
 import { NO_GENERATOR, type Generator } from './generator'
-import { ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
+import { ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
-import { redoNext, undoNext } from './undo'
+import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
 
 export { listActions } from './actions'
 export { CannotOpen } from './backups'
@@ -30,6 +31,8 @@ const HOUR = 60 * 60 * 1000
 const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
 /** How often an Action is prepared again because something changed meanwhile. */
 const TRIES = 5
+/** How long until the end of a Run that could not be saved is saved again. */
+const SAVE_AGAIN_MS = 3000
 
 /** What the core needs from outside. */
 export interface CoreOptions {
@@ -63,7 +66,8 @@ export interface Core {
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
-   * `redo` is `{ nodeIds }`, the Nodes on the Board that are different now.
+   * `redo` is `{ nodeIds }`, the Nodes on the Board that are different now. A step that does not fit what is there now is
+   * refused and then passed over, so that the next call goes on with the one after it.
    */
   undo(actor: Actor, projectId: string | null, seen?: number): Promise<Outcome>
   /** Brings back what was undone last, unless something else was done since. */
@@ -90,7 +94,8 @@ export interface Core {
   onChange(listener: (change: Change) => void): () => void
   /**
    * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
-   * Results, and stops exports and imports.
+   * Results or descriptions of Models, and stops exports and imports. An Action that needs such a description does without
+   * it if it can, and is refused otherwise.
    */
   close(): Promise<void>
 }
@@ -142,8 +147,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
     throw await whyNotOpened(folder, backups, freeSpace, error)
   })
+  const halfDeleted = new Map<string, string>()
   // Before anybody can change the Project again, and before the backup at start.
-  await finishDeletions({ database, now, freeSpace, files })
+  await finishDeletions({ database, now, freeSpace, files, halfDeleted })
     .catch((error: unknown) => console.error('A Project was not deleted completely. The next start tries again', error))
   try {
     await files.tidy()
@@ -154,7 +160,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     // The Board works without them, and the next start tries again.
     console.error('Not all pictures were moved into files', error)
   }
-  const surroundings = { database, now, freeSpace, generator, files }
+  const surroundings = { database, now, freeSpace, generator, files, halfDeleted }
   const listeners = new Set<(change: Change) => void>()
 
   // One thing at a time, so that listeners hear of changes in the order of their revisions.
@@ -181,7 +187,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   })
 
   function tell(change: Change): void {
-    if (!change.written.length) return
+    if (!change.written.length && !change.steps) return
     if (!closed && Math.abs(now() - lastBackup) >= HOUR) backUpDuringWork()
     for (const listener of listeners) {
       try {
@@ -194,9 +200,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   const closing = new AbortController()
-  const preparing = new Set<Promise<unknown>>()
+  const stopped = new Promise<void>((resolve) => { closing.signal.addEventListener('abort', () => resolve(), { once: true }) })
+  /** What was asked for and has no answer yet. */
+  const working = new Set<Promise<unknown>>()
   const staging: Omit<Staging, 'actor'> = {
-    files, freeSpaceAt, moveToTrash, signal: closing.signal,
+    files, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
     write: (work) => inTurn(async () => {
       needSpace(await freeSpace())
@@ -213,48 +221,56 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return { actions: [], summary: '', result: null }
     })
 
-  const reading = new Map<string, Promise<boolean>>()
-  /** Reads a description and remembers it. False if that did not work, which is normal without a connection. */
-  function readModel(id: string): Promise<boolean> {
-    const already = reading.get(id)
-    if (already) return already
-    const read = models.get(id)
-      .then((model) => aboutModels((rows) => rememberModel(rows, model)))
-      .then(() => true, () => false)
-      .finally(() => reading.delete(id))
-    reading.set(id, read)
-    return read
-  }
+  const reader = new ModelReader(async (id) => {
+    const model = await models.get(id)
+    await aboutModels((rows) => rememberModel(rows, model))
+  })
 
-  async function generate(actor: Actor, run: Rows['runs']): Promise<void> {
-    try {
-      const arrivals = Array.from({ length: run.count }, async () => {
-        const made = await generator.make(orderOf(run))
-        const staged = made.src === null ? [] : [await files.stageDataUrl(made.src)]
-        try {
-          await saveNews(actor, (rows, sql) => {
-            const place = staged[0] ? () => files.place(sql, staged[0]!, run.projectId, run) : null
-            return receiveResult(rows, run, made.seed, place, now())
-          })
-        } catch (error) {
-          await files.takeBack(staged)
-          throw error
-        } finally {
-          await files.discard(staged)
-        }
-      })
-      const failures = (await Promise.allSettled(arrivals)).flatMap((each) => (each.status === 'rejected' ? [each.reason as unknown] : []))
-      if (closed) return // the next start marks it as interrupted
-      for (const failure of failures) console.error('A Result did not arrive', failure)
-      await saveNews(actor, (rows) => endRun(rows, run, failures.length ? 'failed' : 'done'))
-    } catch (error) {
-      if (!closed) console.error('The end of a Run was not saved', error)
+  /** Until the end of a Run is saved, its Node cannot generate again. So this goes on until it works or the app quits. */
+  async function saveEnd(actor: Actor, run: Rows['runs'], state: 'done' | 'failed'): Promise<void> {
+    let isSaid = false
+    while (!closed) {
+      try {
+        return await saveNews(actor, (rows) => endRun(rows, run, state))
+      } catch (error) {
+        if (!closed && !isSaid) console.error('The end of a Run was not saved. It is tried again', error)
+        isSaid = true
+        await wait(SAVE_AGAIN_MS, undefined, { signal: closing.signal }).catch(() => {})
+      }
     }
   }
 
-  async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
+  async function generate(actor: Actor, run: Rows['runs']): Promise<void> {
+    const arrivals = Array.from({ length: run.count }, async () => {
+      const made = await generator.make(orderOf(run))
+      const staged = made.src === null ? [] : [await files.stageDataUrl(made.src)]
+      try {
+        await saveNews(actor, (rows, sql) => {
+          const place = staged[0] ? () => files.place(sql, staged[0]!, run.projectId, run) : null
+          return receiveResult(rows, run, made.seed, place, now())
+        })
+      } catch (error) {
+        await files.takeBack(staged)
+        throw error
+      } finally {
+        await files.discard(staged)
+      }
+    })
+    const failures = (await Promise.allSettled(arrivals)).flatMap((each) => (each.status === 'rejected' ? [each.reason as unknown] : []))
+    if (closed) return // the next start marks it as interrupted
+    for (const failure of failures) console.error('A Result did not arrive', failure)
+    await saveEnd(actor, run, failures.length ? 'failed' : 'done')
+  }
+
+  function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
+    const work = runUntilDone(actor, asked)
+    working.add(work)
+    return work.finally(() => working.delete(work))
+  }
+
+  async function runUntilDone(actor: Actor, asked: Asked[]): Promise<Outcome> {
     for (let tries = 1; ; tries++) {
-      const prepared = await beforeClosing(prepare({ ...staging, actor }, asked))
+      const prepared = await prepare({ ...staging, actor }, asked)
       if ('refused' in prepared) return prepared.refused
       let outcome: Outcome | undefined
       try {
@@ -268,16 +284,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
       // When the app quits, the next start cleans up.
       if (!closed) for (const { cancel } of prepared) {
-        const reason = await beforeClosing(cancel?.() ?? Promise.resolve(undefined))
+        const reason = await cancel?.()
         if (reason) return { ok: false, reason }
       }
       if (outcome) return outcome
     }
-  }
-
-  function beforeClosing<T>(work: Promise<T>): Promise<T> {
-    preparing.add(work)
-    return work.finally(() => preparing.delete(work))
   }
 
   async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {
@@ -290,14 +301,15 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     for (;;) {
       try {
         const { outcome, wanted } = await inTurn(attempt)
-        for (const id of wanted) void readModel(id)
+        for (const id of wanted) void reader.read(id)
         for (const { table, row } of outcome.ok ? outcome.change.written : []) {
           if (table === 'runs' && row?.state === 'running') void generate(actor, row)
         }
         return outcome
       } catch (error) {
         if (!(error instanceof ModelNeeded)) throw error
-        await readModel(error.id)
+        // Higgsfield may take half a minute, and quitting does not wait for that.
+        await Promise.race([reader.read(error.id, true), stopped])
         // If it is still not known, the Action has to do without.
         unavailable.add(error.id)
       }
@@ -308,13 +320,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const atStart = backedUp ? Promise.resolve() : inTurn(() => backups.make(lastBackup))
   backUp(() => atStart)
 
-  const step = (what: string, work: () => ReturnType<typeof redoNext>): Promise<Outcome> =>
+  const step = (what: 'undo' | 'redo', actor: Actor, work: () => ReturnType<typeof redoNext>): Promise<Outcome> =>
     inTurn(async () => {
       try {
         const { change, result } = await work()
         tell(change)
         return { ok: true, change, result }
       } catch (error) {
+        if (error instanceof DoesNotFit) {
+          await passOver(surroundings, actor, error).then(tell, (problem: unknown) => console.error('A step was not passed over', problem))
+        }
         return failedOutcome(error, what)
       }
     })
@@ -325,8 +340,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return outcome.ok ? { ...outcome, result: (outcome.result as unknown[])[0] } : outcome
     },
     runTogether,
-    undo: (actor, projectId, seen) => step('undo', () => undoNext(surroundings, actor, projectId, seen)),
-    redo: (actor, projectId) => step('redo', () => redoNext(surroundings, actor, projectId)),
+    undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
+    redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     async fileOf(resultId) {
       const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(
@@ -355,7 +370,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return false
       }
       const { rows } = await inTurn(() => database.query<{ id: string }>('SELECT DISTINCT model_id AS id FROM nodes WHERE model_id IS NOT NULL'))
-      await Promise.all(rows.map(({ id }) => readModel(id)))
+      await Promise.all(rows.map(({ id }) => reader.read(id)))
       return true
     },
     importPrototype: (stored) => inTurn(async () => {
@@ -377,9 +392,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     },
     close: () => (closed ??= (async () => {
       closing.abort()
+      reader.stop()
       // They clean up behind them.
-      await Promise.allSettled(preparing)
-      await new Promise(setImmediate) // what was prepared gets its turn first
+      await Promise.allSettled(working)
       await backingUp
       await inTurn(() => database.close())
     })()),

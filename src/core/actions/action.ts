@@ -24,7 +24,7 @@ export interface Context<Input, Found = unknown> {
   placeFolder(staged: Staged, projectId: string): Promise<void>
   /** Whether the file of a Result is no longer where it should be. */
   isMissing(result: Rows['results']): Promise<boolean>
-  /** What one Result costs. */
+  /** The Credits one Result takes. */
   credits: Generator['credits']
   now: number
 }
@@ -42,6 +42,8 @@ export interface Staging {
   moveToTrash(path: string): Promise<void>
   /** In bytes, on the disk of this folder. */
   freeSpaceAt(folder: string): Promise<number>
+  /** The Projects that are deleted except for the last step, each with why nothing in it can be changed. */
+  halfDeleted: Map<string, string>
   /** Tells what takes long to stop, because the app quits. */
   signal: AbortSignal
 }
@@ -77,10 +79,11 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
   /** An object that refuses unknown fields. Its messages are sentences for the user, its descriptions are for Agents. */
   input: Input
   /**
-   * `false` for an Action that undo passes over, because it spends Credits, or creates, imports, exports or deletes a Project. Undo
-   * then also passes over the Actions sent together with it. All others are undone from the rows they wrote.
+   * `false` for an Action that undo passes over, with everything sent together with it, because it creates, imports, exports or
+   * deletes a Project. `'stays'` for one that spends Credits: undo leaves what it did, and takes back only what was sent
+   * together with it. All others are undone from the rows they wrote.
    */
-  undoable?: false
+  undoable?: false | 'stays'
   /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.

@@ -55,6 +55,7 @@ export async function runActions(
     const { change, result } = await save(surroundings, actor, async (rows, sql) => {
       const models = new KnownModels(rows, unavailable)
       const summaries: string[] = []
+      const last: string[] = []
       const results: unknown[] = []
       let field: string | undefined
       for (const { action, input, staged, found } of asked) {
@@ -64,13 +65,15 @@ export async function runActions(
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
           isMissing: async (result) => files.isMissing(await folderOf(sql, result.projectId), result),
         })
-        summaries.push(done.summary)
+        // What undo takes back is named first.
+        if (action.undoable === 'stays') last.push(done.summary)
+        else summaries.push(done.summary)
         results.push(done.result)
         field = done.field
       }
       return {
-        actions: asked.map(({ action }) => action.name), summary: together(summaries),
-        undoable: asked.every(({ action }) => action.undoable !== false), ...(asked.length === 1 && { field }),
+        actions: asked.map(({ action }) => action.name), summary: together([...summaries, ...last]),
+        undoable: asked.every(({ action }) => action.undoable !== false) && asked.some(({ action }) => action.undoable === undefined), ...(asked.length === 1 && { field }),
         result: { results, wanted: models.wanted },
       }
     })

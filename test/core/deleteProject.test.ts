@@ -1,9 +1,12 @@
-import { chmod, readdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
 import { expect, it, vi } from 'vitest'
+import { restoreBackup } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
+import { damage, HOUR, problemOf } from './backupHelper'
 import { importedFrom, macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, testGenerator, USER } from './helper'
 import { prototypeExample, prototypeState, stored } from './prototypeData'
 
 it('moves the folder to the Trash with an export inside, which brings the Project back', async () => {
@@ -191,4 +194,72 @@ it('keeps the Project when the app quits before the export is complete', async (
   expect(await again.missingFiles(film.id)).toEqual([])
   expect(await readdir(join(files, 'Film'))).toEqual(['Anna.png'])
   expect(await visible(trash)).toEqual([])
+})
+
+it('gives the folder name of a deleted Project to no other, so that a restored backup shows no files that are not its own', async () => {
+  const { data, files, trash, openAgain, core: first } = await macWithTrash()
+  const film = await newProject(first, 'Film')
+  const old = await film.picture(await film.add('image', 'Anna'), 'old.png')
+  await first.close()
+  // Its start makes the backup.
+  const second = await openAgain({ now: () => NOON + HOUR })
+  await accepted(second, 'delete_project', { id: film.id })
+  const next = await newProject(second, 'Film')
+  await next.picture(await next.add('image', 'Anna'), 'new.png')
+  expect(await visible(files)).toEqual(['Example rainy city', 'Film 2'])
+  await second.close()
+
+  await damage(join(data, 'database'))
+  await restoreBackup(data, (await problemOf(data)).backup!)
+  const core = await openAgain({ now: () => NOON + 2 * HOUR })
+  expect(await projectNames(core)).toEqual(['Example: rainy city', 'Film'])
+  expect(await core.fileOf(old)).toBeNull()
+  expect(await core.missingFiles(film.id)).toEqual([old])
+  expect(await readdir(join(files, 'Film 2'))).toEqual(['Anna.png'])
+  // Deleting it again works too. The stand-in for the Trash does not take two of the same name.
+  await rm(join(trash, 'Film'), { recursive: true })
+  await accepted(core, 'delete_project', { id: film.id })
+  expect(await projectNames(core)).toEqual(['Example: rainy city'])
+})
+
+it('takes no changes and no Results for a Project whose folder is in the Trash when removing it failed, and finishes at the next start', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  let isMoved = false
+  const { files, trash, moveToTrash, openAgain, core: first } = await macWithTrash()
+  await first.close()
+  const core = await openAgain({ generator: fake.generator, moveToTrash: async (path) => { await moveToTrash(path); isMoved = true } })
+  const film = await newProject(core, 'Film')
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.picture(anna, 'portrait.png')
+  await film.act('generate', { id: anna })
+  const real = PGlite.prototype.transaction
+  const failing = vi.spyOn(PGlite.prototype, 'transaction').mockImplementation(function (this: PGlite, work) {
+    return real.call(this, async (sql) => {
+      const done = await work(sql)
+      if (!isMoved) return done
+      isMoved = false
+      throw new Error('could not be committed')
+    }) as never
+  })
+  const REASON = 'The folder of "Film" is in the Trash, but the Project could not be removed. Start HiggsFlow again to finish deleting it.'
+  expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
+  failing.mockRestore()
+
+  expect(await refused(core, 'write_text', { id: anna, text: 'blue coat' })).toBe(REASON)
+  expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
+  expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
+  expect(await core.undo(USER, film.id)).toMatchObject({ ok: false, reason: REASON })
+  fake.finish('Anna', 'late')
+  await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
+  expect(await film.results()).toEqual(['portrait.png: kept'])
+  expect(await visible(files)).toEqual(['Example rainy city'])
+  // Others go on.
+  await accepted(core, 'rename_project', { id: 'example', name: 'City' })
+  await core.close()
+
+  const again = await openAgain()
+  expect(await projectNames(again)).toEqual(['City'])
+  expect(await visible(files)).toEqual(['Example rainy city'])
+  expect((await importedFrom(again, join(trash, 'Film', 'Film.higgsflow'))).nodes).toMatchObject([{ text: 'red coat' }])
 })

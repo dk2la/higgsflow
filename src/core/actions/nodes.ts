@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { label, settingParams } from '../../shared/board'
+import { label, LONGEST_TEXT, settingParams } from '../../shared/board'
 import type { Rows } from '../../shared/changes'
 import { KINDS, type Param, type Setting } from '../../shared/types'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
-import { countOf, existing, idFor, KIND_NAMES, modelOf, nameOf, newId, nodeId, x, y } from './board'
+import { countOf, existing, idFor, KIND_NAMES, modelOf, nameOf, needShortTexts, newId, nodeId, x, y } from './board'
 
 const ids = z.array(z.string()).min(1, 'Say which Nodes.').describe('The ids of the Nodes.')
 
@@ -106,10 +106,15 @@ export const deleteNodes = defineAction({
 
 export const writeText = defineAction({
   name: 'write_text',
-  description: 'Replaces the text of a Text Node, or the own prompt of a media Node. Text passed down by Links comes before it.',
+  description: `Replaces the text of a Text Node, or the own prompt of a media Node. Text passed down by Links comes before it. No Node may get more than ${LONGEST_TEXT} characters in all.`,
   input: z.strictObject({ id: nodeId, text: z.string() }),
   async run({ input, rows }) {
     const node = await existing(rows, 'nodes', input.id)
+    if (input.text.length > node.text.length) {
+      const { projectId } = node
+      const [nodes, links] = [await rows.all('nodes', { projectId }), await rows.all('links', { projectId })]
+      needShortTexts({ nodes, links }, { nodes: nodes.map((each) => (each.id === node.id ? { ...each, text: input.text } : each)), links })
+    }
     await rows.update('nodes', node.id, { text: input.text })
     return { summary: `change the text of ${nameOf(node)}`, field: `text of ${node.id}` }
   },

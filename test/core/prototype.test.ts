@@ -146,6 +146,22 @@ it('brings Model groups without doubling the default ones', async () => {
   expect(modelGroups[5]).toMatchObject({ modelIds: ['kling3_0'], aspectRatio: '9:16' })
 })
 
+it('leaves out the default Model groups that were deleted in the prototype', async () => {
+  const core = await openTestCore()
+  const state = prototypeState()
+  state.groups = [...state.groups.filter(({ id }) => id === 'videos' || id === 'images'), { id: 'mine', name: 'Clips', modelIds: [], aspectRatio: null }]
+  await core.importPrototype(stored(state))
+  expect(await groups(core)).toEqual(['Image gens', 'Video gens', 'Clips'])
+})
+
+it('keeps the default Model groups that were changed here, also when they were deleted in the prototype', async () => {
+  const core = await openTestCore()
+  await accepted(core, 'change_model_group', { id: 'anime', name: 'Drawn here' })
+  await accepted(core, 'create_model_group', { name: 'New here' })
+  await core.importPrototype(stored({ ...prototypeState(), groups: [] }))
+  expect(await groups(core)).toEqual(['Drawn here', 'New here'])
+})
+
 it('leaves alone what was already made in the new version', async () => {
   const core = await openTestCore()
   const film = await newProject(core)
