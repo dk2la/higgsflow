@@ -10,7 +10,7 @@ can do everything on the Board that the user can.
   avoid the words it lists under _Avoid_.
 - [docs/DESIGN.md](docs/DESIGN.md): before changing behaviour. It says how the app should behave, including
   what version 1 leaves out. What to build now is in the GitHub issues.
-- [docs/PLAN.md](docs/PLAN.md): before starting a feature. It shows the current step and what to check first.
+- [docs/PLAN.md](docs/PLAN.md): before starting a feature. It shows what can be built in parallel, where steps join and what to check first.
 - [docs/adr/](docs/adr/): before touching storage, the Higgsfield connection, or how changes to a Project are made.
 - [CONTRIBUTING.md](CONTRIBUTING.md): before pushing, releasing or hotfixing. It has the checks to run, the
   rules for a change and the exact release steps.

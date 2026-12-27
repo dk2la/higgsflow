@@ -1,20 +1,28 @@
 # HiggsFlow: plan
 
-Each step ends with something to try. A step starts only after the one before it was tried by the user.
+Steps 2 to 7 are built **in parallel**. Their numbers are names, not an order. No step waits for another one to be
+finished, released or tried by the user, who tries whatever is ready.
 
-| Step | Status |
-|---|---|
-| 0. Clickable prototype | done, the user likes it |
-| 1. Projects that last | in progress |
-| 2. Agents | |
-| 3. Real images | |
-| 4. Real video: version 1 is done | |
-| 5. Chat in the app | |
-| 6. Audio and 3D | |
-| 7. An app to install | |
+| Step | Specification | Status | Can start now | Joins with |
+|---|---|---|---|---|
+| 0. Clickable prototype | | done, the user likes it | | |
+| 1. Projects that last | #75 | built | | |
+| 2. Agents | #92 | open | everything, with fake Credits | 3 for real Credits |
+| 3. Real images | #93 | open | everything | |
+| 4. Real video: with 2 and 3, version 1 is done | #94 | open | playing, saving frames, Ports, adding files | 3 for generating, upscaling and backgrounds; 2 for Approvals |
+| 5. Chat in the app | #95 | open | running the Agent, the panel, conversations | 2 for the server, Approvals and undoing a part |
+| 6. Audio and 3D | #96 | open | voices, the sound player, the 3D viewer, Blender | 3 for generating; 4 shares the player |
+| 7. An app to install | #97 | open | packaging, signing, updates, the app test in CI | 3 for signing in to Higgsfield |
 
-Before each step its specification is written and split into issues. Later steps are not specified ahead,
-because each one changes what we know about the next.
+How parallel work fits together:
+
+- "Joins with" holds back only the part it names. Until the other side is merged, build against a stand-in for it.
+- What two steps share is agreed and merged first, as a small pull request of its own: how the core asks for prices and Jobs
+  (3), how a secret for an Agent is made (2), and the player (4).
+- Each step has its own branches and merges into `develop` in small pull requests, as soon as each is green. Changes of the
+  database are numbered in the order they are merged.
+- "Check first" holds back only what depends on the answer. The rest of the step goes on.
+- Only the user can give the OK for commands that spend Credits. While that is awaited, everything else goes on.
 
 ## 0. Clickable prototype
 
