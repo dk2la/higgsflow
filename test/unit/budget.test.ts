@@ -12,6 +12,7 @@ const leftWith = (state: JobState, higgsfieldId: string | null) => leftOf({ budg
 /** Every state there is: what is left before Higgsfield gave the Job an id, and after. */
 const LEFT: Record<JobState, [withoutId: number, withId: number]> = {
   waiting: [8, 8],
+  uploading: [8, 8],
   sending: [8, 8],
   accepted: [8, 8],
   arrived: [8, 8],

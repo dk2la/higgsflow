@@ -13,6 +13,11 @@ export const noNetworkElsewhere: Answer = { exit: 3, stderr: 'Error: request fai
 export const serverBroken: Answer = { exit: 3, stderr: 'Error: Higgsfield API error (HTTP 500). request failed with status 500 Internal Server Error\n' }
 export const noWorkspace: Answer = { exit: 4, stderr: 'Error: No workspace selected.\nHint: Run: higgsfield workspace set <workspace_id>\n' }
 export const workspaceGone: Answer = { exit: 4, stderr: 'Error: Selected workspace was not found or is not available to your account.\nHint: Run: higgsfield workspace set <workspace_id>\n' }
+/** Seen from `generate cost` for an id that belongs to no file: "Video input", "Audio input" and "Asset". */
+export const unknownFile = (what: string): Answer => ({ exit: 3, stderr: `Error: ${what} not found\n` })
+/** Any other answer of the server that is an error. Seen for 500. */
+export const refusedWith = (status: number, words: string): Answer =>
+  ({ exit: 3, stderr: `Error: Higgsfield API error (HTTP ${status}). request failed with status ${status} ${words}\n` })
 /** The server checks what the CLI does not know. */
 export const outOfRange: Answer = { exit: 3, stderr: 'Error: duration: Input should be less than or equal to 15\n' }
 export const unknownModel: Answer = { exit: 4, stderr: 'Error: No model with job_type "no_such_model".\n' }

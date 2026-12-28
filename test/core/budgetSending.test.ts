@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal, Unclear, type Core, type CoreOptions } from '../../src/core'
 import { left, waits } from './asking'
 import { AGENT, emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
+import { scene, slowUpload, statesOf } from './uploads'
 
 /** What becomes of the Budget while Jobs wait for their turn, are sent, or are not sent any more. At most four are on their way at once. */
 
@@ -47,6 +48,20 @@ it('counts what waits for its turn like what was sent, so that two Agents never 
   await expect.poll(() => states(core)).toEqual([...Array(4).fill('accepted'), 'arrived', 'arrived'])
   expect(await project.left()).toBe(2)
   expect(core.approvals()).toMatchObject([{ id: asked!.id, credits: 4 }])
+})
+
+it('counts a Run whose files are being uploaded, so that no other Agent takes its Credits, and gives them back if it is not sent', async () => {
+  const { fake, core, film: project, id, folder } = await scene()
+  slowUpload(fake)
+  const max = await project.add('image', 'Max', 'at night')
+  await project.act('set_budget', { id: project.id, credits: 3 })
+  expect(await core.run(AGENT, 'generate', { id, credits: 2 })).toMatchObject({ ok: true })
+  await expect.poll(() => statesOf(core)).toEqual(['uploading'])
+  expect(await left(core, project.id)).toBe(1)
+  expect(waits(await core.run(CODEX, 'generate', { id: max, credits: 2 }))).toMatchObject({ credits: 2 })
+  await core.close()
+  expect(await left(await openTestCore(folder), project.id)).toBe(3)
+  expect(fake.sent).toEqual([])
 })
 
 it('gives back what Higgsfield refused, and nothing of what it may have taken', async () => {

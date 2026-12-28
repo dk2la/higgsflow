@@ -64,7 +64,7 @@ function sending(folder: string): { generator: Generator; fetch: typeof fetch } 
   const cli = higgsfieldCli({ toStart: async () => ({ file: join(folder, 'higgsfield'), env: process.env }) }, undefined, undefined, { firstPause: 50 })
   return {
     generator: {
-      price: cli.price, send: cli.send,
+      price: cli.price, workspace: cli.workspace, upload: cli.upload, send: cli.send,
       async follow(...job) {
         await opened
         return cli.follow(...job)
@@ -74,19 +74,34 @@ function sending(folder: string): { generator: Generator; fetch: typeof fetch } 
   }
 }
 
-/** Generates on a Node that never did, with a text of its own. There are always some Jobs waiting, but not more and more. */
+/** A picture of the user's own for a Node to be made from: one that is there already, also from before a kill, or a new one. */
+async function ownPicture(core: Core, nodeId: string): Promise<Asked> {
+  const own = (await core.snapshot()).rows.results.filter(({ origin, modelName }) => origin === 'file' && modelName === null)
+  if (own.length && Math.random() < 0.6) return { action: 'put_in_port', input: { nodeId, resultId: pick(own).id } }
+  const path = `${process.argv[2]}-own.png`
+  writeFileSync(path, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from(uuid())]))
+  return { action: 'add_file', input: { nodeId, port: 'image_references', path } }
+}
+
+/**
+ * Generates on a Node that never did, with a text of its own, and half of the time from a picture that has to be uploaded. There are
+ * always some Jobs waiting, but not more and more.
+ */
 async function generateOnce(core: Core): Promise<void> {
   const { rows } = await core.snapshot()
   if (rows.jobs.filter(({ state }) => state === 'waiting').length > 6) return void (await wait(20))
   const projectId = rows.projects[0]!.id
   const id = uuid()
+  const withPicture = Math.random() < 0.5
   const outcome = await core.runTogether(ACTOR, [
     { action: 'add_node', input: { id, projectId, kind: 'image', ...place() } },
-    { action: 'choose_model', input: { id, modelId: 'z_image' } },
+    { action: 'choose_model', input: { id, modelId: withPicture ? 'gpt_image_2_5' : 'z_image' } },
     { action: 'write_text', input: { id, text: `fox ${id}` } },
     { action: 'change_variants', input: { id, variants: pick([1, 2, 3]) } },
   ])
-  const begun = outcome.ok ? await core.run(ACTOR, 'generate', { id, credits: 100 }) : outcome
+  const picture = outcome.ok && withPicture ? await ownPicture(core, id) : null
+  const ready = picture ? await core.run(ACTOR, picture.action, picture.input) : outcome
+  const begun = ready.ok ? await core.run(ACTOR, 'generate', { id, credits: 100 }) : ready
   if (!begun.ok) throw new Error(begun.reason)
 }
 

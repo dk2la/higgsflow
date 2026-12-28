@@ -295,6 +295,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
   somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
   in the Activity too, in all entries and not only in those that are undone, because any of them can bring a deleted row back.
+- Only undoing a part changes several Projects at once, with `transactAll` in `src/core/save.ts`: one transaction, but a change, a
+  revision and an entry of its own for each Project. The entries know each other by the same `field`, so that undo takes them
+  together. What an Agent does for a message of the chat has the id of the message in `actor.message`, and that is all undoing the
+  message needs to find it.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.
@@ -344,7 +348,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
   real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:
   `vitest.config.ts` hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
-- The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
+- The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
+  what is saved.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -376,7 +381,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
   those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
   said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
-  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
+  that was asked about. `generate-create.json` was written from the CLI's documentation, and `upload-create.json` like one entry of
+  the real `upload list`: nobody has seen a real answer of either.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

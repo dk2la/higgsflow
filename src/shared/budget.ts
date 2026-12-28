@@ -22,7 +22,7 @@ type Job = Pick<Rows['jobs'], 'runId' | 'state' | 'higgsfieldId'>
  * refused.
  */
 const COUNTS_WITHOUT_ID: Record<JobState, boolean> = {
-  waiting: true, sending: true, accepted: true, arrived: true, unclear: true, failed: false,
+  waiting: true, uploading: true, sending: true, accepted: true, arrived: true, unclear: true, failed: false,
 }
 /** What Higgsfield took counts, whatever became of it. */
 const counts = ({ state, higgsfieldId }: Job): boolean => higgsfieldId !== null || COUNTS_WITHOUT_ID[state]

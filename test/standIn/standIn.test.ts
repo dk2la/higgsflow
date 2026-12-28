@@ -57,11 +57,11 @@ it('waits with its answer until the test tells one', async () => {
 
 it('says so when nobody recorded an answer, and counts the call', async () => {
   const { cli, run } = await started()
-  expect(await run('upload', 'create', 'fox.png')).toMatchObject({
-    exit: 70, stdout: '', stderr: expect.stringContaining('The stand-in has no answer for: higgsfield upload create fox.png'),
+  expect(await run('upload', 'list', '--image')).toMatchObject({
+    exit: 70, stdout: '', stderr: expect.stringContaining('The stand-in has no answer for: higgsfield upload list --image'),
   })
   await run('model', 'list')
-  expect(await cli.calls('upload create')).toEqual([['upload', 'create', 'fox.png']])
+  expect(await cli.calls('upload list')).toEqual([['upload', 'list', '--image']])
   expect(await cli.calls()).toHaveLength(2)
 })
 

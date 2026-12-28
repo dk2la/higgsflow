@@ -22,6 +22,7 @@ import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
@@ -44,7 +45,7 @@ export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Conversations } from './conversations'
-export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
+export { Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -132,8 +133,9 @@ export interface Core {
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
-   * `redo` is `{ nodeIds }`, the Nodes on the Board that are different now. A step that does not fit what is there now is
-   * refused and then passed over, so that the next call goes on with the one after it.
+   * `redo` is a `Turned`, with the Nodes that are different now. A step that does not fit what is there now is
+   * refused and then passed over, so that the next call goes on with the one after it. Undoing a part that reached several
+   * Projects is one step in all of them.
    */
   undo(actor: Actor, projectId: string | null, seen?: number): Promise<Outcome>
   /** Brings back what was undone last, unless something else was done since. */
@@ -152,9 +154,10 @@ export interface Core {
    */
   partToUndo(actor: Actor, part: Part): Promise<PartAnswer>
   /**
-   * Undoes single entries of the Activity, or all that an Agent did from one on, although other things were done since. Those stay
-   * as they are. Give in `seen` what `partToUndo` gave: if something else would be undone by now, nothing is done, and the answer
-   * says what. Unlike `undo` it makes an entry of its own, which undo takes back. Its result is the same. Only for the user.
+   * Undoes single entries of the Activity, all that an Agent did from one on, or all that came from a message of the chat, although
+   * other things were done since. Those stay as they are. Give in `seen` what `partToUndo` gave: if something else would be undone by
+   * now, nothing is done, and the answer says what. Unlike `undo` it makes an entry of its own, or one in each Project it reaches,
+   * which undo takes back as one. Its result is the same. Only for the user.
    */
   undoPart(actor: Actor, part: Part, seen: string): Promise<PartOutcome>
   snapshot(): Promise<Snapshot>
@@ -397,7 +400,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return false
   }
 
-  const prices = new Prices(generator, now)
+  const knownFiles = new KnownFiles({ generator, files, signal: closing.signal, read: staging.read, write: staging.write })
+  const prices = new Prices(generator, now, (order) => knownFiles.known(order))
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
     Promise.race([price, isClosing.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
@@ -407,7 +411,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** While the app is about to restart: resolves when that is called off. */
   let calledOff: Promise<void> | null = null
   const forJobs: ForJobs = {
-    generator, files, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
+    generator, files, knownFiles, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
     price: (order) => untilClosed(prices.now(order)),
     // Not while something else is saved: the database may be moving the files of its log.
     flush: () => inTurn(() => flushToDisk(folder)),
@@ -553,9 +557,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return inTurn(async () => {
       if (stop.signal.aborted) return refusedByStop(stop)
       try {
-        const { change, result } = await work()
-        tell(change)
-        return { ok: true, change, result }
+        const { change, others, result } = await work()
+        for (const each of [change, ...others]) tell(each)
+        return { ok: true, change, others, result }
       } catch (error) {
         if (error instanceof DoesNotFit) {
           await passOver(surroundings, actor, error).then(tell, (problem: unknown) => noteError('A step was not passed over', problem))
@@ -596,7 +600,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     partToUndo: (actor, part) => inTurn(async () => {
       try {
         needUser(actor)
-        return { ok: true, part: await database.transaction((sql) => lookAtPart(new RowStore(sql), sql, part)) }
+        return { ok: true, part: await database.transaction((sql) => lookAtPart(surroundings, sql, part)) }
       } catch (error) {
         return failedOutcome(error, 'undo')
       }
@@ -604,9 +608,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     undoPart: (actor, part, seen) => inTurn(async () => {
       try {
         needUser(actor)
-        const { change, result, entry } = await undoPart(surroundings, actor, part, seen)
-        tell(change)
-        return { ok: true, change, result, entry }
+        const { change, others, result, entry } = await undoPart(surroundings, actor, part, seen)
+        for (const each of [change, ...others]) tell(each)
+        return { ok: true, change, others, result, entry }
       } catch (error) {
         return { ...failedOutcome(error, 'undo'), ...(error instanceof NotWhatWasSeen && { part: error.part }) }
       }
