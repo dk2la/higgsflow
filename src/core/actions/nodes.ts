@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { label, LONGEST_TEXT, settingParams } from '../../shared/board'
+import { LONGEST_TEXT } from '../../shared/board'
 import type { Rows } from '../../shared/changes'
+import { label, settingParams } from '../../shared/params'
 import { KINDS, type Param, type Setting } from '../../shared/types'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
@@ -162,7 +163,7 @@ export const changeSetting = defineAction({
   input: z.strictObject({
     id: nodeId, name: z.string().describe('The name of the setting as the Model has it, such as "aspect_ratio".'),
     value: z.union([z.string(), z.number(), z.boolean()], 'A setting is text, a number, or true or false.').nullable()
-      .describe('null goes back to the default of the Model.'),
+      .describe('null goes back to the default of the Model. A mode that depends on the Ports then follows them again.'),
   }),
   async run({ input: { id, name, value }, rows, models }) {
     const node = await mediaNode(rows, id)

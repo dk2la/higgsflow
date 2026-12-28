@@ -185,6 +185,14 @@ it('exports and imports a Project that never had a file, and the example', async
   expect(await visible(files)).toHaveLength(before.length + 1)
 })
 
+it('reads files of version 2, which had fewer Ports', async () => {
+  const { core, film, path } = await exportedFilm()
+  const old = await rebuilt(path, (data) => { data.version = 2 })
+  const { core: other } = await anotherMac()
+  const [read, now] = [await contentOf(other, await importFrom(other, old)), await contentOf(core, film.id)]
+  expect({ ...read, runs: [], jobs: [] }).toEqual({ ...now, runs: [], jobs: [] })
+})
+
 it('puts nothing about the user, their Mac or the Activity into the file', async () => {
   const { core, path, files } = await exportedFilm()
   const bytes = (await readFile(path)).toString('latin1')
@@ -192,7 +200,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":2')
+  expect(bytes).toContain('"format":"higgsflow-project","version":3')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -265,7 +273,7 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   const data = (change: (data: Data) => void) => rebuilt(path, change)
   const withPart = (part: Part) => archiveOf([...parts, part])
 
-  await check('newer', await data((all) => { all.version = 3; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
+  await check('newer', await data((all) => { all.version = 99; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
   await check('missing', join(files, 'none.higgsflow'), '"none.higgsflow" could not be read.')
   await check('a folder', files, '"files" could not be read.')
   await check('empty', await written(Buffer.alloc(0)))
