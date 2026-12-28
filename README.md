@@ -6,7 +6,7 @@ videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliate
 **Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
 settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
-`~/HiggsFlow`.
+`~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
 ## Run it
 
@@ -49,6 +49,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
   what failed and where, without your prompts, names or secrets. HiggsFlow sends nothing by itself.
 - **Choose favourite models** under Model groups → Choose models.
+- **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
+  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
 
@@ -62,7 +64,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
-| `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
+| `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |
 | `Space`, `←` `→` | play or pause, one second back or on |
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
