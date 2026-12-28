@@ -1,5 +1,5 @@
 import type { Page } from 'playwright'
-import { beforeAll, expect, it } from 'vitest'
+import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
 
@@ -8,7 +8,6 @@ let page: Page
 let cli: StandIn
 let agent: Awaited<ReturnType<typeof enterAt>>
 let access: { address: string; secret: string }
-let projectId: string
 let anna: string
 const errors: string[] = []
 
@@ -36,13 +35,15 @@ beforeAll(async () => {
   const answer = await page.evaluate(() => window.higgsflow.connectAgent('Claude Code'))
   if (!answer.ok) throw new Error(answer.reason)
   access = { address: answer.access.address, secret: answer.secret }
-  agent = await enterAt(access.address, access.secret)
-  projectId = (await agent.read<{ project: { id: string } }>('read_board')).project.id
-  ;({ result: { id: anna } } = await agent.read<Answer>('add_node', { projectId, kind: 'image', name: 'Rain on Anna', x: 0, y: 900 }))
-  await agent.read('write_text', { id: anna, text: 'Anna in the rain' })
 })
 
+// Each step has a connection of its own, because one ends with its test.
+beforeEach(async () => { agent = await enterAt(access.address, access.secret) })
+
 it('leads from a question of an Agent to the Budget, which the user sets', async () => {
+  const { project } = await agent.read<{ project: { id: string } }>('read_board')
+  ;({ result: { id: anna } } = await agent.read<Answer>('add_node', { projectId: project.id, kind: 'image', name: 'Rain on Anna', x: 0, y: 900 }))
+  await agent.read('write_text', { id: anna, text: 'Anna in the rain' })
   expect(await page.locator('.status').innerText()).not.toMatch(/budget/i)
   expect((await generate(2)).done).toBe(false)
   await cards().getByRole('button', { name: 'Give this project a budget…' }).click()
