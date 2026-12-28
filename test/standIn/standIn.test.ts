@@ -1,0 +1,64 @@
+import { execFile } from 'node:child_process'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { emptyFolder } from '../core/helper'
+import { standIn } from '.'
+
+/** Starts it like the real CLI. */
+async function started() {
+  const cli = await standIn(await emptyFolder())
+  const { file, env } = await cli.toStart()
+  const run = (...args: string[]) => new Promise<{ exit: unknown; stdout: string; stderr: string }>((resolve) => {
+    execFile(file, args, { env }, (error, stdout, stderr) => resolve({ exit: error ? error.code : 0, stdout, stderr })).stdin!.end()
+  })
+  return { cli, run }
+}
+
+it('says its version, which a test can change', async () => {
+  const { cli, run } = await started()
+  expect(await run('--version')).toMatchObject({ exit: 0, stdout: expect.stringMatching(/^higgsfield 1\.2\.5 /) })
+  await cli.answer('version', { stdout: 'higgsfield 9.0.0 (0000000) built 2030-01-01T00:00:00Z\n' })
+  expect((await run('--version')).stdout).toMatch(/^higgsfield 9\.0\.0 /)
+})
+
+it('plays the answer for the longest beginning, what the test told before what was recorded', async () => {
+  const { cli, run } = await started()
+  const kling = await run('model', 'get', 'kling3_0', '--json')
+  expect(JSON.parse(kling.stdout)).toMatchObject({ job_type: 'kling3_0' })
+  await cli.answer('model get', { json: 'any' })
+  await cli.answer('model get z_image', { json: 'this' })
+  expect(await run('model', 'get', 'kling3_0', '--json')).toMatchObject({ stdout: '"any"\n' })
+  expect(await run('model', 'get', 'z_image', '--json')).toMatchObject({ stdout: '"this"\n' })
+  await cli.answer('model get', null)
+  expect(await run('model', 'get', 'kling3_0', '--json')).toEqual(kling)
+})
+
+it('says so when nobody recorded an answer, and counts the call', async () => {
+  const { cli, run } = await started()
+  expect(await run('generate', 'create', 'z_image', '--prompt', 'a fox')).toMatchObject({
+    exit: 70, stdout: '', stderr: expect.stringContaining('The stand-in has no answer for: higgsfield generate create z_image --prompt a fox'),
+  })
+  await run('model', 'list')
+  expect(await cli.calls('generate create')).toEqual([['generate', 'create', 'z_image', '--prompt', 'a fox']])
+  expect(await cli.calls()).toHaveLength(2)
+})
+
+it('takes a value that begins with @ for a file, like the real one', async () => {
+  const { cli, run } = await started()
+  await cli.answer('generate cost', { json: { credits: 0.15 } })
+  const cost = (...prompt: string[]) => run('generate', 'cost', 'z_image', ...prompt, '--json')
+  for (const prompt of [['--prompt', '@anna walks'], ['--prompt=@anna walks']]) {
+    expect(await cost(...prompt)).toEqual({ exit: 4, stdout: '', stderr: 'Error: Failed to read anna walks.\n' })
+  }
+  expect(await cost('--prompt', ' @anna walks')).toMatchObject({ exit: 0 })
+})
+
+it('holds nothing about an account', async () => {
+  // Made-up ones: 00000000-0000-4000-8000-000000000001, anna@example.com, https://example.com/fox.png.
+  const suspicious = /(?!00000000-0000-4000-8000-)\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|[\w.+-]+@(?!example\.com\b)[\w-]+\.\w+|https?:\/\/(?!example\.com\/)[^\s"]*/gi
+  const files = await readdir(join(import.meta.dirname, 'answers'))
+  for (const file of [...files.map((name) => join('answers', name)), 'failures.ts']) {
+    expect((await readFile(join(import.meta.dirname, file), 'utf8')).match(suspicious), file).toBeNull()
+  }
+})
