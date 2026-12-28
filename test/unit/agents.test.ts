@@ -26,10 +26,10 @@ describe('what the user pastes into the program of an Agent', () => {
     }])
   })
 
-  it('is the address and the header for any other program', () => {
+  it('is the address and the secret for any other program', () => {
     expect(toPaste('Another program', ADDRESS, SECRET)).toEqual([
       { label: 'Address', text: 'http://127.0.0.1:43569/mcp' },
-      { label: 'Authorization header', text: 'Bearer a-Secret_1' },
+      { label: 'Secret', text: 'a-Secret_1' },
     ])
   })
 })

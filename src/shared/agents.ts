@@ -42,7 +42,7 @@ startup_timeout_sec = 30
 tool_timeout_sec = ${WAIT_SECONDS}`,
     }]
   }
-  return [{ label: 'Address', text: address }, { label: 'Authorization header', text: authorization }]
+  return [{ label: 'Address', text: address }, { label: 'Secret', text: secret }]
 }
 
 /** When an Agent was last active, in the words of the list. */

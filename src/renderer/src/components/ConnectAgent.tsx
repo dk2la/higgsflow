@@ -9,7 +9,7 @@ import { close, Modal } from './Modal'
 const HOW: Record<Program, ReactNode> = {
   'Claude Code': <>Run this in a terminal, then start Claude Code. If it says that higgsflow already exists, run <code>claude mcp remove higgsflow --scope user</code> first.</>,
   Codex: <>Add this to the end of <code>~/.codex/config.toml</code>, then start Codex. If the file has a part named higgsflow already, replace that.</>,
-  'Another program': <>Add an MCP server with this address to the program (the type is HTTP), and let it send this header.</>,
+  'Another program': <>Add an MCP server with this address to the program (the type is HTTP), and let it send the header <code>Authorization: Bearer</code> with the secret after it.</>,
 }
 
 function Piece({ label, text }: { label: string; text: string }) {
