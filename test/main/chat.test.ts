@@ -222,6 +222,7 @@ const isRunning = (pid: number) => {
   }
 }
 const SESSION = String(BEGINS.session_id)
+const NEW_SESSION = '00000000-0000-4000-8000-0000000000aa'
 const resumed = (args: string[]) => (args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null)
 
 it('goes on in a conversation, one message at a time', async () => {
@@ -383,9 +384,12 @@ it('notes what went wrong with the program, but nothing that was said to it or b
   // Up to the user, so nothing went wrong.
   expect(await noted(...recorded('signed-out'), { exit: 1 })).toEqual([])
   expect(await noted(...recorded('answer'))).toEqual([])
+  // Nor when the program no longer knows its session, and is started once more.
+  await claude.forgets(SESSION, 'as an error')
+  expect(await noted({ ...BEGINS, session_id: NEW_SESSION }, writes('Late'), ENDS)).toEqual([])
   await claude.plays(BEGINS, { waitFor: 'nothing' })
   await send('film', 'Anna misses the tram')
-  await expect.poll(async () => (await claude.starts()).length).toBe(6)
+  await expect.poll(async () => (await claude.starts()).length).toBe(8)
   await stop('film')
   expect(notes).toHaveLength(3)
   await rm(claude.file)
@@ -452,7 +456,6 @@ it('goes on in the program’s own session after a restart, and finds the earlie
   expect((await again.chat.conversations('example')).map(({ title }) => title)).toEqual(['A melody', 'A fox'])
 })
 
-const NEW_SESSION = '00000000-0000-4000-8000-0000000000aa'
 it.each(['with the result', 'as an error'] as const)('begins a new session when the program no longer knows the old one, and says so (%s)', async (saysSo) => {
   const { claude, messages, send, again, state } = await newChat()
   await send('film', 'An animal')
