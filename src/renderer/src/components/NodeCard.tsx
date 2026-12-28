@@ -1,13 +1,13 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
 import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import { heldUp, unfinished } from '../../../shared/runs'
+import { generatingSince, heldUp, unfinished } from '../../../shared/runs'
 import type { Rows } from '../../../shared/changes'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
@@ -19,6 +19,7 @@ import { useModel, useProject, useVoices } from '../copy'
 import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
+import { everyMinuteOf, howLong } from '../time'
 import { useView } from '../view'
 import { AgentMark } from './AgentMark'
 import { KIND_LABEL } from './kinds'
@@ -74,6 +75,12 @@ function amountOf(price: Price | null): string {
   return inCreditsOrFree(price.credits)
 }
 
+/** How long a Run has been going on. Only these words are drawn anew, once a minute, and nothing else on the Board. */
+function GoingOn({ since }: { since: number }) {
+  const eachMinute = useMemo(() => everyMinuteOf(since, document), [since])
+  return useSyncExternalStore(eachMinute, () => howLong(Date.now() - since))
+}
+
 /** What a place says that waits for a Result. */
 const STAGES: Partial<Record<Rows['jobs']['state'], string>> = {
   waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…',
@@ -96,7 +103,8 @@ function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
 function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
   const waiting = waitingFor(project, node.id) ?? []
-  const running = waitingFor(project, node.id) !== null
+  const since = generatingSince(project.runs, node.id)
+  const running = since !== null
   const held = heldUp(project.runs, project.jobs, node.id)
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
   const reported = useView((view) => view.problems[node.id])
@@ -153,7 +161,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
-          {running ? 'Generating…' : `Generate · ${amountOf(price)}`}
+          {running ? <>Generating… · <GoingOn since={since} /></> : `Generate · ${amountOf(price)}`}
         </button>
         {own && (
           <>

@@ -20,6 +20,12 @@ export const refusedWith = (status: number, words: string): Answer =>
   ({ exit: 3, stderr: `Error: Higgsfield API error (HTTP ${status}). request failed with status ${status} ${words}\n` })
 /** The server checks what the CLI does not know. */
 export const outOfRange: Answer = { exit: 3, stderr: 'Error: duration: Input should be less than or equal to 15\n' }
+/** Seen for `topaz_video`, whatever is in it. */
+export const noEstimate: Answer = { exit: 3, stderr: "Error: job_type 'topaz_video' does not support alpha v2 cost estimation\n" }
+/** Seen for `minimax_hailuo`: the CLI reads its value `768` as a number, and lets nobody say otherwise. */
+export const notPassedOn: Answer = { exit: 4, stderr: 'Error: Invalid types: resolution should be string, got number\nHint: Run: higgsfield model get minimax_hailuo\n' }
+/** A rule of `seedance_2_0`, word for word as in its description. Seen from `generate cost`. */
+export const ruleBroken: Answer = { exit: 4, stderr: "Error: mode 'fast' supports only 480p/720p; use mode 'std' for 1080p/4k\nHint: Run: higgsfield model get seedance_2_0\n" }
 export const unknownModel: Answer = { exit: 4, stderr: 'Error: No model with job_type "no_such_model".\n' }
 /** Put together from sentences in the program. Nobody has seen it, and the exit code is a guess. */
 export const versionTooOld: Answer = {
