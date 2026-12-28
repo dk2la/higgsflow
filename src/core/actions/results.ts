@@ -13,10 +13,10 @@ const FILES: Record<MediaKind, [file: string, node: string]> = {
   image: ['a picture', 'an Image Node'], video: ['a video', 'a Video Node'], audio: ['a sound', 'an Audio Node'], '3d': ['a 3D model', 'a 3D Node'],
 }
 
-/** Called `add_picture` until it took videos too, which older entries of the Activity still say. */
+/** Called `add_picture` until it took other files too, which older entries of the Activity still say. */
 export const addFile = defineAction({
   name: 'add_file',
-  description: 'Adds a picture or video of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
+  description: 'Adds a picture, video or sound of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
   input: z.strictObject({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
@@ -35,7 +35,7 @@ export const addFile = defineAction({
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, jobId: null, practice: false, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      runId: null, jobId: null, practice: false, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null, parts: [],
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }
@@ -43,7 +43,7 @@ export const addFile = defineAction({
     if (input.port !== undefined) await attach(rows, models, result, node.id, input.port)
     // Last, when nothing can be refused any more. One in a Port belongs to no Node, so it keeps its own name.
     const named = { kind: result.kind, name: input.port === undefined ? node.name : parse(input.path).name }
-    await rows.update('results', result.id, { file: await place(staged[0]!, node.projectId, named) })
+    await rows.update('results', result.id, await place(staged[0]!, node.projectId, named))
     return { summary: `add ${result.name} to ${nameOf(node)}`, result: { id: result.id } }
   },
 })

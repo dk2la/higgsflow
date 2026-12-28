@@ -44,6 +44,15 @@ it('changes nothing when one of them fails', async () => {
   expect(fake.sent).toEqual([])
 })
 
+it('says which of them was refused, unless it is about all of them', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const add = (projectId: string) => ({ action: 'add_node', input: { projectId, kind: 'text', x: 0, y: 0 } })
+  expect(await core.runTogether(USER, [add(film.id), add('gone')])).toEqual({ ok: false, reason: 'This Project no longer exists.', refusedAt: 1 })
+  expect(await core.runTogether(USER, [add(film.id), add(film.id), { action: 'link', input: {} }])).toEqual({ ok: false, reason: '"from" is missing.', refusedAt: 2 })
+  expect(await core.runTogether(USER, [add('gone')])).toEqual({ ok: false, reason: 'This Project no longer exists.' })
+})
+
 it('refuses to change several Projects, or a Project and Model groups, as one', async () => {
   const core = await openTestCore()
   const [film, other] = [await newProject(core), await newProject(core, 'Other')]

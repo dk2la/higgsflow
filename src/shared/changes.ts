@@ -93,6 +93,12 @@ export interface Rows {
 }
 export type Table = keyof Rows
 
+/** The files of one Result that are not in the folder of its Project, given by where they should be there. Never empty. */
+export interface MissingFiles {
+  resultId: string
+  files: string[]
+}
+
 /** A row that was written, or `null` in place of one that was deleted. */
 export type WrittenRow = { [T in Table]: { table: T; id: string; row: Rows[T] | null } }[Table]
 
@@ -145,11 +151,14 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
   rows.projects.find((each) => each.id === id) ?? rows.projects[0]
 
 /**
- * What became of an Action, or of several sent as one: then `result` is the list of theirs.
+ * What became of an Action, or of several sent as one: then `result` is the list of theirs. `entry` is the id of the entry of
+ * the Activity it made or was added to, if any.
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
- * when there are several.
+ * when there are several. `refusedAt` says which of several Actions it was, counted from 0, unless it was about all of them.
  */
-export type Outcome = { ok: true; change: Change; result?: unknown } | { ok: false; reason: string; reasons?: string[] }
+export type Outcome =
+  | { ok: true; change: Change; result?: unknown; entry?: number }
+  | { ok: false; reason: string; reasons?: string[]; refusedAt?: number }
 
 /** The snapshot after the change, or `null` if a change before it was missed and a new snapshot is needed. */
 export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null {

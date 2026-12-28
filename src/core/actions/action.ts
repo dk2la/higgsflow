@@ -3,7 +3,7 @@ import type { Actor, Rows } from '../../shared/changes'
 import type { KnownModels } from '../models'
 import type { PlannedRuns } from '../prices'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Files, Staged } from '../files'
+import type { Files, Placed, Staged } from '../files'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
@@ -16,14 +16,14 @@ export interface Context<Input, Found = unknown> {
   staged: Staged[]
   found: Found
   /**
-   * Gives a staged file its name in the Project's folder, made from this name. Returns what to save as `file` of the Result.
+   * Gives a staged file its name in the Project's folder, made from this name. Returns what to save in the Result.
    * It is taken back if the Action is refused later.
    */
-  place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<string>
+  place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<Placed>
   /** Makes a staged folder the one of a new Project. It is taken back in the same way. */
   placeFolder(staged: Staged, projectId: string): Promise<void>
-  /** Whether the file of a Result is no longer where it should be. */
-  isMissing(result: Rows['results']): Promise<boolean>
+  /** The files of a Result that are no longer where they should be. */
+  missing(result: Rows['results']): Promise<string[]>
   /** What Runs are for and take. The only way to a price, which has to be asked for outside the transaction. */
   runs: PlannedRuns
   /** Whether what is generated now is only practice. */
@@ -87,6 +87,13 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
    */
   undoable?: false | 'stays'
   /**
+   * Whether only the user may do it, such as deciding what Agents may do. It is then no tool. All other Actions are, without
+   * anything else to do for it.
+   */
+  userOnly?: true
+  /** What an Agent cannot do by itself: spend Credits, or delete a Project. */
+  needsApproval?: 'credits' | 'deletion'
+  /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.
    */
@@ -99,6 +106,15 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
 
 /** Only infers the types. */
 export const defineAction = <const Name extends string, Input extends z.ZodType, Found>(action: Action<Name, Input, Found>): Action<Name, Input, Found> => action
+
+/** Refuses an Agent what only the user can decide. */
+export function needAllowed(actor: Actor, { userOnly, needsApproval }: Pick<Action, 'userOnly' | 'needsApproval'>): void {
+  if (actor.kind === 'user') return
+  if (userOnly) throw new Refusal('Only the user can do this. Ask them to do it in HiggsFlow.')
+  if (needsApproval) {
+    throw new Refusal(`An Agent cannot ${needsApproval === 'credits' ? 'spend Credits' : 'delete a Project'} by itself. Ask the user to do this in HiggsFlow.`)
+  }
+}
 
 const TYPES: Record<string, string> = {
   string: 'text', number: 'a number', int: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a set of named values',

@@ -2,7 +2,7 @@ import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
@@ -45,6 +45,9 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
   await copyFile(join(import.meta.dirname, '..', 'media', original), path)
   return path
 }
+
+/** The same for a sound. */
+export const soundFile = (name: string): Promise<string> => videoFile(name, 'steps.m4a')
 
 /** Opens a core on a real database. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestCore(folder?: string, options: CoreOptions = {}): Promise<Core> {
@@ -99,8 +102,9 @@ export function testGenerator() {
     asked,
     /** Every Job that was sent, whatever became of it. */
     sent,
-    /** Finishes the oldest Result a Node of this name waits for. The file holds this text. */
-    finish: async (name: string, picture = 'picture') => (await next(name)).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
+    /** Finishes the oldest Result a Node of this name waits for. The file holds this text, unless several are given. */
+    finish: async (name: string, made: string | NamedFile[] = 'picture') =>
+      (await next(name)).resolve({ src: typeof made === 'string' ? `data:image/png,${made}` : made, seed: 7 }),
     fail: async (name: string, reason = new Error('no')) => (await next(name)).reject(reason),
   }
 }

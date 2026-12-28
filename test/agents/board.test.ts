@@ -78,6 +78,27 @@ it('says how a Node stands: generating, not all arrived, and what it needs', asy
   expect(second!.problems).toEqual([(refusal as { reason: string }).reason])
 })
 
+it('names each missing file of a Result of several files, as Generate does', async () => {
+  const rig = { id: 'rig', name: 'Rig', kind: '3d' as const, params: [{ name: 'model_url', type: 'string', default: null, required: true }], rules: [] }
+  const { core, film, agent } = await startIn(await openTestCore(undefined, { generator, models: { list: async () => [rig], get: async () => rig } }), 'Robots')
+  await core.refreshModels()
+  const robot = await film.add('3d', 'Robot', 'a robot', 'tripo_3d')
+  await film.generate(robot)
+  await finish('Robot', ['scene.gltf', 'scene.bin', 'wood.png'].map((name) => ({ name, src: 'data:,made' })))
+  await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+  const { id } = (await film.board()).results[0]!
+  await film.act('keep_result', { id })
+  const rigged = await film.add('3d', 'Rigged', '', 'rig')
+  await film.act('put_in_port', { nodeId: rigged, resultId: id, port: 'model_url' })
+  for (const name of ['scene.bin', 'wood.png']) await rm((await core.fileOf(id, name))!)
+
+  const { results } = await agent.read<{ results: unknown[] }>('read_node', { id: robot })
+  expect(results).toEqual([expect.objectContaining({ id, fileMissing: true })])
+  const { problems } = await agent.read<{ problems: string[] }>('read_node', { id: rigged })
+  expect(problems).toEqual(['Robot/scene.bin', 'Robot/wood.png'].map((file) => expect.stringContaining(`The file "${file}" is missing`)))
+  expect(await core.run({ kind: 'user' }, 'generate', { id: rigged, credits: ENOUGH })).toMatchObject({ ok: false, reasons: problems })
+})
+
 it('gives everything about one Node', async () => {
   const { film, agent } = await start('One')
   const world = await film.add('text', 'World', 'rain')

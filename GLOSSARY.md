@@ -46,8 +46,12 @@ One thing that can be done in the app, such as adding a Node, keeping a Result o
 _Avoid_: command, tool, operation
 
 **Agent**:
-An AI program the user connects to HiggsFlow, such as Claude Code or Codex.
+An AI program the user connects to HiggsFlow or talks to in its Chat, such as Claude Code or Codex.
 _Avoid_: bot, assistant, AI
+
+**Chat**:
+The panel beside the Board in which the user talks to an Agent whose program HiggsFlow starts for them.
+_Avoid_: terminal, prompt, console
 
 **Activity**:
 The list of Actions done in a Project and who did them: the user or a named Agent.
@@ -76,7 +80,7 @@ Said of Runs and Results made without Higgsfield: placeholders with made-up Cred
 _Avoid_: demo, trial
 
 **Result**:
-One image, video, sound or 3D file on a Node, generated or added by the user.
+One image, video, sound or 3D model on a Node, generated or added by the user. It is one file, or several that belong together.
 _Avoid_: output, generation
 
 **Asset**:
@@ -105,3 +109,9 @@ _Avoid_: category, folder, preset
 **Credits**:
 The unit in which a Higgsfield subscription pays for a Run.
 _Avoid_: price, cost, tokens
+
+### The app
+
+**Error notes**:
+The file in which the app writes down what went wrong, for the user to send to somebody.
+_Avoid_: log, crash report

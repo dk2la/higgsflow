@@ -1,17 +1,14 @@
-import { createHash } from 'node:crypto'
 import { chmod, mkdir, open, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { buffer } from 'node:stream/consumers'
 import { expect, it, vi } from 'vitest'
-import * as yazl from 'yazl'
 import type { Core } from '../../src/core'
-import { fingerprintOf, type ProjectData } from '../../src/core/projectFile'
 import { boardOf } from '../../src/shared/boardOf'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { describedModel } from '../../src/shared/models'
 import { accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import { archiveOf, partsOf, rebuilt, type Data, type Part } from './projectFileParts'
 
 /** Another Mac: a core with its own data and HiggsFlow folder. */
 async function anotherMac(more = {}) {
@@ -116,7 +113,7 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
     const missing = await from.missingFiles(id)
     return {
       outdated: board.nodes.filter((node) => node.modelId && isOutdated(board, node, model(node.modelId))).map(({ name }) => name),
-      missing: board.results.filter((result) => missing.includes(result.id)).map(({ name, file }) => [name, file]),
+      missing: board.results.filter((result) => missing.some(({ resultId }) => resultId === result.id)).map(({ name, file }) => [name, file]),
       credits: creditsUsed(rows.runs.filter((run) => run.projectId === id), rows.jobs),
     }
   }
@@ -187,31 +184,6 @@ it('exports and imports a Project that never had a file, and the example', async
   expect(await visible(files)).toHaveLength(before.length + 1)
 })
 
-it('reads a file from before Nodes had voices', async () => {
-  const { core, film, path } = await exportedFilm()
-  const old = await rebuilt(path, (data) => {
-    data.version = 3
-    for (const node of data.nodes) delete node.voice
-  })
-  const { core: other } = await anotherMac()
-  const { nodes } = await contentOf(other, await importFrom(other, old))
-  expect(nodes).toEqual((await contentOf(core, film.id)).nodes)
-  expect(nodes[0]!.voice).toBeNull()
-})
-
-it('says the same of a Project as the first version, which may have crashed while deleting it', () => {
-  const nodes = '[{"id":"n","kind":"image","name":"Anna","text":"","modelId":"z_image","settings":{},"variants":2,"x":0,"y":0}]'
-  const runs = '[{"id":"r","nodeId":"n","state":"done","kind":"image","name":"Anna","prompt":"","modelId":"z_image","modelName":"Z Image","settings":{},"credits":2,"madeFrom":"[\\"z_image\\",{}]","count":2,"startedAt":5}]'
-  const results = '[{"id":"a","nodeId":"n","runId":"r","kind":"image","status":"new","origin":"generated","name":"Anna","file":null,"seed":7,"prompt":"","modelId":"z_image","modelName":"Z Image","settings":{},"credits":2,"madeFrom":null,"createdAt":6}]'
-  const before = `{"format":"higgsflow-project","version":1,"name":"Film","nodes":${nodes},"links":[],"attachedAssets":[],"runs":${runs},"results":${results}}`
-  const after: ProjectData = {
-    format: 'higgsflow-project', version: 4, name: 'Film', nodes: JSON.parse(nodes).map((node: object) => ({ ...node, voice: null })),
-    links: [], attachedAssets: [], runs: JSON.parse(runs).map((run: object) => ({ ...run, state: 'interrupted', practice: true })), jobs: [],
-    results: JSON.parse(results).map((each: object) => ({ ...each, jobId: null, practice: true })),
-  }
-  expect(fingerprintOf(after)).toBe(createHash('sha256').update(before).digest('hex'))
-})
-
 it('puts nothing about the user, their Mac or the Activity into the file', async () => {
   const { core, path, files } = await exportedFilm()
   const bytes = (await readFile(path)).toString('latin1')
@@ -219,7 +191,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":4')
+  expect(bytes).toContain('"format":"higgsflow-project","version":5')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -245,35 +217,6 @@ it('asks for the descriptions of Models that are not known on this Mac', async (
   await expect.poll(async () => (await other.snapshot()).rows.models.some(({ id }) => id === 'new_model')).toBe(true)
   expect(get.mock.calls).toEqual([['new_model']])
 })
-
-// oxlint-disable-next-line typescript/no-explicit-any
-type Data = any
-interface Part { name: string; content: Buffer; options?: Partial<yazl.Options> }
-
-/** What is in the archive. Reads only archives as this app writes them. */
-async function partsOf(path: string): Promise<Part[]> {
-  const { openPromise } = await import('yauzl')
-  const archive = await openPromise(path, { lazyEntries: true, autoClose: false })
-  const parts: Part[] = []
-  for await (const entry of archive.eachEntry()) parts.push({ name: entry.fileName, content: await buffer(await archive.openReadStreamPromise(entry)) })
-  archive.close()
-  return parts
-}
-async function archiveOf(parts: Part[], change = (bytes: Buffer): Buffer => bytes): Promise<string> {
-  const archive = new yazl.ZipFile()
-  for (const { name, content, options } of parts) archive.addBuffer(content, name, { compress: false, ...options })
-  archive.end()
-  const path = join(await emptyFolder(), 'Bad.higgsflow')
-  await writeFile(path, change(await buffer(archive.outputStream)))
-  return path
-}
-/** The same file with other data or other parts. */
-async function rebuilt(path: string, change: (data: Data) => void, more = (parts: Part[]): Part[] => parts): Promise<string> {
-  const [data, ...media] = await partsOf(path)
-  const json: Data = JSON.parse(data!.content.toString())
-  change(json)
-  return archiveOf(more([{ ...data!, content: Buffer.from(JSON.stringify(json)) }, ...media]))
-}
 
 it('refuses files that are damaged, made by hand or from a newer version, and leaves nothing behind', async () => {
   const { path } = await exportedFilm()
@@ -339,6 +282,11 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
     ...['../../.zshrc', '/etc/hosts.png', 'a/b.png', '..', '.hidden.png', 'Run me.command', 'Anna.app', 'Anna.PNG', 'x'.repeat(300) + '.png'].map(
       (file): [string, (all: Data) => void] => [file, (all) => { all.results[0].file = file }]),
     ['a name that differs only in case', (all) => { all.results.at(-1).file = 'ANNA.png' }],
+    ...['Anna.png', '../Anna.png', 'Anna/../../Anna.png', 'Other/skin.png', 'Robot', 'Robot/', 'Robot//skin.png', 'Robot/.skin.png', 'Robot/run.command', 'Robot/Run.app/skin.png', '/Robot/skin.png'].map(
+      (part): [string, (all: Data) => void] => [`${part} beside others`, (all) => { Object.assign(all.results[0], { file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', part] }) }]),
+    ['parts without a file', (all) => { Object.assign(all.results[0], { file: null, parts: ['Robot/scene.bin'] }) }],
+    ['parts beside a file in no folder', (all) => { all.results[0].parts = ['Other.png'] }],
+    ['parts whose names differ only in case', (all) => { Object.assign(all.results[0], { file: 'Robot/scene.gltf', parts: ['Robot/skin.png', 'Robot/SKIN.png'] }) }],
   ]
   for (const [why, change] of wrong) await check(why, await data(change))
   expect(await core.snapshot()).toEqual(before)
@@ -370,8 +318,23 @@ it('still opens a file of version 1, in which everything generated was practice'
   const { runs, jobs, results, files } = await contentOf(core, await importFrom(core, file))
   expect(runs).toMatchObject([{ state: 'interrupted', count: 2, practice: true }])
   expect(jobs).toEqual([])
-  expect(results.map(({ practice, jobId }) => [practice, jobId])).toEqual([[true, null], [true, null], [false, null]])
+  expect(results.map(({ practice, jobId, parts }) => [practice, jobId, parts])).toEqual([[true, null, []], [true, null, []], [false, null, []]])
   expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
+})
+
+it('still opens files of versions 2 to 4, from before Results could have several files and Nodes a voice', async () => {
+  const { core, film, path } = await exportedFilm()
+  // Importing ends what was still running.
+  const now = { ...await contentOf(core, film.id), runs: [], jobs: [] }
+  const { core: other } = await anotherMac()
+  for (const version of [2, 3, 4]) {
+    const old = await rebuilt(path, (all) => {
+      all.version = version
+      if (version < 4) for (const result of all.results) delete result.parts
+      for (const node of all.nodes) delete node.voice
+    })
+    expect({ ...await contentOf(other, await importFrom(other, old)), runs: [], jobs: [] }, `${version}`).toEqual(now)
+  }
 })
 
 it('refuses texts that grow too long along the Links, and more Models than there are', async () => {
@@ -497,7 +460,7 @@ it('says why a Project is not exported, and never replaces a file unasked', asyn
   expect((await readFile(path)).includes('secret')).toBe(false)
   const id = await importFrom(core, path)
   expect(await core.missingFiles(id)).toHaveLength(1)
-  expect(await core.missingFiles(film.id)).toEqual([picture])
+  expect(await core.missingFiles(film.id)).toMatchObject([{ resultId: picture }])
 })
 
 const SIZE = 512 * 1024 ** 2

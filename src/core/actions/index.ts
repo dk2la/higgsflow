@@ -22,15 +22,18 @@ const ACTIONS = [
 ]
 
 type Listed = (typeof ACTIONS)[number]
+export type ActionName = Listed['name']
+/** One of them, whichever it is. */
+export type KnownAction = Action & { name: ActionName }
 /** What each Action accepts, by its name. */
 export type ActionInputs = { [Each in Listed as Each['name']]: z.input<Each['input']> }
 
 /** Actions to do, in the types of what each accepts. */
 export type AskedAction = { [Name in keyof ActionInputs]: { action: Name; input: ActionInputs[Name] } }[keyof ActionInputs]
 
-const BY_NAME = new Map<string, Action>(ACTIONS.map((action) => [action.name, action]))
+const BY_NAME = new Map<string, KnownAction>(ACTIONS.map((action) => [action.name, action]))
 
-export function findAction(name: string): Action {
+export function findAction(name: string): KnownAction {
   const action = BY_NAME.get(name)
   if (!action) throw new Refusal(`There is no Action called "${name}".`)
   return action
@@ -41,9 +44,18 @@ export interface ActionDescription {
   description: string
   /** Whether undo can take it back. */
   undoable: boolean
+  /** Whether it is refused together with others. */
+  alone: boolean
+  /** Whether Agents are refused, and get no tool for it. */
+  userOnly: boolean
+  /** What an Agent cannot do by itself. */
+  needsApproval: Action['needsApproval']
   /** JSON Schema. */
   input: Record<string, unknown>
 }
 
 export const listActions = (): ActionDescription[] =>
-  ACTIONS.map(({ name, description, undoable, input }: Action) => ({ name, description, undoable: undoable === undefined, input: z.toJSONSchema(input, { io: 'input' }) }))
+  ACTIONS.map(({ name, description, undoable, alone, userOnly, needsApproval, input }: Action) => ({
+    name, description, undoable: undoable === undefined, alone: alone === true, userOnly: userOnly === true, needsApproval,
+    input: z.toJSONSchema(input, { io: 'input' }),
+  }))

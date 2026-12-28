@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { recordedModel } from '../standIn'
-import { accepted, emptyFolder, ENOUGH, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
 
 /** A core that knows the Models as Higgsfield described them, with a Project and a video that was kept. */
 async function withVideo() {
@@ -12,7 +12,7 @@ async function withVideo() {
   const film = await newProject(core)
   const clip = await film.add('video', 'Clip', 'rain', 'magi_2')
   await film.generate(clip)
-  fake.finish('Clip')
+  await fake.finish('Clip')
   await expect.poll(() => film.results()).toEqual(['Clip: new'])
   const video = (await film.board()).results[0]!.id
   await film.act('keep_result', { id: video })
@@ -35,7 +35,7 @@ it('gives a Model its videos and pictures through Ports of their own, which undo
   const talk = await film.add('video', 'Talk', '', 'intone')
   const faces = [await film.picture(talk, 'anna.png', 'character_images'), await film.picture(talk, 'max.png', 'character_images')]
   const place = await film.picture(talk, 'street.png', 'location_image')
-  expect(await refused(core, 'generate', { id: talk, credits: ENOUGH })).toBe('Add: audio references.')
+  expect(await refused(core, 'generate', { id: talk, credits: 100 })).toBe('Add: audio references.')
   expect((await film.node(talk)).attached).toEqual({ character_images: faces, location_image: [place] })
   expect(await refused(core, 'link', { from: clip, to: talk, port: 'character_images' })).toBe('"character images" takes Image, and "Clip" gives Video.')
 })
@@ -45,7 +45,7 @@ it('says before sending what the Model does not take, needs or cannot get here',
   const scene = await film.add('video', 'Scene', 'x', 'gemini_omni_flash_1_1')
   await film.picture(scene, 'first.png', 'start_image')
   await film.act('link', { from: clip, to: scene })
-  expect(await refused(core, 'generate', { id: scene, credits: ENOUGH })).toBe(
+  expect(await refused(core, 'generate', { id: scene, credits: 100 })).toBe(
     'Gemini Omni Flash 1.1 does not take "first frame" and "video references" together. Empty "first frame" or empty "video references".',
   )
   await film.act('unlink', { ids: [(await film.board()).links[0]!.id] })
@@ -54,13 +54,13 @@ it('says before sending what the Model does not take, needs or cannot get here',
 
   const smooth = await film.add('video', 'Smooth', '', 'fps_boost')
   await film.act('link', { from: clip, to: smooth })
-  expect(await refused(core, 'generate', { id: smooth, credits: ENOUGH })).toBe('Set "fps" and "variant" first.')
+  expect(await refused(core, 'generate', { id: smooth, credits: 100 })).toBe('Set "fps" and "variant" first.')
   await film.act('change_setting', { id: smooth, name: 'fps', value: 60 })
   await film.act('change_setting', { id: smooth, name: 'variant', value: 'topaz' })
   await film.generate(smooth)
 
   const dance = await film.add('3d', 'Dance', '', 'meshy_multi_animation')
-  expect(await refused(core, 'generate', { id: dance, credits: ENOUGH })).toBe(
+  expect(await refused(core, 'generate', { id: dance, credits: 100 })).toBe(
     'Meshy Multi Animation needs "animation action ids", which HiggsFlow does not support. Choose another model.',
   )
 })
@@ -70,7 +70,7 @@ it('keeps what is in these Ports, and what was sent through them, in a Project f
   const larger = await film.add('video', 'Larger', '', 'video_upscale')
   await film.act('link', { from: clip, to: larger })
   await film.generate(larger)
-  fake.finish('Larger')
+  await fake.finish('Larger')
   await expect.poll(() => film.results()).toEqual(['Clip: kept', 'Larger: new'])
   const talk = await film.add('video', 'Talk', '', 'intone')
   await film.act('put_in_port', { nodeId: talk, resultId: video, port: 'video' })

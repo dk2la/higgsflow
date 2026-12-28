@@ -9,6 +9,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
+import { toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
 import { useView, type Panel } from './view'
@@ -147,6 +148,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
+    { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
@@ -154,6 +156,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }

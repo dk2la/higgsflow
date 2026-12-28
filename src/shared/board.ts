@@ -175,8 +175,8 @@ export function problems(board: Board, node: BoardNode, model: Model): string[] 
 }
 
 /** Said when a Run needs a file that is not there. */
-export const missingFile = (asset: Pick<Result, 'file' | 'name'>): string =>
-  `The file "${asset.file ?? asset.name}" is missing from the folder of this Project. Put it back, or use another Asset.`
+export const missingFile = (file: string): string =>
+  `The file "${file}" is missing from the folder of this Project. Put it back, or use another Asset.`
 
 /** Identifies the inputs of a Run, so that a later change to any of them can be noticed. */
 export const fingerprint = (board: Board, node: BoardNode, model: Model): string =>

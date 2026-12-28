@@ -24,8 +24,8 @@ interface Look {
   jobs: Rows['jobs'][]
   models: Map<string, Rows['models']>
   voices: Rows['voices'][]
-  /** The Results whose files are not there. */
-  missing: ReadonlySet<string>
+  /** The files that are not there, by Result. */
+  missing: ReadonlyMap<string, string[]>
 }
 
 /** `find` says which Project, or why there is none. */
@@ -41,7 +41,7 @@ async function lookAt(core: Core, find: (snapshot: Snapshot) => string): Promise
     jobs: rows.jobs.filter((job) => job.projectId === id),
     models: new Map(rows.models.map((model) => [model.id, model])),
     voices: rows.voices,
-    missing: new Set(await core.missingFiles(id)),
+    missing: new Map((await core.missingFiles(id)).map(({ resultId, files }) => [resultId, files])),
   }
 }
 
@@ -60,7 +60,7 @@ function wrong({ board, models, voices, missing }: Look, node: Node, model: Mode
     const name = nameOf(models.get(node.modelId) ?? { name: node.modelId })
     return [`What ${name} takes is not known yet, because HiggsFlow has not read it from Higgsfield. So the Ports and other problems of this Node are not known either.`]
   }
-  const gone = Object.values(linkedAssets(board, node, model)).flat().filter(({ id }) => missing.has(id))
+  const gone = Object.values(linkedAssets(board, node, model)).flat().flatMap(({ id }) => missing.get(id) ?? [])
   const noVoice = missingVoiceOf(node, model, voices)
   return [...new Set([...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : [])])]
 }

@@ -4,9 +4,14 @@ import type { Result } from './types'
 export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
   mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg',
 }
 
 export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.slice(file.lastIndexOf('.') + 1).toLowerCase()]
 
+const isOf = (type: 'video' | 'audio', file: string | null): boolean => file !== null && Boolean(mediaType(file)?.startsWith(`${type}/`))
+
 /** Whether there is a video to play. The fake generator gives Video Nodes moving drawings instead, which are shown like pictures. */
-export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => file !== null && Boolean(mediaType(file)?.startsWith('video/'))
+export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
+/** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
+export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)

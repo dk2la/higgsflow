@@ -6,7 +6,7 @@ import { readFromHiggsfield, tellToo } from './core'
 /** Where the programs were when somebody last looked. One that is still being looked for is missing. */
 export const usePrograms = create<Partial<Record<ProgramId, ProgramPlace>>>(() => ({}))
 
-async function find(id: ProgramId): Promise<void> {
+export async function findProgram(id: ProgramId): Promise<void> {
   const place = await window.higgsflow.findProgram(id)
   const before = usePrograms.getState()[id]
   usePrograms.setState({ [id]: place })
@@ -16,7 +16,7 @@ async function find(id: ProgramId): Promise<void> {
 }
 
 export function findPrograms(): void {
-  for (const id of PROGRAM_IDS) void find(id)
+  for (const id of PROGRAM_IDS) void findProgram(id)
 }
 
 export async function lookAgain(): Promise<void> {
@@ -28,14 +28,14 @@ export async function lookAgain(): Promise<void> {
 /** Asks the user where the program is. Returns why that place was not taken, or `null`. */
 export async function chooseProgram(id: ProgramId): Promise<string | null> {
   const reason = await window.higgsflow.chooseProgram(id)
-  await find(id)
+  await findProgram(id)
   return reason
 }
 
 /** Lets HiggsFlow find it by itself again. Returns why that did not work, or `null`. */
 export async function forgetProgram(id: ProgramId): Promise<string | null> {
   const reason = await window.higgsflow.forgetProgram(id)
-  await find(id)
+  await findProgram(id)
   return reason
 }
 

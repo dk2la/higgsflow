@@ -6,7 +6,7 @@ import { restoreBackup } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
 import { damage, HOUR, problemOf } from './backupHelper'
 import { importedFrom, macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, testGenerator, USER } from './helper'
+import { accepted, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, testGenerator, USER } from './helper'
 import { prototypeExample, prototypeState, stored } from './prototypeData'
 
 it('moves the folder to the Trash with an export inside, which brings the Project back', async () => {
@@ -74,11 +74,11 @@ it('records who deleted what, tells listeners once, and is refused together with
   expect(together).toMatchObject({ ok: false, reason: '"delete_project" cannot be sent together with other Actions.' })
   const heard = vi.fn()
   core.onChange(heard)
-  await accepted(core, 'delete_project', { id: film.id }, AGENT)
-  expect(heard.mock.calls).toMatchObject([[{ actor: AGENT, written: [{ table: 'nodes', id: node, row: null }, { table: 'projects', id: film.id, row: null }] }]])
+  await accepted(core, 'delete_project', { id: film.id }, USER)
+  expect(heard.mock.calls).toMatchObject([[{ actor: USER, written: [{ table: 'nodes', id: node, row: null }, { table: 'projects', id: film.id, row: null }] }]])
   // What was done in it before stays in the Activity, but nothing of it can be undone.
   expect(await core.activity()).toMatchObject([
-    { projectId: film.id, actor: AGENT, actions: ['delete_project'], summary: 'delete Film', undoable: false },
+    { projectId: film.id, actor: USER, actions: ['delete_project'], summary: 'delete Film', undoable: false },
     { projectId: film.id, actions: ['add_node'] }, { projectId: film.id, actions: ['create_project'] },
   ])
   expect(await core.undo(USER, film.id)).toEqual({ ok: false, reason: 'This Project no longer exists.' })
@@ -214,7 +214,7 @@ it('gives the folder name of a deleted Project to no other, so that a restored b
   const core = await openAgain({ now: () => NOON + 2 * HOUR })
   expect(await projectNames(core)).toEqual(['Example: rainy city', 'Film'])
   expect(await core.fileOf(old)).toBeNull()
-  expect(await core.missingFiles(film.id)).toEqual([old])
+  expect(await core.missingFiles(film.id)).toMatchObject([{ resultId: old }])
   expect(await readdir(join(files, 'Film 2'))).toEqual(['Anna.png'])
   // Deleting it again works too. The stand-in for the Trash does not take two of the same name.
   await rm(join(trash, 'Film'), { recursive: true })

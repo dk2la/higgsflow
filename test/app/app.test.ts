@@ -66,9 +66,6 @@ const actions = () =>
     const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
     return (await core.activity()).flatMap((entry) => entry.actions)
   })
-/** The Project made last. */
-const lastProject = () =>
-  page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
 /** What the prototype left in its storage. The app must not touch it. */
@@ -251,55 +248,6 @@ it('links two existing nodes by dragging between their dots, and unlinks with Ba
   )
   await page.locator('.react-flow__edge').waitFor({ state: 'attached' })
 })
-
-it('shows what a Model needs on the Node, and at once what it does not take together', async () => {
-  const projectId = await lastProject()
-  const [music, talk] = [crypto.randomUUID(), crypto.randomUUID()]
-  await asAgent('add_node', { id: music, projectId, kind: 'audio', name: 'Music', x: 60, y: 420 })
-  await asAgent('choose_model', { id: music, modelId: 'sonilo_music' })
-  // Said quietly, because the user has only just begun.
-  await card('Music').getByText('Set "duration" first.').waitFor()
-  expect(await card('Music').locator('.node.failed').count()).toBe(0)
-  await card('Music').getByLabel('Prompt').fill('Quiet piano')
-  await card('Music').getByRole('button', { name: /Generate/ }).click()
-  await expect.poll(() => card('Music').getByRole('alert').allTextContents()).toEqual(['Set "duration" first.'])
-  await shot('14-needed-setting')
-  await card('Music').getByLabel('duration', { exact: true }).fill('10')
-  await card('Music').getByText('Set "duration" first.').waitFor({ state: 'detached' })
-
-  await asAgent('add_node', { id: talk, projectId, kind: 'video', name: 'Talk', x: 460, y: 420 })
-  await asAgent('choose_model', { id: talk, modelId: 'seedance_2_0' })
-  await card('Talk').getByText('audio references').waitFor()
-  expect(await card('Talk').getByRole('alert').count()).toBe(0)
-  // Nothing is generated for it yet, and need not be.
-  await asAgent('link', { from: music, to: talk })
-  await card('Talk').getByText('Add a picture to "image references", add a picture to "first frame" or empty "audio references".').waitFor()
-  await card('Talk').locator('.node.failed').waitFor()
-  await shot('15-not-together')
-  await asAgent('delete_nodes', { ids: [music, talk] })
-}, 30_000)
-
-it('lets the mode follow the Links until the user chooses one, and go back to that', async () => {
-  const projectId = await lastProject()
-  const [face, clip] = [crypto.randomUUID(), crypto.randomUUID()]
-  // High enough that its settings are not under the bar at the bottom.
-  await asAgent('add_node', { id: clip, projectId, kind: 'video', name: 'Clip', x: 60, y: 60 })
-  await asAgent('choose_model', { id: clip, modelId: 'seedance_2_5' })
-  await card('Clip').getByRole('button', { name: 'More settings' }).click()
-  const mode = card('Clip').locator('label').filter({ hasText: /^mode/ }).locator('select')
-  const shown = () => mode.evaluate((field: HTMLSelectElement) => field.selectedOptions[0]!.textContent)
-  expect(await shown()).toBe('Automatic: t2v')
-  await asAgent('add_node', { id: face, projectId, kind: 'image', name: 'Face', x: 460, y: 420 })
-  await asAgent('link', { from: face, to: clip })
-  await expect.poll(shown).toBe('Automatic: omni_reference')
-  await mode.selectOption('t2v')
-  await card('Clip').getByText('Empty "image references" or set "mode" to "omni_reference".').waitFor()
-  await mode.selectOption('')
-  await expect.poll(shown).toBe('Automatic: omni_reference')
-  expect(await card('Clip').getByRole('alert').count()).toBe(0)
-  await shot('15b-mode')
-  await asAgent('delete_nodes', { ids: [face, clip] })
-}, 30_000)
 
 it('works from the keyboard', async () => {
   await page.getByTitle('New project').click()
@@ -488,11 +436,13 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user, or without a stand-in for the CLI', async () => {
+it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code', async () => {
   // Never started: the app only looks at it.
   const real = join(profile, 'real programs')
   await mkdir(real)
   await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realClaude } = await standIn(join(profile, 'real Claude Code'))
+  await writeFile(join(realClaude, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
   const empty = join(profile, 'no programs')
@@ -503,6 +453,7 @@ it('does not start unseen with the folder of the user, or without a stand-in for
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
     const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
     const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
@@ -931,6 +882,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
+  expect(await readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8')).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
   await app.close()
   await launch()
 }, 90_000)

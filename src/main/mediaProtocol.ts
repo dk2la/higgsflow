@@ -10,8 +10,8 @@ import { mediaType } from '../shared/media'
 /** Has to be called before the app is ready. */
 export function allowMediaProtocol(): void {
   // `stream` is what lets a video be played and searched before all of it was read, `corsEnabled` what lets the page take
-  // pictures out of one.
-  protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true } }])
+  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound.
+  protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true, supportFetchAPI: true } }])
 }
 
 /**
@@ -25,8 +25,8 @@ export function serveMedia(opening: Promise<Core>): void {
       const address = await opening.then((core) => core.exampleOf(voice)).catch(() => null)
       return address === null ? new Response(null, { status: 404 }) : exampleResponse(address).catch(() => new Response(null, { status: 502 }))
     }
-    const id = resultInUrl(request.url)
-    const path = id === null ? null : await opening.then((core) => core.fileOf(id)).catch(() => null)
+    const asked = resultInUrl(request.url)
+    const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
 }

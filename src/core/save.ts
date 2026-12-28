@@ -30,12 +30,13 @@ const SAME_CHANGE_MS = 60_000
 
 /**
  * Saves everything `work` writes, with one Activity entry and one new revision, or nothing at all. Work that changes
- * nothing leaves no entry. Without an actor the change is not in the Activity.
+ * nothing leaves no entry. Without an actor the change is not in the Activity. Gives the id of the `entry` it made or was added to.
  */
-export function save<Result>(
+export async function save<Result>(
   surroundings: Surroundings, actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: Result }>,
-): Promise<{ change: Change; result: Result }> {
-  return transact(surroundings, actor, async (rows, sql) => {
+): Promise<{ change: Change; result: Result; entry: number | undefined }> {
+  let id: number | undefined
+  const saved = await transact(surroundings, actor, async (rows, sql) => {
     const { result, ...entry } = await work(rows, sql)
     return {
       result,
@@ -44,22 +45,23 @@ export function save<Result>(
         if (!actor || !changes.length) return undefined
         const projectId = projectOf(changes)
         const undoable = entry.undoable === true && !changes.every(isLeftByUndo)
-        await recordEntry(sql, { ...entry, undoable, field: entry.field ?? null, projectId, at: surroundings.now(), actor, changes })
+        id = await recordEntry(sql, { ...entry, undoable, field: entry.field ?? null, projectId, at: surroundings.now(), actor, changes })
         return undoable ? projectId : undefined
       },
     }
   })
+  return { ...saved, entry: id }
 }
 
-/** Writes a new entry, or adds it to the one before when the user is still typing in the same field. */
-async function recordEntry(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<void> {
+/** Writes a new entry, or adds it to the one before when the user is still typing in the same field. Returns its id, if there is one now. */
+async function recordEntry(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<number | undefined> {
   const before = entry.field === null ? null : await newestEntry(sql, entry.projectId)
   // One that was undone and redone stays as it is, because it says who did that.
   const goesOn = before?.state === 'done' && !before.turns.length && before.field === entry.field && isDeepStrictEqual(before.actor, entry.actor)
     && Math.abs(entry.at - before.at) <= SAME_CHANGE_MS
   if (goesOn) return joinEntry(sql, before.id, joined(before.changes, entry.changes), entry.at)
   if (entry.undoable) await endRedo(sql, entry.projectId)
-  await writeActivity(sql, entry)
+  return writeActivity(sql, entry)
 }
 
 /** Two changes to one row as one, or none if they cancel each other. */

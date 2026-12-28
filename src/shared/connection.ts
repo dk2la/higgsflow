@@ -27,6 +27,19 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+/** Hands over a note about an error in the window. */
+export const ERRORS_KEEP = 'errors:keep'
+/** Shows the file with the notes about errors in Finder. */
+export const ERRORS_SHOW = 'errors:show'
+export const CHAT_MESSAGES = 'chat:messages'
+export const CHAT_SEND = 'chat:send'
+/** Sends the newest message once more, after it failed. */
+export const CHAT_AGAIN = 'chat:again'
+export const CHAT_STOP = 'chat:stop'
+/** Tells the window a message that is new or different. */
+export const CHAT_CHANGE = 'chat:change'
+/** Opens a page in the user's browser. */
+export const LINK_OPEN = 'link:open'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
@@ -39,17 +52,28 @@ export type FileToChoose = { exportOf?: string }
 
 /** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
 export const MEDIA_SCHEME = 'higgsflow-media'
-export const mediaUrl = (resultId: string): string => `${MEDIA_SCHEME}://result/${encodeURIComponent(resultId)}`
+/**
+ * The file of a Result, or with a name one of its files as they call each other (`nameAmongParts`). With the names, addresses
+ * lead from one to the next: what the file at `mediaUrl(id, 'scene.gltf')` calls "textures/wood.png" is at `mediaUrl(id, 'textures/wood.png')`.
+ */
+export const mediaUrl = (resultId: string, name?: string): string =>
+  `${MEDIA_SCHEME}://result/${[resultId, ...(name?.split('/') ?? [])].map(encodeURIComponent).join('/')}`
 export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
-/** `null` if the address does not name a Result. */
-export const resultInUrl = (url: string): string | null => namedInUrl(url, 'result')
-/** `null` if the address does not name a voice. */
-export const voiceInUrl = (url: string): string | null => namedInUrl(url, 'voice')
 
-function namedInUrl(url: string, what: 'result' | 'voice'): string | null {
+/** `null` if the address does not name a Result. */
+export function resultInUrl(url: string): { id: string; name?: string } | null {
+  const [id, ...name] = partsOf(url, 'result') ?? []
+  return id === undefined ? null : { id, ...(name.length && { name: name.join('/') }) }
+}
+/** `null` if the address does not name a voice. */
+export const voiceInUrl = (url: string): string | null => partsOf(url, 'voice')?.[0] ?? null
+
+/** What comes after `result` or `voice` in an address. `null` if it is about something else, or cannot be read. */
+function partsOf(url: string, what: 'result' | 'voice'): string[] | null {
   const { host, pathname } = new URL(url)
+  if (host !== what) return null
   try {
-    return host === what ? decodeURIComponent(pathname.slice(1)) : null
+    return pathname.slice(1).split('/').map(decodeURIComponent)
   } catch {
     return null
   }

@@ -21,7 +21,7 @@ export async function addExample(rows: RowStore, sql: Transaction): Promise<void
     await rows.insert('results', {
       id, projectId, nodeId, kind: 'image', status, origin: 'file', name, seed, prompt: '', modelId: null,
       modelName: 'GPT Image 2.5', settings: null, runId: null, jobId: null, practice: true, credits: 0, madeFrom: null, createdAt: 0,
-      file: null, position: await rows.nextPosition(),
+      file: null, parts: [], position: await rows.nextPosition(),
     })
     await addToMove(sql, id, fakePicture('image', seed, name, '1:1'))
   }
