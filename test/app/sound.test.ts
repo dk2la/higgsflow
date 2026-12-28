@@ -169,6 +169,9 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   expect(await playing()).toEqual([['AUDIO', false]])
   await shot('3 playing')
   await line.getByTitle('Pause').click()
+  await line.getByTitle('Play').waitFor()
+  // The time that is shown follows a moment after the sound.
+  await page.waitForTimeout(500)
   const stopped = await line.locator('.length').textContent()
   await page.waitForTimeout(1100)
   expect(await line.locator('.length').textContent()).toBe(stopped)
