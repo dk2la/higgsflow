@@ -5,9 +5,10 @@ videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliate
 
 **Status: early version. Pictures, speech, music and sounds are real, and take the credits of your Higgsfield plan.** The button
 shows how many before you press it. A picture is made from its text and from other pictures, which are uploaded to Higgsfield only
-once you press it. Videos and 3D models follow, and until then the app refuses to generate them. It needs Higgsfield's CLI, installed and signed in;
-without it a few sample models are shown. Projects and Model groups are saved in a database on this Mac, with automatic backups,
-and their pictures and other media are normal files in `~/HiggsFlow`. The chat is real: it uses your Claude or ChatGPT plan.
+once you press it. Videos and 3D models follow, and until then the app refuses to generate them. It needs Higgsfield's CLI,
+installed and signed in; without it a few sample models are shown. Projects and Model groups are saved in a database on this Mac,
+with automatic backups, and their pictures and other media are normal files in `~/HiggsFlow`. The chat is real: it uses your
+Claude or ChatGPT plan.
 
 ## Install it
 

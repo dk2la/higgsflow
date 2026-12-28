@@ -147,7 +147,7 @@ export class Files {
     const extension = kind === 'audio' && (await otherSound(staged.path, found?.extension).catch(() => null))
     if (extension) return { ...staged, extension }
     await this.discard([staged])
-    throw new WrongFile(`What Higgsfield handed out is no ${ONE[kind]} this app can open.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${CALLED[kind]} this app can open.`)
   }
 
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
@@ -482,7 +482,7 @@ export async function hashOf(path: string): Promise<string> {
 /** The same for what is staged. Of several files it is the first. */
 export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
 
-const ONE: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
+const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 
 /**
  * The ending for what was handed out as a sound and does not begin like one, or `null` if it is none. The containers of videos
