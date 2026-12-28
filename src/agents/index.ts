@@ -35,8 +35,14 @@ export interface AgentServer {
   state(): AgentAccess
   /** Lets an Agent in. Its secret is given here and never again. */
   connect(name: string): Promise<{ agent: ConnectedAgent; secret: string }>
-  /** Takes the access of an Agent away. The others notice nothing. */
+  /** Takes the access of an Agent away, and declines what it waits for. The others notice nothing. */
   remove(id: string): Promise<void>
+  /**
+   * Stops an Agent, given by its name as the user sees it at work, until they let it continue, also after a restart. That holds at
+   * once, even if it rejects because it could not be saved. See `Core.stopAgent`.
+   */
+  stop(name: string): Promise<void>
+  letContinue(name: string): Promise<void>
   /** Tries again to listen, after `state` told of a problem. */
   listen(): Promise<void>
   /** Listens at another port from now on, because the user cannot free the one that is taken. Every Agent has to be told. */
@@ -47,6 +53,7 @@ export interface AgentServer {
 export async function openAgentServer(core: Core, options: AgentServerOptions): Promise<AgentServer> {
   const { now = Date.now, version = '0', onWork = () => {} } = options
   const connected = await ConnectedAgents.open(options.folder, now)
+  for (const { name, stopped } of connected.list) if (stopped) await core.stopAgent(name)
   const protocol = speakProtocol(core, version, options.drawPicture, onWork)
 
   let port = connected.port ?? options.port
@@ -100,8 +107,24 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
 
   return {
     state: () => ({ address: `http://${HOST}:${port}${PATH}`, problem, agents: connected.list }),
-    connect: (name) => connected.add(name, port),
-    remove: connected.remove,
+    async connect(name) {
+      const given = await connected.add(name, port)
+      // One with this name may have been removed.
+      core.letAgentContinue(given.agent.name)
+      return given
+    },
+    async remove(id) {
+      const agent = connected.list.find((each) => each.id === id)
+      await connected.remove(id)
+      if (agent) await core.stopAgent(agent.name)
+    },
+    async stop(name) {
+      if (!connected.list.some((agent) => agent.name === name)) return
+      await Promise.all([core.stopAgent(name), connected.stop(name)])
+    },
+    async letContinue(name) {
+      if (await connected.letContinue(name)) core.letAgentContinue(name)
+    },
     async listen() {
       if (!server.listening) await listenAt(port)
     },

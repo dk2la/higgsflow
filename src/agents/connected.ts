@@ -10,6 +10,8 @@ const kept = z.object({
   id: z.string(), name: z.string(), connectedAt: z.number(), lastActive: z.number().nullable(),
   /** Tells whether a secret is the right one, and cannot be turned back into it. */
   fingerprint: z.string(),
+  /** Files from before Agents could be stopped do not say it. */
+  stopped: z.boolean().default(false),
 })
 type Kept = z.output<typeof kept>
 const FILE = z.object({
@@ -72,7 +74,7 @@ export class ConnectedAgents {
     const secret = randomBytes(32).toString('base64url')
     const id = crypto.randomUUID()
     await this.#change((agents) => [...agents, {
-      id, name: freeName(name.trim(), agents), connectedAt: this.#now(), lastActive: null, fingerprint: fingerprintOf(secret),
+      id, name: freeName(name.trim(), agents), connectedAt: this.#now(), lastActive: null, stopped: false, fingerprint: fingerprintOf(secret),
     }], port)
     return { agent: this.list.find((agent) => agent.id === id)!, secret }
   }
@@ -80,6 +82,31 @@ export class ConnectedAgents {
   usePort = (port: number): Promise<void> => this.#change((agents) => agents, port)
 
   remove = (id: string): Promise<void> => this.#change((agents) => agents.filter((agent) => agent.id !== id))
+
+  /** Remembers that the user stopped it. If that cannot be saved, it is tried again with whatever is saved next. */
+  async stop(name: string): Promise<void> {
+    const agent = this.#named(name)
+    if (!agent) return
+    agent.stopped = true
+    await this.#change((agents) => agents).catch((error: unknown) => {
+      this.#unsaved = true
+      throw new Refusal(`“${name}” is stopped, but this could not be saved, so it could go on after the next start of HiggsFlow. Check that the disk is not full.`, { cause: error })
+    })
+  }
+
+  /** Says whether it may go on now: not if the user has stopped it again meanwhile. */
+  async letContinue(name: string): Promise<boolean> {
+    const agent = this.#named(name)
+    if (!agent) return false
+    agent.stopped = false
+    await this.#change((agents) => agents).catch((error: unknown) => {
+      agent.stopped = true
+      throw error
+    })
+    return !agent.stopped
+  }
+
+  #named = (name: string): Kept | undefined => this.#agents.find((agent) => agent.name === name)
 
   /** The Agent with this secret, if the user let it in. It is active now. */
   enter(secret: string): ConnectedAgent | undefined {
