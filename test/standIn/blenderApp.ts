@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 export interface BlenderStart {
   args: string[]
   pid: number
-  /** What the program that started it had open and passed on, besides the usual three. */
+  /** What the program that started it had open and passed on. */
   held: string[]
   /** `beside` is what was in the scene already. */
   imported: { with: string; file: string; beside: string[] } | null

@@ -1,10 +1,28 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { closeSync, openSync, readdirSync } from 'node:fs'
+import { devNull } from 'node:os'
 import { basename } from 'node:path'
 import { noteError } from '../shared/errorNotes'
 import type { Programs } from './programs'
 
 /** What Blender ends with when the script fails. It then does not stay open with nothing in it. */
 const FAILED = 1
+
+/**
+ * Starts a program that goes on when HiggsFlow is closed, and so gets nothing that is open here. On a Mac that is so by itself.
+ * On Linux Electron passes on all it has: the files of Chromium, and the pipes on which whoever started HiggsFlow waits for its
+ * end. There an open "nothing" takes the place of each. A new one gets the lowest free number, so none is above the highest.
+ */
+function startOnItsOwn(file: string, args: string[], env: NodeJS.ProcessEnv): ChildProcess {
+  if (process.platform === 'darwin') return spawn(file, args, { env, stdio: 'ignore', detached: true })
+  const nothing = openSync(devNull, 'r+')
+  try {
+    const highest = Math.max(...readdirSync('/dev/fd').map(Number))
+    return spawn(file, args, { env, stdio: Array<number>(highest + 1).fill(nothing), detached: true })
+  } finally {
+    closeSync(nothing)
+  }
+}
 
 /**
  * Starts Blender with the content of a 3D file in an empty scene, so that the file itself stays as it is. `script` is the path of
@@ -21,7 +39,7 @@ export async function openInBlender(path: string, programs: Pick<Programs, 'toSt
   try {
     // The path is an argument of its own, after everything Blender itself reads. No shell sees it, and it is in no script.
     const args = ['--python-exit-code', String(FAILED), '--python', script, '--', path]
-    const blender = spawn(start.file, args, { env: start.env, stdio: 'ignore', detached: true })
+    const blender = startOnItsOwn(start.file, args, start.env)
     const exit = await new Promise<number | null>((resolve, reject) => blender.on('error', reject).on('exit', resolve))
     if (!exit) return null
     noteError('Blender did not import a 3D model', null, { exit })

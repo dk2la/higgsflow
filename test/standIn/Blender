@@ -17,16 +17,16 @@ signal.alarm(60)
 
 
 def held():
-    """What it was given open by the program that started it, besides the usual three. It would keep that open for as long as it runs."""
+    """What the program that started it had open and passed on. It would keep that open for as long as it runs."""
     found = []
     for number in sorted(map(int, os.listdir("/dev/fd"))):
         try:
-            kind = stat.filemode(os.fstat(number).st_mode)
+            state = os.fstat(number)
         except OSError:
             continue  # The list itself, which is closed again.
-        if number > 2:
+        if not os.path.samestat(state, os.stat(os.devnull)):
             path = "/proc/self/fd/%d" % number
-            found.append("%d %s" % (number, os.readlink(path) if os.path.islink(path) else kind))
+            found.append("%d %s" % (number, os.readlink(path) if os.path.islink(path) else stat.filemode(state.st_mode)))
     return found
 
 
