@@ -13,11 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    # The branch rules require a check with exactly this name.
-    name: Tests and typecheck
+  parts:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      # Each part says what it found, whatever becomes of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - part: Typecheck, lint and build
+            run: npm run typecheck && npm run lint && npm run build
+          - part: Tests, 1 of 2
+            run: npm test -- --shard=1/2
+          - part: Tests, 2 of 2
+            run: npm test -- --shard=2/2
+          - part: Crash test
+            run: npm run test:crash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,11 +37,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run test:crash
-      - run: npm run build
+      - run: ${{ matrix.run }}
+
+  check:
+    # The branch rules require a check with exactly this name. It stands for all parts.
+    name: Tests and typecheck
+    needs: parts
+    # Also when a part failed or was cancelled: this job would be skipped then, and GitHub takes a skipped check for a passed one.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # It is only `success` if every part was.
+      - run: test '${{ needs.parts.result }}' = success
 
   walk:
     name: Walk through the app
@@ -45,7 +65,8 @@ jobs:
       - run: npm ci
       # Otherwise the first test to start the app would fetch it, and those running beside it as well.
       - run: npx install-electron
-      - run: npm run test:app -- --reporter=verbose
+      # Names each step with its time, and shows what failed in the pull request.
+      - run: npm run test:app -- --reporter=verbose --reporter=github-actions
         # Less than the job has, so that the screenshots are also kept when it hangs.
         timeout-minutes: 10
         env:

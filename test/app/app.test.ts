@@ -99,10 +99,6 @@ it('shows the example with all its links', async () => {
   await shot('1-example')
 })
 
-it.runIf(process.env.CI)('temporary: is the screenshot of a "failure" kept?', async () => {
-  expect(await page.locator('.react-flow__node').count()).toBe(6)
-})
-
 it('reads the Models and those on the Board from Higgsfield', async () => {
   expect(await page.locator('.status').textContent()).toMatch(/\d{3} models from Higgsfield/)
   const asked = (await cli.calls()).map((args) => args.join(' '))
@@ -935,7 +931,8 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
   const chosen = join(elsewhere.folder, 'higgsfield')
   await choose(chosen)
   await row().getByText(`${chosen} · chosen by you`).waitFor()
-  expect(await dialog().getByRole('alert').count()).toBe(0)
+  // The page shows the place a moment before it takes the reason away.
+  await dialog().getByRole('alert').waitFor({ state: 'detached' })
   await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
   expect(await elsewhere.calls('model list')).toHaveLength(1)
   await shot('29-program-chosen')
