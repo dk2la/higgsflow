@@ -52,12 +52,23 @@ jobs:
       - run: test '${{ needs.parts.result }}' = success
 
   walk:
-    name: Walk through the app
+    name: ${{ matrix.name }}
     # Macs are scarce at GitHub. A pull request is already tried together with what is in its base.
     if: github.event_name == 'pull_request'
     # With Apple silicon, like the Macs the app is for.
     runs-on: macos-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Walk through the app
+            run: test:app
+            screenshots: screenshots
+          # As users get it, but not signed with a certificate. Some failures appear only there.
+          - name: Walk through the packed app
+            run: test:packed
+            screenshots: screenshots-packed
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,10 +76,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Otherwise the first test to start the app would fetch it, and those running beside it as well.
+      # Otherwise the first test to start the app would fetch it, and those running beside it as well. Packing takes it from there too.
       - run: npx install-electron
       # Names each step with its time, and shows what failed in the pull request.
-      - run: npm run test:app -- --reporter=verbose --reporter=github-actions
+      - run: npm run ${{ matrix.run }} -- --reporter=verbose --reporter=github-actions
         # Less than the job has, so that the screenshots are also kept when it hangs.
         timeout-minutes: 10
         env:
@@ -76,6 +87,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: screenshots
+          name: ${{ matrix.screenshots }}
           path: ${{ runner.temp }}/screenshots
           retention-days: 7
