@@ -1,29 +1,12 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { json } from 'node:stream/consumers'
 import { Client, StreamableHTTPClientTransport, type ClientOptions } from '@modelcontextprotocol/client'
-import { afterAll, beforeAll, inject, onTestFinished } from 'vitest'
+import { onTestFinished } from 'vitest'
 import { openAgentServer, type AgentServer, type AgentServerOptions } from '../../src/agents'
-import { openCore, type Core, type CoreOptions } from '../../src/core'
+import type { Core } from '../../src/core'
 import { emptyFolder, newProject } from '../core/helper'
 
-/** One core for all tests of a file, because opening one is slow. For tests that change nothing in it, or only Projects of their own. */
-export function sharedCore(options: CoreOptions = {}): () => Core {
-  let core: Core
-  let folder: string
-  beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'higgsflow-agents-'))
-    await cp(inject('template'), folder, { recursive: true })
-    core = await openCore(folder, options)
-  })
-  afterAll(async () => {
-    await core?.close()
-    await rm(folder, { recursive: true, force: true })
-  })
-  return () => core
-}
+export { sharedCore } from '../core/helper'
 
 /** Opens the Agent server on a free port. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestServer(core: Core, options: Partial<AgentServerOptions> = {}): Promise<AgentServer> {

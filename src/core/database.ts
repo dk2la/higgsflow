@@ -98,6 +98,8 @@ async function tryOut(folder: string, backups: Backups, at: number): Promise<voi
   try {
     // Time has passed since: a deletion that was under way then may not be finished or cleaned up after now.
     await database.query('DELETE FROM deletions')
+    // Nobody knows what Agents took from a Budget since, or whether the user ended it.
+    await database.query('UPDATE projects SET budget = NULL')
   } finally {
     await database.close()
   }

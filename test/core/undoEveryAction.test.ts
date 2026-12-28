@@ -18,6 +18,7 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
     return { path }
   },
   rename_project: ({ film }) => ({ id: film.id, name: 'Renamed' }),
+  set_budget: ({ film }) => ({ id: film.id, credits: 50 }),
   delete_project: ({ film }) => ({ id: film.id }),
   add_node: ({ film }) => ({ projectId: film.id, kind: 'image', x: 5, y: 6 }),
   move_nodes: ({ anna, scene }) => ({ nodes: [{ id: anna, x: 100, y: -20.5 }, { id: scene, x: 7, y: 8 }] }),

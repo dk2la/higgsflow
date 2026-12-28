@@ -86,7 +86,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
   const isTaken = async () => (await rows.get('projects', project.id)) !== null || hasActivity(sql, project.id)
   const projectId = replaced || !(await isTaken()) ? project.id : crypto.randomUUID()
   if (replaced) await rows.update('projects', projectId, { name: project.name })
-  else await rows.insert('projects', { id: projectId, name: project.name, position: await rows.nextPosition() })
+  else await rows.insert('projects', { id: projectId, name: project.name, budget: null, position: await rows.nextPosition() })
 
   const nodeIds = new Ids(rows, 'nodes')
   const resultIds = new Ids(rows, 'results')

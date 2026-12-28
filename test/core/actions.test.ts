@@ -5,7 +5,7 @@ import { accepted, AGENT, newDataFolder, NOON, openTestCore, refused } from './h
 it('gives every Action with its input as JSON Schema', () => {
   const actions = listActions()
   expect(actions.map(({ name }) => name)).toEqual([
-    'create_project', 'rename_project', 'delete_project', 'export_project', 'import_project',
+    'create_project', 'rename_project', 'set_budget', 'delete_project', 'export_project', 'import_project',
     'add_node', 'move_nodes', 'rename_node', 'duplicate_node', 'delete_nodes', 'write_text', 'choose_model', 'change_setting', 'choose_voice',
     'change_variants',
     'link', 'unlink', 'put_in_port', 'take_out_of_port',

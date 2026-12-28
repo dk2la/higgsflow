@@ -51,7 +51,7 @@ export const generate = defineAction({
     }
     const id = crypto.randomUUID()
     await rows.insert('runs', {
-      ...plan, id, state: 'running', credits: price.credits, practice, startedAt: now, position: await rows.nextPosition(),
+      ...plan, id, state: 'running', credits: price.credits, practice, budgetId: null, startedAt: now, position: await rows.nextPosition(),
     })
     for (let job = 0; job < plan.count; job++) {
       await rows.insert('jobs', {

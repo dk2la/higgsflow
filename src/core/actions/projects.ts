@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { creditsFor, inCredits } from '../../shared/credits'
 import { prepareDeletion, projectName, removeProject } from '../deleting'
 import { fingerprintOf, packProject } from '../projectFile'
 import { defineAction, StageAgain } from './action'
@@ -11,7 +12,7 @@ export const createProject = defineAction({
   undoable: false,
   async run({ input, rows }) {
     const id = await idFor(rows, 'projects', input.id)
-    await rows.insert('projects', { id, name: input.name, position: await rows.nextPosition() })
+    await rows.insert('projects', { id, name: input.name, budget: null, position: await rows.nextPosition() })
     return { summary: `create ${projectName(input.name)}`, result: { id } }
   },
 })
@@ -24,6 +25,30 @@ export const renameProject = defineAction({
     const project = await existing(rows, 'projects', input.id)
     await rows.update('projects', project.id, { name: input.name })
     return { summary: `rename ${projectName(project.name)}`, field: `name of ${project.id}` }
+  },
+})
+
+/** So that a slip while typing does not give away everything. */
+const MOST_CREDITS = 1_000_000
+
+export const setBudget = defineAction({
+  name: 'set_budget',
+  description: 'Sets, changes or ends the Budget of a Project: the Credits all Agents together may spend in it from now on without Approval. Each Run they start lowers it. Cannot be undone.',
+  input: z.strictObject({
+    id: z.string().describe('The id of the Project.'),
+    credits: z.number('Give the budget as a number of credits.')
+      .min(0.01, 'A budget needs more than 0 credits. To have none, end it.')
+      .max(MOST_CREDITS, `A budget can have at most ${MOST_CREDITS.toLocaleString('en-US')} credits.`)
+      .nullable().describe('What Agents may spend from now on, whatever is left now. null ends the Budget.'),
+  }),
+  undoable: false,
+  userOnly: true,
+  async run({ input, rows, newId: makeId }) {
+    const project = await existing(rows, 'projects', input.id)
+    const credits = input.credits === null ? null : creditsFor(input.credits, 1)
+    await rows.update('projects', project.id, { budget: credits === null ? null : { id: makeId(), credits } })
+    if (credits === null) return { summary: 'end the budget' }
+    return { summary: `${project.budget ? 'change' : 'set'} the budget to ${inCredits(credits)}` }
   },
 })
 

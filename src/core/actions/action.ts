@@ -89,7 +89,7 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
   input: Input
   /**
    * `false` for an Action that undo passes over, with everything sent together with it, because it creates, imports, exports or
-   * deletes a Project. `'stays'` for one that spends Credits: undo leaves what it did, and takes back only what was sent
+   * deletes a Project, or sets its Budget. `'stays'` for one that spends Credits: undo leaves what it did, and takes back only what was sent
    * together with it. All others are undone from the rows they wrote.
    */
   undoable?: false | 'stays'

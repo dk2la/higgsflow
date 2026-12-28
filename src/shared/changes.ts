@@ -1,4 +1,5 @@
 import type { Approval } from './approvals'
+import type { Budget } from './budget'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 
 /** An Agent that does an Action, by the name the user gave it. */
@@ -30,7 +31,10 @@ interface InProject extends Row {
  * A row with a `projectId` belongs to that Project, and so does the Activity entry of a change to it.
  */
 export interface Rows {
-  projects: Row & { name: string }
+  projects: Row & {
+    name: string
+    budget: Budget | null
+  }
   nodes: InProject & Omit<BoardNode, 'attached'>
   links: InProject & Link
   /** Assets put straight into a Port, without a Link. */
@@ -55,6 +59,8 @@ export interface Rows {
     /** How many Results were asked for. */
     count: number
     startedAt: number
+    /** The Budget it was taken from. `null` for one the user started or approved. */
+    budgetId: string | null
   }
   /** One for each Result a Run asked for. Runs from before there were Jobs have none. */
   jobs: InProject & {

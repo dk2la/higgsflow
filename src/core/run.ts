@@ -2,7 +2,8 @@ import type { Actor, Outcome } from '../shared/changes'
 import { findAction, type KnownAction } from './actions'
 import { checkInput, needAllowed, StageAgain, type Ready, type Staging } from './actions/action'
 import { existing } from './actions/board'
-import { ApprovalNeeded, needApproved, wantedRuns, type Wanted } from './approvals'
+import { ApprovalNeeded, creditsOf, needApproved, wantedRuns, type Wanted } from './approvals'
+import { takeFromBudget } from './budget'
 import { projectName } from './deleting'
 import { missingIn, type Files } from './files'
 import type { Generator } from './generator'
@@ -70,7 +71,8 @@ export interface Attempt {
  * Does Actions completely, with one Activity entry and a new revision, or not at all. Each sees what those before it did.
  * Throws `StageAgain` if they have to be prepared anew, `ModelNeeded` if one needs a description that is neither known nor among
  * the `unavailable` ones, and `PriceNeeded` if they are about to start `runs` whose prices have to be asked for first. With a
- * `gate`, throws `ApprovalNeeded` in place of doing what the user has to decide about.
+ * `gate`, throws `ApprovalNeeded` in place of doing what the user has to decide about: deleting a Project, and Runs that do not fit
+ * its Budget.
  */
 export async function runActions(
   surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], runs: PlannedRuns,
@@ -114,7 +116,11 @@ export async function runActions(
       at = undefined
       if (unpriced) throw unpriced
       // By what is about to happen, not by what the Actions say about themselves.
-      if (gate && runs.begun.length) needApproved(await wantedBy(rows, asked, runs, files), gate.approved)
+      if (gate && runs.begun.length) {
+        const wanted = await wantedBy(rows, asked, runs, files)
+        // What the user was asked about once is theirs to decide, whatever fits the Budget by now.
+        if (gate.approved || !(await takeFromBudget(rows, wanted.project.id, creditsOf(wanted)))) needApproved(wanted, gate.approved)
+      }
       return {
         actions: asked.map(({ action }) => action.name), summary: together([...summaries, ...last]),
         undoable: asked.every(({ action }) => action.undoable !== false) && asked.some(({ action }) => action.undoable === undefined), ...(asked.length === 1 && { field }),
