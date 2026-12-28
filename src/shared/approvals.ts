@@ -1,5 +1,6 @@
 import type { Step } from './changes'
 import { inCreditsOrFree } from './credits'
+import type { HiggsfieldProblem } from './higgsfield'
 import type { Task } from './resultRuns'
 
 /** A Run an Agent wants to start. */
@@ -57,8 +58,11 @@ export interface ApprovalState {
   end: ApprovalEnd | null
 }
 
-/** Whether the answer of the user was carried out. `approval` is there if they are asked once more. */
-export type Answered = { ok: true } | { ok: false; reason: string; approval?: Approval }
+/**
+ * Whether the answer of the user was carried out. `approval` is there if they are asked once more, and `problem` if that is because of
+ * how things stand with Higgsfield, which they can put right.
+ */
+export type Answered = { ok: true } | { ok: false; reason: string; approval?: Approval; problem?: HiggsfieldProblem['kind'] }
 
 export const inResults = (count: number): string => `${count} ${count === 1 ? 'result' : 'results'}`
 

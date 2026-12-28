@@ -43,7 +43,7 @@ async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>,
 
 export const generate = defineAction({
   name: 'generate',
-  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. It is refused if it takes more Credits now than you give. Returns the id of the Run at once; the Results arrive later.',
+  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. It is refused if it takes more Credits now than you give, or if nobody knows how many. Returns the id of the Run at once; the Results arrive later.',
   input: z.strictObject({
     id: nodeId,
     credits: z.number().nonnegative().describe('The Credits that were shown for all Results of the Run together.'),

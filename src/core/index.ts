@@ -8,6 +8,7 @@ import {
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { FoundJobs } from '../shared/foundJobs'
+import { PROBLEM_NAMES } from '../shared/higgsfield'
 import type { Offer, OfferAsked } from '../shared/resultRuns'
 import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
@@ -32,7 +33,7 @@ import { NO_PICTURES, type Pictures } from './pictures'
 import { Places } from './places'
 import { keyOfRun, PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
-import { failedOutcome, Refusal } from './refusal'
+import { failedOutcome, forAgents, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
@@ -115,7 +116,8 @@ export interface Core {
   onApprovals(listener: (approvals: Approval[]) => void): () => void
   /**
    * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, or would be made
-   * from something else, nothing is done and the user is asked anew. Only for the user.
+   * from something else, nothing is done and the user is asked anew. If nothing can be done because of how things stand with
+   * Higgsfield, it goes on waiting. Only for the user.
    */
   approve(actor: Actor, id: string): Promise<Answered>
   /** Does nothing of it, and tells the Agent `why`, if the user says so. Only for the user. */
@@ -479,7 +481,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     try {
       const outcome = await finishing(runUntilDone(actor, kept, { approved: null }, stop))
       if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(keyOfRun), { ...doneBy(outcome), withinBudget: true })
-      return outcome
+      return forAgents(outcome)
     } catch (error) {
       if (!(error instanceof ApprovalNeeded)) throw error
       if (stop.signal.aborted) return refusedByStop(stop)
@@ -506,7 +508,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       approvals.finish(request, { state: 'declined', why: BEFORE_IT_WAS_DONE })
       return { ok: false, reason: `${request.agent.name} was stopped before it was done, so nothing was changed.` }
     }
-    approvals.finish(request, outcome.ok ? doneBy(outcome) : { state: 'refused', reason: outcome.reason })
+    if (!outcome.ok && outcome.problem) {
+      const { reason, problem } = outcome
+      return { ok: false, reason, problem, approval: approvals.waitAgain(request, `It was approved, but nothing was done: ${PROBLEM_NAMES[problem]}.`) }
+    }
+    approvals.finish(request, outcome.ok ? doneBy(outcome) : { state: 'refused', reason: outcome.toAgents ?? outcome.reason })
     return outcome.ok ? { ok: true } : outcome
   }
 

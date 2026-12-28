@@ -262,12 +262,13 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
  * when there are several. `problem` says how things stand with Higgsfield, if that is the reason. `refusedAt` says which of
  * several Actions it was, counted from 0, unless it was about all of them.
+ * `toAgents` is only there for the user: an Agent gets it as its `reason`, because it may not know all of that one.
  * `approval` is there when nothing was wrong, but an Agent asked for what the user has to decide about.
  * `others` are the changes in other Projects, which came right after `change`, of an undo or redo that reached several.
  */
 export type Outcome =
   | { ok: true; change: Change; others?: Change[]; result?: unknown; entry?: number }
-  | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; refusedAt?: number; approval?: Approval }
+  | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; toAgents?: string; refusedAt?: number; approval?: Approval }
 
 /**
  * The `result` of undo and redo: the Nodes on the Boards that are different now. `staysIn` names the Projects, or with `null` the

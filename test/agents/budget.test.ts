@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import { newProject, testGenerator, USER } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn } from './helper'
@@ -76,7 +76,7 @@ it('leaves the Budget as it is when the user stops the chat at the Board, and th
   fake.answers.price = () => price.promise
   const asked = fake.asked.length
   const stopped = [first.refused('generate', { id: nodes[1], credits: 2 }), second.refused('generate', { id: nodes[2], credits: 2 })]
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(asked + 2))
+  await expect.poll(() => fake.asked).toHaveLength(asked + 2)
   await server.stop(NAME)
   for (const reason of await Promise.all(stopped)) expect(reason).toContain('The user stopped you in HiggsFlow')
   price.resolve({ credits: 2 })

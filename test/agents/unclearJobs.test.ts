@@ -13,7 +13,7 @@ async function start(variants: number) {
   const server = await openTestServer(core)
   return { ...made, agent: await enter(server, (await server.connect('Codex')).secret) }
 }
-const ONLY_THE_USER = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then.'
+const ONLY_THE_USER = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then, so do not generate the same again before they have.'
 
 it('tells an Agent that a Run waits for the user, on the Node and when it waits for the Run', async () => {
   const { agent, anna, film, run, jobs, answer } = await start(2)

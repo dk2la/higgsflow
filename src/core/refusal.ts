@@ -9,11 +9,17 @@ export class Refusal extends Error {
   readonly reasons?: string[]
   /** How things stand with Higgsfield, when that is the reason. The user can put it right and try again. */
   readonly problem?: HiggsfieldProblem['kind']
+  /** What an Agent is told in place of the message, when that has something in it that only the user may know. */
+  readonly toAgents?: string
 
-  constructor(reason: string | string[], { problem, ...options }: ErrorOptions & { problem?: HiggsfieldProblem['kind'] | undefined } = {}) {
+  constructor(
+    reason: string | string[],
+    { problem, toAgents, ...options }: ErrorOptions & { problem?: HiggsfieldProblem['kind'] | undefined; toAgents?: string } = {},
+  ) {
     super(Array.isArray(reason) ? reason.join(' ') : reason, options)
     if (Array.isArray(reason)) this.reasons = reason
     if (problem) this.problem = problem
+    if (toAgents) this.toAgents = toAgents
   }
 }
 
@@ -38,6 +44,13 @@ export function failedOutcome(
 ): Extract<Outcome, { ok: false }> {
   if (somethingBroke(error)) noteError('An Action was not done', error, { action })
   const which = refusedAt === undefined ? {} : { refusedAt }
-  const { reasons, problem } = error instanceof Refusal ? error : {}
-  return { ok: false, reason: reasonOf(error), ...(reasons && { reasons }), ...(problem && { problem }), ...which }
+  const { reasons, problem, toAgents } = error instanceof Refusal ? error : {}
+  return { ok: false, reason: reasonOf(error), ...(reasons && { reasons }), ...(problem && { problem }), ...(toAgents && { toAgents }), ...which }
+}
+
+/** The same without what an Agent may not know. */
+export function forAgents(outcome: Outcome): Outcome {
+  if (outcome.ok || outcome.toAgents === undefined) return outcome
+  const { toAgents: reason, ...others } = outcome
+  return { ...others, reason }
 }

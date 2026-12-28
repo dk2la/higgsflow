@@ -26,7 +26,9 @@ export async function startRun(
       : `${atStart(what)} takes ${inCredits(total)}, which was not known before. Nothing was sent. ${again} if that is fine.`)
   }
   if (left !== null && total > left) {
-    throw new Refusal(`${atStart(what)} takes ${inCredits(total)}, but you have only ${inCreditsLeft(left)} left for it. Nothing was sent.`)
+    const but = (who: string) => `${atStart(what)} takes ${inCredits(total)}, but ${who} left for it. Nothing was sent.`
+    // What is on the account of the user is no business of an Agent.
+    throw new Refusal(but(`you have only ${inCreditsLeft(left)}`), { toAgents: but('the user has fewer') })
   }
   const id = crypto.randomUUID()
   await rows.insert('runs', {

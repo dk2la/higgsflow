@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
+import { creditsFor } from '../shared/credits'
 import { taskOf, TASKS, TIMES } from '../shared/resultRuns'
-import { creditsUsed, goesOn, heldUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
+import { goesOn, heldUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
 import { budgetOf, findProject } from './projects'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
@@ -10,7 +11,7 @@ import { secondsToWait, waitFor } from './waiting'
 
 export const readPrice = defineReading({
   name: 'read_price',
-  description: 'Says how many Credits generating on a Node would take now, for all its Results together. "credits" is null when that is not known, and "reason" says why, for example what the Node still needs. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project: a Run that takes no more starts without Approval. If it is missing, there is no Budget, and the user is asked about every Run.',
+  description: 'Says how many Credits generating on a Node would take now, for all its Results together. 0 means that it is free. "credits" is null when nobody knows, and "reason" says why, for example what the Node still needs, or what the user has to put right with Higgsfield. It can still cost something then, and is not generated before the price is known. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project: a Run that takes no more starts without Approval. If it is missing, there is no Budget, and the user is asked about every Run.',
   input: z.strictObject({ nodeId: z.string().describe('The id of the Node.') }),
   async read({ nodeId }, core) {
     const snapshot = await core.snapshot()
@@ -27,7 +28,7 @@ export const readPrice = defineReading({
 
 export const readResultPrice = defineReading({
   name: 'read_result_price',
-  description: 'Says how many Credits it would take now to upscale a picture or video Result, or to remove its background. "models" are the Models that can do it, and "model" is the one this is about. "sizes" says how large it would be, or why the Model cannot make it so large. "credits" is null when it cannot be done or the Credits are not known, and "reason" says why. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project.',
+  description: 'Says how many Credits it would take now to upscale a picture or video Result, or to remove its background. "models" are the Models that can do it, and "model" is the one this is about. "sizes" says how large it would be, or why the Model cannot make it so large. "credits" is null when it cannot be done or nobody knows them, and "reason" says why; 0 means that it is free. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project.',
   input: z.strictObject({
     resultId: z.string().describe('The id of the Result.'),
     action: z.enum(TASKS).describe('The Action it is about.'),
@@ -59,6 +60,13 @@ const WHY: Record<Exclude<JobState, 'arrived'>, string> = {
   unclear: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.',
   unrecognised: 'The user recognised it in nothing that Higgsfield has. It counts as paid all the same.',
 }
+
+/**
+ * Whether it is certain that Higgsfield took no Credits for a Job, as for the Budget: it was never sent, or it was refused. One that
+ * came with a Project file says neither why it failed nor what Higgsfield called it, so of that nobody knows.
+ */
+const tookNothing = ({ state, sentAt, higgsfieldId, reason }: Rows['jobs']): boolean =>
+  sentAt === null || (state === 'failed' && higgsfieldId === null && reason !== null)
 
 interface Look {
   run: Rows['runs']
@@ -96,19 +104,23 @@ function describe(look: Look) {
     ...listed('results', results, 5000, (result) => ({ ...named(result), status: result.status })),
     ...(awaited.length && { awaited: awaited.length }),
     ...(held && { heldUp: shorten(held, 600) }),
-    ...listed('notArrived', notArrived, 5000, ({ state, sentAt, reason }) => {
+    ...listed('notArrived', notArrived, 5000, (job) => {
+      const { state, sentAt, reason } = job
       const why = reason === null ? WHY[state as keyof typeof WHY] : shorten(reason, 600)
-      return { state, reason: state === 'failed' && sentAt === null ? `It was not sent and took no Credits. ${why}` : why }
+      return {
+        state, reason: state === 'failed' && sentAt === null ? `It was not sent and took no Credits. ${why}` : why,
+        ...(!run.practice && { credits: tookNothing(job) ? 0 : run.credits }),
+      }
     }),
     ...(waitsForUser && { waitsForUser: ONLY_USER_SETTLES }),
-    ...(run.practice ? { practice: true } : over && { creditsUsed: creditsUsed([run], jobs) }),
+    ...(run.practice ? { practice: true } : over && { creditsUsed: creditsFor(run.credits, jobs.filter((job) => !tookNothing(job)).length) }),
     ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),
   }
 }
 
 export const waitForRun = defineReading({
   name: 'wait_for_run',
-  description: 'Waits until a Run is over, and says which Results it brought and why others did not arrive. With "waitsForUser" nobody knows whether Higgsfield took a Job, and only the user can settle it. When the time is up before, it says how the Run stands: then ask again. read_node gives the id of the Run of a Node as "run". A Run with "practice" was made without Higgsfield and took no Credits.',
+  description: 'Waits until a Run is over, and says which Results it brought and why others did not arrive. The "credits" of one that did not are what counts as paid for it: 0 if Higgsfield certainly did not take it. With "waitsForUser" nobody knows whether Higgsfield took a Job, and only the user can settle it: tell them, and do not wait for that. When the time is up before, it says how the Run stands: then ask again. read_node gives the id of the Run of a Node as "run". A Run with "practice" was made without Higgsfield and took no Credits.',
   input: z.strictObject({ id: z.string().describe('The id of the Run.'), seconds: secondsToWait }),
   read: async ({ id, seconds }, core, { signal }) => describe(await waitFor({
     look: () => lookAt(core, id), isOver, seconds, signal,
