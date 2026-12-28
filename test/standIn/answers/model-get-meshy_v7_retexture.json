@@ -1,0 +1,61 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "meshy_v7_retexture"
+  ],
+  "json": {
+    "display_name": "Meshy 7 Retexture",
+    "job_type": "meshy_v7_retexture",
+    "params": [
+      {
+        "name": "enable_original_uv",
+        "type": "boolean",
+        "default": true,
+        "required": false
+      },
+      {
+        "name": "enable_pbr",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "image_style_url",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "model_url",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "text_style_prompt",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "texture_resolution",
+        "type": "string",
+        "default": "2k",
+        "required": false,
+        "enum": [
+          "2k",
+          "4k",
+          "8k"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "cel": "params.text_style_prompt != null || params.image_style_url != null",
+        "message": "text_style_prompt or image_style_url is required"
+      }
+    ],
+    "type": "3d"
+  }
+}

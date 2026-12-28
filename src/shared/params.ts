@@ -24,8 +24,12 @@ export function takesVoice(model: Model): 'needed' | 'possible' | null {
 export const hasOwnVoices = (model: Model): boolean => settingParams(model).some(isOwnVoice)
 export const isOwnVoice = ({ name, enum: options }: Param): boolean => name === 'voice' && options !== undefined
 
+/** A picture given by its address on the web, such as `texture_image_url`. The user's pictures have none, and nobody should have to look for one. */
+const isPictureAddress = (name: string): boolean => /image.*_urls?$/.test(name)
+
 /** A single value that no Link and no voice fills. */
-export const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
+export const isSetting = ({ name, type }: Param): boolean =>
+  !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !isPictureAddress(name) && !/^(array|object)/.test(type)
 
 /** Parameters shown as settings. */
 export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)
