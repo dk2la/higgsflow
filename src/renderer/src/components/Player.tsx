@@ -52,7 +52,18 @@ function Progress() {
 const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`
 
-/** Under a Result that is shown large. */
+/** Where the user is, and where to jump. */
+export function Position() {
+  const { time, length } = usePlayer()
+  return (
+    <input
+      type="range" aria-label="Position" min={0} max={length || 1} step="any" value={Math.min(time, length || 1)} disabled={!length}
+      onChange={(event) => goTo(Number(event.target.value))}
+    />
+  )
+}
+
+/** Under a Result that is shown large. In a sound the user jumps on its shape. */
 export function PlayerControls({ result }: { result: Result }) {
   const { playing, time, length, loop, muted } = usePlayer()
   return (
@@ -64,10 +75,7 @@ export function PlayerControls({ result }: { result: Result }) {
           <Control title="Next frame (.)" onClick={() => step(1)}><StepForward /></Control>
         </>
       )}
-      <input
-        type="range" aria-label="Position" min={0} max={length || 1} step="any" value={Math.min(time, length || 1)} disabled={!length}
-        onChange={(event) => goTo(Number(event.target.value))}
-      />
+      {!isSound(result) && <Position />}
       <span className="time">{clock(time)} / {clock(length)}</span>
       <Control title="Loop (L)" pressed={loop} onClick={switchLoop}><Repeat /></Control>
       <Control title="Sound (M)" pressed={!muted} onClick={switchSound}>{muted ? <VolumeOff /> : <Volume2 />}</Control>

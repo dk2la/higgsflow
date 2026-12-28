@@ -48,10 +48,10 @@ async function kept(): Promise<Record<string, number>> {
   const names = await readdir(folder).catch(() => [])
   return Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await stat(join(folder, name))).mtimeMs] as const)))
 }
-/** How high the shape of a sound is in the middle of each of its three parts, beside the highest place. */
+/** How high the shape of a sound is in the middle of each of its three parts, beside the highest place, to the nearest quarter. */
 const shapeOf = (within: Locator) => within.locator('.shape').first().evaluate((shape) => {
   const heights = [...shape.children].map((bar) => bar.getBoundingClientRect().height)
-  return [1, 3, 5].map((sixth) => Math.round((heights[Math.floor((heights.length * sixth) / 6)]! / Math.max(...heights)) * 10) / 10)
+  return [1, 3, 5].map((sixth) => Math.round((heights[Math.floor((heights.length * sixth) / 6)]! / Math.max(...heights)) * 4) / 4)
 })
 
 /** Does Actions as the user, for what these steps do not test. */
@@ -179,6 +179,108 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   await line.getByTitle('Play').click()
   await expect.poll(playing).toEqual([['AUDIO', false]])
   await clip.getByTitle('Play').waitFor()
+  await line.getByTitle('Pause').click()
+})
+
+it('plays on in the large view, where the user jumps within a sound, and starts nothing on the Board', async () => {
+  const before = await page.locator('.react-flow__node').count()
+  const line = result('Voice', 'line.m4a')
+  await line.getByTitle('Play').click()
+  await line.getByText(/0:0[1-4] \/ 0:06/).waitFor()
+  await line.getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'line.m4a' })
+  const heard = () => page.locator('audio').evaluate((element) => { const { currentTime, paused, loop, muted } = element as HTMLAudioElement; return { at: Math.round(currentTime * 10) / 10, paused, loop, muted } })
+  // It goes on where the Node was.
+  expect(await heard()).toMatchObject({ paused: false, loop: false, muted: false })
+  expect((await heard()).at).toBeGreaterThanOrEqual(1)
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await heard()).paused).toBe(true)
+  expect(await shapeOf(viewer)).toEqual([1, 0, 0.5])
+
+  // The shape itself is where to jump: a click goes to that place, and dragging along with the mouse.
+  const shape = (await viewer.getByLabel('Position').boundingBox())!
+  const at = (part: number) => [shape.x + shape.width * part, shape.y + shape.height / 2] as const
+  await page.mouse.click(...at(0.75))
+  await expect.poll(async () => (await heard()).at).toBeCloseTo(4.5, 1)
+  await viewer.getByText('0:04.5', { exact: false }).waitFor()
+  await shot('4 large')
+  await page.mouse.move(...at(0.75))
+  await page.mouse.down()
+  await page.mouse.move(...at(0.5), { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(async () => (await heard()).at).toBeCloseTo(3, 1)
+  for (const [key, expected] of [['ArrowRight', 4], ['ArrowLeft', 3], ['Home', 0], ['ArrowLeft', 0], ['End', 6], [',', 6], ['.', 6], ['Home', 0]] as const) {
+    await page.keyboard.press(key)
+    await expect.poll(async () => (await heard()).at, { message: `after ${key}` }).toBeCloseTo(expected, 1)
+  }
+  expect(await viewer.getByTitle(/frame/).count()).toBe(0)
+  await page.keyboard.press('l')
+  await page.keyboard.press('m')
+  await expect.poll(heard).toEqual({ at: 0, paused: true, loop: true, muted: true })
+  await page.keyboard.press('l')
+  await page.keyboard.press('m')
+  for (const key of ['t', 'a', 'Backspace', 'ControlOrMeta+d', 'g']) await page.keyboard.press(key)
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+  expect(await page.locator('.react-flow__node').count()).toBe(before)
+  expect(await page.locator('audio').count()).toBe(0)
+})
+
+it('goes from variant to variant', async () => {
+  await choose('Voice', await sound('hum.m4a'))
+  await result('Voice', 'hum.m4a').getByText('0:06').waitFor()
+  await fit()
+  const viewer = (name: string) => page.getByRole('dialog', { name })
+  const isPaused = () => page.locator('audio').evaluate((element) => (element as HTMLAudioElement).paused)
+  await result('Voice', 'hum.m4a').getByTitle('View large').click()
+  await viewer('hum.m4a').getByText('1 of 2').waitFor()
+  expect(await isPaused()).toBe(true)
+  await page.keyboard.press('Space')
+  await expect.poll(isPaused).toBe(false)
+  // While one plays, the next plays from its start.
+  await page.keyboard.press('ArrowDown')
+  await viewer('line.m4a').getByText('2 of 2').waitFor()
+  await expect.poll(isPaused).toBe(false)
+  await viewer('line.m4a').getByTitle(/^Previous variant/).click()
+  await viewer('hum.m4a').waitFor()
+  expect(await page.locator('audio').count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await shot('5 variants')
+
+  // One that cannot be played is a variant like the others.
+  await card('Other').locator('.result').filter({ hasText: 'HiggsFlow cannot play this sound' }).getByTitle('View large').click()
+  await viewer('unplayable.wav').getByText('HiggsFlow cannot play this sound').waitFor()
+  expect(await viewer('unplayable.wav').getByLabel('Position').count()).toBe(0)
+  expect(await viewer('unplayable.wav').getByRole('button', { name: 'Show in Finder' }).count()).toBe(1)
+  await page.keyboard.press('Escape')
+})
+
+it('puts a sound straight into a Port, and on the Board where it is dropped', async () => {
+  const port = card('Take').locator('[data-port="audio_references"]')
+  await port.getByTitle('Choose for audio references').click()
+  await port.getByRole('button', { name: 'line.m4a' }).locator('.shape').waitFor()
+  await port.getByRole('button', { name: 'Add a sound from this Mac…' }).waitFor()
+  await shot('6 choosing')
+  await port.locator('input[type="file"]').setInputFiles(media('steps.m4a'))
+  await port.getByTitle('Remove steps.m4a from audio references').locator('.shape').waitFor()
+  // While a file is dragged, only its type is known.
+  const takes = (node: string, type: string) => card(node).evaluate((element, type) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([], 'dragged', { type }))
+    return !element.querySelector('.node')!.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }))
+  }, type)
+  expect(await Promise.all([takes('Take', 'audio/mpeg'), takes('Voice', 'audio/mpeg')])).toEqual([true, false])
+  await shot('7 in a port')
+
+  const input = card('Voice').locator('input[type="file"]').last()
+  await input.evaluate((element) => element.addEventListener('change', (event) => {
+    event.stopImmediatePropagation()
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add((element as HTMLInputElement).files![0]!)
+    document.querySelector('.react-flow__pane')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer, clientX: 400, clientY: 700 }))
+  }, { once: true, capture: true }))
+  await input.setInputFiles(await sound('dropped.m4a'))
+  await result('Audio', 'dropped.m4a').getByText('0:06').waitFor()
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))

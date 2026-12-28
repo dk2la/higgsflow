@@ -2,7 +2,7 @@ import { memo, type ReactNode } from 'react'
 import type { Result } from '../../../shared/types'
 import { usePlayer } from '../player'
 import { usePreview } from '../previews'
-import { Playing } from './Player'
+import { Playing, Position } from './Player'
 
 /** Bars for a sound of any length, few enough to be told apart where they are. */
 const BARS = { small: 12, card: 45, large: 180 }
@@ -34,15 +34,16 @@ function Time() {
   return <>{clock(usePlayer(({ time }) => Math.floor(time)))} / </>
 }
 
-/** The shape of a sound and its length, and how far it is while it is open. */
+/** The shape of a sound and its length, and how far it is while it is open. Shown large, the controls below tell that. */
 export function Sound({ result, playing }: { result: Result; playing: boolean }) {
   const preview = usePreview(result)
   const sound = typeof preview === 'object' ? preview.sound : undefined
-  const shape = <Shape peaks={sound?.peaks} size="card" name={result.name} />
+  const large = usePlayer(({ card }) => card === null) && playing
+  const shape = <Shape peaks={sound?.peaks} size={large ? 'large' : 'card'} name={result.name} />
   return (
     <span className={`sound ${playing ? 'open' : ''}`}>
-      <span className="shapes">{shape}{playing && <Played>{shape}</Played>}</span>
-      {sound && <span className="length">{playing && <Time />}{lengthOf(sound.length)}</span>}
+      <span className="shapes">{shape}{playing && <Played>{shape}</Played>}{large && <Position />}</span>
+      {sound && !large && <span className="length">{playing && <Time />}{lengthOf(sound.length)}</span>}
       {playing && <Playing result={result} />}
     </span>
   )

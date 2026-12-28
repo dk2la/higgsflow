@@ -7,7 +7,7 @@ import { checkFiles, showInFinder, useIsMissing } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
-import { Sound } from './Sound'
+import { Shape, Sound } from './Sound'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
 
@@ -73,6 +73,10 @@ export function Media({ result, playing = false }: { result: Result; playing?: b
 export function Thumb({ result }: { result: Result }) {
   const preview = usePreview(result)
   if (useIsMissing(result.id)) return <span className="missing" role="img" aria-label="File is missing"><FileX /></span>
-  if (isVideo(result) && typeof preview === 'object') return <img src={preview.url} alt={result.name} draggable={false} />
-  return result.kind === '3d' || isVideo(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
+  if (typeof preview === 'object') {
+    return preview.sound
+      ? <Shape peaks={preview.sound.peaks} size="small" name={result.name} />
+      : <img src={preview.url} alt={result.name} draggable={false} />
+  }
+  return result.kind === '3d' || isVideo(result) || isSound(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }
