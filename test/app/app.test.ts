@@ -890,7 +890,7 @@ const agentsDialog = () => page.getByRole('dialog', { name: 'Connect an agent' }
 const connected = () => agentsDialog().getByRole('listitem').allInnerTexts()
 /** Connects an Agent on the open screen. Gives what the user has to paste. */
 async function connect(program: string, name: string) {
-  await agentsDialog().getByRole('button', { name: program }).click()
+  await agentsDialog().getByRole('button', { name: program, exact: true }).click()
   await agentsDialog().getByLabel('Name').fill(name)
   await agentsDialog().getByRole('button', { name: 'Connect', exact: true }).click()
   return agentsDialog().locator('pre').first().innerText()
