@@ -3,7 +3,7 @@ import { Refusal, type Order } from '../../src/core'
 import { openTestCore, testGenerator } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn, type FORMS } from './helper'
 
-const { generator, answers, finish, fail, sent } = testGenerator()
+const { generator, answers, finish, fail, sent, followed } = testGenerator()
 /** Tells the Job that is followed last what it is held up by. */
 let hold = (_reason: string | null) => {}
 const shared = sharedCore({ generator: { ...generator, follow(id, order, following) { hold = following.held; return generator.follow(id, order, following) } } })
@@ -111,18 +111,18 @@ it('says what holds up a Result, and what was never sent', async () => {
   const { film, agent, anna } = await start('Held up', 2)
   let first = true
   answers.send = async () => {
-    if (!first) return 'one'
+    if (!first) return 'held up'
     first = false
     throw new Refusal('Signed out of Higgsfield.')
   }
-  const core = shared()
   await film.generate(anna)
   const { run } = await agent.read<{ run: string }>('read_node', { id: anna })
-  await vi.waitFor(async () => expect((await core.snapshot()).rows.jobs.filter(({ runId, state }) => runId === run && state === 'accepted')).toHaveLength(1))
+  // Before that nobody listens to what holds it up.
+  await expect.poll(() => followed.map(({ job }) => job)).toContain('held up')
   hold('No connection to Higgsfield.')
-  await vi.waitFor(async () => expect(await wait(agent, run, 0)).toMatchObject({
+  await expect.poll(() => wait(agent, run, 0)).toMatchObject({
     awaited: 1, heldUp: 'No connection to Higgsfield. Nothing is lost: HiggsFlow keeps trying.', notArrived: [{ state: 'failed', reason: 'Signed out of Higgsfield.' }],
-  }))
+  })
   expect(await agent.read('read_node', { id: anna })).toMatchObject({ generating: 1, heldUp: 'No connection to Higgsfield. Nothing is lost: HiggsFlow keeps trying.' })
   await finish('Anna')
   expect(await wait(agent, run)).not.toHaveProperty('heldUp')

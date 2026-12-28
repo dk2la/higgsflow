@@ -392,7 +392,9 @@ it('copies a picture of the user into the Project, and shows files in Finder', a
   await expect.poll(drawn).toContain(1)
   await rm(original)
   const folder = join(profile, 'HiggsFlow', 'Untitled project 2')
-  expect(await readFile(join(folder, 'Image.png'))).toEqual(picture)
+  // The Node has a generated picture already, which keeps its name and its file.
+  expect(await readFile(join(folder, 'Image.png'))).toEqual(await readFile(join(cli.files, 'fox.png')))
+  expect(await readFile(join(folder, 'Image 2.png'))).toEqual(picture)
 
   const shown = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
   const added = card('Image').locator('.result').filter({ has: page.locator('img[alt="My photo.png"]') })
@@ -402,11 +404,11 @@ it('copies a picture of the user into the Project, and shows files in Finder', a
   await expect.poll(shown).toHaveLength(1)
   await page.getByTitle('Show project in Finder').click()
   await expect.poll(shown).toHaveLength(2)
-  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image.png', 'Untitled project 2'])
+  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image 2.png', 'Untitled project 2'])
 })
 
 it('shows a file that was moved away as missing, until it is back', async () => {
-  const [there, away] = [join(profile, 'HiggsFlow', 'Untitled project 2', 'Image.png'), join(profile, 'away.png')]
+  const [there, away] = [join(profile, 'HiggsFlow', 'Untitled project 2', 'Image 2.png'), join(profile, 'away.png')]
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await rename(there, away)
   await comeBack()
