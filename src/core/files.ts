@@ -4,6 +4,8 @@ import { basename, extname, isAbsolute, join, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
+import { MEDIA_TYPES } from '../shared/media'
+import type { MediaKind } from '../shared/types'
 import { diskIsFull, Refusal } from './refusal'
 
 /**
@@ -36,15 +38,14 @@ const TRASHED = '.trashed-folders'
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
 const EXTENSIONS: Record<string, string> = {
-  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp',
-  'image/svg+xml': 'svg', 'model/obj': 'obj',
+  ...Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension])), 'model/obj': 'obj',
 }
 /**
  * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
  * not get into the user's folders. Every ending the app gives to a file has to be here.
  */
 const MEDIA_EXTENSIONS = new Set([
-  ...Object.values(EXTENSIONS), 'bin', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+  ...Object.values(EXTENSIONS), 'bin', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
 ])
 /** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
 export const isMediaFile = (name: string): boolean =>
@@ -61,10 +62,10 @@ export class Files {
   /** Removes what a crash left unfinished. Only for when nothing is being staged. */
   tidy = (): Promise<void> => rm(join(this.#root, UNFINISHED), { recursive: true, force: true })
 
-  /** Copies a picture of the user's, unchanged. */
-  async stagePicture(path: string): Promise<Staged> {
-    const extension = await pictureExtension(path)
-    return this.#stage(createReadStream(path), extension)
+  /** Copies a file of the user's, unchanged, and says what it is. */
+  async stageFile(path: string): Promise<{ staged: Staged; kind: MediaKind }> {
+    const { extension, kind } = await contentOf(path)
+    return { staged: await this.#stage(createReadStream(path), extension), kind }
   }
 
   /** Writes a file that is given as a data URL. */
@@ -325,24 +326,31 @@ function notWritten(error: unknown): Refusal {
   )
 }
 
-/** What kind of picture it is, by its content: names can be wrong. */
-async function pictureExtension(path: string): Promise<string> {
+/** What a file begins with, and the ending it gets. The first that fits counts. */
+const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
+  [/^\x89PNG\r\n/, 'png', 'image'],
+  [/^\xff\xd8\xff/, 'jpg', 'image'],
+  [/^GIF8[79]a/, 'gif', 'image'],
+  [/^RIFF[^]{4}WEBP/, 'webp', 'image'],
+  [/^[^]{4}ftypavi[fs]/, 'avif', 'image'],
+  // The same container also holds other pictures and sounds, which are told apart by the four letters after "ftyp".
+  [/^[^]{4}(ftypqt {2}|moov|mdat|wide)/, 'mov', 'video'],
+  [/^[^]{4}ftyp(iso[\dm]|mp4[12]|avc1|M4V|MSNV|XAVC|dash|3g[p2])/, 'mp4', 'video'],
+  [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}webm/, 'webm', 'video'],
+  [/^BM/, 'bmp', 'image'],
+  [/<svg[\s>]/, 'svg', 'image'],
+]
+
+/** What a file is, by its content: names can be wrong. */
+async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)
   const start = await startOf(path).catch((error: unknown) => {
     throw new Refusal(`"${name}" could not be read.`, { cause: error })
   })
   const text = start.toString('latin1')
-  const extension =
-    text.startsWith('\x89PNG\r\n\x1a\n') ? 'png'
-    : text.startsWith('\xff\xd8\xff') ? 'jpg'
-    : /^GIF8[79]a/.test(text) ? 'gif'
-    : /^RIFF[^]{4}WEBP/.test(text) ? 'webp'
-    : /^[^]{4}ftypavi[fs]/.test(text) ? 'avif'
-    : text.startsWith('BM') ? 'bmp'
-    : /<svg[\s>]/.test(text) ? 'svg'
-    : null
-  if (!extension) throw new Refusal(`"${name}" is not a picture this app can open.`)
-  return extension
+  const found = BEGINNINGS.find(([begins]) => begins.test(text))
+  if (!found) throw new Refusal(`"${name}" is not a picture or video this app can open.`)
+  return { extension: found[1], kind: found[2] }
 }
 
 async function startOf(path: string): Promise<Buffer> {
