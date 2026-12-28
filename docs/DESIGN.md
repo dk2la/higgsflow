@@ -130,6 +130,18 @@ inside the app.
   saved without the format of its group, and a Link or Generate that needs the description is refused.
 - A Node shows format, duration, resolution and variants. Other settings are under "More settings".
 
+## Installed programs
+
+- HiggsFlow starts programs that others made and the user installed: Higgsfield's CLI, Claude Code, Codex and Blender. It finds
+  them by itself, also when it was opened from Finder and does not get the paths of the user's shell.
+- It looks in the usual folders first. For a command that is not there it asks the user's shell for its folders, once, and
+  gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder.
+- "Installed programs" in the command menu shows where each one is. The user can choose another place, or have the app look again,
+  which asks the shell anew.
+- A place the user chose is remembered on this Mac, outside the database, so restoring a backup does not change it. When nothing is
+  there any more, the app says so at start and does not start another one instead. It works again when the program is put back.
+- Choosing a program is not an Action, and Agents cannot do it, because the app starts what is at that place.
+
 ## Keyboard
 
 - Everything done often has a shortcut, and `⌘K` finds every command by name. `?` lists the shortcuts; the

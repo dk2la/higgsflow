@@ -18,6 +18,13 @@ export const FILES_CHOOSE = 'files:choose'
 /** What the window made of the file of a Result to show it, such as the still picture of a video. Kept apart from the user's data. */
 export const PREVIEW_READ = 'preview:read'
 export const PREVIEW_KEEP = 'preview:keep'
+export const PROGRAMS_FIND = 'programs:find'
+export const PROGRAMS_LOOK_AGAIN = 'programs:look-again'
+/** Asks the user where a program is, in a dialog of the Mac. */
+export const PROGRAMS_CHOOSE = 'programs:choose'
+/** Forgets the place the user chose. */
+export const PROGRAMS_FORGET = 'programs:forget'
+export const PROGRAMS_GONE = 'programs:gone'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'

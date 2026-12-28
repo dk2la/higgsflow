@@ -203,6 +203,10 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .tabs button[aria-pressed='true'] { background: rgb(255 255 255 / 8%); color: var(--text); }
 .shortcuts { overflow-y: auto; }
 .shortcuts .model-line { padding: 0 8px; }
+.program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
+.program .grow { flex: 1; min-width: 0; }
+.program small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; user-select: text; }
+.program .note { color: var(--warning); }
 
 /* Large view */
 .viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; background: rgb(0 0 0 / 72%); }
