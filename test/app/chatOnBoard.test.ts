@@ -127,9 +127,11 @@ it('asks in the chat and above the Board before it generates, and either place a
 it('asks for nothing any more once it is stopped', async () => {
   await say('And once more', ...GENERATES, writes('There she is.'), ENDS)
   await inChat().getByText(QUESTION).waitFor()
+  const atWork = page.getByRole('list', { name: 'Agents at work' })
+  await atWork.getByText('Claude Code (chat) asks you').waitFor()
   await chat().getByRole('button', { name: 'Stop' }).click()
   await last().getByText('You stopped it.').waitFor()
-  await expect.poll(async () => [await inChat().count(), await above().count()]).toEqual([0, 0])
+  await expect.poll(async () => [await inChat().count(), await above().count(), await atWork.count()]).toEqual([0, 0, 0])
   expect(await cardOf(page, 'Anna').locator('.result').count()).toBe(4)
   await shot('5 stopped')
 })

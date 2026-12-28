@@ -26,6 +26,8 @@ export interface AgentServerOptions {
   drawPicture: DrawPicture
   /** Of the app. Agents may show it. */
   version?: string
+  /** Hears the name of an Agent when it uses a tool, and again when that has answered, which may take a while. */
+  onWork?: (agent: string) => void
 }
 
 /** Lets Agents use the core over MCP. It knows nothing of Electron or the window. Rejects with a `Refusal`, a sentence for the user. */
@@ -35,11 +37,17 @@ export interface AgentServer {
   connect(name: string): Promise<{ agent: ConnectedAgent; secret: string }>
   /**
    * Lets in the Agent of the chat for one start of its program, and says where. It does what it does for this message. Its secret
-   * is not saved, and has to be ended with the program.
+   * is not saved, and has to be ended with the program. `stop` ends the program, for a user who stops the Agent somewhere else.
    */
-  letIn(name: string, message: string): ChatAccess & { address: string }
-  /** Takes the access of an Agent away. The others notice nothing. */
+  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess & { address: string }
+  /** Takes the access of an Agent away, and declines what it waits for. The others notice nothing. */
   remove(id: string): Promise<void>
+  /**
+   * Stops an Agent, given by its name as the user sees it at work, until they let it continue, also after a restart. That holds at
+   * once, even if it rejects because it could not be saved. See `Core.stopAgent`.
+   */
+  stop(name: string): Promise<void>
+  letContinue(name: string): Promise<void>
   /** Tries again to listen, after `state` told of a problem. */
   listen(): Promise<void>
   /** Listens at another port from now on, because the user cannot free the one that is taken. Every Agent has to be told. */
@@ -48,9 +56,10 @@ export interface AgentServer {
 }
 
 export async function openAgentServer(core: Core, options: AgentServerOptions): Promise<AgentServer> {
-  const { now = Date.now, version = '0' } = options
+  const { now = Date.now, version = '0', onWork = () => {} } = options
   const connected = await ConnectedAgents.open(options.folder, now)
-  const protocol = speakProtocol(core, version, options.drawPicture)
+  for (const { name, stopped } of connected.list) if (stopped) await core.stopAgent(name)
+  const protocol = speakProtocol(core, version, options.drawPicture, onWork)
 
   let port = connected.port ?? options.port
   let problem: string | null = null
@@ -64,7 +73,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     const agent = connected.enter(/^Bearer (.+)$/i.exec(authorization ?? '')?.[1] ?? '')
     if (!agent) return refusal(401, NOT_KNOWN)
     if (incoming.url !== PATH) return refusal(404, `HiggsFlow answers at ${PATH}.`)
-    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.actor.name, scopes: [], extra: { agent } } })
+    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.name, scopes: [], extra: { agent } } })
   }
 
   // An Agent thinks for longer than the usual five seconds. If a connection was closed just then, its next request would fail.
@@ -104,9 +113,27 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
 
   return {
     state: () => ({ address: address(), problem, agents: connected.list }),
-    connect: (name) => connected.add(name, port),
-    letIn: (name, message) => ({ address: address(), ...connected.letIn(name, message) }),
-    remove: connected.remove,
+    async connect(name) {
+      const given = await connected.add(name, port)
+      // One with this name may have been removed.
+      core.letAgentContinue(given.agent.name)
+      return given
+    },
+    letIn: (name, message, stop) => ({ address: address(), ...connected.letIn(name, message, stop) }),
+    async remove(id) {
+      const agent = connected.list.find((each) => each.id === id)
+      await connected.remove(id)
+      if (agent) await core.stopAgent(agent.name)
+    },
+    async stop(name) {
+      if (connected.list.some((agent) => agent.name === name)) return void (await Promise.all([core.stopAgent(name), connected.stop(name)]))
+      await connected.stopInChat(name)
+      // An answer that has ended may still wait for the user.
+      await core.stopAgent(name)
+    },
+    async letContinue(name) {
+      if (await connected.letContinue(name)) core.letAgentContinue(name)
+    },
     async listen() {
       if (!server.listening) await listenAt(port)
     },

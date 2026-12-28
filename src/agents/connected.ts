@@ -11,6 +11,8 @@ const kept = z.object({
   id: z.string(), name: z.string(), connectedAt: z.number(), lastActive: z.number().nullable(),
   /** Tells whether a secret is the right one, and cannot be turned back into it. */
   fingerprint: z.string(),
+  /** Files from before Agents could be stopped do not say it. */
+  stopped: z.boolean().default(false),
 })
 type Kept = z.output<typeof kept>
 const FILE = z.object({
@@ -19,18 +21,11 @@ const FILE = z.object({
   agents: z.array(kept),
 })
 
-/** Somebody who asks with a secret that is known. */
-export interface Entered {
-  actor: ActingAgent
-  /** Does what they ask for, as long as they are let in. */
-  does<T>(work: () => Promise<T>): Promise<T>
-}
-
 /** What the Agent in the chat gets for one start of its program. */
 export interface ChatAccess {
   secret: string
-  /** Lets nobody in with it any more. Done when nothing goes on that was asked for with it before. */
-  end(): Promise<void>
+  /** Lets nobody in with it any more. */
+  end(): void
 }
 
 const newSecret = (): string => randomBytes(32).toString('base64url')
@@ -54,7 +49,7 @@ export class ConnectedAgents {
   #unsaved = false
   #last: Promise<unknown> = Promise.resolve()
   /** The Agents of the chat, by the fingerprints of their secrets. They are known here only, and gone when the app closes. */
-  readonly #inChat = new Map<string, Entered>()
+  readonly #inChat = new Map<string, { actor: ActingAgent; stop: () => Promise<void> }>()
 
   private constructor(folder: string, now: () => number) {
     this.#path = join(folder, 'agents.json')
@@ -91,7 +86,7 @@ export class ConnectedAgents {
     const secret = newSecret()
     const id = crypto.randomUUID()
     await this.#change((agents) => [...agents, {
-      id, name: freeName(name.trim(), agents), connectedAt: this.#now(), lastActive: null, fingerprint: fingerprintOf(secret),
+      id, name: freeName(name.trim(), agents), connectedAt: this.#now(), lastActive: null, stopped: false, fingerprint: fingerprintOf(secret),
     }], port)
     return { agent: this.list.find((agent) => agent.id === id)!, secret }
   }
@@ -100,37 +95,53 @@ export class ConnectedAgents {
 
   remove = (id: string): Promise<void> => this.#change((agents) => agents.filter((agent) => agent.id !== id))
 
-  /** Lets in the Agent of the chat, for this message. Its secret is written down nowhere. */
-  letIn(name: string, message: string): ChatAccess {
+  /** Lets in the Agent of the chat, for this message. Its secret is written down nowhere. `stop` is what ends it. */
+  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess {
     const secret = newSecret()
     const fingerprint = fingerprintOf(secret)
-    const working = new Set<Promise<unknown>>()
-    this.#inChat.set(fingerprint, {
-      actor: { kind: 'agent', name, message },
-      async does(work) {
-        const done = work()
-        working.add(done)
-        return done.finally(() => working.delete(done))
-      },
-    })
-    return {
-      secret,
-      end: async () => {
-        this.#inChat.delete(fingerprint)
-        await Promise.allSettled(working)
-      },
-    }
+    this.#inChat.set(fingerprint, { actor: { kind: 'agent', name, message }, stop })
+    return { secret, end: () => { this.#inChat.delete(fingerprint) } }
   }
 
+  /** Ends the work of the Agent with this name in every conversation of the chat. */
+  async stopInChat(name: string): Promise<void> {
+    await Promise.all([...this.#inChat.values()].map(({ actor, stop }) => (actor.name === name ? stop() : undefined)))
+  }
+
+  /** Remembers that the user stopped it. If that cannot be saved, it is tried again with whatever is saved next. */
+  async stop(name: string): Promise<void> {
+    const agent = this.#named(name)
+    if (!agent) return
+    agent.stopped = true
+    await this.#change((agents) => agents).catch((error: unknown) => {
+      this.#unsaved = true
+      throw new Refusal(`“${name}” is stopped, but this could not be saved, so it could go on after the next start of HiggsFlow. Check that the disk is not full.`, { cause: error })
+    })
+  }
+
+  /** Says whether it may go on now: not if the user has stopped it again meanwhile. */
+  async letContinue(name: string): Promise<boolean> {
+    const agent = this.#named(name)
+    if (!agent) return false
+    agent.stopped = false
+    await this.#change((agents) => agents).catch((error: unknown) => {
+      agent.stopped = true
+      throw error
+    })
+    return !agent.stopped
+  }
+
+  #named = (name: string): Kept | undefined => this.#agents.find((agent) => agent.name === name)
+
   /** The Agent with this secret, if it was let in. It is active now. */
-  enter(secret: string): Entered | undefined {
+  enter(secret: string): ActingAgent | undefined {
     const fingerprint = fingerprintOf(secret)
     const agent = this.#agents.find((each) => each.fingerprint === fingerprint)
-    if (!agent) return this.#inChat.get(fingerprint)
+    if (!agent) return this.#inChat.get(fingerprint)?.actor
     agent.lastActive = this.#now()
     this.#unsaved = true
     if (Math.abs(agent.lastActive - this.#savedAt) >= SAVE_ACTIVE_MS) void this.saveActive()
-    return { actor: { kind: 'agent', name: agent.name }, does: (work) => work() }
+    return { kind: 'agent', name: agent.name }
   }
 
   /** Only for the user to look at, so nothing is wrong if it does not work. */

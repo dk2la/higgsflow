@@ -2,14 +2,15 @@ import { useNodesStore, useReactFlow } from '@xyflow/react'
 import { Check, CircleHelp, Ellipsis, History, RotateCcw, Square, SquarePen, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/shallow'
-import type { AnswerPart, ChatMessage, ListedConversation, SentNode } from '../../../shared/chat'
+import { nameInChat, type AnswerPart, type ChatMessage, type ListedConversation, type SentNode } from '../../../shared/chat'
 import { idsIn, nodesOf, wordsOf, type DonePart } from '../../../shared/chatActions'
 import { useApprovals } from '../approvals'
 import { followChat, newConversation, openConversation, openLast, sendAgain, sendDraft, showConversations, useChat, write } from '../chat'
 import { useCopy, useProject } from '../copy'
 import { findProgram, usePrograms } from '../programs'
+import { timeOf } from '../time'
 import { useView } from '../view'
-import { leadToNodes } from '../watching'
+import { endWork, leadToNodes } from '../watching'
 import { Asked } from './Approvals'
 import { KindIcon } from './kinds'
 import { Markdown } from './Markdown'
@@ -117,13 +118,6 @@ function useStayAtEnd(of: unknown, ...content: [unknown, unknown]): ComponentPro
     return () => size.disconnect()
   }, content)
   return { ref: box, onScroll: look }
-}
-
-/** In the words of a clock, with the day if it is not today. */
-function timeOf(at: number): string {
-  const date = new Date(at)
-  if (date.toDateString() === new Date().toDateString()) return `at ${date.toLocaleTimeString('en-GB', { timeStyle: 'short' })}`
-  return `on ${date.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
 }
 
 /** Short: the time if it was today, else the day. */
@@ -242,13 +236,19 @@ function Composer({ projectId, conversationId, last }: { projectId: string; conv
     event.preventDefault()
     if (!working) send()
   }
-  const stop = () => { setStopping(last!.id); void window.higgsflow.stopAgent(conversationId!).then(() => setStopping(null)) }
+  const stop = async () => {
+    setStopping(last!.id)
+    await window.higgsflow.stopAgent(conversationId!)
+    setStopping(null)
+    // In another conversation it is back with the next thing it asks for.
+    endWork(nameInChat('claude'))
+  }
   return (
     <div className="composer">
       {working && (
         <div className="line">
           <span role="status">{stopping === last.id ? 'Stopping…' : 'Claude Code is working…'}</span>
-          <button className="secondary" disabled={stopping === last.id} onClick={stop}><Square />Stop</button>
+          <button className="secondary" disabled={stopping === last.id} onClick={() => void stop()}><Square />Stop</button>
         </div>
       )}
       {selected.length > 0 && <Selected nodes={selected} />}

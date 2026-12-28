@@ -6,6 +6,8 @@ export interface ConnectedAgent {
   connectedAt: number
   /** When it last asked for anything. `null` if it never did. */
   lastActive: number | null
+  /** Whether the user stopped it. It is then refused everything until they let it continue. */
+  stopped: boolean
 }
 
 /** What the user sees of the Agent server. */

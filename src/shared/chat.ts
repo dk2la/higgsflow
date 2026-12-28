@@ -1,4 +1,7 @@
-import type { ProgramId } from './programs'
+import { PROGRAM_NAMES, type ProgramId } from './programs'
+
+/** What the Agent in the chat is called on the Board and in the Activity, apart from the same program in a terminal. */
+export const nameInChat = (program: ProgramId): string => `${PROGRAM_NAMES[program]} (chat)`
 
 /** What an Agent said and did, in the order it came. The text is Markdown. A program wrote it, so nothing in it is trusted. */
 export type AnswerPart =

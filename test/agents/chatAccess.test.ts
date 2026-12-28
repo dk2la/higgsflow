@@ -1,27 +1,29 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { emptyFolder, newProject, openTestCore, pictureFile, testGenerator } from '../core/helper'
 import { enter, openTestServer, sharedCore, status } from './helper'
 
 const shared = sharedCore()
 const NAME = 'Claude Code (chat)'
+/** For an Agent nobody stops. */
+const noStop = async () => {}
 
 it('lets the Agent of the chat in with a secret that is written nowhere and ends when the chat says so', async () => {
   const [core, folder] = [shared(), await emptyFolder()]
   const server = await openTestServer(core, { folder })
   const { address } = server.state()
   const terminal = await server.connect('Claude Code')
-  const first = server.letIn(NAME, 'message-1')
-  const second = server.letIn(NAME, 'message-2')
+  const first = server.letIn(NAME, 'message-1', noStop)
+  const second = server.letIn(NAME, 'message-2', noStop)
   expect(first.address).toBe(address)
   expect(new Set([first.secret, second.secret, terminal.secret]).size).toBe(3)
   // It is none of those the user connected.
   expect(server.state().agents.map(({ name }) => name)).toEqual(['Claude Code'])
   for (const { secret } of [first, second]) expect(await status(address, secret)).toBe(200)
 
-  await first.end()
-  await first.end()
+  first.end()
+  first.end()
   expect(await Promise.all([first, second, terminal].map(({ secret }) => status(address, secret)))).toEqual([401, 200, 200])
   await server.close()
   for (const file of await readdir(folder)) {
@@ -38,10 +40,10 @@ it('tells the chat apart from the same program in a terminal, and links what it 
   const server = await openTestServer(core)
   const anna = await film.add('image', 'Anna')
   const terminal = await enter(server, (await server.connect('Claude Code')).secret)
-  const chat = await enter(server, server.letIn(NAME, 'message-1').secret)
+  const chat = await enter(server, server.letIn(NAME, 'message-1', noStop).secret)
   await terminal.read('rename_node', { id: anna, name: 'Max' })
   await chat.read('rename_node', { id: anna, name: 'Fox' })
-  const later = await enter(server, server.letIn(NAME, 'message-2').secret)
+  const later = await enter(server, server.letIn(NAME, 'message-2', noStop).secret)
   await later.read('rename_node', { id: anna, name: 'Red fox' })
   // Although these two came right after each other, each belongs to its message.
   expect((await core.activityOf(film.id, 3)).map(({ actor }) => actor)).toEqual([
@@ -60,7 +62,7 @@ it('gives the Agent of the chat no way to the files on this Mac', async () => {
   const server = await openTestServer(core)
   const anna = await film.add('image', 'Anna')
   const terminal = await enter(server, (await server.connect('Claude Code')).secret)
-  const chat = await enter(server, server.letIn(NAME, 'message-1').secret)
+  const chat = await enter(server, server.letIn(NAME, 'message-1', noStop).secret)
   const toolsOf = async ({ client }: typeof chat) => new Map((await client.listTools()).tools.map((tool) => [tool.name, tool]))
   const [all, inChat] = [await toolsOf(terminal), await toolsOf(chat)]
   const FILES = ['add_file', 'export_project', 'import_project']
@@ -78,24 +80,30 @@ it('gives the Agent of the chat no way to the files on this Mac', async () => {
   await terminal.read('add_file', { nodeId: anna, path })
 })
 
-it('says when nothing goes on any more that was asked for with a secret that has ended', async () => {
-  const fake = testGenerator()
-  const core = await openTestCore(undefined, { generator: fake.generator })
+it('is stopped for one message or for all, and the Agent in the terminal notices nothing', async () => {
+  const core = await openTestCore(undefined, { generator: testGenerator().generator })
   const film = await newProject(core)
-  const anna = await film.add('image', 'Anna', 'red coat')
   const server = await openTestServer(core)
-  const access = server.letIn(NAME, 'message-1')
-  const chat = await enter(server, access.secret)
-  let answer!: (price: { credits: number }) => void
-  fake.answers.price = () => new Promise((resolve) => { answer = resolve })
-  void chat.textOf('generate', { id: anna, credits: 100 }).catch(() => {})
-  await vi.waitFor(() => expect(answer).toBeDefined())
-  let isOver = false
-  const over = access.end().then(() => { isOver = true })
-  expect(await status(server.state().address, access.secret)).toBe(401)
-  expect([isOver, core.approvals()]).toEqual([false, []])
-  answer({ credits: 2 })
-  await over
-  // The one who ended it can now decline this too.
-  expect(core.approvals()).toMatchObject([{ agent: NAME, message: 'message-1', credits: 2 }])
+  const stopped: string[] = []
+  const agents = await Promise.all(['message-1', 'message-2', 'message-3'].map(async (message) =>
+    enter(server, server.letIn(NAME, message, async () => { stopped.push(message) }).secret)))
+  const [first, second] = agents as [typeof agents[0], typeof agents[0]]
+  const terminal = await enter(server, (await server.connect('Claude Code')).secret)
+  for (const [index, agent] of [...agents, terminal].entries()) {
+    const id = await film.add('image', `Node ${index}`, 'red coat')
+    await agent.read('generate', { id, credits: 100 })
+  }
+  const waiting = () => core.approvals().map(({ message }) => message)
+  expect(waiting()).toEqual(['message-1', 'message-2', 'message-3', null])
+
+  await core.stopAgent(NAME, 'message-1')
+  expect(waiting()).toEqual(['message-2', 'message-3', null])
+  expect(await first.refused('list_projects')).toContain('The user stopped you in HiggsFlow')
+  await second.read('list_projects')
+
+  // As the strip on the Board does it, which knows only the name.
+  await server.stop(NAME)
+  expect(stopped).toEqual(['message-1', 'message-2', 'message-3'])
+  expect(waiting()).toEqual([null])
+  await terminal.read('list_projects')
 })

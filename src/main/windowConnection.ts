@@ -1,10 +1,10 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import type { Core } from '../core'
+import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
-import type { Actor, Outcome } from '../shared/changes'
+import { ACTIVITY_PAGE, type Actor, type Outcome, type ShownEntry } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN,
-  CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
+  CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES,
+  CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -36,6 +36,14 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
       return { ok: true, snapshot: await (await opening).snapshot() }
     } catch (error) {
       return failure(error)
+    }
+  })
+  ipcMain.handle(CORE_ACTIVITY, async (_event, projectId: string | null, before?: number): Promise<ShownEntry[]> => {
+    try {
+      return (await (await opening).activityOf(projectId, ACTIVITY_PAGE, before)).map(shownEntry)
+    } catch (error) {
+      noteError('The Activity could not be read', error)
+      throw error
     }
   })
   // The button shows it while the user is still working on the Node.

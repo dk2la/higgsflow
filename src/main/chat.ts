@@ -1,11 +1,9 @@
 import type { AgentServer } from '../agents'
 import { listed, named } from '../agents/size'
 import type { Core } from '../core'
-import type { Actor } from '../shared/changes'
-import { endAnswer, type AnswerPart, type ChatMessage, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
+import { endAnswer, nameInChat, type AnswerPart, type ChatMessage, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
 import { outcomeOf } from '../shared/chatActions'
 import { noteError } from '../shared/errorNotes'
-import { PROGRAM_NAMES } from '../shared/programs'
 import { ask, failed, type AgentEvent, type Ending, type Limits, type Running } from './chatRunner'
 import { claudeCode } from './claudeCode'
 import type { Programs } from './programs'
@@ -23,7 +21,7 @@ export interface Chat {
   send(to: { projectId: string; conversationId: string }, text: string, nodes?: SentNode[]): Promise<string | null>
   /** Hands over the newest message once more, if it got no whole answer. Its answer begins anew. Otherwise like `send`. */
   again(conversationId: string): Promise<string | null>
-  /** Ends the Agent's program and then declines what it asked the user for. Done when the program is gone. */
+  /** Ends the Agent's program, and then gives up what it asked for. Done when that is so. */
   stop(conversationId: string): Promise<void>
   /** Ends all that is running, and is done when that is saved. Nothing of it continues later. */
   close(): Promise<void>
@@ -46,7 +44,7 @@ export interface ChatOptions {
   /** Where the programs work. Nothing is ever put there. A file with the same name beside it may hold settings for them. */
   folder: string
   /** Where conversations are kept, and what the Agent works on. */
-  opened: Promise<Pick<Core, 'conversations' | 'onChange' | 'snapshot' | 'approvals' | 'decline'>>
+  opened: Promise<Pick<Core, 'conversations' | 'onChange' | 'snapshot' | 'approvals' | 'stopAgent'>>
   /** Lets the Agent in. */
   agents: Promise<Pick<AgentServer, 'letIn' | 'state'>>
   /** Told a message when it is new or different, a moment later: a program writes dozens of words in a millisecond. */
@@ -84,9 +82,7 @@ function later(ms: number, work: (conversation: Open, message: ChatMessage) => v
   }
 }
 
-const USER: Actor = { kind: 'user' }
-/** So that the Activity tells it apart from the same program in a terminal. */
-const NAME_IN_CHAT = `${PROGRAM_NAMES[claudeCode.id]} (chat)`
+const NAME = nameInChat(claudeCode.id)
 /** Many can be selected at once. The Agent reads the rest from the Board. */
 const MOST_BYTES_OF_NODES = 8000
 
@@ -192,12 +188,11 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
   /** Whether nothing may be started for this conversation. */
   const isOff = ({ gone, stopping }: Open) => closed || gone || stopping
 
-  /** What the Agent asked for in this conversation and the user has not decided yet. */
-  async function declineAsked({ messages }: Open): Promise<void> {
+  /** Gives up what the Agent asked for in this conversation, also what still waits for the user from an earlier message. */
+  async function giveUpAsked({ messages }: Open): Promise<void> {
     const core = await opened
-    for (const { id, message, state } of core.approvals()) {
-      if (state === 'waiting' && messages.some((each) => each.id === message)) core.decline(USER, id, 'The user stopped you before they had answered.')
-    }
+    const waiting = core.approvals().map(({ message }) => message)
+    await Promise.all(messages.flatMap(({ id }, index) => (index === messages.length - 1 || waiting.includes(id) ? core.stopAgent(NAME, id) : [])))
   }
 
   /** Starts the program for this message, and lets it in for as long as it runs. */
@@ -206,7 +201,7 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     if (isOff(conversation)) return { state: 'stopped' }
     const { problem } = server.state()
     if (problem) return failed(`The Agent cannot reach the board. ${problem} You can do that under “Connect an agent”. Then send your message again.`)
-    const access = server.letIn(NAME_IN_CHAT, message.id)
+    const access = server.letIn(NAME, message.id, () => stop(conversation))
     let { session } = conversation
     conversation.running = ask(claudeCode, programs, folder, { text, session, access }, (event) => {
       if (event.type === 'started') ({ session, notes: message.notes } = event)
@@ -220,13 +215,19 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     changed(conversation, message)
     const ending = await conversation.running.over
     conversation.running = null
-    // The process is gone. What it asked for just before may still be under way, for example until the price is known.
-    const isOver = access.end()
-    if (ending.state === 'stopped') {
-      await declineAsked(conversation)
-      void isOver.then(() => declineAsked(conversation))
-    }
+    access.end()
+    // The process is gone, but what it asked for just before may still be under way, for example until the price is known.
+    if (ending.state === 'stopped') await giveUpAsked(conversation)
     return ending
+  }
+
+  async function stop(conversation: Open): Promise<void> {
+    if (!conversation.work) return
+    // The program may not have been started yet.
+    conversation.stopping = true
+    await conversation.running?.stop()
+    await conversation.work
+    conversation.stopping = false
   }
 
   return {
@@ -244,12 +245,7 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     },
     async stop(id) {
       const conversation = conversations.get(id)
-      if (!conversation?.work) return
-      // The program may not have been started yet.
-      conversation.stopping = true
-      await conversation.running?.stop()
-      await conversation.work
-      conversation.stopping = false
+      if (conversation) await stop(conversation)
     },
     async close() {
       closed = true

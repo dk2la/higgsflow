@@ -4,7 +4,7 @@ import { tooLong } from '../shared/board'
 import { isSameActor, type Actor, type Change, type Rows, type Table } from '../shared/changes'
 import { reaches, takesMany } from '../shared/ports'
 import { existing } from './actions/board'
-import { findEntry, giveUp, isLeftByUndo, markRedone, markUndone, toRedo, toUndo, type ActivityEntry } from './activity'
+import { findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, toRedo, toUndo, type ActivityEntry } from './activity'
 import { Refusal } from './refusal'
 import type { RowChange, RowStore } from './rows'
 import { transact, type Surroundings } from './save'
@@ -124,8 +124,6 @@ const redo = (surroundings: Surroundings, actor: Actor, find: Find) =>
     }
   })
 
-const reversed = (changes: RowChange[]) => changes.map(({ table, id, before, after }) => ({ table, id, before: after, after: before }) as RowChange)
-
 /**
  * Writes the rows from `before` to `after`. Everything that can be undone is undone in order, so they are normally as the
  * entry left them. If something undo passes over has changed them since, or needs them, nothing is done. Runs stay as they are.
@@ -140,7 +138,9 @@ async function turn(rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry,
       ? `Undoing "${summary}" would damage a later change, so nothing was done. Undo again to take back the change before it.`
       : `Redoing "${summary}" would damage a later change, so nothing was done. Redo again to bring back the change after it.`, entry)
   }
-  return { nodeIds: projectId === null ? [] : await nodesOf(rows, changes) }
+  const nodeIds: string[] = []
+  for (const id of nodesOf(changes)) if (await rows.get('nodes', id)) nodeIds.push(id)
+  return { nodeIds }
 }
 
 /** False when a row is not as it was left. */
@@ -196,21 +196,4 @@ async function isWhole(rows: RowStore, projectId: string, changes: RowChange[], 
     if (table === 'attachedAssets' && after) return isAlone(after.nodeId, after.port)
     return true
   })
-}
-
-/** The Nodes that were written, or else those whose Ports or Results were. Only those still on the Board. */
-async function nodesOf(rows: RowStore, changes: RowChange[]): Promise<string[]> {
-  const written = changes.flatMap(({ table, id }) => (table === 'nodes' ? [id] : []))
-  const around = changes.flatMap(({ table, before, after }) => {
-    const row = (after ?? before)!
-    if (table === 'links') return [(row as Rows['links']).to]
-    return table === 'attachedAssets' || table === 'results' ? [(row as Rows['results' | 'attachedAssets']).nodeId] : []
-  })
-  const there = async (ids: string[]) => {
-    const found: string[] = []
-    for (const id of new Set(ids)) if (await rows.get('nodes', id)) found.push(id)
-    return found
-  }
-  const nodes = await there(written)
-  return nodes.length ? nodes : there(around)
 }

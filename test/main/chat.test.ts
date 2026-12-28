@@ -255,18 +255,39 @@ it('declines what the Agent asked the user for when it is stopped, but not befor
   expect([wasRunning, waiting(), await state()]).toEqual([[false], [ofSong], 'stopped'])
   expect(fake.sent).toEqual([])
 
-  // What it asked for just before is only known a little later. The user is not asked about that either.
+  // What it asked for just before is given up too, and the user is not asked about it a little later.
   let answer!: (price: { credits: number }) => void
   fake.answers.price = () => new Promise((resolve) => { answer = resolve })
   await asksFor(anna)
-  const asked = vi.fn()
   await send('film', 'Generate Anna after all', film.id)
   await expect.poll(() => typeof answer).toBe('function')
   await stop('film')
-  core.onApprovals((open) => asked(open.length))
   answer({ credits: 2 })
-  await expect.poll(() => asked.mock.calls).toEqual([[2], [1]])
+  await core.snapshot()
   expect(waiting()).toEqual([ofSong])
+})
+
+it('ends every conversation when the user stops the Agent where it stands on the Board', async () => {
+  const { core, film, anna } = await filmWithAnna()
+  const server = await openTestServer(core)
+  const { claude, send, stateOf } = await newChat(undefined, { core, agents: server })
+  await claude.plays(BEGINS, { uses: 'generate', input: { id: anna, credits: ENOUGH } }, ENDS)
+  await send('ended', 'Generate Anna', film.id)
+  await expect.poll(() => stateOf('ended')).toBe('done')
+  await claude.plays(BEGINS, { waitFor: 'never' })
+  await send('film', 'A long story', film.id)
+  await send('song', 'A melody', film.id)
+  await expect.poll(async () => (await claude.starts()).length).toBe(3)
+  expect(core.approvals()).toHaveLength(1)
+  await server.stop('Claude Code (chat)')
+  expect(await Promise.all(['ended', 'film', 'song'].map(stateOf))).toEqual(['done', 'stopped', 'stopped'])
+  expect((await claude.starts()).filter(({ pid }) => isRunning(pid))).toEqual([])
+  expect(core.approvals()).toEqual([])
+  // The next message is a new beginning.
+  await claude.plays(BEGINS, { uses: 'rename_node', input: { id: anna, name: 'Fox' } }, ENDS)
+  await send('film', 'Call her Fox', film.id)
+  await expect.poll(() => stateOf('film')).toBe('done')
+  expect((await film.node(anna)).name).toBe('Fox')
 })
 
 it('passes over lines it does not know, and shows an answer that was not sent in pieces', async () => {

@@ -84,6 +84,16 @@ h2, p { margin: 0; }
 .empty { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 6px; text-align: center; color: var(--muted); pointer-events: none; }
 .empty h2 { font-size: 15px; font-weight: 550; color: var(--text); }
 
+/* Agents at work */
+.at-work { position: absolute; z-index: 5; top: 12px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: min(420px, calc(100% - 28px)); margin: 0; padding: 0; list-style: none; }
+.at-work li { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 4px 4px 10px; color: var(--muted); font-size: 12px; }
+.at-work .grow { min-width: 0; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-work b { color: var(--text); font-weight: 550; }
+.at-work .secondary { flex: none; min-height: 24px; padding: 2px 9px; color: var(--text); }
+.at-work .secondary[aria-pressed='true'] { background: rgb(255 255 255 / 12%); border-color: var(--border-strong); }
+/* Beside what Agents ask the user, which is in the middle. */
+body:has(.approval) .at-work { max-width: max(200px, min(420px, calc(50% - 232px))); }
+
 /* What Agents ask the user */
 .approvals { display: flex; flex-direction: column; gap: 8px; }
 .approval { display: flex; flex-direction: column; gap: 8px; width: 420px; padding: 12px; border-color: var(--border-strong); animation: appear 0.15s; }
@@ -234,6 +244,15 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .keys { display: inline-flex; gap: 3px; }
 kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font: 11px/16px -apple-system, system-ui, sans-serif; text-align: center; }
 
+/* Activity */
+.entries .label { padding: 0 8px 4px; color: var(--muted); font-size: 11px; }
+.entries ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.entry { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 8px; border-radius: 7px; text-align: left; overflow-wrap: anywhere; }
+button.entry:hover { background: var(--hover); }
+.entry .what { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.entry small { color: var(--muted); font-size: 11px; }
+.entry.undone .what { color: var(--muted); text-decoration: line-through; }
+
 /* Chat */
 .panel.wide { width: 360px; }
 .panel .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
@@ -301,6 +320,8 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .agents .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
 .agents .model-line { padding: 0 2px 0 8px; }
 .agents .model-line .grow { color: var(--text); }
+.agents .model-line + .model-line { margin-top: 4px; }
+.agents .model-line .secondary { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
 .agents .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
 .agents .line .label { padding: 0; }
 .agents .tabs { padding-left: 8px; }
