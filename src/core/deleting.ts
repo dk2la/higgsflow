@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
 import type { Staging } from './actions/action'
 import { existing } from './actions/board'
 import type { Files } from './files'
@@ -49,7 +50,7 @@ export async function prepareDeletion(
     const reason = halfDeleted.get(projectId)
     if (reason) return reason
     await write((_, sql) => takeBack(sql, files, { id, projectId, folder, file }))
-      .catch((error: unknown) => console.error('The export of a Project that was not deleted is still in its folder', error))
+      .catch((error: unknown) => noteError('The export of a Project that was not deleted is still in its folder', error))
     return undefined
   }
   try {

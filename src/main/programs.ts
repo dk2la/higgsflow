@@ -3,6 +3,7 @@ import { access, constants, open, readFile, rename, stat, writeFile } from 'node
 import { homedir, userInfo } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
+import { noteError } from '../shared/errorNotes'
 import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramId, type ProgramPlace } from '../shared/programs'
 import { askShell } from './shellFolders'
 
@@ -137,7 +138,7 @@ async function readChosen(remembered: string): Promise<Chosen> {
       return typeof place === 'string' && isAbsolute(place) ? [[id, place]] : []
     }))
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('The places chosen for programs could not be read', error)
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') noteError('The places chosen for programs could not be read', error)
     return {}
   }
 }

@@ -1,6 +1,6 @@
-import { label } from './board'
 import type { Rows } from './changes'
 import { sumOfCredits } from './credits'
+import { label } from './params'
 import { isLinkedParam } from './ports'
 
 type Run = Rows['runs']

@@ -29,6 +29,10 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+/** Hands over a note about an error in the window. */
+export const ERRORS_KEEP = 'errors:keep'
+/** Shows the file with the notes about errors in Finder. */
+export const ERRORS_SHOW = 'errors:show'
 export const CHAT_MESSAGES = 'chat:messages'
 export const CHAT_SEND = 'chat:send'
 /** Sends the newest message once more, after it failed. */

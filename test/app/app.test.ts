@@ -884,6 +884,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
+  expect(await readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8')).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
   await app.close()
   await launch()
 }, 90_000)

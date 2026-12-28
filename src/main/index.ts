@@ -2,14 +2,17 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
+import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
+import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { setMenu } from './menu'
 import { isOnlyCopy } from './onlyCopy'
 import { connectOpenedFiles, importOpened, takeOpened } from './openedFiles'
 import { connectPreviews } from './previews'
@@ -26,6 +29,7 @@ if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited
 
 /** Not thrown: Electron would show the error in a dialog. */
 function refuseToStart(reason: string): never {
+  // oxlint-disable-next-line no-console -- only tests get here, and nothing of the user's may be touched
   console.error(reason)
   process.exit(1)
 }
@@ -114,12 +118,13 @@ function bringForward(): void {
 function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
   app.on('will-quit', async (event) => {
     event.preventDefault()
-    for (const each of all) await each.close().catch((error: unknown) => console.error('Something was not closed', error))
+    for (const each of all) await each.close().catch((error: unknown) => noteError('Something was not closed', error))
     process.kill(process.pid, 'SIGKILL')
   })
 }
 
-function start(): void {
+function start(showErrorNotes: () => void): void {
+  setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -169,9 +174,9 @@ async function leaveToOpenCopy(): Promise<void> {
   await app.whenReady()
   if (app.requestSingleInstanceLock({ files: takeOpened() })) {
     // It was given to this copy only because the other one cannot be reached.
-    const reason = 'HiggsFlow is open already'
-    if (unseen) console.error(reason)
-    else dialog.showErrorBox(reason, 'Another copy of it is using your Projects. Go on there, or quit that copy first.')
+    // Only the terminal shows this note: the file belongs to the other copy.
+    noteError('HiggsFlow is open already')
+    if (!unseen) dialog.showErrorBox('HiggsFlow is open already', 'Another copy of it is using your Projects. Go on there, or quit that copy first.')
   }
   app.quit()
 }
@@ -180,7 +185,10 @@ async function leaveToOpenCopy(): Promise<void> {
 if (!isOnlyCopy(userData)) void leaveToOpenCopy()
 // Versions up to 0.2.0 have only this lock.
 else if (!app.requestSingleInstanceLock()) app.quit()
-else void app.whenReady().then(start)
+else {
+  const showErrorNotes = connectErrors(unseen)
+  void app.whenReady().then(() => start(showErrorNotes))
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

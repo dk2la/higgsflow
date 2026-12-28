@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { boardShown, FROM_SOURCE, newProfile, openApp, packedApp, PROGRAM, unseenEnv } from '../app/open'
@@ -21,12 +21,16 @@ it('opens the data that was there before the app was packed, in the same folder'
   await before.page.getByLabel('Project name').press('Enter')
   await before.app.close()
 
-  for (const program of [PROGRAM, FROM_SOURCE]) {
+  /** How often the error that this test causes was noted in that folder. */
+  const noted = async () => (await readFile(join(until, 'HiggsFlow errors.txt'), 'utf8').catch(() => '')).split('RangeError').length - 1
+  for (const [index, program] of [PROGRAM, FROM_SOURCE].entries()) {
     const { app, page } = await openApp(profile, errors, { program, env: inHome })
     await boardShown(page)
     expect(await page.getByLabel('Project name').inputValue()).toBe('From before')
     // The letters matter on a disk that tells "HiggsFlow" from "higgsflow".
     expect(await app.evaluate(({ app }) => app.getPath('userData'))).toMatch(/\/home\/Library\/Application Support\/higgsflow$/)
+    await app.evaluate(() => void Promise.reject(new RangeError()))
+    await expect.poll(noted).toBe(index + 1)
     await app.close()
   }
   expect(errors).toEqual([])
