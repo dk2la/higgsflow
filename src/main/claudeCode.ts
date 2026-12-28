@@ -53,7 +53,7 @@ const LINES = z.discriminatedUnion('type', [
   // Comes for each part of an answer when it is complete.
   z.object({ type: z.literal('assistant'), message: z.object({ content: z.array(z.unknown()) }), error: z.string().optional() }),
   z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.unknown()) }) }),
-  z.object({ type: z.literal('result'), is_error: z.boolean(), result: z.string().optional() }),
+  z.object({ type: z.literal('result'), is_error: z.boolean(), result: z.string().optional(), errors: z.array(z.string()).catch([]) }),
   z.object({ type: z.literal('rate_limit_event'), rate_limit_info: z.object({ status: z.string(), resetsAt: z.number().optional() }) }),
 ])
 const toolUse = z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string(), input: z.unknown() })
@@ -74,8 +74,14 @@ function whyFailed(error: string | undefined, words: string, resetsAt: number | 
   return failed(`Claude Code could not answer.${quoted(words)} Send your message again.`)
 }
 
-/** What the lines of one start mean. */
-function reader(): Start['read'] {
+/**
+ * It keeps a session for some weeks only. These words are in version 2.1.358. Whether they come with the result or as an error was
+ * not seen, so both count.
+ */
+const forgets = (words: string): boolean => words.includes('No conversation found with session ID')
+
+/** What the lines of one start mean. `goesOn` says whether it was asked to go on with a session. */
+function reader(goesOn: boolean): Start['read'] {
   let error: string | undefined
   let resetsAt: number | null | undefined
   let wroteAny = false
@@ -122,7 +128,10 @@ function reader(): Start['read'] {
       return among(line.message.content, toolResult).map(({ tool_use_id: id, is_error: failed = false }) => ({ type: 'action ended', id, failed }))
     }
     // Its `subtype` says "success" even then.
-    if (line.is_error) return [whyFailed(error, line.result ?? '', resetsAt)]
+    if (line.is_error) {
+      const words = [line.result, ...line.errors].filter(Boolean).join('\n')
+      return [goesOn && forgets(words) ? { state: 'forgotten' } : whyFailed(error, words, resetsAt)]
+    }
     return [...(!wroteAny && line.result ? write(line.result) : []), { state: 'done' }]
   }
 }
@@ -133,6 +142,7 @@ export const claudeCode: AgentProgram = {
     args: [...OPTIONS, '--system-prompt', INSTRUCTION, ...(session ? ['--resume', session] : [])],
     input: `${JSON.stringify({ type: 'user', message: { role: 'user', content: asMessage(text) }, parent_tool_use_id: null })}\n`,
     env: environment(env),
-    read: reader(),
+    read: reader(session !== null),
+    readErrors: (errors) => (session !== null && forgets(errors) ? { state: 'forgotten' } : undefined),
   }),
 }

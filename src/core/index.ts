@@ -7,6 +7,7 @@ import { StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
 import { readActivity, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
+import { conversationsIn, type Conversations } from './conversations'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
@@ -27,6 +28,7 @@ export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
+export type { Conversations } from './conversations'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
@@ -85,6 +87,8 @@ export interface Core {
   /** Brings back this step and never another one, if it is the one that was undone last. */
   redoStep(actor: Actor, step: number): Promise<Outcome>
   snapshot(): Promise<Snapshot>
+  /** What was said in the chat. Not for Agents. */
+  conversations: Conversations
   /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
   fileOf(resultId: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
@@ -369,6 +373,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
     redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
+    conversations: conversationsIn(staging),
     async fileOf(resultId) {
       const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(
         'SELECT folder, file FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],

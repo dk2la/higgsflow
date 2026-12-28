@@ -26,9 +26,10 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+export const CHAT_CONVERSATIONS = 'chat:conversations'
 export const CHAT_MESSAGES = 'chat:messages'
 export const CHAT_SEND = 'chat:send'
-/** Sends the newest message once more, after it failed. */
+/** Sends the newest message once more, if it got no whole answer. */
 export const CHAT_AGAIN = 'chat:again'
 export const CHAT_STOP = 'chat:stop'
 /** Tells the window a message that is new or different. */
