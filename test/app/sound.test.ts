@@ -29,9 +29,9 @@ async function sound(name: string): Promise<string> {
   await copyFile(media('steps.m4a'), join(profile, name))
   return join(profile, name)
 }
-/** Two seconds of a hum as a WAV file. `says` is how many bytes follow, as its beginning has it. */
-function wave(says?: number): Buffer {
-  const samples = Buffer.from(Array.from({ length: 16_000 }, (_, at) => 128 + Math.round(100 * Math.sin(at / 4))))
+/** A hum as a WAV file. `says` is how many bytes follow, as its beginning has it. */
+function wave({ seconds = 2, says }: { seconds?: number; says?: number } = {}): Buffer {
+  const samples = Buffer.alloc(seconds * 8000, Buffer.from(Array.from({ length: 8000 }, (_, at) => 128 + Math.round(100 * Math.sin(at / 4)))))
   const start = Buffer.alloc(44)
   start.write('RIFF')
   start.writeUInt32LE(says ?? 36 + samples.length, 4)
@@ -144,12 +144,24 @@ it('refuses a damaged sound on the Node, also one that still plays', async () =>
   }
   expect(await card('Other').locator('.result').count()).toBe(1)
   // One that was written while it was recorded does not say how long it is, and is fine.
-  for (const [name, content] of Object.entries({ 'Whole.wav': wave(), 'Recorded.wav': wave(0xffff_ffff) })) {
+  for (const [name, content] of Object.entries({ 'Whole.wav': wave(), 'Recorded.wav': wave({ says: 0xffff_ffff }) })) {
     await writeFile(join(profile, name), content)
     await choose('Other', join(profile, name))
     await result('Other', name).getByText('0:02').waitFor()
   }
   expect(await card('Other').getByRole('alert').count()).toBe(0)
+})
+
+it('shows only the length of a very long sound', async () => {
+  await writeFile(join(profile, 'Long.wav'), wave({ seconds: 601 }))
+  await choose('Voice', join(profile, 'Long.wav'))
+  const long = result('Voice', 'Long.wav')
+  await long.getByText('10:01').waitFor()
+  expect(await long.locator('.shape i').evaluateAll((bars) => new Set(bars.map((bar) => bar.getBoundingClientRect().height)).size)).toBe(1)
+  await long.getByTitle('Play').click()
+  await long.getByText(/0:0\d \/ 10:01/).waitFor()
+  await long.getByTitle('Move to Trash').click()
+  await long.waitFor({ state: 'detached' })
 })
 
 it('plays a sound on its Node, and only one thing at a time, sounds and videos together', async () => {

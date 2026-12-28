@@ -37,7 +37,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
-- **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
+- **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
+- **Use any picture, video or sound without a link:** press **+** beside an input such as "first frame", or drag a result or a
   file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
