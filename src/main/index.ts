@@ -133,7 +133,9 @@ function start(showErrorNotes: () => void): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
-    generator: fakeGenerator,
+    voices: higgsfield.listVoices,
+    // Prices and what is left are real already. What is made is not, and spends nothing.
+    generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
     pictures: windowPictures,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
@@ -144,7 +146,7 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
-  connectHiggsfield(higgsfield)
+  connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
   serveMedia(data.opened)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)

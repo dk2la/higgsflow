@@ -22,7 +22,7 @@ export const linkNodes = (from: string, to: string, port: string): Promise<boole
 /** The Port of a Node that does not exist yet. `undefined` also when its Model is not described yet. */
 function portOfNew(kind: Kind, from: Kind): Port | undefined {
   const modelId = kind === 'text' ? null : favouriteModel(kind, listedModels(), useCopy.getState().rows?.modelGroups ?? [])
-  const node: BoardNode = { id: '', kind, name: '', text: '', modelId, settings: {}, variants: 1, x: 0, y: 0 }
+  const node: BoardNode = { id: '', kind, name: '', text: '', modelId, settings: {}, voice: null, variants: 1, x: 0, y: 0 }
   return defaultPort(inputPorts(node, findModel(modelId), []), from)
 }
 

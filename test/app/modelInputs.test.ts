@@ -48,6 +48,7 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   const music = await add('audio', 'Music', 'sonilo_music', 0)
   await fit()
   // Said quietly, because the user has only just begun.
+  await card('Music').getByRole('button', { name: 'Generate · ? credits' }).waitFor()
   await card('Music').getByText('Set "duration" first.').waitFor()
   expect(await card('Music').locator('.node.failed').count()).toBe(0)
   await card('Music').getByLabel('Prompt').fill('Quiet piano')

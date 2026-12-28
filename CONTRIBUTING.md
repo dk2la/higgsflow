@@ -186,9 +186,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
-- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
-  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
-  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
+- Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
+  `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
+  `src/main/higgsfield.ts`.
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
+  belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
+  and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
@@ -264,7 +268,8 @@ input is open.
 const cli = await standIn(folder)                          // for higgsfieldCli(cli); cli.folder for HIGGSFLOW_PROGRAMS
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
-await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
+                                                           // waits: true (until the test tells another one)
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind
@@ -279,7 +284,9 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   installed and signed in.
 - **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
-  balances and workspaces it cannot check, so take care of them yourself.
+  balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
+  those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
+  said to each `--cursor`, and with `""` to a call without one.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

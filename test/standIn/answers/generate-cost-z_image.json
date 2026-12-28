@@ -1,0 +1,12 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "z_image",
+    "--prompt",
+    "a red fox"
+  ],
+  "json": {
+    "credits": 0.15
+  }
+}

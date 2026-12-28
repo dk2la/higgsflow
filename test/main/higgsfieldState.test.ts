@@ -15,8 +15,8 @@ async function connected(...limits: number[]) {
   return { cli, programs, higgsfield: higgsfieldCli(programs, ...limits) }
 }
 
-const STUDIO = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Studio Fox', plan: 'team', chosen: true }
-const UNNAMED = { id: '00000000-0000-4000-8000-0000000000a2', name: null, plan: 'free', chosen: false }
+const STUDIO = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Studio Fox', plan: 'team', credits: 1200, chosen: true }
+const UNNAMED = { id: '00000000-0000-4000-8000-0000000000a2', name: null, plan: 'free', credits: 7.5, chosen: false }
 
 it('has no problem when the CLI is signed in and a workspace is chosen', async () => {
   const { cli, higgsfield } = await connected()
@@ -26,7 +26,7 @@ it('has no problem when the CLI is signed in and a workspace is chosen', async (
 
 it('says what is wrong, by the exit code where the words are the same', async () => {
   const { cli, higgsfield } = await connected()
-  const workspace = { id: STUDIO.id, name: STUDIO.name, plan_type: 'team', is_selected: false }
+  const workspace = { id: STUDIO.id, name: STUDIO.name, plan_type: 'team', credits: 1200, is_selected: false }
   for (const [answer, kind, words] of [
     [signedOutElsewhere, 'signed-out', 'higgsfield: request failed (no response received)'],
     [noNetworkElsewhere, 'no-connection', 'request failed (no response received)'],
@@ -137,7 +137,7 @@ it('waits for the user to sign in longer than for an answer, until it is told to
 
 it('has the CLI remember the workspace, and only takes an id that cannot be taken for something else', async () => {
   const { cli, higgsfield } = await connected()
-  const chosen = [{ id: UNNAMED.id, name: null, plan_type: 'free', is_selected: true }]
+  const chosen = [{ id: UNNAMED.id, name: null, plan_type: 'free', credits: 7.5, is_selected: true }]
   await cli.answer('workspace set', { stdout: 'Selected workspace: made-up\n', afterwards: { 'workspace list': { json: chosen } } })
   await higgsfield.chooseWorkspace(UNNAMED.id)
   expect(await higgsfield.state()).toMatchObject({ problem: null, workspaces: [{ ...UNNAMED, chosen: true }] })

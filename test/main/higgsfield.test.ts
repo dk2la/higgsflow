@@ -24,6 +24,30 @@ it('lists the Models a Node can use, and describes one', async () => {
   expect(await cli.calls()).toEqual([['model', 'list', '--json'], ['model', 'get', 'kling3_0', '--json']])
 })
 
+it('lists all voices, page by page, with those the user cloned and without those that are not ready', async () => {
+  const { cli, higgsfield } = await connected()
+  const voices = await higgsfield.listVoices()
+  expect(voices.map(({ name }) => name)).toEqual(['Alder', 'Birch', 'Clover', 'Dahlia', 'Elm', 'Fern', 'Grandma', 'Anna, whispering'])
+  expect(voices[0]).toEqual({ id: '00000000-0000-4000-8000-000000000101', name: 'Alder', type: 'preset', example: null })
+  expect(voices[2]).toMatchObject({ name: 'Clover', example: 'https://example.com/clover.mp3' })
+  expect(voices[6]).toMatchObject({ name: 'Grandma', type: 'element' })
+  expect(await cli.calls()).toEqual([
+    ['voices', 'list', '--size', '100', '--json'], ['voices', 'list', '--size', '100', '--cursor', 'page-2', '--json'],
+  ])
+})
+
+it('takes a list of voices only as a whole, and does not go round in circles', async () => {
+  const { cli, higgsfield } = await connected()
+  const page = (cursor: string | null) => ({ json: { cursor, items: [{ id: 'a', name: 'Alder', voice_type: 'preset', status: 'completed' }] } })
+  await cli.answer('voices list', { pages: { '': page('next'), next: noNetwork } })
+  await expect(higgsfield.listVoices()).rejects.toMatchObject({ exit: 3 })
+  await cli.answer('voices list', { pages: { '': page('next'), next: page('next') } })
+  await expect(higgsfield.listVoices()).rejects.toMatchObject({ exit: 0, message: "Higgsfield’s CLI gave an answer that HiggsFlow does not understand." })
+  // Only an address on the web is one to listen to.
+  await cli.answer('voices list', { json: { cursor: null, items: [{ id: 'a', name: 'Alder', voice_type: 'preset', status: 'completed', preview_url: 'file:///etc/hosts' }] } })
+  expect(await higgsfield.listVoices()).toEqual([{ id: 'a', name: 'Alder', type: 'preset', example: null }])
+})
+
 it('starts it without a shell, and only with an id that cannot be taken for something else', async () => {
   const cli = await standIn(join(await emptyFolder(), 'My programs; $HOME'))
   const higgsfield = higgsfieldCli(cli)

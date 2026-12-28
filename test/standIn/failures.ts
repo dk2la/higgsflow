@@ -13,6 +13,8 @@ export const noNetworkElsewhere: Answer = { exit: 3, stderr: 'Error: request fai
 export const serverBroken: Answer = { exit: 3, stderr: 'Error: Higgsfield API error (HTTP 500). request failed with status 500 Internal Server Error\n' }
 export const noWorkspace: Answer = { exit: 4, stderr: 'Error: No workspace selected.\nHint: Run: higgsfield workspace set <workspace_id>\n' }
 export const workspaceGone: Answer = { exit: 4, stderr: 'Error: Selected workspace was not found or is not available to your account.\nHint: Run: higgsfield workspace set <workspace_id>\n' }
+/** The server checks what the CLI does not know. */
+export const outOfRange: Answer = { exit: 3, stderr: 'Error: duration: Input should be less than or equal to 15\n' }
 export const unknownModel: Answer = { exit: 4, stderr: 'Error: No model with job_type "no_such_model".\n' }
 /** Put together from sentences in the program. Nobody has seen it, and the exit code is a guess. */
 export const versionTooOld: Answer = {

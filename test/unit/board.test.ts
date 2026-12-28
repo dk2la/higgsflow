@@ -6,7 +6,7 @@ import type { Board, BoardNode, Kind, Link, Model, Result } from '../../src/shar
 
 const model = (id: string): Model => SAMPLE_MODELS.find((candidate) => candidate.id === id)!
 const node = (id: string, kind: Kind, more: Partial<BoardNode> = {}): BoardNode => ({
-  id, kind, name: id, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0, ...more,
+  id, kind, name: id, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0, ...more,
 })
 const link = (from: string, to: string, port: string): Link => ({ id: `${from}-${to}-${port}`, from, to, port })
 const result = (id: string, nodeId: string, more: Partial<Result> = {}): Result => ({
@@ -106,6 +106,21 @@ describe('running a node', () => {
   it("reports the model's own rules", () => {
     const fast = { ...scene, settings: { mode: 'fast', resolution: '1080p' } }
     expect(problems(board({ nodes: [fast] }), fast, model('seedance_2_0'))).toEqual(["Mode 'fast' supports only 480p and 720p."])
+  })
+
+  it('sends a setting of the Node only where the Model has one, so that nobody can put the place of a file into the rest', () => {
+    const modal: Model = {
+      id: 'modal', name: 'Modal', kind: 'image', rules: [],
+      params: [
+        { name: 'quality', type: 'string', default: 'low', required: false },
+        { name: 'mask', type: 'object|null', default: null, required: false },
+        { name: 'medias', type: 'array', default: null, required: false },
+        { name: 'start_image', type: 'object|null', default: null, required: false },
+      ],
+    }
+    // As it could be in a Project that somebody else exported.
+    const settings = { quality: 'high', mask: '/Users/anna/secret.png', medias: '/Users/anna/secret.png', start_image: '/Users/anna/secret.png' }
+    expect(runParams(board({}), node('a', 'image', { settings }), modal)).toEqual({ quality: 'high', mask: null, medias: null, start_image: null })
   })
 
   it('picks the mode that fits the links, unless the user set one', () => {
