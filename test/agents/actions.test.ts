@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import { newProject, pictureFile, USER } from '../core/helper'
+import { chat, entryOf, undoPart } from '../core/undoing'
 import { enter, openTestServer, sharedCore, startIn } from './helper'
 
 const shared = sharedCore()
@@ -114,6 +115,19 @@ it('undoes and redoes the step it names, and nothing the user did since', async 
   expect(refusal).toMatch(/^Only the newest change can be undone, and step \d+ is not\. That is step \d+ by the user: "change the text of Style"\.$/)
   expect((await film.node(id)).text).toBe('my own words')
   expect(await agent.refused('redo', { step: step!.id })).toBe(`Step ${step!.id} is not undone.`)
+})
+
+it('says where a step that reached several Projects stays, because something else was done there since', async () => {
+  const core = shared()
+  const { film, agent } = await startIn(core, 'Several')
+  const song = await newProject(core, 'Several more')
+  const [style, chorus] = [await film.add('text', 'Style'), await song.add('text', 'Chorus')]
+  for (const id of [style, chorus]) await entryOf(core, 'write_text', { id, text: 'slow' }, chat('several'))
+  await undoPart(core, { message: 'several' })
+  const [takenBack] = await core.activityOf(film.id, 1)
+  await song.act('rename_node', { id: chorus, name: 'Verse' })
+  expect(await agent.read('undo', { step: takenBack!.id })).toEqual({ done: true, changedNodes: [style], staysIn: [song.id] })
+  expect([(await film.node(style)).text, (await song.node(chorus)).text]).toEqual(['slow', ''])
 })
 
 it('answers briefly however long a name is', async () => {
