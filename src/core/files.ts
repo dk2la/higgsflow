@@ -5,14 +5,16 @@ import { basename, dirname, extname, isAbsolute, join, parse, sep } from 'node:p
 import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
-import { MEDIA_TYPES } from '../shared/media'
+import { endingOf, MEDIA_TYPES } from '../shared/media'
 import { alike, nameAmongParts } from '../shared/parts'
 import type { MediaKind } from '../shared/types'
 import { needRoom } from './diskSpace'
 import { download, WrongFile, type Fetch } from './download'
 import type { NamedFile } from './generator'
+import { stageModel, type Fetched } from './made3d'
 import { partsOf } from './parts3d'
 import { diskIsFull, Refusal } from './refusal'
+import { isWholeVideo } from './wholeVideo'
 
 /**
  * The media of all Projects: a folder for each in the HiggsFlow folder, which the user can open without the app.
@@ -36,6 +38,11 @@ export interface Staged {
 type Named = Pick<Rows['results'], 'kind' | 'name'>
 /** Where the files of a Result are, as it is saved in the Result. */
 export type Placed = { file: string } & Pick<Rows['results'], 'parts'>
+/** A staged file that belongs together with others, and what they call it. */
+export interface Piece {
+  path: string
+  name: string
+}
 /** A file to write, under a name that has been checked. It may be in folders. */
 interface Content {
   name: string
@@ -50,6 +57,7 @@ const UNFINISHED = '.unfinished'
  * database, which forgets when a backup is restored.
  */
 const TRASHED = '.trashed-folders'
+const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
 const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
@@ -68,7 +76,7 @@ const isPlainName = (name: string): boolean =>
 /** Not one that Finder takes for a program. FBX models keep their pictures in "Robot.fbm". */
 const isFolderName = (name: string): boolean => isPlainName(name) && !/\.(?!fbm$)[a-z]+$/i.test(name)
 /** Of a file among several that belong together, which came with its name. */
-const isPartName = (name: string): boolean => isPlainName(name) && MEDIA_EXTENSIONS.has(extname(name).slice(1).toLowerCase())
+export const isPartName = (name: string): boolean => isPlainName(name) && MEDIA_EXTENSIONS.has(extname(name).slice(1).toLowerCase())
 /**
  * Whether the app could have saved a file of a Result there in the Project's folder: directly, or in a folder with others. It
  * leads nowhere else, is not hidden, and is no program.
@@ -123,29 +131,31 @@ export class Files {
   stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
 
   /**
-   * Writes what was generated, from the web or from data URLs. Files that belong together get a folder, where they keep their names,
-   * because they refer to each other by them. Stops when the signal says so. A single file from the web has to be of this kind.
+   * Writes what was generated, from the web or from data URLs. Stops when the signal says so. A file from the web has to be of this
+   * kind, and a video has to be whole. One that this Mac cannot play is kept as well, because it is paid for: the window says so. Only
+   * 3D models can have several files. `fetched` has what is already there of them.
    */
-  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal): Promise<Staged> {
-    if (typeof src === 'string') return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
-    const inside = namesInside(src.map(({ name }) => name))
-    const read = async (each: string) => (each.startsWith('data:') ? (await fetch(each)).body! : this.#fromWeb(each, signal))
-    const content = src.map(({ src }, index) => ({ name: inside[index]!, read: () => read(src) }))
-    const [first, ...others] = content
-    if (!first) throw new Error('A Result needs a file')
-    if (!others.length) return this.#stage(await first.read(), extname(first.name).slice(1).toLowerCase())
-    return { ...(await this.stageFolder(content, signal)), inside }
+  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal, fetched: Fetched): Promise<Staged> {
+    if (typeof src !== 'string') return stageModel(this, src, fetched, signal)
+    return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
   }
+
+  /** Writes a file from the web, or from a data URL, whatever it is. */
+  stageFrom = async (src: string, signal: AbortSignal): Promise<Staged> =>
+    this.#stage(src.startsWith('data:') ? (await fetch(src)).body! : this.#fromWeb(src, signal), '')
 
   #fromWeb = (address: string, signal: AbortSignal) => download(this.#web.fetch, address, signal, this.needRoomFor)
 
   async #stageFromWeb(address: string, kind: MediaKind, signal: AbortSignal): Promise<Staged> {
-    const staged = await this.#stage(this.#fromWeb(address, signal), '')
+    const staged = await this.stageFrom(address, signal)
     // By what it is: the address and the server may call it something else.
-    const found = await beginningOf(staged.path).catch(() => undefined)
-    if (found?.kind === kind) return { ...staged, extension: found.extension }
+    const found = await (kind === 'video' ? videoIn(staged.path) : beginningOf(staged.path)).catch(() => undefined)
+    if (found?.kind === kind && !found.isCut) return { ...staged, extension: found.extension }
+    const extension = kind === 'audio' && (await otherSound(staged.path, found?.extension).catch(() => null))
+    if (extension) return { ...staged, extension }
     await this.discard([staged])
-    throw new WrongFile(`What Higgsfield handed out is ${kind === 'image' ? 'no picture' : `not of the kind "${kind}"`} this app can open.`)
+    if (found?.kind === kind) throw new WrongFile(`The ${CALLED[kind]} Higgsfield handed out is not whole.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${CALLED[kind]} this app can open.`)
   }
 
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
@@ -167,15 +177,36 @@ export class Files {
     return this.#root
   }
 
-  /** Writes files into one folder. Stops when the signal says so. */
-  async stageFolder(content: Content[], signal: AbortSignal): Promise<Staged> {
+  /**
+   * Writes files into one folder. Stops when the signal says so. With `flush` they are on the disk afterwards, whatever happens then,
+   * which takes a moment for each.
+   */
+  async stageFolder(content: Content[], signal: AbortSignal, flush = false): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension: '' }
     try {
       await mkdir(staged.path, { recursive: true })
       for (const { name, read } of content) {
         const path = join(staged.path, name)
         await mkdir(dirname(path), { recursive: true })
-        await pipeline(await read(), createWriteStream(path, { flags: 'wx' }), { signal })
+        await pipeline(await read(), createWriteStream(path, { flags: 'wx', flush }), { signal })
+      }
+      return staged
+    } catch (error) {
+      await this.discard([staged])
+      throw notWritten(error)
+    }
+  }
+
+  /** Makes staged files into what one Result has: a folder with all of them, or the file itself if there is only one. Moves them. */
+  async gather(pieces: Piece[]): Promise<Staged> {
+    const path = join(this.#root, UNFINISHED, crypto.randomUUID())
+    const [first, ...others] = pieces
+    const staged = others.length ? { path, extension: '', inside: pieces.map(({ name }) => name) } : { path, extension: endingOf(first!.name) }
+    try {
+      for (const { path: from, name } of pieces) {
+        const to = others.length ? join(path, name) : path
+        await mkdir(dirname(to), { recursive: true })
+        await rename(from, to)
       }
       return staged
     } catch (error) {
@@ -394,7 +425,7 @@ const folderName = (name: string): string => safeName(name).replace(/\.(?=[a-z]+
  * What files that belong together are called in their folder. They refer to each other by name, so only a name that cannot be
  * kept is changed. None is left out, because the Result was paid for.
  */
-function namesInside(names: string[]): string[] {
+export function namesInside(names: string[]): string[] {
   const used = new Set<string>()
   return names.map((name) => {
     const segments = name.split(/[/\\]/)
@@ -480,6 +511,18 @@ export async function hashOf(path: string): Promise<string> {
 /** The same for what is staged. Of several files it is the first. */
 export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
 
+/**
+ * The ending for what was handed out as a sound and does not begin like one, or `null` if it is none. The containers of videos
+ * can hold only a sound. Bare samples, which some Models offer, do not say what they are: nobody can play them without knowing
+ * that, but they are paid for. Only a text, such as a page that says no, and a file of another kind are no sound.
+ */
+async function otherSound(path: string, extension: string | undefined): Promise<string | null> {
+  if (extension === 'mp4' || extension === 'mov') return 'm4a'
+  if (extension) return extension === 'webm' ? 'bin' : null
+  const { start } = await startOf(path)
+  return start.some((byte) => byte < 9) ? 'bin' : null
+}
+
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)
@@ -493,7 +536,14 @@ async function contentOf(path: string): Promise<{ extension: string; kind: Media
   return found
 }
 
-async function beginningOf(path: string): Promise<{ extension: string; kind: MediaKind; isCut?: boolean } | undefined> {
+/** What a file is, going by how it begins. */
+export interface Beginning {
+  extension: string
+  kind: MediaKind
+  isCut?: boolean
+}
+/** `undefined` if it is nothing the app can open, or does not say it. */
+export async function beginningOf(path: string): Promise<Beginning | undefined> {
   const { start, size } = await startOf(path)
   // An STL that is not text says nothing but how many triangles it has, and those make its length.
   if (start.length >= 84 && size === 84 + 50 * start.readUInt32LE(80)) return { extension: 'stl', kind: '3d' }
@@ -504,10 +554,27 @@ async function beginningOf(path: string): Promise<{ extension: string; kind: Med
   return { extension, kind, isCut: extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8)) }
 }
 
+/** Videos that Higgsfield could hand out and nobody has seen from it: any other MP4, and Matroska. The user cannot add them. */
+const OTHER_VIDEOS: [begins: RegExp, extension: string][] = [
+  [/^[^]{4}ftyp(?!hei|he[vi][cxms]|mif|msf|avi|M4[AB])/, 'mp4'],
+  [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}matroska/, 'mkv'],
+]
+
+/** The same for the file of a video that was generated, and whether all of it is there. `undefined` for one that is something else. */
+async function videoIn(path: string): Promise<Awaited<ReturnType<typeof beginningOf>>> {
+  let found = await beginningOf(path)
+  if (!found) {
+    const text = (await startOf(path)).start.toString('latin1')
+    const other = OTHER_VIDEOS.find(([begins]) => begins.test(text))
+    if (other) found = { extension: other[1], kind: 'video' }
+  }
+  return found?.kind === 'video' ? { ...found, isCut: !(await isWholeVideo(path, found.extension)) } : found
+}
+
 /** Enough to get past the remarks some programs begin a file with. */
 const START = 4096
 
-async function startOf(path: string): Promise<{ start: Buffer; size: number }> {
+export async function startOf(path: string): Promise<{ start: Buffer; size: number }> {
   // Anything else, such as a pipe, might never end.
   if (!isAbsolute(path) || !(await stat(path)).isFile()) throw new Error('Not a file')
   const file = await open(path)

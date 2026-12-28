@@ -1,0 +1,12 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "tripo_3d",
+    "--prompt",
+    "a robot"
+  ],
+  "json": {
+    "credits": 5
+  }
+}

@@ -16,7 +16,7 @@ export interface Port {
  */
 const LINKED_PARAMS: ReadonlyMap<string, Omit<Port, 'id'>> = new Map(Object.entries({
   prompt: { label: 'prompt', kind: 'text', many: true },
-  dialogue: { label: 'dialogue', kind: 'text', many: true },
+  dialogue: { label: 'prompt', kind: 'text', many: true },
   image_references: { label: 'image references', kind: 'image', many: true },
   character_images: { label: 'character images', kind: 'image', many: true },
   start_image: { label: 'first frame', kind: 'image', many: false },
@@ -30,6 +30,12 @@ const LINKED_PARAMS: ReadonlyMap<string, Omit<Port, 'id'>> = new Map(Object.entr
 } satisfies Record<string, Omit<Port, 'id'>>))
 
 const TEXT_PORT: Port = { id: 'text', label: 'text', kind: 'text', many: true }
+
+/**
+ * The Port that fills this parameter. The text of a Node is one Port, whether its Model wants it as a prompt or as a dialogue, so
+ * that a linked text is still spoken when the Model changes.
+ */
+export const portOfParam = (name: string): string => (LINKED_PARAMS.get(name)?.kind === 'text' ? 'prompt' : name)
 
 /** Whether a Port of this name takes several Links or Assets, on whichever Model. */
 export const takesMany = (port: string): boolean => LINKED_PARAMS.get(port)?.many ?? true
@@ -53,7 +59,8 @@ export const EMPTY_PORTS: Readonly<Record<string, null | []>> = Object.fromEntri
 /** The Ports a Model gives every Node. */
 export const modelPorts = (model: Model): Port[] => {
   const names = new Set(model.params.map((param) => param.name))
-  return [...LINKED_PARAMS].flatMap(([id, port]) => (names.has(id) ? [{ id, ...port }] : []))
+  const ports = [...LINKED_PARAMS].flatMap(([name, port]) => (names.has(name) ? [{ id: portOfParam(name), ...port }] : []))
+  return ports.filter(({ id }, index) => ports.findIndex((port) => port.id === id) === index)
 }
 
 /** The Ports of a Model that take Assets. */

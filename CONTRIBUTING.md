@@ -291,6 +291,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Files are compared by
   the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
+- Practice never goes to Higgsfield. `problems` in `src/shared/board.ts` sees to that for every kind of file in a Port. What takes a
+  Result past the Ports says it with `onlyPractice` from there.
+- What a Result has to be before it is saved is in `#stageFromWeb` in `src/core/files.ts`, and how much room it needs on the disk in
+  `ROOM_FOR_RESULT` in `src/core/generating.ts`, both by kind. The core cannot play a video, so `src/core/wholeVideo.ts` reads
+  where its parts begin and end, without loading them. Only a live WebM that never says how long it is may be cut unnoticed.
 - A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
   rows it writes; only one that creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that
   spends Credits, or says what became of them, `undoable: 'stays'`.
@@ -347,7 +352,7 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   makes a page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
 - `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
-  above, cyan below.
+  above, cyan below. `test/media/zip.ts` puts files into an archive, on request under names that lead elsewhere.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
   real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:

@@ -21,6 +21,10 @@ export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | n
   return running.size ? jobs.filter((job) => running.has(job.runId) && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
 }
 
+/** When the newest Run began that still goes on for a Node. `null` when it is not generating. */
+export const generatingSince = (runs: Run[], nodeId: string): number | null =>
+  runs.findLast((run) => run.nodeId === nodeId && run.state === 'running')?.startedAt ?? null
+
 /** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
 export const waitingResults = (runs: Run[], jobs: Job[], nodeId: string): number | null => jobsGoingOn(runs, jobs, nodeId)?.length ?? null
 
@@ -39,8 +43,8 @@ export function creditsUsed(runs: Run[], jobs: Job[]): number {
   return sumOfCredits(jobs.map(({ runId, sentAt }) => (sentAt === null ? 0 : real.get(runId) ?? 0)))
 }
 
-/** Why, behind a sentence that has no full stop yet. */
-const because = (reason: string | null) => (reason ? `: ${reason}` : '.')
+/** Why, behind a sentence that has no full stop yet. Higgsfield's own words often have none either. */
+const because = (reason: string | null) => (reason ? `: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : '.')
 
 /** One sentence about all Jobs with which the same happened. */
 const aboutAlike = (jobs: Job[], say: (one: Job, count: number) => string): string[] =>

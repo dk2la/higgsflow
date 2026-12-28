@@ -116,7 +116,9 @@ it('asks for a price with the files Higgsfield has only if the Model looks into 
   for (const answer of [unknownFile('Video input'), unknownFile('Asset'), serverBroken]) {
     await cli.answer('generate cost', answer)
     await cli.answer('generate cost gpt_image_2_5', answer)
-    expect(await higgsfield.price(order(references), known(null))).toEqual({ unknown: expect.stringContaining('It may need the files themselves, which HiggsFlow does not send only to ask.') })
+    expect(await higgsfield.price(order(references), known(null))).toEqual({ unknown: expect.stringMatching(/HiggsFlow does not send (yours )?only to ask\./) })
+    // It has them, so that is not the reason.
+    expect(await higgsfield.price(order(references), known(FILES))).toEqual({ unknown: expect.not.stringContaining('HiggsFlow') })
   }
   await cli.answer('generate cost gpt_image_2_5', { ...unknownFile('Video input'), afterwards: { 'generate cost gpt_image_2_5': { json: { credits: 4 } } } })
   const before = (await cli.calls()).length

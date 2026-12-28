@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
+import { onlyPractice } from '../../src/shared/board'
 import { boardOf } from '../../src/shared/boardOf'
 import { accepted, ENOUGH, newDataFolder, openTestCore, USER } from './helper'
 
@@ -19,7 +20,10 @@ it('starts with an example Project that can be used at once', async () => {
   expect(await core.activity()).toEqual([])
 
   const scene = nodes.at(-1)!
-  expect(await core.run(USER, 'generate', { id: scene.id, credits: ENOUGH })).toMatchObject({ ok: false, reason: 'Keep a result in "Max" first.' })
+  expect(await core.run(USER, 'generate', { id: scene.id, credits: ENOUGH })).toMatchObject({
+    ok: false,
+    reason: `Keep a result in "Max" first. ${onlyPractice('Anna')}`,
+  })
 })
 
 it('creates the example only once', async () => {

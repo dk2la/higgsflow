@@ -72,6 +72,8 @@ export interface Result {
   kind: MediaKind
   status: 'new' | 'kept' | 'trashed'
   origin: 'generated' | 'file'
+  /** The Job that brought it, also for a copy of it. None for a file of the user's own. */
+  jobId?: string | null
   name: string
   /** Where its file is in the Project's folder. The window asks for it by the id of the Result. */
   file: string | null

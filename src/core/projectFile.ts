@@ -4,7 +4,6 @@ import { rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { crc32 } from 'node:zlib'
 import type { Transaction } from '@electric-sql/pglite'
 import * as yauzl from 'yauzl'
 import * as yazl from 'yazl'
@@ -17,6 +16,7 @@ import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
 import type { View3d } from '../shared/view3d'
+import { contentOfEntry, isNormalFile } from './archive'
 import { needRoom } from './diskSpace'
 import { folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
 import { wasPractice } from './practice'
@@ -339,33 +339,15 @@ export async function openFileToImport(path: string): Promise<OpenProjectFile> {
   }
 }
 
-const TYPE_OF_FILE = 0o170000
-const NORMAL_FILE = 0o100000
-
 function checkEntry(entry: yauzl.Entry): void {
-  // The upper half has the type of file on the system the archive was made on. Zero is not said.
-  const type = (entry.externalFileAttributes >>> 16) & TYPE_OF_FILE
-  if (type && type !== NORMAL_FILE) throw new Error(`${entry.fileName} is not a normal file`)
+  if (!isNormalFile(entry)) throw new Error(`${entry.fileName} is not a normal file`)
   if (entry.compressionMethod !== 0 || entry.isEncrypted() || entry.compressedSize !== entry.uncompressedSize) {
     throw new Error(`${entry.fileName} is compressed or encrypted`)
   }
 }
 
-async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: string): Promise<AsyncIterable<Uint8Array>> {
-  const content = await archive.openReadStreamPromise(entry).catch((error: unknown) => { throw damaged(path, error) })
-  return (async function* () {
-    let sum = 0
-    try {
-      for await (const chunk of content as AsyncIterable<Buffer>) {
-        sum = crc32(chunk, sum)
-        yield chunk
-      }
-    } catch (error) {
-      throw damaged(path, error)
-    }
-    if (sum !== entry.crc32) throw damaged(path, new Error(`${entry.fileName} has other content than was saved`))
-  })()
-}
+const contentOf = (archive: yauzl.ZipFile, entry: yauzl.Entry, path: string): Promise<AsyncIterable<Uint8Array>> =>
+  contentOfEntry(archive, entry, (cause) => damaged(path, new Error(`${entry.fileName} could not be read`, { cause })))
 
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {

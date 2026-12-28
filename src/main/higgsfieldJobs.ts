@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import type { RecentJob } from '../core'
+import { Refusal, type NamedFile, type RecentJob } from '../core'
+import { endingOf, firstModel, placeOfModel } from '../shared/media'
+import { label } from '../shared/params'
 import type { MediaKind } from '../shared/types'
 import type { CliFailure } from './higgsfield'
 
@@ -79,19 +81,73 @@ export function isRefused({ neverStarted, exit, message }: CliFailure): boolean 
 
 export const REFUSED_CONTENT = 'Higgsfield refused the content. Change the text or the pictures: the same would be refused again.'
 
-/** Sentences of the app for what Higgsfield says in its own way. Nobody has seen these words here: they are in its programs. */
+/** Sentences of the app for what Higgsfield says in its own way. Nobody has seen most of these words here: they are in its programs. */
 const SENTENCES: [says: RegExp, sentence: string][] = [
   [/\(HTTP 402\)|not.enough.credits|credits.exhausted|out.of.credits|upgrade.plan/i, 'You do not have enough credits for it, or your plan does not include it.'],
   [/\(HTTP 429\)|rate limited/i, 'Higgsfield takes no more at the moment. Try again in a few minutes.'],
+  // These two were seen for a price.
+  [/does not support .*cost estimation/i, 'Higgsfield names no price for this model, and without one HiggsFlow does not generate.'],
+  [/^Invalid types: (\w+) should be string, got (number|integer|boolean)/, 'Higgsfield’s CLI cannot pass on "$1" to this model, so it cannot be used. Choose another model.'],
   [/\bnsfw\b|ip_detected|content.policy|moderation/i, REFUSED_CONTENT],
 ]
 
 /** What to tell the user: a sentence of the app if the problem is known, or else what Higgsfield said, without addresses. */
-export const sentenceFor = (words: string): string =>
-  SENTENCES.find(([says]) => says.test(words))?.[1] ?? words.replace(/https?:\/\/[^\s"'<>]+/gi, '…')
+export function sentenceFor(words: string): string {
+  for (const [says, sentence] of SENTENCES) {
+    const found = says.exec(words)
+    if (found) return sentence.replace('$1', label(found[1] ?? ''))
+  }
+  return words.replace(/https?:\/\/[^\s"'<>]+/gi, '…')
+}
 
 /** What `generate get` says about a Job, as far as the app needs it. It has no reason for one that failed. */
-export const cliJob = z.object({ status: z.string(), result_url: z.string().nullish() })
+export const cliJob = z.looseObject({ status: z.string(), result_url: z.string().nullish() })
+
+/** The names of what may hold files that a Job made, and of what holds others: what it was made from, or small pictures for a list. */
+const MADE = /result|output|mesh|texture|model_urls?$|(^|_)files?(_|$)/i
+const NOT_MADE = /^params$|input|reference|^min_|thumbnail/i
+/** What a 3D model can consist of, besides models. */
+const PART = /^(zip|mtl|bin|png|jpe?g|webp|tga|tiff?|exr|hdr|ktx2|dds)$/
+
+/**
+ * The files of a 3D model that a finished Job made. Nobody has seen the answer for one that has several, so every likely form is read. The
+ * one that every Job names comes first, whatever its address looks like. The others have to be files of a kind that belongs to a model.
+ */
+export function filesOf3d({ result_url: address, ...more }: z.infer<typeof cliJob>): NamedFile[] {
+  // By the place alone: what comes after "?" can be another key for the same file.
+  const found = new Map<string, NamedFile>()
+  const add = (src: string) => { const place = src.split('?')[0]!; if (!found.has(place)) found.set(place, { name: nameIn(src), src }) }
+  const look = (value: unknown, isMade: boolean): void => {
+    if (typeof value === 'object' && value !== null) {
+      for (const [name, each] of Object.entries(value)) if (!NOT_MADE.test(name)) look(each, isMade || MADE.test(name))
+    } else if (isMade && typeof value === 'string' && /^https:\/\/\S+$/.test(value)) {
+      const name = nameIn(value)
+      if (placeOfModel(name, false) < Infinity || PART.test(endingOf(name))) add(value)
+    }
+  }
+  if (address) add(address)
+  look(more, false)
+  return [...found.values()]
+}
+
+/** What the last part of an address calls the file. */
+function nameIn(address: string): string {
+  const name = URL.canParse(address) ? new URL(address).pathname.split('/').at(-1)! : ''
+  try {
+    return decodeURIComponent(name) || 'model'
+  } catch {
+    return name
+  }
+}
+
+/** Where the 3D model is that a Job made, as a Model that changes one can take it: the same file that the app shows. */
+export function addressOf3d(job: z.infer<typeof cliJob>): string {
+  const files = job.status === 'completed' ? filesOf3d(job) : []
+  const best = firstModel(files, ({ name }) => placeOfModel(name, false))
+  if (!best || !best.src.startsWith('https://')) throw new Refusal('It gave no address that is safe.')
+  if (endingOf(best.name) === 'zip') throw new Refusal('It has it only in an archive, which no Model takes.')
+  return best.src
+}
 
 /** The ends without a Result. Any other word than these and `completed` means that the Job goes on. */
 export const ENDS = new Map([
