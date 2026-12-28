@@ -262,7 +262,8 @@ function Composer({ projectId, conversationId, last }: { projectId: string; conv
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
         Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. Your
-        messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, pictures too.
+        messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, also
+        pictures, frames of videos and views of 3D models.
       </p>
     </div>
   )

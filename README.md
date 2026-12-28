@@ -76,8 +76,8 @@ The top of the window says when you are signed out or something else is wrong wi
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
-  look at your pictures. What it does appears at once, with its name on the nodes it changes, and you can undo it. Before it spends
-  credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
+  look at your pictures, videos and 3D models. What it does appears at once, with its name on the nodes it changes, and you can
+  undo it. Before it spends credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
 - **Give a project a budget** to let agents generate without asking you each time: "Budget for agents" in `⌘K`, or from a question of
   an agent. What is left stands at the top, where you can change or end it at any time.
 - **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
