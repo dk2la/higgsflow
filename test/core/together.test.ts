@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { accepted, AGENT, newDataFolder, newProject, openTestCore, testGenerator, USER } from './helper'
+import { accepted, AGENT, ENOUGH, newDataFolder, newProject, openTestCore, testGenerator, USER } from './helper'
 
 it('does several Actions as one change with one entry in the Activity', async () => {
   const folder = await newDataFolder()
@@ -37,11 +37,11 @@ it('changes nothing when one of them fails', async () => {
     const outcome = await core.runTogether(USER, asked.map(([action, input]) => ({ action, input })))
     return outcome.ok ? 'accepted' : outcome.reason
   }
-  expect(await together(['generate', { id: anna }], ['delete_nodes', { ids: [anna] }], ['write_text', { id: anna, text: 'x' }])).toBe('This Node no longer exists.')
+  expect(await together(['generate', { id: anna, credits: ENOUGH }], ['delete_nodes', { ids: [anna] }], ['write_text', { id: anna, text: 'x' }])).toBe('This Node no longer exists.')
   expect(await together(['rename_node', { id: anna, name: 'x' }], ['write_text', { id: anna }])).toBe('"text" is missing.')
   expect(await together()).toBe('Give at least one Action.')
   expect([await core.snapshot(), await core.activity()]).toEqual(before)
-  expect(fake.orders()).toEqual([])
+  expect(fake.sent).toEqual([])
 })
 
 it('refuses to change several Projects, or a Project and Model groups, as one', async () => {

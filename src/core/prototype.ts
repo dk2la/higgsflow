@@ -8,6 +8,7 @@ import { EXAMPLE_ID } from './example'
 import { GROUPS } from './firstStart'
 import { rememberModel } from './models'
 import { addToMove } from './oldPictures'
+import { wasPractice } from './practice'
 import type { Entry } from './save'
 import type { RowStore } from './rows'
 import { madeFromWithResultIds } from './sentValues'
@@ -118,7 +119,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     const id = resultIds.of(result.id)
     await rows.insert('results', {
       ...result, ...howItWasMade(madeFrom, resultIds), id, projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
-      file: null, parts: [], position: await rows.nextPosition(),
+      jobId: null, practice: wasPractice(result), file: null, parts: [], position: await rows.nextPosition(),
     })
     if (src !== null) await addToMove(sql, id, src)
   }
