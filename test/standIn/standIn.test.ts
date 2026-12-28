@@ -44,6 +44,17 @@ it('answers other commands differently once one was called, if the test said so'
   expect(await run('model', 'get', 'z_image', '--json')).toMatchObject({ stdout: '"this"\n' })
 })
 
+it('waits with its answer until the test tells one', async () => {
+  const { cli, run } = await started()
+  await cli.answer('generate cost', { waits: true })
+  let ended = false
+  const asked = run('generate', 'cost', 'z_image', '--json').finally(() => { ended = true })
+  await expect.poll(() => cli.calls('generate cost')).toHaveLength(1)
+  expect(ended).toBe(false)
+  await cli.answer('generate cost', { json: { credits: 3 } })
+  expect(JSON.parse((await asked).stdout)).toEqual({ credits: 3 })
+})
+
 it('says so when nobody recorded an answer, and counts the call', async () => {
   const { cli, run } = await started()
   expect(await run('generate', 'create', 'z_image', '--prompt', 'a fox')).toMatchObject({

@@ -35,8 +35,20 @@ same again by asking an Agent, while watching it work.
 
 - Nothing is generated until the user presses Generate. The button shows the credits; there is no
   further confirmation.
+- The credits on the button are what Higgsfield asks for all variants, also while something is still missing on the Node. They follow
+  the Model, the settings, the variants and the text. Text counts once it is saved, half a second after the last letter, and nobody
+  waits for a price to go on typing. Zero, as for what a plan has for free, is shown as "free".
+- While the credits are asked for, the button says "… credits" and not the old number. If Higgsfield names none, it says "? credits",
+  and the Node says why. It asks again by itself when the reason may be gone.
+- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. The few
+  Models that look into a file before they name a price have none for now. A setting that names a file on the Mac is refused.
+- Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
+  are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
-  sent and the Node says so, with the new number or the reason. Credits can be fractions.
+  sent and the Node says so, with the new number or the reason. While a new price is asked for, the number shown before it is the
+  most a Run may take. Credits can be fractions.
+- If more credits are asked than are left, the Node says so before Generate is pressed, and Generate is refused. The app asks for what
+  is left at that moment. Runs started together have to fit into it together. If Higgsfield does not say what is left, it decides.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
@@ -57,8 +69,8 @@ same again by asking an Agent, while watching it work.
   generate again.
 - The Credits a Project used are those of its Jobs. A Job counts from when it began to be sent, whatever becomes of it, because
   Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
-- What was generated without Higgsfield is practice: placeholders with made-up Credits. It stays in its Project, is marked as
-  practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
+- What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, is marked
+  as practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
   Higgsfield makes until pictures are real.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
@@ -306,6 +318,8 @@ same again by asking an Agent, while watching it work.
   signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
 - A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every
   ten seconds while something is wrong. The Models are then read by themselves. Without a problem it looks at most once a minute.
+- Beside it are the Credits left in the chosen workspace, and the place shows those of each workspace. They are as Higgsfield said
+  when the app looked last, which it also does after each Job. While they are not known, no number is shown.
 - Signing in starts the CLI's own sign-in, which opens the browser. The app never sees the password or the token, and drops what the
   CLI prints. It waits ten minutes at most, and the user can cancel.
 - Higgsfield takes the Credits from the workspace the user chose. The CLI remembers it, so it also applies in the terminal, and one
@@ -377,6 +391,9 @@ same again by asking an Agent, while watching it work.
 
 - HiggsFlow is one app for Macs with Apple silicon, which can be moved to any folder. The user's data is not in it, so removing
   the app leaves the Projects and files, and installing it again finds them.
+- It is downloaded from the GitHub Releases as a disk image, whose name and description say that it is for Apple silicon. It is signed
+  with the developer's certificate and notarised by Apple, so the Mac opens it without a warning.
+- It cannot use the camera, the microphone or the place of the Mac, and does not ask for them.
 - The data is in `~/Library/Application Support/higgsflow`, where it was before there was an app to install, and the app started
   from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
 - Finder shows Project files as "HiggsFlow Project" and opens them with the app.

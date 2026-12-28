@@ -1,13 +1,5 @@
-/** PROTOTYPE ONLY: stands in for real generation and prices. Nothing here reaches Higgsfield. */
+/** PROTOTYPE ONLY: stands in for real generation. Nothing here reaches Higgsfield. */
 import type { MediaKind } from './types'
-
-const BASE_CREDITS: Record<MediaKind, number> = { image: 1, video: 2, audio: 0.5, '3d': 8 }
-
-export function fakeCredits(kind: MediaKind, params: Record<string, unknown>): number {
-  const seconds = kind === 'video' && typeof params.duration === 'number' ? params.duration : 1
-  const large = params.resolution === '4k' || params.mode === '4k' ? 3 : params.resolution === '1080p' ? 1.5 : 1
-  return BASE_CREDITS[kind] * seconds * large
-}
 
 export const fakeDelay = (kind: MediaKind): number => (kind === 'image' ? 1200 : 2400)
 

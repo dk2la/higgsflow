@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { HiggsfieldState } from '../../shared/higgsfield'
+import type { Change } from '../../shared/changes'
+import type { HiggsfieldState, Workspace } from '../../shared/higgsfield'
 import { useCopy } from './copy'
 import { readModels, readVoices } from './core'
 
@@ -14,6 +15,10 @@ interface Higgsfield {
 }
 
 export const useHiggsfield = create<Higgsfield>(() => ({ state: null, signingIn: false, refused: null }))
+
+/** The workspace that pays, with what is left in it. `undefined` while nobody knows. */
+export const usePayingWorkspace = (): Workspace | undefined =>
+  useHiggsfield(({ state }) => state?.workspaces.find((workspace) => workspace.chosen))
 
 /** While something is wrong, it is looked at again after this time. */
 const LOOK_AGAIN_MS = 10_000
@@ -56,6 +61,18 @@ export async function checkHiggsfield({ models = false, voices = models }: { mod
   }
 }
 
+/** Several Results of a Run often arrive one after the other. */
+const AFTER_JOBS_MS = 1000
+let afterJobs: ReturnType<typeof setTimeout> | undefined
+
+/** Higgsfield takes the Credits for a Job, or gives them back, so what is left is another number now. */
+function lookAfterJobs({ written }: Change): void {
+  const isTaken = ({ table, row }: Change['written'][number]) => table === 'jobs' && row !== null && row.state !== 'waiting' && row.state !== 'sending'
+  if (!written.some(isTaken)) return
+  clearTimeout(afterJobs)
+  afterJobs = setTimeout(() => void checkHiggsfield(), AFTER_JOBS_MS)
+}
+
 /** The user comes back, perhaps from the browser or the terminal. */
 function lookAfterReturn(): void {
   const { state } = useHiggsfield.getState()
@@ -66,6 +83,7 @@ function lookAfterReturn(): void {
 /** Watches how things stand with Higgsfield, from now on. */
 export function followHiggsfield(): void {
   window.addEventListener('focus', lookAfterReturn)
+  window.higgsflow.onChange(lookAfterJobs)
   void checkHiggsfield({ models: true })
 }
 
