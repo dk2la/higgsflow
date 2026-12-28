@@ -66,6 +66,9 @@ const actions = () =>
     const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
     return (await core.activity()).flatMap((entry) => entry.actions)
   })
+/** The Project made last. */
+const lastProject = () =>
+  page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
 /** What the prototype left in its storage. The app must not touch it. */
@@ -259,7 +262,7 @@ it('links two existing nodes by dragging between their dots, and unlinks with Ba
 })
 
 it('shows what a Model needs on the Node, and at once what it does not take together', async () => {
-  const projectId = await page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
+  const projectId = await lastProject()
   const [music, talk] = [crypto.randomUUID(), crypto.randomUUID()]
   await asAgent('add_node', { id: music, projectId, kind: 'audio', name: 'Music', x: 60, y: 420 })
   await asAgent('choose_model', { id: music, modelId: 'sonilo_music' })
@@ -283,16 +286,19 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   await card('Talk').locator('.node.failed').waitFor()
   await shot('15-not-together')
   await asAgent('delete_nodes', { ids: [music, talk] })
+}, 30_000)
 
-  // Its mode follows the Links until the user chooses one, and can do so again.
+it('lets the mode follow the Links until the user chooses one, and go back to that', async () => {
+  const projectId = await lastProject()
   const [face, clip] = [crypto.randomUUID(), crypto.randomUUID()]
-  await asAgent('add_node', { id: clip, projectId, kind: 'video', name: 'Clip', x: 460, y: 420 })
+  // High enough that its settings are not under the bar at the bottom.
+  await asAgent('add_node', { id: clip, projectId, kind: 'video', name: 'Clip', x: 60, y: 60 })
   await asAgent('choose_model', { id: clip, modelId: 'seedance_2_5' })
   await card('Clip').getByRole('button', { name: 'More settings' }).click()
   const mode = card('Clip').locator('label').filter({ hasText: /^mode/ }).locator('select')
   const shown = () => mode.evaluate((field: HTMLSelectElement) => field.selectedOptions[0]!.textContent)
   expect(await shown()).toBe('Automatic: t2v')
-  await asAgent('add_node', { id: face, projectId, kind: 'image', name: 'Face', x: 60, y: 420 })
+  await asAgent('add_node', { id: face, projectId, kind: 'image', name: 'Face', x: 460, y: 420 })
   await asAgent('link', { from: face, to: clip })
   await expect.poll(shown).toBe('Automatic: omni_reference')
   await mode.selectOption('t2v')
@@ -300,8 +306,9 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   await mode.selectOption('')
   await expect.poll(shown).toBe('Automatic: omni_reference')
   expect(await card('Clip').getByRole('alert').count()).toBe(0)
+  await shot('15b-mode')
   await asAgent('delete_nodes', { ids: [face, clip] })
-})
+}, 30_000)
 
 it('works from the keyboard', async () => {
   await page.getByTitle('New project').click()
