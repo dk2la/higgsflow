@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
@@ -78,15 +78,6 @@ beforeAll(async () => {
   for (const name of ['Take', 'Other']) await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId(name), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('adds a video of the user, and shows a still picture of it that is made once and not kept in the Project', async () => {
   const original = join(profile, 'rain.mp4')
@@ -221,7 +212,16 @@ it('plays a video in the large view with the usual keys, frame by frame, and sta
   await page.keyboard.press('Space')
   await expect.poll(async () => (await state()).paused).toBe(false)
   await expect.poll(async () => (await state()).paused).toBe(true)
-  expect(await frame()).toBe(149)
+  await expect.poll(frame).toBe(149)
+  // Also on a busy computer, where the video leaves out the last frames: it says that it ended while it shows an earlier one.
+  await viewer.getByLabel('Position').fill('5.82')
+  await expect.poll(frame).toBe(145)
+  await viewer.locator('video').evaluate((video) => {
+    Object.defineProperty(video, 'ended', { value: true, configurable: true })
+    video.dispatchEvent(new Event('pause'))
+    Reflect.deleteProperty(video, 'ended')
+  })
+  await expect.poll(frame).toBe(149)
   await page.keyboard.press('l')
   await page.keyboard.press('m')
   await expect.poll(state).toEqual({ paused: true, loop: true, muted: true })

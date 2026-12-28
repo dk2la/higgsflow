@@ -1,7 +1,7 @@
-import { readdir, rename, rm } from 'node:fs/promises'
+import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
 import { boardShown, newProfile, openApp, screenshot } from './open'
 
@@ -49,13 +49,6 @@ beforeAll(async () => {
   claude = await claudeStandIn(made.cli.folder)
   await launch()
 }, 90_000)
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('opens beside the Board, and says whose plan it uses and what goes to Anthropic', async () => {
   await clickBoard()
