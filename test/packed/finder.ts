@@ -25,6 +25,8 @@ export async function copyWithOwnId(app: string, folder: string): Promise<string
     // Deleted first: a copy that the Mac was still starting would make itself known again.
     await rm(copy, { recursive: true, force: true })
     await run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-u', copy])
+      // The Mac does not know a copy that was never opened.
+      .catch((error: Error) => { if (!error.message.includes('-10814')) throw error })
   })
   return copy
 }
