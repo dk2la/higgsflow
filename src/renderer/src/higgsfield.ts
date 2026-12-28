@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { HiggsfieldState } from '../../shared/higgsfield'
 import { useCopy } from './copy'
-import { readModels } from './core'
+import { readModels, readVoices } from './core'
 
 /** How things stand with Higgsfield, for the one place that shows it. */
 interface Higgsfield {
@@ -24,12 +24,17 @@ const OLD_MS = 60_000
 let asked = 0
 let answered = { which: 0, at: 0 }
 let timer: ReturnType<typeof setTimeout> | undefined
-/** The Models are to be read, whether or not they were before. */
+/** The Models or voices are to be read, whether or not they were before. */
 let modelsWanted = false
+let voicesWanted = false
 
-/** Finds out how things stand now. Reads the Models as soon as that is possible, with `models` also those that were read before. */
-export async function checkHiggsfield({ models = false } = {}): Promise<void> {
+/**
+ * Finds out how things stand now. Reads the Models and voices as soon as that is possible, with `models` or `voices` also those
+ * that were read before.
+ */
+export async function checkHiggsfield({ models = false, voices = models }: { models?: boolean; voices?: boolean } = {}): Promise<void> {
   modelsWanted ||= models
+  voicesWanted ||= voices
   const mine = ++asked
   clearTimeout(timer)
   const state = await window.higgsflow.higgsfieldState()
@@ -39,13 +44,16 @@ export async function checkHiggsfield({ models = false } = {}): Promise<void> {
   useHiggsfield.setState((before) => ({ state, refused: state.problem?.kind === before.state?.problem?.kind ? before.refused : null }))
   if (state.problem) timer = setTimeout(() => void checkHiggsfield(), LOOK_AGAIN_MS)
 
-  const known = useCopy.getState().models
-  // What the app does not know may be no problem for the Models.
+  const known = useCopy.getState()
+  // What the app does not know may be no problem for the Models and voices.
   if (!state.problem || state.problem.kind === 'other') {
-    if (!modelsWanted && known !== 'remembered') return
-    modelsWanted = false
-    void readModels()
-  } else if (known === 'reading') useCopy.setState({ models: 'remembered' })
+    if (modelsWanted || known.models === 'remembered') void readModels()
+    if (voicesWanted || known.voices === 'remembered') void readVoices()
+    modelsWanted = voicesWanted = false
+  } else {
+    if (known.models === 'reading') useCopy.setState({ models: 'remembered' })
+    if (known.voices === 'reading') useCopy.setState({ voices: 'remembered' })
+  }
 }
 
 /** The user comes back, perhaps from the browser or the terminal. */
@@ -72,7 +80,8 @@ export async function signIn(): Promise<void> {
   useHiggsfield.setState({ signingIn: true, refused: null })
   const refused = await window.higgsflow.signIn()
   useHiggsfield.setState({ refused })
-  await checkHiggsfield()
+  // Those the user cloned belong to the account.
+  await checkHiggsfield({ voices: true })
   useHiggsfield.setState({ signingIn: false })
 }
 
@@ -82,5 +91,5 @@ export async function chooseWorkspace(id: string): Promise<void> {
   useHiggsfield.setState({ refused: null })
   const refused = await window.higgsflow.chooseWorkspace(id)
   useHiggsfield.setState({ refused })
-  await checkHiggsfield()
+  await checkHiggsfield({ voices: true })
 }
