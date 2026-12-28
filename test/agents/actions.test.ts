@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
-import { ENOUGH, newProject, pictureFile, USER } from '../core/helper'
+import { newProject, pictureFile, USER } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn } from './helper'
 
 const shared = sharedCore()
@@ -13,7 +13,7 @@ it('has a tool for every Action that is not for the user only, as the Action des
     if (userOnly) expect(tool, `"${name}" is for the user only, so no Agent may get a tool for it`).toEqual([])
     else {
       expect(tool, `Agents need exactly one tool called "${name}". If only the user may do it, say \`userOnly: true\` in the Action; if another tool has this name, rename one of them`).toHaveLength(1)
-      expect(tool[0]).toMatchObject({ description, inputSchema: input })
+      expect(tool[0]).toMatchObject({ description: expect.stringContaining(description), inputSchema: input })
     }
   }
 })
@@ -62,20 +62,16 @@ it('refuses with the sentence the user would see, and does nothing', async () =>
   expect(await core.snapshot()).toEqual(before)
 })
 
-it('neither generates nor deletes a Project, and tells programs which tools need no question', async () => {
-  const { core, film, agent } = await startIn(shared(), 'Careful')
-  const anna = await film.add('image', 'Anna', 'red coat')
-  const before = await core.snapshot()
-  expect(await agent.refused('generate', { id: anna, credits: ENOUGH })).toBe('An Agent cannot spend Credits by itself. Ask the user to do this in HiggsFlow.')
-  expect(await agent.refused('delete_project', { id: film.id })).toBe('An Agent cannot delete a Project by itself. Ask the user to do this in HiggsFlow.')
-  expect(await core.snapshot()).toEqual(before)
-
+it('tells programs which tools only read, and that none needs a question of theirs', async () => {
+  const { agent } = await startIn(shared(), 'Careful')
   const { tools } = await agent.client.listTools()
   const hints = (name: string) => tools.find((tool) => tool.name === name)!.annotations
-  expect(hints('read_board')).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
-  expect(hints('delete_nodes')).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
-  expect(hints('generate')).toMatchObject({ readOnlyHint: false, openWorldHint: true })
-  expect(hints('delete_project')).toMatchObject({ readOnlyHint: false, destructiveHint: true })
+  for (const name of ['read_board', 'wait_for_approval']) expect(hints(name)).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
+  for (const name of ['delete_nodes', 'do_together', 'generate', 'delete_project']) {
+    expect(hints(name)).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
+  }
+  // They say instead that HiggsFlow asks.
+  expect(tools.filter(({ name, description }) => name !== 'wait_for_approval' && description!.includes('wait_for_approval')).map(({ name }) => name)).toEqual(['delete_project', 'generate'])
 })
 
 it('does several Actions as one, or none of them', async () => {

@@ -210,7 +210,7 @@ it('puts a result straight into a port, by choosing it and by dragging it', asyn
   await shot('7-asset-picker')
   await scene.getByRole('dialog').locator('.thumb').first().click()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'))
+  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'), { steps: 10 })
   await scene.getByTitle('Remove Anna from last frame').waitFor()
   await shot('8-attached')
   await scene.getByTitle('Remove Anna from last frame').click()
@@ -221,7 +221,7 @@ it('makes a node by dragging an asset to the board', async () => {
   const before = await page.locator('.react-flow__node').count()
   await page.getByRole('button', { name: /^Assets/ }).click()
   const panel = page.getByRole('complementary', { name: 'Assets' })
-  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
+  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 }, steps: 10 })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
   // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')

@@ -1,7 +1,13 @@
+import type { Approval } from './approvals'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 
+/** An Agent that does an Action, by the name the user gave it. */
+export interface ActingAgent {
+  kind: 'agent'
+  name: string
+}
 /** Who did an Action. */
-export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
+export type Actor = { kind: 'user' } | ActingAgent
 
 /**
  * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
@@ -153,10 +159,17 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
  * the Activity it made or was added to, if any.
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
  * when there are several. `refusedAt` says which of several Actions it was, counted from 0, unless it was about all of them.
+ * `approval` is there when nothing was wrong, but an Agent asked for what the user has to decide about.
  */
 export type Outcome =
   | { ok: true; change: Change; result?: unknown; entry?: number }
-  | { ok: false; reason: string; reasons?: string[]; refusedAt?: number }
+  | { ok: false; reason: string; reasons?: string[]; refusedAt?: number; approval?: Approval }
+
+/** What undo can take back of what was just done. `null` if that cannot be undone, or if nothing was changed. */
+export function madeStep({ change, entry }: Extract<Outcome, { ok: true }>): Step | null {
+  const next = change.steps?.undo
+  return next && next.id === entry ? next : null
+}
 
 /** The snapshot after the change, or `null` if a change before it was missed and a new snapshot is needed. */
 export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null {

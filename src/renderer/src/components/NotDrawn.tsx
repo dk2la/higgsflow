@@ -4,7 +4,7 @@ import { askToDelete } from '../actions/deleteProject'
 import { useOpenRow } from '../copy'
 import { useView } from '../view'
 import { DeleteProject } from './Dialogs'
-import { Notice, ProjectList, Working } from './Frame'
+import { Above, ProjectList, Working } from './Frame'
 
 /**
  * Shows the open Project, or when drawing it fails, a way on. What it cannot draw is saved, so the same would happen at
@@ -37,7 +37,7 @@ function NotDrawn({ again }: { again: () => void }) {
         </div>
       </main>
       {dialog?.type === 'delete' && <DeleteProject id={dialog.projectId} />}
-      <Notice />
+      <Above />
     </div>
   )
 }

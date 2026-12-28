@@ -1,14 +1,16 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
+import type { Answered, Approval, ApprovalState } from '../shared/approvals'
+import { madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Rows, type Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { Model } from '../shared/types'
-import { StageAgain, type Staging } from './actions/action'
+import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { acceptedJobs } from './afterOpening'
+import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { conversationsIn, type Conversations } from './conversations'
 import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
@@ -26,7 +28,7 @@ import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
-import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
+import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
@@ -92,6 +94,25 @@ export interface Core {
    * To use in one what another creates, choose its `id` yourself.
    */
   runTogether(actor: Actor, asked: Asked[]): Promise<Outcome>
+  /**
+   * What Agents asked for and the user has to decide, or has approved and is being done now, in the order it was asked. An Action
+   * of an Agent that spends Credits or deletes a Project gets there in place of being done.
+   */
+  approvals(): Approval[]
+  /** Calls the listener with all of them each time something about them is different. Returns a function that stops it. */
+  onApprovals(listener: (approvals: Approval[]) => void): () => void
+  /**
+   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, or would be made
+   * from something else, nothing is done and the user is asked anew. Only for the user.
+   */
+  approve(actor: Actor, id: string): Promise<Answered>
+  /** Does nothing of it, and tells the Agent `why`, if the user says so. Only for the user. */
+  decline(actor: Actor, id: string, why: string | null): Answered
+  /**
+   * How it stands with what this Agent asked for, for it alone. If the user was asked anew, that is what it tells of. `null` if
+   * nothing is known about it: nothing that waited is kept when the app closes.
+   */
+  approval(agent: ActingAgent, id: string): ApprovalState | null
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
@@ -270,6 +291,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   const closing = new AbortController()
   const stopped = new Promise<void>((resolve) => { closing.signal.addEventListener('abort', () => resolve(), { once: true }) })
+  const approvals = new Approvals(now)
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
   const staging: Omit<Staging, 'actor'> = {
@@ -370,19 +392,50 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
-    const work = runUntilDone(actor, asked)
+  /** What closing waits for. */
+  function finishing<Result>(work: Promise<Result>): Promise<Result> {
     working.add(work)
     return work.finally(() => working.delete(work))
   }
 
-  async function runUntilDone(actor: Actor, asked: Asked[]): Promise<Outcome> {
+  async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
+    const kept = asked.map(({ action, input }): Kept => ({ action, input, ids: [] }))
+    if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null))
+    try {
+      return await finishing(runUntilDone(actor, kept, { approved: null }))
+    } catch (error) {
+      if (!(error instanceof ApprovalNeeded)) throw error
+      return { ok: false, reason: 'The user was asked for their Approval. Nothing is done before they answer.', approval: approvals.ask(actor, kept, error.wanted) }
+    }
+  }
+
+  const notAsked: Answered = { ok: false, reason: 'No Agent waits for this any more.' }
+
+  async function approve(actor: Actor, id: string): Promise<Answered> {
+    if (actor.kind !== 'user') return { ok: false, reason: ONLY_THE_USER }
+    const request = closed ? null : approvals.approve(id)
+    if (!request) return notAsked
+    let outcome: Outcome
+    try {
+      outcome = await finishing(runUntilDone(request.agent, request.asked, { approved: request.wanted }))
+    } catch (error) {
+      if (!(error instanceof ApprovalNeeded)) throw error
+      return { ok: false, reason: error.again!, approval: approvals.askAnew(request, error) }
+    }
+    approvals.finish(request, outcome.ok
+      ? { state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) }
+      : { state: 'refused', reason: outcome.reason })
+    return outcome.ok ? { ok: true } : outcome
+  }
+
+  /** Rejects only with `ApprovalNeeded`, and only if there is a `gate`. */
+  async function runUntilDone(actor: Actor, asked: Kept[], gate: Gate | null): Promise<Outcome> {
     for (let tries = 1; ; tries++) {
-      const prepared = await prepare({ ...staging, actor }, asked)
+      const prepared = await prepare({ ...staging, actor }, asked, !gate || gate.approved !== null)
       if ('refused' in prepared) return prepared.refused
       let outcome: Outcome | undefined
       try {
-        outcome = await attemptTogether(actor, prepared)
+        outcome = await attemptTogether(actor, prepared, gate)
         if (outcome.ok) return outcome
       } catch (error) {
         if (!(error instanceof StageAgain)) throw error
@@ -399,11 +452,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {
-    const runs = new PlannedRuns()
+  async function attemptTogether(actor: Actor, asked: Prepared[], gate: Gate | null): Promise<Outcome> {
+    const runs = new PlannedRuns(Boolean(gate?.approved))
     const unavailable = new Set<string>()
     const attempt = async (): Promise<Attempt> => {
-      const done = await runActions(surroundings, actor, asked, runs, unavailable)
+      const done = await runActions(surroundings, actor, asked, runs, unavailable, gate)
       if (done.outcome.ok) tell(done.outcome.change)
       return done
     }
@@ -455,6 +508,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return outcome.ok ? { ...outcome, result: (outcome.result as unknown[])[0] } : outcome
     },
     runTogether,
+    approvals: () => approvals.open,
+    onApprovals: (listener) => approvals.onChange(listener),
+    approve,
+    decline(actor, id, why) {
+      if (actor.kind !== 'user') return { ok: false, reason: ONLY_THE_USER }
+      return approvals.decline(id, why) ? { ok: true } : notAsked
+    },
+    approval: (agent, id) => approvals.find(agent, id),
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),

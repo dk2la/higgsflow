@@ -69,12 +69,36 @@ h2, p { margin: 0; }
 
 .addbar { position: absolute; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; }
 .floating { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 32px rgb(0 0 0 / 45%); }
-.notice { position: fixed; z-index: 60; top: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 8px 8px 14px; border-color: var(--danger); }
+/* The room around it is for the shadows, which scrolling would cut off. */
+.above { position: fixed; z-index: 60; top: 46px; padding: 10px 40px 40px; left: calc(50% + 108px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: calc(100% - 46px); overflow-y: auto; pointer-events: none; }
+.above > * { pointer-events: auto; }
+/* In the middle of the Board, whatever is beside it. */
+.start .above { left: 50%; }
+.panel ~ .above { left: calc(50% - 44px); }
+.panel.wide ~ .above { left: calc(50% - 72px); }
+.notice { display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 8px 8px 14px; border-color: var(--danger); }
 .addbar button, .menu button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px; color: var(--muted); }
 .addbar button:hover, .menu button:hover { background: var(--hover); color: var(--text); }
 .menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 150px; padding: 4px; }
 .empty { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 6px; text-align: center; color: var(--muted); pointer-events: none; }
 .empty h2 { font-size: 15px; font-weight: 550; color: var(--text); }
+
+/* What Agents ask the user */
+.approvals { display: flex; flex-direction: column; gap: 8px; }
+.approval { display: flex; flex-direction: column; gap: 8px; width: 420px; padding: 12px; border-color: var(--border-strong); animation: appear 0.15s; }
+.approval header { display: flex; align-items: center; gap: 8px; font-weight: 550; overflow-wrap: anywhere; }
+.approval .hint { color: var(--muted); font-size: 12px; }
+.approval .hint.note { color: var(--warning); }
+.approval ul { max-height: 154px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.approval .row { padding: 4px 8px; }
+.approval .row:disabled { opacity: 1; }
+.approval .row:disabled:hover { background: none; color: var(--muted); }
+.approval .row .grow { color: var(--text); }
+.approval .answer { padding: 0; }
+.approval .field { flex: 1; padding: 5px 9px; }
+.approval .primary { flex: none; }
+.approval button { transition: opacity 0.15s; }
+.approval button[aria-disabled='true'] { opacity: 0.45; }
 
 /* Nodes */
 .kind-text { --kind: var(--text-kind); }
@@ -90,6 +114,11 @@ h2, p { margin: 0; }
 .node header { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px 10px 3px 12px; }
 .node header .bare { font-weight: 550; }
 .node header .output { color: var(--muted); font-size: 11px; }
+/* The Agent that works on it. */
+.node:has(> .agent-mark) { outline: 1px solid rgb(255 255 255 / 45%); outline-offset: 3px; }
+.agent-mark { position: absolute; bottom: calc(100% + 8px); left: 0; display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 8px 2px 6px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--raised); font-size: 11px; transform-origin: bottom left; pointer-events: none; }
+.agent-mark svg.lucide { width: 13px; height: 13px; }
+.agent-mark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .port { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 24px; padding: 2px 10px 2px 12px; color: var(--muted); font-size: 12px; }
 .port.unsupported { color: var(--danger); }
 .port.unsupported .name { text-decoration: line-through; }

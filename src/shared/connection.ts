@@ -106,6 +106,15 @@ export const AGENTS_LISTEN = 'agents:listen'
 export const AGENTS_USE_ANOTHER_PORT = 'agents:use-another-port'
 export const TEXT_COPY = 'text:copy'
 
+/** Asks for what waits for the user now. It comes as an `APPROVALS_CHANGE`, so that it cannot arrive after something newer. */
+export const APPROVALS_FOLLOW = 'approvals:follow'
+/** Tells the window all that Agents ask the user for, each time something about it is different. */
+export const APPROVALS_CHANGE = 'approvals:change'
+export const APPROVALS_APPROVE = 'approvals:approve'
+export const APPROVALS_DECLINE = 'approvals:decline'
+/** The user clicked on the notification about one of them. */
+export const APPROVALS_SHOW = 'approvals:show'
+
 /** How things stand with the Agents after what was asked, or why it was not done. */
 export type AgentsAnswer = { ok: true; access: AgentAccess } | { ok: false; reason: string }
 /** With the Agent that was let in and its secret, which is given only here. */
