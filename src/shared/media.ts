@@ -25,9 +25,27 @@ export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video'
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
 export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
 
-const FORMATS_3D = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const
+/** The one it shows best comes first: with everything it is made of, then with colours, then only its shape. */
+const FORMATS_3D = ['glb', 'gltf', 'obj', 'ply', 'stl'] as const
 /** A format of 3D models that the window can show. The user can add others too, which programs such as Blender open. */
 export type Format3d = (typeof FORMATS_3D)[number]
+
+/** Those that only other programs open, the one that most of them do first. */
+const OTHER_FORMATS_3D = ['fbx', 'usdz', 'usdc', 'usda', 'usd', 'vrm', 'dae', '3mf'] as const
+
+/** What a file is called at the end, in small letters: "glb". */
+export const endingOf = (file: string): string => /\.([^./\\]+)$/.exec(file)?.[1]!.toLowerCase() ?? ''
+
+/**
+ * Which of the files of one 3D model is shown: the one with the lowest number, and of several the first. `Infinity` for a file that is no
+ * model, such as a texture. The window cannot read one that is compressed.
+ */
+export function placeOfModel(file: string, isCompressed: boolean): number {
+  const place = ([...FORMATS_3D, ...OTHER_FORMATS_3D] as string[]).indexOf(endingOf(file))
+  if (place < 0) return Infinity
+  // Between the last one the window shows and the first it does not.
+  return isCompressed ? FORMATS_3D.length - 0.5 : place
+}
 
 /** `null` for a Result that is no 3D model, or one the window cannot show. */
 export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3d | null =>

@@ -25,8 +25,8 @@ export const orderOf = (run: Pick<Rows['runs'], 'modelId' | 'modelName' | 'kind'
 
 export interface Made {
   /**
-   * Where the file is, on the web or as a data URL, or `null` if there is none. A list if several files belong together, with the one
-   * to show first.
+   * Where the file is, on the web or as a data URL, or `null` if there is none. A list for a 3D model, which can have several files that
+   * belong together. The app decides which one is shown, and takes the first of those that are as good.
    */
   src: string | NamedFile[] | null
   seed: number

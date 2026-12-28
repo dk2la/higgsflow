@@ -9,6 +9,7 @@ import { WrongFile } from './download'
 import { hashOfStaged, type Files, type Staged } from './files'
 import { orderOf, Unclear, UnknownFile, type FilesOfOrder, type Generator, type Made, type Order } from './generator'
 import type { KnownFiles } from './knownFiles'
+import { discardFetched, type Fetched } from './made3d'
 import type { Places } from './places'
 import { Refusal } from './refusal'
 import type { RowStore } from './rows'
@@ -43,8 +44,8 @@ export interface Surroundings {
 
 const NOT_IN_ACTIVITY = { actions: [], summary: '' }
 
-/** What a Result may take on the disk, in bytes. Pictures take less. */
-const ROOM_FOR_RESULT = 100_000_000
+/** What a Result may take on the disk, in bytes. Pictures take less. A 3D model can come with large textures, in several formats at once. */
+const roomFor = ({ kind }: Run): number => (kind === '3d' ? 500_000_000 : 100_000_000)
 
 /** A Job that waited longer for its turn is only sent if it takes no more Credits than when Generate was pressed. In milliseconds. */
 const PRICE_IS_OLD = 60_000
@@ -96,7 +97,7 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
       do {
         await heldBack()
         if (signal.aborted) return null
-        await files.needRoomFor(ROOM_FOR_RESULT)
+        await files.needRoomFor(roomFor(run))
         known = await knownFiles.bring(order, uploading)
         if (!known) return null
         // Last, because uploading can take long.
@@ -184,6 +185,15 @@ async function checkPrice({ price }: Surroundings, run: Run, order: Order): Prom
  * until Higgsfield says that there is no Result. Each time it says anew where the file is: the app remembers only the id.
  */
 async function bring(surroundings: Surroundings, actor: Actor, run: Run, job: Job, id: string): Promise<void> {
+  const fetched: Fetched = new Map()
+  try {
+    await bringWith(surroundings, actor, run, job, id, fetched)
+  } finally {
+    await discardFetched(surroundings.files, fetched)
+  }
+}
+
+async function bringWith(surroundings: Surroundings, actor: Actor, run: Run, job: Job, id: string, fetched: Fetched): Promise<void> {
   const { generator, files, knownFiles, signal } = surroundings
   const held = heldBy(surroundings, job)
   let wrongFiles = 0
@@ -197,7 +207,7 @@ async function bring(surroundings: Surroundings, actor: Actor, run: Run, job: Jo
     }
     try {
       const [staged, workspace] = await Promise.all([
-        made.src === null ? null : files.stageMade(made.src, run.kind, signal), run.practice ? null : knownFiles.workspace(),
+        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched), run.practice ? null : knownFiles.workspace(),
       ])
       return await receive(surroundings, actor, run, job, made, staged, workspace === null ? null : { id, workspace }, held)
     } catch (error) {
