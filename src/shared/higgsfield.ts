@@ -22,6 +22,8 @@ export interface Workspace {
   /** Not every one has a name. */
   name: string | null
   plan: string | null
+  /** What is left in it, or `null` if Higgsfield did not say. */
+  credits: number | null
   chosen: boolean
 }
 

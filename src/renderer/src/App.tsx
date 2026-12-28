@@ -10,7 +10,7 @@ import { Board } from './components/Board'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Notice, ProjectList, Working } from './components/Frame'
-import { HiggsfieldStatus } from './components/Higgsfield'
+import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
 import { PlayerControls } from './components/Player'
@@ -22,7 +22,7 @@ import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
-import { useCopy, useOpenRow, useProject } from './copy'
+import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { useCanPlay, useCanTurn } from './previews'
@@ -65,9 +65,13 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 
 /** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const voices = useVoices()
+  const { nodes } = useProject()
+  // One of another account is known only from the Node it is chosen on.
+  const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
-    ...shownSettings(result.settings),
+    ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (
@@ -176,9 +180,10 @@ function Work() {
             <button className="icon" title="Delete project" onClick={() => askToDelete(project.id)}><Trash2 /></button>
             <div className="status">
               <Working />
-              <span className="demo">Prototype: results and prices are fake</span>
+              <span className="demo">Results are placeholders, nothing is spent</span>
               <HiggsfieldStatus />
-              <span>{inCredits(spent)} used</span>
+              <CreditsLeft />
+              <span title="In this project">{inCredits(spent)} used</span>
             </div>
           </div>
           <Board key={project.id} />

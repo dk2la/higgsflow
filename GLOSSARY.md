@@ -80,7 +80,7 @@ Higgsfield's record of one generation it was asked for; a Run creates one Job pe
 _Avoid_: request, task
 
 **Practice**:
-Said of Runs and Results made without Higgsfield: placeholders with made-up Credits, which do not count as used.
+Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent.
 _Avoid_: demo, trial
 
 **Result**:
@@ -100,6 +100,11 @@ _Avoid_: archive, deleted
 **Model**:
 One generator offered by Higgsfield, such as Kling v3.0, with its own settings and rules.
 _Avoid_: endpoint, job type
+
+**Voice**:
+Who speaks a text: one built into Higgsfield, or one the user cloned there. It is chosen on a Node by its name and belongs to
+no Project.
+_Avoid_: speaker, narrator, sound
 
 **Model group**:
 A named list of favourite Models made by the user and shared by all Projects.

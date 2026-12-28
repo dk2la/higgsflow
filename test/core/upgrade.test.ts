@@ -51,14 +51,14 @@ it('upgrades an older database with what is in it, and can undo what was sent to
   const core = await openTestCore(await versionSix())
   const before = await rowsOf(core)
   expect(before.projects.map(({ name }) => name)).toEqual(['Film', 'Other'])
-  expect(before).toMatchObject({ nodes: [{ text: 'blue coat' }], runs: [{ id: 'run', state: 'done' }] })
+  expect(before).toMatchObject({ nodes: [{ text: 'blue coat', voice: null }], runs: [{ id: 'run', state: 'done' }] })
   expect((await core.activity()).every(({ turns }) => turns.length === 0)).toBe(true)
   // What was undone before the group would damage it.
   expect(await next(core, 'film')).toEqual(['write_text and generate', null])
   expect(await next(core, 'other')).toEqual([null, 'rename_project'])
 
   await undo(core, 'film')
-  expect(await rowsOf(core)).toMatchObject({ nodes: [{ text: 'red coat' }], runs: before.runs })
+  expect(await rowsOf(core)).toMatchObject({ nodes: [{ text: 'red coat', voice: null }], runs: before.runs })
   expect(await next(core, 'film')).toEqual(['write_text', 'write_text and generate'])
   await redo(core, 'film')
   expect(await rowsOf(core)).toEqual(before)

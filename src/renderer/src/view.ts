@@ -19,6 +19,8 @@ interface View {
   firstStart: boolean
   /** The Node whose Model list is open. */
   choosingModel: string | null
+  /** The Node whose list of voices is open. */
+  choosingVoice: string | null
   /** The Node the Board should select and show next; `edit` also puts the cursor in its text. */
   added: { id: string; edit: boolean } | null
   /** Nodes changed by undo or redo, which the Board should select and show next. */
@@ -38,5 +40,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, firstStart: false, choosingModel: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, firstStart: false, choosingModel: null, choosingVoice: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))
