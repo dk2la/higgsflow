@@ -3,12 +3,17 @@
 A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): link texts, images,
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
-**Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
-settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
+**Status: clickable prototype.** Results are placeholders, and nothing is spent. The models, their settings and the credits
+they take are real if Higgsfield's CLI is installed and signed in; otherwise a few sample models are shown. Projects and Model groups are
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
 `~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
-## Run it
+## Install it
+
+For Macs with Apple silicon (M1 or newer) and macOS 13 or newer. Versions after 0.2.0 have a disk image, `HiggsFlow-…-apple-silicon.dmg`,
+in the [latest release](https://github.com/dk2la/higgsflow/releases/latest). Open it and drag HiggsFlow to Applications.
+
+## Run it from its source
 
 Needs macOS and Node.js 22.12 or newer.
 
@@ -17,8 +22,9 @@ npm install
 npm start
 ```
 
-To have it as an app of its own, run `npm run pack` and move `dist/HiggsFlow-darwin-arm64/HiggsFlow.app` to Applications. It needs a
-Mac with Apple silicon and shows the same projects as `npm start`.
+The installed app shows the same projects as `npm start`. `npm run pack` makes an app from the source, in `dist/HiggsFlow-darwin-arm64`.
+
+## Connect Higgsfield
 
 For the real models, also install Higgsfield's CLI:
 
@@ -36,9 +42,11 @@ workspace, or see what to do.
 - **Link** by dragging from the dot on a node's right side to a dot of the same colour, or drop it on
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
+- **The Generate button** shows the credits all variants take, and the top of the window what is left in your workspace.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
+- **Choose a voice** by its name on a node whose model speaks. Voices you cloned on Higgsfield are in the same list.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
 - **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
 - **Turn a 3D model** in the large view: drag to turn, `⇧` drag to move, scroll to zoom. **Save view** makes a picture of what
@@ -61,8 +69,9 @@ workspace, or see what to do.
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models and prices, and look
-  at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
+  look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
+  asks you: approve it, or decline and say why.
 
 | Keys | |
 |---|---|

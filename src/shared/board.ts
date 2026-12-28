@@ -1,5 +1,5 @@
 import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
-import { isEmpty } from './params'
+import { isEmpty, isOfVoice, isSetting } from './params'
 import { inputPorts, isLinkedParam, mediaPorts, portLabel } from './ports'
 import type { Board, BoardNode, Link, Model, Result } from './types'
 
@@ -96,19 +96,24 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
   return assets
 }
 
-/** Every parameter value a Run would send. */
+/**
+ * Every parameter value a Run would send. A Node from a Project file can have a setting where the Model takes a file, which would
+ * be uploaded: it is left out.
+ */
 export function runParams(board: Board, node: BoardNode, model: Model): Record<string, unknown> {
   const text = fullText(board, node)
   const assets = linkedAssets(board, node, model)
+  const voice: Record<string, unknown> = { voice_id: node.voice?.id ?? null, voice_type: node.voice?.type ?? null }
   const values: Record<string, unknown> = {}
   for (const param of model.params) {
     // Where a prompt can be left out, some rules forbid one, even if nothing is in it.
     if (param.name === 'prompt') values.prompt = text || (param.type.endsWith('|null') ? null : '')
-    else if (param.name === 'dialogue') values.dialogue = text ? [text] : []
+    else if (param.name === 'dialogue') values.dialogue = text ? [{ text, ...voice }] : []
+    else if (isOfVoice(param.name)) values[param.name] = voice[param.name]
     else if (isLinkedParam(param.name)) {
       const ids = (assets[param.name] ?? []).map((asset) => asset.id)
       values[param.name] = param.type.startsWith('array') ? ids : (ids[0] ?? null)
-    } else values[param.name] = node.settings[param.name] ?? param.default
+    } else values[param.name] = (isSetting(param) ? node.settings[param.name] : undefined) ?? param.default
   }
   return node.settings.mode === undefined && 'mode' in values ? { ...values, mode: fittingMode(model, values) } : values
 }
@@ -165,7 +170,7 @@ export function problems(board: Board, node: BoardNode, model: Model): string[] 
   const files = filesInPorts(board, node, model)
   const missing = model.params.filter(({ name, required }) => required && isLinkedParam(name) && isEmpty(values[name]) && !files[name]).map(({ name }) => name)
   for (const name of missing) found.push(name === 'prompt' ? 'Write a prompt or link a text.' : `Add: ${portLabel(name)}.`)
-  const settings = missingSettings(model, values)
+  const settings = missingSettings(model, values, node.voice)
   if (settings) found.push(settings)
   // Some Models have a rule for what they also mark as required.
   for (const { names, message } of rules) if (!isOnlyAbout(names, new Set(missing))) found.push(message)

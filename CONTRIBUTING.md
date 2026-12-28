@@ -31,19 +31,96 @@ new features (while the major version is 0, a minor bump may also break things).
 2. Whoever opened the release pull request merges it once CI is green. An agent does so only with
    the maintainer's approval.
 3. Tag the release pull request's merge commit on `master` by its SHA, so the tag cannot
-   land on a later commit, and publish a GitHub Release:
+   land on a later commit:
 
    ```sh
    git fetch origin
    git log -1 --format='%H %s' origin/master   # "Merge pull request #N from …/develop"
    git tag -a vX.Y.Z -m "higgsflow X.Y.Z" <merge-sha>
    git push origin vX.Y.Z
-   gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file notes.md
+   gh run list --workflow release.yml --limit 1
+   ```
+
+   The tag starts [`release.yml`](.github/workflows/release.yml). It refuses a tag that does not fit `version` in
+   `package.json` or is not on `master`. Then it packs the app, signs it, has Apple notarise it, asks the Mac's own programs
+   whether they accept it, takes the walk through the signed app, and attaches the files to a **draft** of the GitHub Release.
+   Only those who may write to the repository see the draft.
+4. Edit the text of the draft. It begins with the Macs it is for, which stays, followed by the release pull request's
+   description. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
+5. Download the disk image from the draft with a browser, move the app to Applications and open it. The Mac may ask whether to open
+   an app from the internet, but must not warn of an unknown developer or a damaged app.
+6. The maintainer publishes the draft, because from then on it is offered to everybody. Agents do not.
+
+   ```sh
+   gh release edit vX.Y.Z --draft=false --latest
    gh release list --limit 3                    # vX.Y.Z is marked Latest
    ```
 
-   `notes.md` is the release pull request's description, without its after-merge to-do
-   list, plus any pull request merged into `develop` after that description was written.
+**When the workflow fails** because of GitHub or Apple, `gh run rerun <run> --failed` goes on where it stopped. Apple mostly
+answers within minutes, but may take hours the first time. When the app has to change, that is a [hotfix](#hotfixes) with the next
+version. The tag without a release stays; delete its draft if there is one.
+
+| File of a release | For |
+|---|---|
+| `HiggsFlow-X.Y.Z-apple-silicon.dmg` | People |
+| `HiggsFlow-X.Y.Z-apple-silicon.zip` | Updates: the same app |
+| `update.json` | Electron's updater (`serverType: 'json'`), which finds the archive with it and compares its size and `sha256` |
+
+### Trying the workflow without a release
+
+A tag with an ending starts nothing by itself. Started by hand, the workflow does everything but the draft, for any commit:
+
+```sh
+git tag v0.2.0-trial.1 origin/develop && git push origin v0.2.0-trial.1
+gh workflow run release.yml --ref v0.2.0-trial.1
+gh run list --workflow release.yml --limit 1
+gh run download <run> -n files -D <empty folder>   # the page of the run has them too, for a week
+git push origin :v0.2.0-trial.1 && git tag -d v0.2.0-trial.1
+```
+
+### The certificate and Apple's key
+
+They are secrets of the environment `release` at GitHub. Only the job "Sign and notarise" uses it, and only a tag that begins with
+`v` gets it, so no pull request can. Whoever may push such a tag can use the certificate: think of that before you give somebody
+the right to write to the repository.
+
+Make the environment before the first tag. Otherwise GitHub makes one that every branch gets:
+
+```sh
+gh api -X PUT repos/dk2la/higgsflow/environments/release --input - <<'EOF'
+{ "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+EOF
+gh api -X POST repos/dk2la/higgsflow/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+```
+
+| Secret | What is in it |
+|---|---|
+| `DEVELOPER_ID_CERTIFICATE` | The certificate "Developer ID Application" with its private key, as a `.p12` file in base64 |
+| `DEVELOPER_ID_PASSWORD` | The password of that file |
+| `NOTARY_KEY` | A team key for the App Store Connect API, the `.p8` file in base64 |
+| `NOTARY_KEY_ID` | Its key ID, 10 characters |
+| `NOTARY_ISSUER_ID` | The issuer ID above the list of team keys, a UUID |
+
+- **Certificate:** in Keychain Access under My Certificates, export "Developer ID Application: …" as `.p12` with a new, long password.
+  Its issuer has to be "Developer ID Certification Authority" with the unit **G2**. The older one ends on 1 February 2027, and with
+  it every certificate it has issued.
+- **Key:** App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys. The access "Developer" is
+  enough. The file can be downloaded once.
+- **Save them** without showing them anywhere, then delete both files:
+
+  ```sh
+  base64 -i <certificate>.p12 | gh secret set DEVELOPER_ID_CERTIFICATE --env release
+  base64 -i AuthKey_<key ID>.p8 | gh secret set NOTARY_KEY --env release
+  gh secret set DEVELOPER_ID_PASSWORD --env release   # asks for it, as the next two do
+  gh secret set NOTARY_KEY_ID --env release
+  gh secret set NOTARY_ISSUER_ID --env release
+  ```
+
+- **When they run out:** the certificate after five years at most. The job "Sign and notarise" says the date at every release. Make a
+  new one of the same kind in the same team before that, and save it with its password. Released apps go on opening, because their
+  signature has a time stamp. They also take updates signed with the new one, because the team is the same.
+- The key does not run out. If others may have seen it, revoke it in the same place and make a new one. Notarising also needs a
+  paid membership in Apple's Developer Program, with its latest agreement accepted.
 
 ## Hotfixes
 
@@ -84,8 +161,15 @@ data folder it kept.
 ## The packed app
 
 `npm run pack` makes `dist/HiggsFlow-darwin-arm64/HiggsFlow.app`, for Macs with Apple silicon. It has no certificate, so it opens
-without a warning only on the Mac that packed it. Started by hand, it opens your own data, like `npm start`.
+without a warning only on the Mac that packed it. Started by hand, it opens your own data, like `npm start`. Once it was opened, the
+Mac may open Project files with it: before you delete it, make the Mac forget it with `lsregister -u`, as `test/packed/finder.ts` does.
 
+- A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
+  `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
+  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
+  Mac whether it accepts them, which it never does without a certificate.
+- The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
+  fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
   into `out`, so libraries only the window uses belong to the `devDependencies`. Otherwise the app has them twice.
 - Never change the id of the app, the folder of its data, or the ending and type of Project files. The Mac or the user's data
@@ -102,9 +186,13 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
-- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
-  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
-  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
+- Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
+  `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
+  `src/main/higgsfield.ts`.
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
+  belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
+  and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
@@ -145,17 +233,20 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
-  by itself, and one that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`.
+- An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
+  Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
+  the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
+  ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
-  `claude` or a Blender in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the
-  user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
-  also saves the screenshot of a failure and cleans up.
+  `claude` or a Blender in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead
+  of the user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts
+  the app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
@@ -183,7 +274,8 @@ input is open.
 const cli = await standIn(folder)                          // for higgsfieldCli(cli); cli.folder for HIGGSFLOW_PROGRAMS
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
-await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
+                                                           // waits: true (until the test tells another one)
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind
@@ -198,7 +290,9 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   installed and signed in.
 - **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
-  balances and workspaces it cannot check, so take care of them yourself.
+  balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
+  those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
+  said to each `--cursor`, and with `""` to a call without one.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

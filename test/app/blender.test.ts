@@ -5,7 +5,7 @@ import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { cubeGlb, SQUARE_IN_FILES } from '../media/models3d'
 import { blenderStandIn } from '../standIn/blenderApp'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot } from './open'
 
 /** Opens 3D models in a stand-in for Blender, like a user who has to show first where it is. The steps share one window. */
 let app: ElectronApplication
@@ -77,7 +77,7 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
     await writeFile(path, content)
   }
   await add('Square', 'square.obj', SQUARE_IN_FILES['square.obj'])
-  await card('Practice').getByRole('button', { name: /^Generate/ }).click()
+  await generateOn(card('Practice'))
   await add('Picture', 'picture.png', SQUARE_IN_FILES['pictures/Paint #1.png'])
   await card('Practice').locator('.cube').first().waitFor({ timeout: 30_000 })
   await button("Anna's 1st -- robot").waitFor({ state: 'attached' })
@@ -140,6 +140,7 @@ it('says so when Blender cannot import the model, or its file is gone', async ()
   }
   await press()
   await notice.getByText("Blender could not import “Anna's 1st -- robot.glb”.").waitFor()
+  await page.getByText('Opening in Blender…').waitFor({ state: 'detached' })
   await shot('4 not imported')
   await notice.getByTitle('Dismiss').click()
   await rename(inProject("Anna's 1st -- robot.glb"), join(profile, 'elsewhere.glb'))

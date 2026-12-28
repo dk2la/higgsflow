@@ -74,7 +74,7 @@ it('hands over any name as it is', async () => {
 
 it('says so when Blender cannot import the file, and does not leave an empty Blender open', async () => {
   const { blender, opened } = await newMac()
-  const sentence = (name: string) => `Blender could not import “${name}”. The file may be damaged, or Blender older than version 3.6.`
+  const sentence = (name: string) => `Blender could not import “${name}”. The file may be damaged, or Blender is older than version 3.6.`
   // One importer says what is wrong, and the other one only brings nothing.
   for (const name of ['Robot.glb', 'Robot.stl']) {
     const { problem, start } = await opened(name, 'broken')

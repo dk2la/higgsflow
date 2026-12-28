@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
+import { connectApprovals } from './approvals'
 import { connectBlender } from './blenderConnection'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
@@ -98,7 +99,7 @@ if (unseen && !(standIns && holdsStandIns(standIns))) {
 
 allowMediaProtocol()
 
-/** Shows the open window to a user who started the app a second time or opened a file with it. */
+/** Shows the open window to a user who started the app a second time, opened a file with it or clicked on a notification. */
 function bringForward(): void {
   const [window] = BrowserWindow.getAllWindows()
   if (!window) return createWindow()
@@ -135,7 +136,9 @@ function start(showErrorNotes: () => void): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
-    generator: fakeGenerator,
+    voices: higgsfield.listVoices,
+    // Prices and what is left are real already. What is made is not, and spends nothing.
+    generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
     pictures: windowPictures,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
@@ -147,14 +150,15 @@ function start(showErrorNotes: () => void): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   connectBlender(data.opened, programs)
-  connectHiggsfield(higgsfield)
+  connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
   serveMedia(data.opened)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
+  const approvals = connectApprovals(data.opened, bringForward, unseen)
   // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
-  closeBeforeQuitting([chat, agents, data])
+  closeBeforeQuitting([chat, agents, approvals, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

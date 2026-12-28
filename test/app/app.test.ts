@@ -10,7 +10,7 @@ import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core
 import { standIn } from '../standIn'
 import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, boardStill, cardOf, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -112,7 +112,7 @@ it('explains what is missing, then generates once it is kept', async () => {
   await shot('2-problem')
   await card('Max').locator('.result').hover()
   await card('Max').getByTitle('Keep').click()
-  await scene.getByRole('button', { name: /Generate/ }).click()
+  await generateOn(scene).click()
   await scene.locator('.result').waitFor()
   await shot('3-generated')
 })
@@ -203,7 +203,7 @@ it('puts a result straight into a port, by choosing it and by dragging it', asyn
   await shot('7-asset-picker')
   await scene.getByRole('dialog').locator('.thumb').first().click()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'))
+  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'), { steps: 10 })
   await scene.getByTitle('Remove Anna from last frame').waitFor()
   await shot('8-attached')
   await scene.getByTitle('Remove Anna from last frame').click()
@@ -214,7 +214,7 @@ it('makes a node by dragging an asset to the board', async () => {
   const before = await page.locator('.react-flow__node').count()
   await page.getByRole('button', { name: /^Assets/ }).click()
   const panel = page.getByRole('complementary', { name: 'Assets' })
-  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
+  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 }, steps: 10 })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
   // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')
@@ -259,6 +259,7 @@ it('works from the keyboard', async () => {
   await card('Image').getByText('A fox in snow').waitFor()
   await card('Image').locator('textarea:focus').waitFor()
   await page.keyboard.type('close-up')
+  await generateOn(card('Image')).waitFor()
   await page.keyboard.press('ControlOrMeta+Enter')
   await card('Image').locator('.result.next').waitFor()
   await page.keyboard.press('Escape')
@@ -358,7 +359,7 @@ it('keeps a Node under the mouse when something else changes, and leaves it wher
 })
 
 it('puts a Result in its Project when another one is open', async () => {
-  await card('Image').getByRole('button', { name: /Generate/ }).click()
+  await generateOn(card('Image')).click()
   await card('Image').locator('.waiting').first().waitFor()
   await project('Example').click()
   await card('Scene 1').waitFor()
@@ -664,9 +665,9 @@ it('shows a Run as interrupted after quitting, how a Result was made, and no Cre
   await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
   await asAgent('write_text', { id, text: 'A tram in the rain' })
   const clip = () => card('Clip') // of the window that is open now
-  await clip().getByRole('button', { name: /Generate/ }).waitFor()
+  await generateOn(clip()).waitFor()
   const before = await used()
-  await clip().getByRole('button', { name: /Generate/ }).click()
+  await generateOn(clip()).click()
   await clip().locator('.waiting').waitFor()
   await app.close() // long before a fake video is ready
   await launch()
@@ -675,7 +676,7 @@ it('shows a Run as interrupted after quitting, how a Result was made, and no Cre
   expect(await used()).toBe(before)
   await shot('15-interrupted')
 
-  await clip().getByRole('button', { name: /Generate/ }).click()
+  await generateOn(clip()).click()
   await clip().locator('.result').waitFor({ timeout: 10_000 })
   expect(await clip().getByText('Interrupted').count()).toBe(0)
   await app.close()

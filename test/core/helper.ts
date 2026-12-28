@@ -14,7 +14,7 @@ import type { PictureSize, View3d } from '../../src/shared/view3d'
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 export const USER: Actor = { kind: 'user' }
-export const AGENT: Actor = { kind: 'agent', name: 'Claude Code' }
+export const AGENT = { kind: 'agent', name: 'Claude Code' } satisfies Actor
 export const NOON = Date.UTC(2026, 11, 26, 12)
 
 /** It is removed when the test ends. */
@@ -98,11 +98,14 @@ export function testGenerator() {
   const sent: Order[] = []
   const answers = {
     price: async (_order: Order): Promise<Price> => ({ credits: 2 }),
+    /** The Credits left. Enough for everybody, unless a test says otherwise. */
+    left: async (): Promise<number | null> => 1_000_000,
     /** Gives Higgsfield's id for the Job. */
     send: async (_order: Order): Promise<string> => `job-${sent.length}`,
   }
   const generator: Generator = {
     price: (order) => { asked.push(order); return answers.price(order) },
+    creditsLeft: () => answers.left(),
     async send(order) { sent.push(order); return { id: await answers.send(order) } },
     follow: (_id, order) => new Promise((resolve, reject) => { waiting.push({ order, resolve, reject }) }),
   }

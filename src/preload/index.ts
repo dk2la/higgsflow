@@ -1,8 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
+import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation } from '../shared/chat'
+import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
   AGENTS_CONNECT,
@@ -10,6 +12,11 @@ import {
   AGENTS_REMOVE,
   AGENTS_USE_ANOTHER_PORT,
   APP_QUIT,
+  APPROVALS_APPROVE,
+  APPROVALS_CHANGE,
+  APPROVALS_DECLINE,
+  APPROVALS_FOLLOW,
+  APPROVALS_SHOW,
   BLENDER_OPEN,
   CHAT_AGAIN,
   CHAT_CHANGE,
@@ -20,8 +27,10 @@ import {
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
+  CORE_PRICE,
   CORE_REDO,
   CORE_REFRESH_MODELS,
+  CORE_REFRESH_VOICES,
   CORE_RUN,
   CORE_SNAPSHOT,
   CORE_UNDO,
@@ -92,6 +101,11 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
+  /**
+   * What generating on a Node takes now, for all its Results, also while something is still missing on it. Can take seconds,
+   * because Higgsfield is asked. What was asked before is remembered for a while.
+   */
+  price: (nodeId: string): Promise<Price> => ipcRenderer.invoke(CORE_PRICE, nodeId),
   /** The Results of a Project whose files are not there, or not all of them. */
   missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
@@ -152,6 +166,8 @@ const api = {
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
+  /** Reads the voices from Higgsfield again. False if it did not answer. */
+  refreshVoices: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_VOICES),
   /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
   importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
   /** Draws pictures when the core needs some that only the window can make. */
@@ -167,6 +183,22 @@ const api = {
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. Returns a function that stops listening. */
+  onApprovals: (listener: (approvals: Approval[]) => void): (() => void) => {
+    const hear = (_event: unknown, approvals: Approval[]) => listener(approvals)
+    ipcRenderer.on(APPROVALS_CHANGE, hear)
+    ipcRenderer.send(APPROVALS_FOLLOW)
+    return () => ipcRenderer.removeListener(APPROVALS_CHANGE, hear)
+  },
+  /** Has it done. Answers when that is finished, or the user is asked anew. */
+  approve: (id: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_APPROVE, id),
+  decline: (id: string, why: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_DECLINE, id, why),
+  /** Hears the id of an Approval whose notification the user clicked. Returns a function that stops listening. */
+  onShowApproval: (listener: (id: string) => void): (() => void) => {
+    const hear = (_event: unknown, id: string) => listener(id)
+    ipcRenderer.on(APPROVALS_SHOW, hear)
+    return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
+  },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {

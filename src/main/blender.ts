@@ -25,7 +25,7 @@ export async function openInBlender(path: string, programs: Pick<Programs, 'toSt
     const exit = await new Promise<number | null>((resolve, reject) => blender.on('error', reject).on('exit', resolve))
     if (!exit) return null
     noteError('Blender did not import a 3D model', null, { exit })
-    return `Blender could not import “${basename(path)}”. The file may be damaged, or Blender older than version 3.6.`
+    return `Blender could not import “${basename(path)}”. The file may be damaged, or Blender is older than version 3.6.`
   } catch (error) {
     noteError('Blender could not be started', error)
     return 'Blender could not be started. Install it again, or choose another one under "Installed programs" in the command menu (⌘K).'

@@ -8,6 +8,8 @@ export interface Item {
   content: ReactNode
   chosen?: boolean
   pick: () => void
+  /** Something else to press at the end of the row. */
+  beside?: ReactNode
 }
 export interface Section {
   title: string
@@ -72,20 +74,22 @@ export function SearchList({ label, sections, empty }: { label: string; sections
           <div key={`${index}-${section.title}`} role="group" aria-label={section.title}>
             <div className="label">{section.title}</div>
             {section.items.map((item) => (
-              <button
-                key={item.id}
-                id={`${listId}-${item.index}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={item.chosen ?? false}
-                className={`row ${item.index === at ? 'current' : ''}`}
-                onMouseMove={() => setActive(item.index)}
-                onMouseDown={(event) => event.preventDefault()} // keeps the search field focused
-                onClick={item.pick}
-              >
-                {item.content}
-                {item.chosen && <Check />}
-              </button>
+              <div key={item.id} className="option">
+                <button
+                  id={`${listId}-${item.index}`}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={item.chosen ?? false}
+                  className={`row ${item.index === at ? 'current' : ''}`}
+                  onMouseMove={() => setActive(item.index)}
+                  onMouseDown={(event) => event.preventDefault()} // keeps the search field focused
+                  onClick={item.pick}
+                >
+                  {item.content}
+                  {item.chosen && <Check />}
+                </button>
+                {item.beside}
+              </div>
             ))}
           </div>
         ))}

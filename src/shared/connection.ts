@@ -8,9 +8,11 @@ export const CORE_UNDO = 'core:undo'
 export const CORE_REDO = 'core:redo'
 export const CORE_SNAPSHOT = 'core:snapshot'
 export const CORE_CHANGE = 'core:change'
+export const CORE_PRICE = 'core:price'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
+export const CORE_REFRESH_VOICES = 'core:refresh-voices'
 export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
@@ -67,7 +69,7 @@ export interface PicturesToDraw { resultId: string; views: View3d[]; size: Pictu
 /** The content of PNG files, or a sentence for the user. */
 export type DrawnPictures = { ok: true; pictures: Uint8Array[] } | { ok: false; reason: string }
 
-/** The app's own protocol, through which the window gets the files of Results. */
+/** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
 export const MEDIA_SCHEME = 'higgsflow-media'
 /**
  * The file of a Result, or with a name one of its files as they call each other (`nameAmongParts`). With the names, addresses
@@ -75,13 +77,22 @@ export const MEDIA_SCHEME = 'higgsflow-media'
  */
 export const mediaUrl = (resultId: string, name?: string): string =>
   `${MEDIA_SCHEME}://result/${[resultId, ...(name?.split('/') ?? [])].map(encodeURIComponent).join('/')}`
+export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
+
 /** `null` if the address does not name a Result. */
 export function resultInUrl(url: string): { id: string; name?: string } | null {
+  const [id, ...name] = partsOf(url, 'result') ?? []
+  return id === undefined ? null : { id, ...(name.length && { name: name.join('/') }) }
+}
+/** `null` if the address does not name a voice. */
+export const voiceInUrl = (url: string): string | null => partsOf(url, 'voice')?.[0] ?? null
+
+/** What comes after `result` or `voice` in an address. `null` if it is about something else, or cannot be read. */
+function partsOf(url: string, what: 'result' | 'voice'): string[] | null {
   const { host, pathname } = new URL(url)
-  if (host !== 'result') return null
+  if (host !== what) return null
   try {
-    const [id, ...name] = pathname.slice(1).split('/').map(decodeURIComponent)
-    return { id: id!, ...(name.length && { name: name.join('/') }) }
+    return pathname.slice(1).split('/').map(decodeURIComponent)
   } catch {
     return null
   }
@@ -96,6 +107,15 @@ export const AGENTS_REMOVE = 'agents:remove'
 export const AGENTS_LISTEN = 'agents:listen'
 export const AGENTS_USE_ANOTHER_PORT = 'agents:use-another-port'
 export const TEXT_COPY = 'text:copy'
+
+/** Asks for what waits for the user now. It comes as an `APPROVALS_CHANGE`, so that it cannot arrive after something newer. */
+export const APPROVALS_FOLLOW = 'approvals:follow'
+/** Tells the window all that Agents ask the user for, each time something about it is different. */
+export const APPROVALS_CHANGE = 'approvals:change'
+export const APPROVALS_APPROVE = 'approvals:approve'
+export const APPROVALS_DECLINE = 'approvals:decline'
+/** The user clicked on the notification about one of them. */
+export const APPROVALS_SHOW = 'approvals:show'
 
 /** How things stand with the Agents after what was asked, or why it was not done. */
 export type AgentsAnswer = { ok: true; access: AgentAccess } | { ok: false; reason: string }

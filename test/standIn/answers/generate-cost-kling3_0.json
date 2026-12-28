@@ -1,0 +1,12 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "kling3_0",
+    "--prompt",
+    "a red fox"
+  ],
+  "json": {
+    "credits": 10
+  }
+}

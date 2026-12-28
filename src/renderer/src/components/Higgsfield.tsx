@@ -1,8 +1,9 @@
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { inCreditsLeft } from '../../../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState, type Workspace } from '../../../shared/higgsfield'
 import { useCopy, useModels } from '../copy'
-import { checkHiggsfield, chooseWorkspace, lookForCli, signIn, stopSigningIn, useHiggsfield } from '../higgsfield'
+import { checkHiggsfield, chooseWorkspace, lookForCli, signIn, stopSigningIn, useHiggsfield, usePayingWorkspace } from '../higgsfield'
 import { useView } from '../view'
 
 /** From Higgsfield's own instructions: https://github.com/higgsfield-ai/cli */
@@ -76,6 +77,8 @@ function SignIn() {
   )
 }
 
+const NO_NAME = 'Workspace without a name'
+
 function ChooseWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   /** The one that was pressed, until Higgsfield's CLI has it. */
   const [choosing, setChoosing] = useState<string | null>(null)
@@ -85,9 +88,10 @@ function ChooseWorkspace({ workspaces }: { workspaces: Workspace[] }) {
     <>
       <p className="hint">Higgsfield takes the credits from the workspace you choose. Its CLI remembers it, so it also applies when you use it in the terminal.</p>
       <div className="workspaces" role="radiogroup" aria-label="Workspace">
-        {workspaces.map(({ id, name, plan, chosen }) => (
+        {workspaces.map(({ id, name, plan, credits, chosen }) => (
           <button key={id} className="row" role="radio" aria-checked={chosen} disabled={choosing !== null} onClick={() => choose(id)}>
-            <span className="grow">{name || 'Workspace without a name'} <small>{plan}</small></span>
+            <span className="grow">{name || NO_NAME} <small>{plan}</small></span>
+            {credits !== null && <span className="count">{inCreditsLeft(credits)} left</span>}
             {chosen && <Check />}
           </button>
         ))}
@@ -152,6 +156,15 @@ export function HiggsfieldNow() {
   )
 }
 
+const open = () => useView.setState({ dialog: { type: 'higgsfield' } })
+
+/** The Credits left in the workspace that pays. Nothing while nobody knows, for example without a connection. */
+export function CreditsLeft() {
+  const paying = usePayingWorkspace()
+  if (paying?.credits === undefined || paying.credits === null) return null
+  return <button title={`In ${paying.name ? `“${paying.name}”` : 'your workspace'} at Higgsfield`} onClick={open}>{inCreditsLeft(paying.credits)} left</button>
+}
+
 /** Says in a few words how things stand with Higgsfield, and opens the place that says more. */
 export function HiggsfieldStatus() {
   const state = useHiggsfield((higgsfield) => higgsfield.state)
@@ -160,6 +173,6 @@ export function HiggsfieldStatus() {
   const wrong = state?.problem ? PROBLEM_NAMES[state.problem.kind] : state?.untested && source !== 'reading' ? 'Untested version of Higgsfield’s CLI' : null
   const read = { reading: 'Reading models…', fresh: `${models} models from Higgsfield`, remembered: `${models} models from an earlier time` }[source]
   return (
-    <button className={wrong ? 'note' : undefined} onClick={() => useView.setState({ dialog: { type: 'higgsfield' } })}>{wrong ?? read}</button>
+    <button className={wrong ? 'note' : undefined} onClick={open}>{wrong ?? read}</button>
   )
 }

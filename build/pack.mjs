@@ -1,12 +1,13 @@
 import { join } from 'node:path'
 import { packager } from '@electron/packager'
+import { signApp } from './sign.mjs'
 
 /** Packs what `electron-vite build` made into `dist/HiggsFlow-darwin-arm64/HiggsFlow.app`, an app for Macs with Apple silicon. */
 
 /** What the Mac calls a Project file. Declared here, because no other app does. */
 const PROJECT_FILE = 'io.github.dk2la.higgsflow.project'
 
-await packager({
+const [folder] = await packager({
   dir: join(import.meta.dirname, '..'),
   out: join(import.meta.dirname, '../dist'),
   overwrite: true,
@@ -35,6 +36,6 @@ await packager({
       UTTypeTagSpecification: { 'public.filename-extension': ['higgsflow'] },
     }],
   },
-  // Signed for this Mac only, without a certificate. The hardened runtime would refuse Electron's own parts with that.
-  osxSign: { identity: '-', identityValidation: false, continueOnError: false, optionsForFile: () => ({ hardenedRuntime: false }) },
 })
+// Without a certificate: only `build/downloads.mjs` signs with one, when a release is made.
+await signApp(join(folder, 'HiggsFlow.app'))
