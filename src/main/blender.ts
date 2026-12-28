@@ -11,14 +11,17 @@ const FAILED = 1
 /**
  * Starts a program that goes on when HiggsFlow is closed, and so gets nothing that is open here. On a Mac that is so by itself.
  * On Linux Electron passes on all it has: the files of Chromium, and the pipes on which whoever started HiggsFlow waits for its
- * end. There an open "nothing" takes the place of each. A new one gets the lowest free number, so none is above the highest.
+ * end. There an open "nothing" takes the place of each.
  */
 function startOnItsOwn(file: string, args: string[], env: NodeJS.ProcessEnv): ChildProcess {
   if (process.platform === 'darwin') return spawn(file, args, { env, stdio: 'ignore', detached: true })
+  const open = new Set(readdirSync('/dev/fd').map(Number))
+  // Opened after that, it gets the number under which the list itself was read. What is free has to stay as it is: on one of
+  // those Node hears that the program cannot be started.
   const nothing = openSync(devNull, 'r+')
   try {
-    const highest = Math.max(...readdirSync('/dev/fd').map(Number))
-    return spawn(file, args, { env, stdio: Array<number>(highest + 1).fill(nothing), detached: true })
+    const stdio = Array.from({ length: Math.max(...open) + 1 }, (_, number) => (open.has(number) ? nothing : 'ignore'))
+    return spawn(file, args, { env, stdio, detached: true })
   } finally {
     closeSync(nothing)
   }
