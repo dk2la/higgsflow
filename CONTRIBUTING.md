@@ -259,7 +259,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
   `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
-  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
+  what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
@@ -273,6 +274,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
+  App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.

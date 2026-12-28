@@ -138,8 +138,50 @@ export interface Change {
   /** `null` when nobody did it, such as reading the Models. */
   actor: Actor | null
   written: WrittenRow[]
+  /**
+   * The Nodes it was about: those that were written, or else those whose Ports, Results or Runs were. One of them may have been
+   * deleted before.
+   */
+  nodeIds: string[]
   /** Missing when it changed nothing about what can be undone. */
   steps?: Steps
+}
+
+/** The Project that was changed, or `null` for the Model groups. `undefined` if it was neither, as when the Models were read. */
+export function changedProject({ written, steps }: Change): string | null | undefined {
+  // A row that was deleted does not say where it was, but that can be undone.
+  if (steps) return steps.projectId
+  for (const { table, id, row } of written) {
+    if (table === 'projects') return id
+    if (table === 'modelGroups') return null
+    if (row && 'projectId' in row) return row.projectId
+  }
+  return undefined
+}
+
+/** Each time an entry of the Activity was undone or redone. */
+export interface Turn {
+  what: 'undone' | 'redone'
+  actor: Actor
+  at: number
+}
+
+/** How many entries the user gets at once. */
+export const ACTIVITY_PAGE = 50
+
+/** An entry of the Activity as it is shown to the user: without the rows, but with the Nodes that they were about. */
+export interface ShownEntry {
+  id: number
+  at: number
+  actor: Actor
+  /** Says what was done, such as "delete Anna". */
+  summary: string
+  /** `replaced` was undone, and cannot be redone because something else was done after that. */
+  state: 'done' | 'undone' | 'replaced'
+  /** Oldest first. */
+  turns: Turn[]
+  /** As in `Change`, and as things stand now: for one that was undone, those that are different without it. */
+  nodeIds: string[]
 }
 
 export interface Snapshot {
@@ -148,7 +190,11 @@ export interface Snapshot {
   lastProjectId: string | null
   rows: { [T in Table]: Rows[T][] }
   steps: AllSteps
+  startedBy: StartedBy
 }
+
+/** The name of the Agent that started a Run, by the id of the Run, for those that go on. */
+export type StartedBy = Readonly<Record<string, string>>
 
 /** The Project shown for this id: that one, or the first when it is gone or none was opened yet. */
 export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['projects'] | undefined =>
@@ -181,7 +227,17 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   for (const { table, id, row } of change.written) {
     if (table === 'projects' && !row) steps = withSteps(steps, { projectId: id, undo: null, redo: null })
   }
-  return { ...snapshot, revision: change.revision, rows, steps }
+  return { ...snapshot, revision: change.revision, rows, steps, startedBy: withRuns(snapshot.startedBy, change) }
+}
+
+function withRuns(before: StartedBy, { actor, written }: Change): StartedBy {
+  const runs = written.filter(({ table }) => table === 'runs') as Extract<WrittenRow, { table: 'runs' }>[]
+  if (!runs.length) return before
+  const goesOn = new Map(runs.map(({ id, row }) => [id, row?.state === 'running']))
+  return {
+    ...Object.fromEntries(Object.entries(before).filter(([id]) => goesOn.get(id) !== false)),
+    ...(actor?.kind === 'agent' && Object.fromEntries(runs.flatMap(({ id }) => (goesOn.get(id) ? [[id, actor.name]] : [])))),
+  }
 }
 
 /** All rows of a table at once, because an import writes thousands. */
