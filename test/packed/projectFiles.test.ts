@@ -4,7 +4,7 @@ import { chromium, type ElectronApplication, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, FROM_SOURCE, newProfile, openApp, packedApp, unseenEnv } from '../app/open'
+import { boardShown, FROM_SOURCE, newProfile, openApp, packedApp, screenshot, unseenEnv } from '../app/open'
 import { copyWithOwnId, openWith } from './finder'
 
 /** Exports the example Project, as somebody else might have done. */
@@ -34,6 +34,7 @@ it('imports a Project file that is opened in Finder, also while the app starts a
   await lastIsOpen(open.page)
   // The same check as for one chosen in the app. That the other file was fine does not hide what is wrong with this one.
   await open.page.getByRole('alert').filter({ hasText: '"Damaged.higgsflow" is damaged or is not a HiggsFlow Project file. Nothing was imported.' }).waitFor()
+  await screenshot(open.page, 'packed 1-opened in Finder')
   expect(await open.app.evaluate(() => (globalThis as { timesBroughtForward?: number }).timesBroughtForward)).toBeGreaterThan(0)
   await open.app.close()
 
