@@ -194,12 +194,12 @@ export interface Turn {
 }
 
 /**
- * What the user wants to undo although other things were done since: these entries of the Activity, or everything that whoever made
- * the entry `from` did from that one on. All of one Project, or all of the Model groups.
+ * What the user wants to undo although other things were done since: these entries of the Activity, everything that whoever made
+ * the entry `from` did in its Project from that one on, or everything an Agent did for a `message` of the chat, wherever that was.
  */
-export type Part = { entries: number[] } | { from: number }
+export type Part = { entries: number[] } | { from: number } | { message: string }
 
-export type PartEntry = Pick<ShownEntry, 'id' | 'at' | 'actor' | 'summary'>
+export type PartEntry = Pick<ShownEntry, 'id' | 'projectId' | 'at' | 'actor' | 'summary'>
 
 /** What undoing a part would do as things stand now. */
 export interface PartToUndo {
@@ -221,6 +221,8 @@ export const ACTIVITY_PAGE = 50
 /** An entry of the Activity as it is shown to the user: without the rows, but with the Nodes that they were about. */
 export interface ShownEntry {
   id: number
+  /** `null` for a change to Model groups. */
+  projectId: string | null
   at: number
   actor: Actor
   /** Says what was done, such as "delete Anna". */
@@ -258,10 +260,20 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
  * when there are several. `problem` says how things stand with Higgsfield, if that is the reason. `refusedAt` says which of
  * several Actions it was, counted from 0, unless it was about all of them.
  * `approval` is there when nothing was wrong, but an Agent asked for what the user has to decide about.
+ * `others` are the changes in other Projects, which came right after `change`, of an undo or redo that reached several.
  */
 export type Outcome =
-  | { ok: true; change: Change; result?: unknown; entry?: number }
+  | { ok: true; change: Change; others?: Change[]; result?: unknown; entry?: number }
   | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; refusedAt?: number; approval?: Approval }
+
+/**
+ * The `result` of undo and redo: the Nodes on the Boards that are different now. `staysIn` names the Projects, or with `null` the
+ * Model groups, that the step had reached too, but where it stays as it was, because something else was done there since.
+ */
+export interface Turned {
+  nodeIds: string[]
+  staysIn?: (string | null)[]
+}
 
 /** What undo can take back of what was just done. `null` if that cannot be undone, or if nothing was changed. */
 export function madeStep({ change, entry }: Extract<Outcome, { ok: true }>): Step | null {

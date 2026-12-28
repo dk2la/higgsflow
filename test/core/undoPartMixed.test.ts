@@ -199,7 +199,7 @@ it('takes single settings back, changes to Model groups, and names of Projects',
   const deleted = await entryOf(core, 'delete_model_group', { id: 'anime' })
   await accepted(core, 'change_model_group', { id: 'videos', name: 'Clips' })
   const before = (await rowsOf(core)).modelGroups
-  expect(await planned(core, { entries: [duration, format] }).catch((error: Error) => error.message)).toBe('Only changes of one Project can be undone together, or only those to Model groups.')
+  expect(await planned(core, { entries: [duration, format] })).toEqual({ undone: ['change Video gens', 'change the duration of Scene'], stays: {} })
   await undoPart(core, { from: format })
   const groups = (await rowsOf(core)).modelGroups
   expect(groups.find(({ id }) => id === 'videos')).toMatchObject({ name: 'Clips', aspectRatio: null })

@@ -1,21 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { tooLong } from '../shared/board'
-import { isSameActor, type Actor, type Change, type Rows, type Table } from '../shared/changes'
+import { isSameActor, type Actor, type Change, type Rows, type Table, type Turned } from '../shared/changes'
 import { reaches, takesMany } from '../shared/ports'
 import { existing } from './actions/board'
 import {
-  arrivedSince, findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, toRedo, toUndo, turnUndoneBy, undidPart, type ActivityEntry,
+  arrivedSince, findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, tiedTo, toRedo, toUndo, turnUndoneBy, undidPart,
+  type ActivityEntry,
 } from './activity'
+import { projectName } from './deleting'
 import { Refusal } from './refusal'
-import type { RowChange, RowStore } from './rows'
-import { transact, type Surroundings } from './save'
+import { RowStore, type RowChange } from './rows'
+import { transact, transactAll, type Surroundings, type Work } from './save'
 import { TABLES } from './tables'
-
-/** The Nodes on the Board that are different after an undo or redo. */
-interface Turned {
-  nodeIds: string[]
-}
 
 /** Thrown when an entry does not fit what is there now. Trying again would not help, so `passOver` it. */
 export class DoesNotFit extends Refusal {
@@ -98,55 +95,87 @@ function named(entry: ActivityEntry, actor: Actor): string {
 }
 
 const undo = (surroundings: Surroundings, actor: Actor, find: Find) =>
-  transact<Turned>(surroundings, actor, async (rows, sql) => {
-    const entry = await find(rows, sql)
-    const { projectId } = entry
+  together(surroundings, 'undo', actor, find, async (entry, elsewhere, rows, sql) => {
     // A Node that undoing a part brought back can have Results that were not decided about before that either.
     const arrived = undidPart(entry) ? await arrivedSince(sql, entry) : undefined
     return {
-      result: await turn(rows, 'undo', entry, reversed(entry.changes), arrived),
+      result: await turn(rows, 'undo', entry, elsewhere, reversed(entry.changes), arrived),
       isNews: true,
       async record(changes, revision) {
         // What undo itself had to change, such as moving Results to the Trash, is brought back by redo as well.
         await markUndone(sql, entry.id, [...entry.changes.filter(isLeftByUndo), ...reversed(changes)], revision, { actor, at: surroundings.now() })
         await turnUndoneBy(sql, entry, { what: 'redone', actor, at: surroundings.now() })
-        return projectId
+        return entry.projectId
       },
     }
   })
 
 const redo = (surroundings: Surroundings, actor: Actor, find: Find) =>
-  transact<Turned>(surroundings, actor, async (rows, sql) => {
-    const entry = await find(rows, sql)
-    const { projectId } = entry
-    return {
-      result: await turn(rows, 'redo', entry, entry.changes),
-      isNews: true,
-      async record(changes) {
-        await markRedone(sql, entry.id, [...entry.changes.filter(isLeftByUndo), ...changes], { actor, at: surroundings.now() })
-        await turnUndoneBy(sql, entry, { what: 'undone', actor, at: surroundings.now() })
-        return projectId
-      },
+  together(surroundings, 'redo', actor, find, async (entry, elsewhere, rows, sql) => ({
+    result: await turn(rows, 'redo', entry, elsewhere, entry.changes),
+    isNews: true,
+    async record(changes) {
+      await markRedone(sql, entry.id, [...entry.changes.filter(isLeftByUndo), ...changes], { actor, at: surroundings.now() })
+      await turnUndoneBy(sql, entry, { what: 'undone', actor, at: surroundings.now() })
+      return entry.projectId
+    },
+  }))
+
+/** `elsewhere` says where the entry is, unless it is the one that was asked for. Gives the Nodes that are different now. */
+type Take = (entry: ActivityEntry, elsewhere: string | null, rows: RowStore, sql: Transaction) => Promise<Work<string[]>>
+
+/**
+ * Undoes or redoes an entry with those that are tied to it, or nothing. Undo and redo go backwards in every Project, so an entry in
+ * another one goes along only if it comes next there. Otherwise it stays, and the result names the Project.
+ */
+const together = (
+  surroundings: Surroundings, what: 'undo' | 'redo', actor: Actor, find: Find, take: Take,
+): Promise<{ change: Change; others: Change[]; result: Turned }> =>
+  transactAll(surroundings, actor, async (one, sql) => {
+    const looking = new RowStore(sql)
+    const entry = await find(looking, sql)
+    const { change, result: nodeIds } = await one((rows) => take(entry, null, rows, sql))
+    const others: Change[] = []
+    const staysIn: (string | null)[] = []
+    for (const tied of await tiedTo(sql, entry)) {
+      const { projectId, state } = tied
+      const project = projectId === null ? null : await looking.get('projects', projectId)
+      // A deleted Project is not brought back. And it may be undone or redone there already.
+      if ((projectId !== null && !project) || (what === 'undo' ? state !== 'done' : state === 'done')) continue
+      const next = await (what === 'undo' ? toUndo : toRedo)(sql, projectId)
+      if (next?.id !== tied.id) {
+        staysIn.push(projectId)
+        continue
+      }
+      const other = await one((rows) => take(tied, project ? `"${projectName(project.name)}"` : 'the Model groups', rows, sql))
+      others.push(other.change)
+      nodeIds.push(...other.result)
     }
+    return { change, others, result: { nodeIds, ...(staysIn.length && { staysIn }) } }
   })
 
 /**
  * Writes the rows from `before` to `after`. Everything that can be undone is undone in order, so they are normally as the
  * entry left them. If something undo passes over has changed them since, or needs them, nothing is done. Runs stay as they are.
+ * `elsewhere` says where the entry is, unless it is where the user pressed.
  */
-async function turn(rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry, all: RowChange[], arrived?: ReadonlySet<string>): Promise<Turned> {
+async function turn(
+  rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry, elsewhere: string | null, all: RowChange[], arrived?: ReadonlySet<string>,
+): Promise<string[]> {
   const { projectId, summary } = entry
   const changes = all.filter((change) => !isLeftByUndo(change))
   const before = projectId === null ? null : await textsOf(rows, projectId)
   const fits = await write(rows, changes, arrived) && (before === null || await isWhole(rows, projectId!, changes, before))
   if (!fits) {
-    throw new DoesNotFit(what === 'undo'
-      ? `Undoing "${summary}" would damage a later change, so nothing was done. Undo again to take back the change before it.`
-      : `Redoing "${summary}" would damage a later change, so nothing was done. Redo again to bring back the change after it.`, entry)
+    const said = `${what === 'undo' ? 'Undoing' : 'Redoing'} "${summary}" would damage a later change${elsewhere === null ? '' : ` in ${elsewhere}`}, so nothing was done.`
+    const next = elsewhere !== null
+      ? `${what === 'undo' ? 'Undo' : 'Redo'} again to leave that out.`
+      : what === 'undo' ? 'Undo again to take back the change before it.' : 'Redo again to bring back the change after it.'
+    throw new DoesNotFit(`${said} ${next}`, entry)
   }
   const nodeIds: string[] = []
   for (const id of nodesOf(changes)) if (await rows.get('nodes', id)) nodeIds.push(id)
-  return { nodeIds }
+  return nodeIds
 }
 
 /** False when a row is not as it was left. Given those that `arrived`, only they go to the Trash with their Node. */

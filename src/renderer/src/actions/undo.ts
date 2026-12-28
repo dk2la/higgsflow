@@ -1,5 +1,5 @@
-import { changedProject, stepsOf, type Outcome, type Part, type PartAnswer, type PartOutcome, type Step, type Steps } from '../../../shared/changes'
-import { answered, answerTo, takeOver, tell } from '../core'
+import { stepsOf, type Outcome, type Part, type PartAnswer, type PartOutcome, type Step, type Steps, type Turned } from '../../../shared/changes'
+import { answered, answerTo, takeOver, tell, tellToo } from '../core'
 import { findProject, useCopy } from '../copy'
 import { saveNow } from '../unsaved'
 import { useView } from '../view'
@@ -40,11 +40,21 @@ export function takeStep(which: 'undo' | 'redo'): Promise<void> {
   return taken
 }
 
-/** Selects the Nodes that undo or redo changed, if the user is in their Project. */
+/** Selects the Nodes that undo or redo changed on the open Board, and says where it did not go along. */
 function showChanged(outcome: Outcome): void {
-  if (!outcome.ok || findProject()?.id !== changedProject(outcome.change)) return
-  const { nodeIds } = outcome.result as { nodeIds: string[] }
-  if (nodeIds.length) useView.setState({ changed: nodeIds })
+  if (!outcome.ok) return
+  const { nodeIds, staysIn } = outcome.result as Turned
+  const onBoard = new Set(findProject()?.nodes.map(({ id }) => id))
+  const changed = nodeIds.filter((id) => onBoard.has(id))
+  if (changed.length) useView.setState({ changed })
+  if (staysIn) tellToo([`This step also reached ${staysIn.map(placeOf).join(' and ')}. It stays as it is there, because something else was done since.`])
+}
+
+/** What to call the Project, or with `null` the Model groups. */
+export function placeOf(projectId: string | null): string {
+  if (projectId === null) return 'your model groups'
+  const project = useCopy.getState().rows?.projects.find(({ id }) => id === projectId)
+  return project ? `“${project.name || 'Untitled project'}”` : 'a deleted project'
 }
 
 /** What undoing a part would do, with everything that was typed until now. */
@@ -59,7 +69,7 @@ export function undoPart(part: Part, seen: string): Promise<PartOutcome> {
     await saveNow()
     const outcome: PartOutcome = await answerTo(window.higgsflow.undoPart(part, seen))
     if (outcome.ok) {
-      takeOver(outcome.change)
+      takeOver(outcome)
       tell(null)
       showChanged(outcome)
     }
@@ -67,4 +77,19 @@ export function undoPart(part: Part, seen: string): Promise<PartOutcome> {
   })
   last = taken.catch(() => {})
   return taken
+}
+
+/**
+ * Undoes everything that came from a message of the chat. The press is enough if all of it can be undone and is on the open Board.
+ * Otherwise there is something to know first, and the user is asked.
+ */
+export async function undoMessage(message: string): Promise<void> {
+  const part = { message }
+  const answer = await lookAtPart(part)
+  if (answer.ok) {
+    const { undone, stays, seen } = answer.part
+    const openId = findProject()?.id
+    if (!stays.length && undone.every(({ projectId }) => projectId === openId) && (await undoPart(part, seen)).ok) return
+  }
+  useView.setState({ dialog: { type: 'undoMessage', message } })
 }
