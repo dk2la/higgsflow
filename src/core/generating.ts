@@ -4,6 +4,7 @@ import type { Actor, Rows } from '../shared/changes'
 import { inCredits, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import { goesOn } from '../shared/runs'
+import type { MediaKind } from '../shared/types'
 import { RECEIVE_RESULT } from './activity'
 import { WrongFile } from './download'
 import { hashOfStaged, type Files, type Staged } from './files'
@@ -43,8 +44,8 @@ export interface Surroundings {
 
 const NOT_IN_ACTIVITY = { actions: [], summary: '' }
 
-/** What a Result may take on the disk, in bytes. Pictures take less. */
-const ROOM_FOR_RESULT = 100_000_000
+/** What a Result may take on the disk, in bytes. Most take far less. */
+const ROOM_FOR_RESULT: Record<MediaKind, number> = { image: 100_000_000, video: 1_000_000_000, audio: 100_000_000, '3d': 100_000_000 }
 
 /** A Job that waited longer for its turn is only sent if it takes no more Credits than when Generate was pressed. In milliseconds. */
 const PRICE_IS_OLD = 60_000
@@ -96,7 +97,7 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
       do {
         await heldBack()
         if (signal.aborted) return null
-        await files.needRoomFor(ROOM_FOR_RESULT)
+        await files.needRoomFor(ROOM_FOR_RESULT[run.kind])
         known = await knownFiles.bring(order, uploading)
         if (!known) return null
         // Last, because uploading can take long.

@@ -2,7 +2,7 @@ import { chmod, cp, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal } from '../../src/core'
-import { accepted, emptyFolder, ENOUGH, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, refused, testGenerator, USER } from './helper'
 import { jobsOf, names, notFound, scene, slowUpload, statesOf, usedIn } from './uploads'
 
 /** When the files a Run needs are uploaded, and what becomes of its Jobs meanwhile. */
@@ -216,4 +216,37 @@ it('sends nothing when an upload ends right before a restart, until that is call
   calledOff.abort()
   await expect.poll(() => fake.sentFiles).toEqual([{ [own]: 'upload-1' }])
   expect(fake.uploaded).toHaveLength(1)
+})
+
+it('never uploads what was only practice, whatever kind it is of, and says so', async () => {
+  const folder = await newDataFolder()
+  const practising = testGenerator()
+  const before = await openTestCore(folder, { generator: { ...practising.generator, practice: true } })
+  const film = await newProject(before)
+  const made: Record<string, string> = {}
+  for (const [kind, name, model, type] of [['image', 'Anna', 'z_image', 'image/svg+xml'], ['video', 'Rain', 'kling3_0', 'image/svg+xml'], ['audio', 'Tram', 'sonilo_music', 'image/svg+xml']] as const) {
+    const node = await film.add(kind, name, 'at night', model)
+    if (kind === 'audio') await film.act('change_setting', { id: node, name: 'duration', value: 10 })
+    await film.generate(node)
+    await practising.finish(name, 'drawing', type)
+    await expect.poll(async () => (await film.board()).results.some((result) => result.name === name)).toBe(true)
+    made[name] = (await film.board()).results.find((result) => result.name === name)!.id
+    await film.act('keep_result', { id: made[name] })
+  }
+  await before.close()
+
+  // Then the app is one that really generates.
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const act = (action: string, input: unknown) => accepted<{ id: string }>(core, action, input)
+  const { id: scene } = await act('add_node', { projectId: film.id, kind: 'video', name: 'Scene', x: 0, y: 0 })
+  await act('choose_model', { id: scene, modelId: 'seedance_2_0' })
+  await act('write_text', { id: scene, text: 'They run' })
+  const says = (name: string) => `"${name}" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.`
+  for (const [name, port] of [['Anna', 'image_references'], ['Rain', 'video_references'], ['Tram', 'audio_references']] as const) {
+    await act('put_in_port', { nodeId: scene, resultId: made[name], port })
+    expect(await refused(core, 'generate', { id: scene, credits: ENOUGH })).toContain(says(name))
+    expect(await core.price(scene)).toMatchObject({ unknown: expect.stringContaining(says(name)) })
+  }
+  expect([fake.uploaded, fake.sent]).toEqual([[], []])
 })

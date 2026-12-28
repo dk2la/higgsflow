@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { label } from '../shared/params'
 import type { CliFailure } from './higgsfield'
 
 /** Reads what Higgsfield's CLI says about Jobs. Here is decided whether one was certainly not sent, which is about the user's money. */
@@ -77,16 +78,24 @@ export function isRefused({ neverStarted, exit, message }: CliFailure): boolean 
 
 export const REFUSED_CONTENT = 'Higgsfield refused the content. Change the text or the pictures: the same would be refused again.'
 
-/** Sentences of the app for what Higgsfield says in its own way. Nobody has seen these words here: they are in its programs. */
+/** Sentences of the app for what Higgsfield says in its own way. Nobody has seen most of these words here: they are in its programs. */
 const SENTENCES: [says: RegExp, sentence: string][] = [
   [/\(HTTP 402\)|not.enough.credits|credits.exhausted|out.of.credits|upgrade.plan/i, 'You do not have enough credits for it, or your plan does not include it.'],
   [/\(HTTP 429\)|rate limited/i, 'Higgsfield takes no more at the moment. Try again in a few minutes.'],
+  // These two were seen for a price.
+  [/does not support .*cost estimation/i, 'Higgsfield names no price for this model, and without one HiggsFlow does not generate.'],
+  [/^Invalid types: (\w+) should be string, got (number|integer|boolean)/, 'Higgsfield’s CLI cannot pass on "$1" to this model, so it cannot be used. Choose another model.'],
   [/\bnsfw\b|ip_detected|content.policy|moderation/i, REFUSED_CONTENT],
 ]
 
 /** What to tell the user: a sentence of the app if the problem is known, or else what Higgsfield said, without addresses. */
-export const sentenceFor = (words: string): string =>
-  SENTENCES.find(([says]) => says.test(words))?.[1] ?? words.replace(/https?:\/\/[^\s"'<>]+/gi, '…')
+export function sentenceFor(words: string): string {
+  for (const [says, sentence] of SENTENCES) {
+    const found = says.exec(words)
+    if (found) return sentence.replace('$1', label(found[1] ?? ''))
+  }
+  return words.replace(/https?:\/\/[^\s"'<>]+/gi, '…')
+}
 
 /** What `generate get` says about a Job, as far as the app needs it. It has no reason for one that failed. */
 export const cliJob = z.object({ status: z.string(), result_url: z.string().nullish() })

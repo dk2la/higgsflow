@@ -1,13 +1,14 @@
 import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { Refusal, type FilesOfOrder, type Order } from '../../src/core'
+import { Refusal, Unclear, type FilesOfOrder, type Order } from '../../src/core'
 import { higgsfieldCli } from '../../src/main/higgsfield'
 import { ProgramMissing } from '../../src/main/programs'
 import { emptyFolder } from '../core/helper'
 import { jobIs, standIn, type Answer } from '../standIn'
 import {
-  longerThan, noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, refusedWith, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
+  longerThan, noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, refusedWith, ruleBroken, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld,
+  workspaceGone,
 } from '../standIn/failures'
 
 /** How the app sends a Job and waits for its Result, on a stand-in for the CLI. */
@@ -107,6 +108,20 @@ it.each<[string, Answer, string]>([
   ['too many Jobs in other words', { exit: 3, stderr: 'Error: higgsfield: rate limited\n' }, 'Higgsfield takes no more at the moment. Try again in a few minutes.'],
 ])('knows that nothing was made after %s', async (_what, answer, says) => {
   expect(await outcomeOf(answer)).toEqual({ state: 'failed', says })
+})
+
+it('knows that nothing was made when a rule of the Model is broken, in the words of its description', async () => {
+  const { cli, higgsfield } = await connected()
+  await cli.answer('generate create', ruleBroken)
+  const failure = (modelId: string) => higgsfield.send(order({ prompt: 'fox' }, modelId), NO_FILES).catch((error: unknown) => error)
+  const refused = await failure('seedance_2_0')
+  expect(refused).toBeInstanceOf(Refusal)
+  expect(refused).toMatchObject({ message: "mode 'fast' supports only 480p/720p; use mode 'std' for 1080p/4k" })
+  // Another Model has no such rule, so nobody knows who said it, and when. The same goes when the rules cannot be read.
+  expect(await failure('z_image')).toBeInstanceOf(Unclear)
+  await cli.answer('model get seedance_2_0', noNetwork)
+  expect(await failure('seedance_2_0')).toBeInstanceOf(Unclear)
+  expect(await cli.calls('generate create')).toHaveLength(3)
 })
 
 it('repeats no address that Higgsfield names', async () => {

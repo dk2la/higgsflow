@@ -208,6 +208,11 @@ function tooLongIn(error: unknown, { model, settings }: Order): string | null {
 /** Whether this can be because the Model looks into a file before it names a price, and `NO_FILE` is none. */
 const looksIntoFiles = (error: unknown): boolean => error instanceof CliFailure && /HTTP 5\d\d|not found/i.test(error.message)
 
+/** Why there is no price for a file that Higgsfield does not have. If its server broke, that may be the reason, too. */
+const withoutFiles = (words: string): string => (/not found/i.test(words)
+  ? 'Higgsfield names no price for this model before it has the files, and HiggsFlow does not send yours only to ask. With what Higgsfield generated itself it works.'
+  : `${sentenceFor(words)}. It may need the files themselves, which HiggsFlow does not send only to ask.`)
+
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
 /** Generous: when the CLI is ended before it answered, nobody knows whether the Job was taken. */
@@ -270,6 +275,17 @@ export function higgsfieldCli(
     }
   }
 
+  async function getModel(id: unknown): Promise<Model> {
+    if (!isPlainId(id)) throw new Error('Not a model id')
+    const model = await ask(cliModel, 'model', 'get', id)
+    if (!isMedia(model.type)) throw new Error(`${id} makes ${model.type}, which has no node`)
+    return { id, name: model.display_name, kind: model.type, params: model.params, rules: model.rules }
+  }
+
+  /** Whether the CLI refused a Job by a rule of its Model, which it does before it asks the server. It says so in the words of the rule. */
+  const breaksRule = async ({ exit, message }: CliFailure, modelId: string): Promise<boolean> =>
+    exit === 4 && getModel(modelId).then(({ rules }) => rules.some((rule) => rule.message && message.includes(rule.message)), () => false)
+
   /** The workspace that pays. */
   const chosenWorkspace = async () => (await ask(z.array(cliWorkspace), 'workspace', 'list')).find((workspace) => workspace.is_selected)
 
@@ -310,6 +326,7 @@ export function higgsfieldCli(
     async price(order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
       const { model, settings } = order
       let hasFiles = false
+      let hasTheirs = false
       const noFile = () => { hasFiles = true; return NO_FILE }
       const cost = (idOf: (resultId: string) => string) => ask(cliCost, 'generate', 'cost', model.id, ...argumentsOf(settings, idOf))
       try {
@@ -317,6 +334,7 @@ export function higgsfieldCli(
         return await cost(noFile).catch(async (error: unknown) => {
           const files = hasFiles && looksIntoFiles(error) ? await known() : null
           if (!files) throw error
+          hasTheirs = true
           return cost(idIn(files))
         })
       } catch (error) {
@@ -325,7 +343,7 @@ export function higgsfieldCli(
         if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
         const tooLong = tooLongIn(error, order)
         if (tooLong) return { unknown: tooLong }
-        return { unknown: hasFiles && looksIntoFiles(error) ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
+        return { unknown: hasFiles && !hasTheirs && looksIntoFiles(error) ? withoutFiles(words) : sentenceFor(words) }
       }
     },
 
@@ -376,7 +394,7 @@ export function higgsfieldCli(
         const sentence = tooLongIn(error, order) ?? sentenceAbout(error)
         if (!(error instanceof CliFailure)) throw new Refusal(sentence, { cause: error })
         if (files.size && isAboutFile(error)) throw new UnknownFile(sentence, { cause: error })
-        if (isRefused(error)) throw new Refusal(sentence, { cause: error })
+        if (isRefused(error) || await breaksRule(error, model.id)) throw new Refusal(sentence, { cause: error })
         throw new Unclear(sentence, { cause: error })
       }
     },
@@ -409,12 +427,7 @@ export function higgsfieldCli(
       return models.flatMap(({ job_type: id, display_name: name, type }) => (isMedia(type) ? [{ id, name, kind: type }] : []))
     },
 
-    async getModel(id: unknown): Promise<Model> {
-      if (!isPlainId(id)) throw new Error('Not a model id')
-      const model = await ask(cliModel, 'model', 'get', id)
-      if (!isMedia(model.type)) throw new Error(`${id} makes ${model.type}, which has no node`)
-      return { id, name: model.display_name, kind: model.type, params: model.params, rules: model.rules }
-    },
+    getModel,
 
     /** All voices, or a failure: with a part of them, the others would seem to be gone. */
     async listVoices(): Promise<ListedVoice[]> {

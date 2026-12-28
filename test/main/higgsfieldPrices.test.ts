@@ -5,7 +5,9 @@ import type { Order } from '../../src/core'
 import { higgsfieldCli } from '../../src/main/higgsfield'
 import { emptyFolder } from '../core/helper'
 import { standIn, type Answer } from '../standIn'
-import { longerThan, noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, serverBroken, signedOut } from '../standIn/failures'
+import {
+  longerThan, noEstimate, noNetwork, noNetworkElsewhere, noWorkspace, notPassedOn, outOfRange, serverBroken, signedOut, unknownFile,
+} from '../standIn/failures'
 
 /** How the app asks Higgsfield for Credits, on a stand-in for the CLI. */
 async function connected(limit?: number) {
@@ -106,6 +108,12 @@ it('says why there is no price: what is wrong with Higgsfield in the words of th
   expect(await reason(serverBroken, { prompt: 'fox', video_references: [RESULT] })).toEqual({
     unknown: 'Higgsfield API error (HTTP 500). request failed with status 500 Internal Server Error. It may need the files themselves, which HiggsFlow does not send only to ask.',
   })
+  expect(await reason(unknownFile('Video input'), { prompt: 'fox', video_references: [RESULT] })).toEqual({
+    unknown: 'Higgsfield names no price for this model before it has the files, and HiggsFlow does not send yours only to ask. With what Higgsfield generated itself it works.',
+  })
+  // Two that no price can be had for, whatever is on the Node.
+  expect(await reason(noEstimate, { video_references: [RESULT] })).toEqual({ unknown: 'Higgsfield names no price for this model, and without one HiggsFlow does not generate.' })
+  expect(await reason(notPassedOn, { prompt: 'fox', resolution: '768' })).toEqual({ unknown: 'Higgsfield’s CLI cannot pass on "resolution" to this model, so it cannot be used. Choose another model.' })
   await cli.remove()
   expect(await higgsfield.price(order({ prompt: 'fox' }))).toEqual({ unknown: 'Higgsfield’s CLI is missing.', problem: 'no-cli' })
 })

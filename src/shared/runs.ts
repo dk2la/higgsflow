@@ -20,6 +20,10 @@ export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | n
   return run ? jobs.filter((job) => job.runId === run.id && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
 }
 
+/** When the newest Run began that still goes on for a Node. `null` when it is not generating. */
+export const generatingSince = (runs: Run[], nodeId: string): number | null =>
+  runs.findLast((run) => run.nodeId === nodeId && run.state === 'running')?.startedAt ?? null
+
 /** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
 export const waitingResults = (runs: Run[], jobs: Job[], nodeId: string): number | null => jobsGoingOn(runs, jobs, nodeId)?.length ?? null
 
@@ -40,7 +44,7 @@ export function creditsUsed(runs: Run[], jobs: Job[]): number {
 
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
 function whatBecame({ state, sentAt, reason }: Job, which: string, isOne: boolean): string {
-  const because = reason ? `: ${reason}` : '.'
+  const because = reason ? `: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : '.'
   if (state === 'unclear') {
     const made = `It is not known whether Higgsfield made ${which.replace(/^The/, 'the')}${because}`
     return `${made} It may have cost credits, so HiggsFlow does not send it again. Look on Higgsfield’s site first.`
