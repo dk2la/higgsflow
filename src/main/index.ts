@@ -4,8 +4,10 @@ import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { getModel, listModels } from './higgsfield'
+import { higgsfieldModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { findPrograms, onlyIn, placesOnMac } from './programs'
+import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
@@ -86,8 +88,10 @@ function closeBeforeQuitting(data: Data): void {
 }
 
 function start(): void {
+  const standIns = process.env.HIGGSFLOW_PROGRAMS
+  const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const data = openData(join(app.getPath('userData'), 'data'), {
-    models: { list: listModels, get: getModel },
+    models: higgsfieldModels(programs),
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
@@ -96,6 +100,7 @@ function start(): void {
   connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
+  connectPrograms(programs, unseen)
   serveMedia(data.opened)
   closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.

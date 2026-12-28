@@ -15,6 +15,13 @@ export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
+export const PROGRAMS_FIND = 'programs:find'
+export const PROGRAMS_LOOK_AGAIN = 'programs:look-again'
+/** Asks the user where a program is, in a dialog of the Mac. */
+export const PROGRAMS_CHOOSE = 'programs:choose'
+/** Forgets the place the user chose. */
+export const PROGRAMS_FORGET = 'programs:forget'
+export const PROGRAMS_GONE = 'programs:gone'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
