@@ -55,7 +55,7 @@ h2, p { margin: 0; }
 .topbar { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--border); -webkit-app-region: drag; }
 .topbar .title { width: 260px; font-weight: 550; }
 .topbar .status { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
-.topbar .status button:hover { color: var(--text); }
+.topbar .status button:hover, .topbar .status .update { color: var(--text); }
 .demo { color: var(--warning); }
 .bare { width: 100%; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; background: none; text-overflow: ellipsis; }
 .bare:hover { border-color: var(--border); }
@@ -277,6 +277,15 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .commands dt { color: var(--muted); font-size: 11px; }
 .commands dd { margin: 0; }
 .commands code { display: block; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); font: 12px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
+
+.updates { overflow-y: auto; }
+.updates h2 { padding: 4px 8px; font-size: 13px; font-weight: 550; }
+.updates .news { max-height: 34vh; margin: 4px 8px; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); overflow-wrap: anywhere; user-select: text; }
+.updates .answer .primary { flex: none; }
+.updates .download { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; }
+.updates .looking { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 10px 8px 4px; border-top: 1px solid var(--border); }
+.updates label { display: flex; align-items: center; gap: 8px; }
+.updates input { margin: 0; accent-color: var(--accent); }
 
 /* Large view */
 .viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; background: rgb(0 0 0 / 72%); }

@@ -6,6 +6,7 @@ import { followOpenedFiles } from './actions/projectFiles'
 import { tellIfNoAgentCanConnect } from './agents'
 import { App } from './App'
 import { OpenedData } from './components/OpenedData'
+import { Updates } from './components/Updates'
 import { followCore } from './core'
 import { keepErrors } from './errors'
 import { followHiggsfield } from './higgsfield'
@@ -14,16 +15,18 @@ import { tellGonePrograms } from './programs'
 import { drawPictures } from './pictures3d'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
+import { followUpdates } from './updates'
 
 keepErrors()
 followPrices()
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followOpenedFiles()
+followUpdates()
 window.higgsflow.onClosing(saveNow)
 window.higgsflow.onDraw(drawPictures)
 // Reloading the page does not ask first.
 window.addEventListener('beforeunload', () => void saveNow())
 createRoot(document.getElementById('root')!, {
   onCaughtError: (error) => noteError('Something could not be drawn', error),
-}).render(<OpenedData><App /></OpenedData>)
+}).render(<><OpenedData><App /></OpenedData><Updates /></>)

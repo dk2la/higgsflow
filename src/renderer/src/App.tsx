@@ -20,6 +20,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
+import { UpdateStatus } from './components/Updates'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject, useVoices } from './copy'
@@ -181,6 +182,7 @@ function Work() {
             <div className="status">
               <Working />
               <span className="demo">Results are placeholders, nothing is spent</span>
+              <UpdateStatus />
               <HiggsfieldStatus />
               <CreditsLeft />
               <span title="In this project">{inCredits(spent)} used</span>

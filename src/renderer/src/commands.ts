@@ -12,6 +12,7 @@ import { nextSteps, takeStep } from './actions/undo'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
+import { showUpdates } from './updates'
 import { useView, type Panel } from './view'
 
 export interface Command {
@@ -161,6 +162,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Higgsfield: signing in and workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Version and updates of HiggsFlow', group: 'Go to', run: showUpdates },
     { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]

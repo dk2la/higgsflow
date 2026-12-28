@@ -58,7 +58,8 @@ it('makes a draft that says for which Macs it is, with what the release pull req
   const notes = calls[0]![8]!
   expect(notes).toMatch(/^\*\*For Macs with Apple silicon \(M1 or newer\) and macOS 13 or newer\.\*\* Intel Macs are not supported\.\n/)
   expect(notes).toContain('HiggsFlow-1.2.0-apple-silicon.dmg')
-  expect(notes).toContain('Sounds have a **player** now, for `$5`.')
+  // From this heading on, the app shows it to those who have an earlier version.
+  expect(notes).toMatch(/\n## What is new\n\nSounds have a \*\*player\*\* now, for `\$5`\.\n$/)
   expect(notes).not.toMatch(/Another one|An older release/)
 })
 
