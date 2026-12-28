@@ -184,6 +184,15 @@ same again by asking an Agent, while watching it work.
 - What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
   the Agent is told that it was deleted.
 - What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
+- "Undo changes" below an answer takes back everything the Agent did for that message, in all Projects and Model groups at once (see
+  [Undoing a part](#undoing-a-part)).
+  - One press is enough if all of it can be undone and is on the open Board. Otherwise a dialog first says what cannot be undone, and
+    why, and what is in another Project or in the Model groups.
+  - What was generated stays, whether the user approved it or a Budget covered it, and an Approval that still waits goes on waiting.
+  - It is offered as long as something is left to undo, also after a restart and in an earlier conversation. After `⌘Z` has taken
+    the undo back, it is offered again.
+  - While the Agent works on the message, it is not offered: the user stops it first. After "Send again", what came from both tries
+    belongs to the message.
 - An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
 - The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
   the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
@@ -485,7 +494,7 @@ same again by asking an Agent, while watching it work.
 - Selection, zoom, open panels and dialogs, and searching are not saved. The app opens on the Project used last.
 - The example Project is made on the very first start only.
 - Several Actions can be sent as one, which succeeds or fails as a whole and is one entry in the Activity. They all
-  belong to one Project, because undo goes through one Project at a time.
+  belong to one Project, because `⌘Z` goes through one Project at a time.
 - An Action that asks for what is already so is accepted, but leaves no entry.
 - Projects and Model groups made in the prototype are brought in once, all or nothing, when the app starts, and its own
   storage is left as it is. If that fails, the app says so and tries again at the next start. It cannot be undone.
@@ -564,14 +573,16 @@ same again by asking an Agent, while watching it work.
   it. An undo or redo that would overwrite a later change or break the Board's rules is refused and changes nothing. That can
   only happen when the later change is one that undo passes over. The refused step is passed over from then on, so that the
   next `⌘Z` goes on with the one before it.
+- Undoing what came from a message can reach several Projects. It has an entry in each, and `⌘Z` takes all of them back together
+  wherever it comes next. A Project in which something else was done since stays as it is, and the app says so.
 - An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
   goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
   one it is.
 
 ### Undoing a part
 
-- From the Activity the user undoes one entry although others came later, or everything one Agent did from that entry on. What the
-  user and other Agents did stays.
+- From the Activity the user undoes one entry although others came later, or everything one Agent did from that entry on. From the
+  chat they undo everything that came from one message, in whichever Project it was. What the user and other Agents did stays.
 - A dialog first shows what will be undone and what cannot be, because something was built on it, with the reason: who did what
   later, by the names of the Nodes. Nothing is undone before the user agrees.
 - What stays is never overwritten. So an entry cannot be undone if a later change that stays wrote the same value again, needs what
@@ -579,10 +590,12 @@ same again by asking an Agent, while watching it work.
   that would be too long. Settings and a voice go with the Model they were chosen for. Otherwise each field and each setting is a
   value of its own, so a new text of a Node does not keep its old name from coming back. An entry is undone completely or not at all.
 - A generated Result stays, and so does the Node it is on. Generating is not undone either, because its Credits are spent.
-- When something else would be undone by the time the user agrees, because an Agent went on working, nothing is, and the dialog
-  shows what would happen now.
+- When something else would be undone by the time the user agrees, because an Agent went on working, nothing is, in no Project, and
+  the dialog shows what would happen now.
+- What an Agent undid or redid for a message came from it too. So undoing the message does again what the Agent undid.
 - It is one change with an entry of its own, such as "Take back 5 changes by Codex". So `⌘Z` takes it back, and it can be undone from
-  the Activity as well. What it undid counts as undone: it is crossed out, and `⌘Z` passes over it.
+  the Activity as well. What it undid counts as undone: it is crossed out, and `⌘Z` passes over it. If it reached several Projects,
+  each has its entry, which tells how much was taken back elsewhere, and together they are one change.
 - Creating a Project cannot be undone in this way either: it is deleted instead.
 - Only the user can do this, because it goes past what others did since. An Agent takes back its steps one after the other.
 

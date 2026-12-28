@@ -121,6 +121,19 @@ it('names first what stays, and what is in other Projects, and takes back the re
   await page.keyboard.press('Escape')
 })
 
+it('leaves another Project as it is with ⌘Z when something else was done there since, and says so', async () => {
+  await undoOf('Work everywhere').click()
+  await dialog().getByRole('button', { name: 'Undo 3 changes' }).click()
+  await cardOf(page, 'Maximilian').waitFor()
+  const song = await page.evaluate(async () => (await window.higgsflow.snapshot()).rows.projects.find(({ name }) => name === 'Song')!.id)
+  await say('A chorus', { uses: 'add_node', input: { projectId: song, kind: 'text', name: 'Chorus', x: 0, y: 0 } }, writes('There it is.'), ENDS)
+  await answered()
+  await pressOnBoard('ControlOrMeta+z')
+  await cardOf(page, 'Moritz').waitFor()
+  await page.getByText('This step also reached “Song”. It stays as it is there, because something else was done since.').waitFor()
+  await shot('4 stays elsewhere')
+})
+
 it('offers it after a restart too, and in a conversation from before', async () => {
   await app.close()
   await launch()
@@ -138,7 +151,7 @@ it('offers it after a restart too, and in a conversation from before', async () 
   // The name was changed again for a later message, so that stays, and the user is asked.
   await expect.poll(() => listed('Cannot be undone')).toEqual(['Rename Max\nLater, Claude Code (chat) renamed "Moritz".'])
   expect(await listed('Will be undone')).toEqual([expect.stringMatching(/^Change the text of Anna\n/)])
-  await shot('4 built on')
+  await shot('5 built on')
   await dialog().getByRole('button', { name: 'Undo', exact: true }).click()
   await dialog().waitFor({ state: 'detached' })
   await expect.poll(() => prompt('Anna')).not.toBe('A blue coat')
