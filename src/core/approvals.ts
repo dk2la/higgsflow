@@ -126,6 +126,20 @@ export class Approvals {
   }
 
   /**
+   * Has what the user approved wait once more, because nothing of it could be done and they can put right what stood in the way.
+   * `again` says what. If the Agent asked for something else on one of the Nodes meanwhile, that takes its place. Gives what waits now.
+   */
+  waitAgain(request: Request, again: string): Approval {
+    const { agent, wanted } = request
+    const newer = [...this.#all.values()].find((each) =>
+      each !== request && each.agent.name === agent.name && this.#waiting(each.approval.id) && overlap(each.wanted, wanted))
+    if (newer) request.next = newer
+    else request.approval = { ...request.approval, state: 'waiting', again }
+    this.#tell()
+    return (newer ?? request).approval
+  }
+
+  /**
    * How it stands with what this Agent asked for, or with what took its place. `null` if this Agent asked for nothing with this id
    * since the app was opened.
    */

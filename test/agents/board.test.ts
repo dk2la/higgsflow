@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { ENOUGH, GLB, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
@@ -19,7 +19,7 @@ it('gives a Board with its Nodes, Links, Ports, Results, Assets and what is wron
   await film.act('put_in_port', { nodeId: scene, resultId: portrait, port: 'end_image' })
   await film.generate(anna)
   await finish('Anna')
-  await vi.waitFor(async () => expect(await film.results()).toHaveLength(3))
+  await expect.poll(() => film.results()).toHaveLength(3)
   const toAnna = (await film.act('link', { from: style, to: anna })).id
   const toScene = (await film.act('link', { from: anna, to: scene, port: 'start_image' })).id
   const made = (await film.board()).results.at(-1)!.id
@@ -63,9 +63,9 @@ it('says how a Node stands: generating, not all arrived, and what it needs', asy
 
   // One that will not come is not awaited any more.
   await fail('Anna')
-  await vi.waitFor(async () => expect((await nodes())[0]).toMatchObject({ generating: 1 }))
+  await expect.poll(async () => (await nodes())[0]).toMatchObject({ generating: 1 })
   await finish('Anna')
-  await vi.waitFor(async () => expect((await nodes())[0]).toMatchObject({ lastRun: '1 of 2 results did not arrive. You can generate again.' }))
+  await expect.poll(async () => (await nodes())[0]).toMatchObject({ lastRun: '1 of 2 results did not arrive. You can generate again.' })
   expect((await nodes())[0]).not.toHaveProperty('generating')
 
   const portrait = await film.picture(anna, 'portrait.png')
@@ -85,7 +85,7 @@ it('says of a Result of several files what it is, and names each missing one, as
   const robot = await film.add('3d', 'Robot', 'a robot', 'tripo_3d')
   await film.generate(robot)
   await finish('Robot', ['scene.gltf', 'scene.bin', 'wood.png'].map((name) => ({ name, src: 'data:,made' })))
-  await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+  await expect.poll(() => film.results()).toHaveLength(1)
   const { id } = (await film.board()).results[0]!
   await film.act('keep_result', { id })
   const rigged = await film.add('3d', 'Rigged', '', 'rig')
@@ -157,7 +157,7 @@ it('says what a Result took, and that a placeholder took nothing', async () => {
     const anna = await film.add('image', 'Anna', 'red coat', 'gpt_image_2_5')
     await film.generate(anna)
     await fake.finish('Anna')
-    await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+    await expect.poll(() => film.results()).toHaveLength(1)
     return (await agent.read<{ results: Record<string, unknown>[] }>('read_node', { id: anna })).results
   }
   answers.price = async () => ({ credits: 0.15 })

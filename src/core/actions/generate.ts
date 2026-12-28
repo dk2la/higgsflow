@@ -42,7 +42,7 @@ async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>,
 
 export const generate = defineAction({
   name: 'generate',
-  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. It is refused if it takes more Credits now than you give. Returns the id of the Run at once; the Results arrive later.',
+  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. It is refused if it takes more Credits now than you give, or if nobody knows how many. Returns the id of the Run at once; the Results arrive later.',
   input: z.strictObject({
     id: nodeId,
     credits: z.number().nonnegative().describe('The Credits that were shown for all Results of the Run together.'),
@@ -64,7 +64,9 @@ export const generate = defineAction({
         : `"${nameOf(node)}" takes ${inCredits(total)}, which was not known before. Nothing was sent. Generate again if that is fine.`)
     }
     if (left !== null && total > left) {
-      throw new Refusal(`"${nameOf(node)}" takes ${inCredits(total)}, but you have only ${inCreditsLeft(left)} left for it. Nothing was sent.`)
+      const but = (who: string) => `"${nameOf(node)}" takes ${inCredits(total)}, but ${who} left for it. Nothing was sent.`
+      // What is on the account of the user is no business of an Agent.
+      throw new Refusal(but(`you have only ${inCreditsLeft(left)}`), { toAgents: but('the user has fewer') })
     }
     const id = crypto.randomUUID()
     await rows.insert('runs', {
