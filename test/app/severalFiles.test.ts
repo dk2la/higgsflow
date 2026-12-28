@@ -41,15 +41,23 @@ it('gives the window every file of a 3D model, and says which one is missing unt
     all.name = 'Robots'
     all.nodes = [{ ...node, kind: '3d', name: 'Robot', modelId: 'tripo_3d' }]
     ;[all.links, all.attachedAssets] = [[], []]
-    all.results = [{ ...result, nodeId: node.id, kind: '3d', name: 'Robot', file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/Skin.JPEG', 'Robot/textures/Wood 1#.png'] }]
+    const robot = { ...result, nodeId: node.id, kind: '3d', parts: [] }
+    all.results = [
+      { ...robot, id: 'cube', name: 'For practice', practice: true, file: null },
+      { ...robot, name: 'Robot', practice: false, file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/Skin.JPEG', 'Robot/textures/Wood 1#.png'] },
+    ]
   }, ([data]) => [data!, ...Object.entries({ 'scene.gltf': '{}', 'scene.bin': 'points', 'Skin.JPEG': PIXEL, 'textures/Wood 1#.png': PIXEL }).map(
     ([name, content]) => ({ name: `media/Robot/${name}`, content: Buffer.from(content) }),
   )]) })
   const folder = join(profile, 'HiggsFlow', 'Robots', 'Robot')
   await page.locator('.projects .row').filter({ hasText: 'Robots' }).click()
   const result = page.locator('.react-flow__node .result')
-  await result.locator('.cube').waitFor()
-  expect(await result.locator('.missing').count()).toBe(0)
+  // The files are not real, so that is what the app says of a model that has them all.
+  const complete = result.getByText('HiggsFlow cannot show this 3D model')
+  await complete.waitFor()
+  expect(await result.getByText('File is missing').count()).toBe(0)
+  // Only what was generated for practice is a cube.
+  expect(await result.locator('.cube').count()).toBe(1)
 
   // From the address of the file to show, a viewer finds the others by what that file calls them.
   const drawn = (address: string) => page.evaluate(async ([from, name]) => {
@@ -68,7 +76,7 @@ it('gives the window every file of a 3D model, and says which one is missing unt
   await screenshot(page, 'part-missing')
   await rename(join(profile, 'away'), join(folder, 'textures'))
   await comeBack()
-  await result.locator('.cube').waitFor()
+  await complete.waitFor()
   // The page also logs each address it was refused above.
   expect(errors.filter((text) => !text.startsWith('Failed to load resource'))).toEqual([])
 }, 60_000)

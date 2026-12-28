@@ -8,7 +8,7 @@ it('gives every Action with its input as JSON Schema', () => {
     'create_project', 'rename_project', 'delete_project', 'export_project', 'import_project',
     'add_node', 'move_nodes', 'rename_node', 'duplicate_node', 'delete_nodes', 'write_text', 'choose_model', 'change_setting', 'change_variants',
     'link', 'unlink', 'put_in_port', 'take_out_of_port',
-    'add_file', 'keep_result', 'trash_result', 'restore_result', 'put_result_on_board', 'generate',
+    'add_file', 'keep_result', 'trash_result', 'restore_result', 'put_result_on_board', 'save_view', 'generate',
     'create_model_group', 'change_model_group', 'delete_model_group',
   ])
   for (const { name, description, input } of actions) {

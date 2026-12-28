@@ -126,6 +126,12 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
+- The 3D library (three.js) is only used in `src/renderer/src/read3d.ts` and `models3d.ts`, which are loaded when a model is to be
+  shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
+  security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
+  the decoders for compressed models.
+- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
+  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
@@ -157,6 +163,9 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.
+- `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
+  middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
+  above, cyan below.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
   only the stand-ins.

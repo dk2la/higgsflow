@@ -4,6 +4,7 @@ import type { KnownModels } from '../models'
 import type { PlannedRuns } from '../prices'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Files, Placed, Staged } from '../files'
+import type { Pictures } from '../pictures'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
@@ -34,6 +35,7 @@ export interface Context<Input, Found = unknown> {
 /** What `stage` may use. */
 export interface Staging {
   files: Files
+  pictures: Pictures
   /** Reads the data as it is now. Other Actions wait for it, so do nothing slow inside. */
   read<T>(work: (rows: RowStore, sql: Transaction) => Promise<T>): Promise<T>
   /** Saves what is not part of a Project: it is not in the Activity and the window does not hear of it. Otherwise like `read`. */

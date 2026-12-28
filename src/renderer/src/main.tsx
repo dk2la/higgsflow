@@ -10,6 +10,7 @@ import { followCore } from './core'
 import { keepErrors } from './errors'
 import { followHiggsfield } from './higgsfield'
 import { tellGonePrograms } from './programs'
+import { drawPictures } from './pictures3d'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
 
@@ -18,6 +19,7 @@ keepErrors()
 void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followOpenedFiles()
 window.higgsflow.onClosing(saveNow)
+window.higgsflow.onDraw(drawPictures)
 // Reloading the page does not ask first.
 window.addEventListener('beforeunload', () => void saveNow())
 createRoot(document.getElementById('root')!, {
