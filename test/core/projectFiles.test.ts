@@ -167,9 +167,12 @@ it('exports and imports a Project that never had a file, and the example', async
   expect(await visible(files)).toHaveLength(before.length + 1)
 })
 
-it('reads files of the first version, which had fewer Ports, and says the same of the same Project', async () => {
+it('reads files of the first version, which had fewer Ports and no voices, and says the same of the same Project', async () => {
   const { core, film, path } = await exportedFilm()
-  const old = await rebuilt(path, (data) => { data.version = 1 })
+  const old = await rebuilt(path, (data) => {
+    data.version = 1
+    for (const node of data.nodes) delete node.voice
+  })
   const { core: other } = await anotherMac()
   const [first, now] = [await contentOf(other, await importFrom(other, old)), await contentOf(core, film.id)]
   expect({ ...first, runs: [] }).toEqual({ ...now, runs: [] })
@@ -185,7 +188,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":2')
+  expect(bytes).toContain('"format":"higgsflow-project","version":3')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {

@@ -22,6 +22,7 @@ import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions } from './actions'
+export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'

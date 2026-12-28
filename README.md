@@ -36,6 +36,7 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
+- **Choose a voice** by its name on a node whose model speaks. Voices you cloned on Higgsfield are in the same list.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
 - **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
   file onto it.
@@ -47,6 +48,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
+- **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
+  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
 
 | Keys | |
 |---|---|

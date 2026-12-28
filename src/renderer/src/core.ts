@@ -60,6 +60,10 @@ export async function answered(asking: Promise<Outcome>, at?: string): Promise<O
   return outcome
 }
 
+/** Shows something the user should know, beside what is shown already. */
+export const tellToo = (sentences: string[]): void =>
+  useView.setState(({ notice }) => ({ notice: [notice, ...sentences].filter(Boolean).join(' ') || null }))
+
 /** Shows why something was not done, or with `null` that it now was. */
 export function tell(reasons: string[] | null, at?: string): void {
   const shownOnNode = at !== undefined && findProject()?.nodes.some((node) => node.id === at)

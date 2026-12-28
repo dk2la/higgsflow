@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { boardOf, type BoardOfRows } from '../../shared/boardOf'
-import type { Rows, Snapshot } from '../../shared/changes'
+import { shownProject, type Rows, type Snapshot } from '../../shared/changes'
 import { describedModel } from '../../shared/models'
 import type { Model, ModelGroup, ModelSummary } from '../../shared/types'
 import { useView } from './view'
@@ -45,8 +45,7 @@ const projectOf = remember((
   id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
 }))
 
-const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined =>
-  rows?.projects.find((each) => each.id === id) ?? rows?.projects[0]
+const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined => (rows ? shownProject(rows, id) : undefined)
 
 function openProjectIn(rows: AllRows | null, id: string | null): OpenProject | undefined {
   const project = openRowIn(rows, id)

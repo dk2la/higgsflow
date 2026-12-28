@@ -61,8 +61,18 @@ inside the app.
 - HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
   Action is open to Agents. A test fails when one is missing. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
-- Agents can also read: the Board, the Models with their settings, prices, and the pictures themselves, so
-  that they can compare Results.
+- The user connects an Agent on the "Connect an agent" screen: they name it and copy what is shown into Claude Code, Codex or
+  another MCP client. Only the user can connect and remove Agents, so that is no Action.
+- Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
+  that restoring a backup does not bring back access that was taken away. The screen says when each Agent was last active, and
+  removing one does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
+- Agents reach the app at `http://127.0.0.1:43569/mcp`, only from this computer and only while it is open. It refuses a missing or
+  wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
+  at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
+  connected again.
+- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
+  and the pictures themselves, so that they can compare Results. A large Board comes in a short form first, and whatever is long
+  comes in parts, so that no answer is more than an Agent can take in.
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
@@ -109,7 +119,8 @@ inside the app.
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
-  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac.
+  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac, except the names and ids of
+  the [voices](#voices) chosen in it.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
   when it was exported is shown as interrupted.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
@@ -148,7 +159,26 @@ inside the app.
   connection. Before the first answer from Higgsfield it knows a few samples.
 - Descriptions are read four at a time, those an Action waits for first. Quitting waits for none of them: a chosen Model is
   saved without the format of its group, and a Link or Generate that needs the description is refused.
-- A Node shows format, duration, resolution, variants and what its Model requires. Other settings are under "More settings".
+- A Node shows format, duration, resolution, variants, the voice and what its Model requires. Other settings are under "More settings".
+
+## Voices
+
+- A Node whose Model speaks shows one field for the voice, and the user chooses it by its name. Higgsfield asks for an id and a
+  type, which the app sets together. Choosing is one Action.
+- The list comes from Higgsfield's CLI and is searched like that of the Models. The up to five voices used last come first. Using one
+  means choosing it or generating with it, in any Project, and undo does not change that. Voices the user cloned on Higgsfield
+  say "mine".
+- A Model that has a list of its own shows that one instead.
+- The app remembers the voices, so their names are there without a connection. It reads them at start and whenever the list is
+  opened, because the user may just have cloned one.
+- A voice that Higgsfield no longer lists is shown as missing, with its last name, and the Node cannot generate with it. It works
+  again when Higgsfield lists it again. Until the voices were read once, nothing is said to be missing.
+- Changing the Model keeps the voice, also while the new Model takes none. Where a Model can do without one, the user can go back
+  to "No voice".
+- If Higgsfield has an example of a voice, it can be played in the list, without choosing the voice. It stops when the list closes.
+- For a dialogue the app sends the whole text as one line with one voice.
+- Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
+  another account a cloned one is shown as missing.
 
 ## Installed programs
 

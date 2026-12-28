@@ -9,6 +9,12 @@ type Result = Rows['results']
 export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Result, 'runId'>[]): number =>
   Math.max(0, run.count - results.filter((result) => result.runId === run.id).length)
 
+/** How many Results a Node is still waiting for. `null` when it is not generating. */
+export function waitingResults(runs: Run[], results: Result[], nodeId: string): number | null {
+  const run = runs.find((each) => each.nodeId === nodeId && each.state === 'running')
+  return run ? missingResults(run, results) : null
+}
+
 /**
  * The Credits a Project used. A Run counts in full from its start, whatever becomes of it and of its Results. Results
  * without a Run come from before there were Runs or from the prototype, and count with their own Credits.
