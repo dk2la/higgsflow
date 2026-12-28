@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { changedProject, type Change } from '../../shared/changes'
+import { useApprovals } from './approvals'
 import { findProject, useCopy } from './copy'
 import { useView } from './view'
 
@@ -78,16 +79,21 @@ const showMarks = () => useWatching.setState({ changed: Object.assign({}, ...mar
 /** The name of an Agent on a Node, and why it is there. */
 export interface Mark {
   agent: string
-  why: 'changed' | 'generating'
+  why: 'asking' | 'generating' | 'changed'
 }
 
-/** Which Agent to name on a Node: the one whose Run goes on there, or else the one that changed it a moment ago. */
+/**
+ * Which Agent to name on a Node: the one that asks the user whether it may generate there, or else the one whose Run goes on there,
+ * or else the one that changed it a moment ago.
+ */
 export function useMark(nodeId: string): Mark | null {
+  const asking = useApprovals(({ approvals }) => approvals.find(({ runs }) => runs.some((run) => run.nodeId === nodeId))?.agent)
   const generating = useCopy(({ rows, startedBy }) => {
     const run = Object.keys(startedBy).find((id) => rows?.runs.find((each) => each.id === id)?.nodeId === nodeId)
     return run === undefined ? null : startedBy[run]!
   })
   const changed = useWatching((watching) => watching.changed[nodeId])
+  if (asking !== undefined) return { agent: asking, why: 'asking' }
   if (generating !== null) return { agent: generating, why: 'generating' }
   return changed === undefined ? null : { agent: changed, why: 'changed' }
 }

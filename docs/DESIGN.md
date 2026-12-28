@@ -112,18 +112,34 @@ same again by asking an Agent, while watching it work.
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
   Node carries the name of the Agent that changed it last for a few seconds, and for as long as a Run goes on there that an
-  Agent started.
+  Agent started, or an Agent asks the user about it.
 - The view, the selection and the cursor stay with the user. They can choose to follow an Agent: then the view goes to what it
   changes, except while the user types in a Node or holds something, until they move the view themselves.
-- The Agents at work stand at the top of the Board, from the first thing they ask for until a minute after the last. One that
-  changes another Project than the open one is shown with the name of that Project, which one press opens. Following an Agent
-  does not open another Project by itself, because `⌘Z` would then mean something else from one moment to the next.
+- The Agents at work stand at the top of the Board, from the first thing they ask for until a minute after the last, and for as
+  long as they wait for the user. One that works in another Project than the open one is shown with the name of that Project,
+  which one press opens. Following an Agent does not open another Project by itself, because `⌘Z` would then mean something else
+  from one moment to the next.
 - Which Agent is at work, its name on a Node, and following are neither saved nor Actions.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
-- **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
-  price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
-  approve its own request or change its Budget. Deleting a Project always waits for the user. Until the app can ask the user,
-  an Agent is refused both.
+- **Credits need Approval**, and so does deleting a Project. What the user would be refused as well is refused at once. Everything
+  else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
+  - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes
+    carries the name of the Agent. A press on a Node leads to it, also in another Project.
+  - The Credits are what Higgsfield asks for these Runs at that moment. If it names none, or not enough Credits are left for all of
+    them together, the Agent is refused with the reason and the user is not asked.
+  - One press approves or declines. The user can write why not, and the Agent is told.
+  - It never takes the focus, and no shortcut answers it. For a moment after one appears or goes, no press counts, because it was
+    meant for what was there before.
+  - If HiggsFlow is not in front, the Mac shows a notification. A click on it leads to the Nodes.
+  - The Agent gets the id of the Approval at once and waits for the answer as long as it wants, 45 seconds at a time.
+  - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
+    nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
+    If too few Credits are left by then, nothing is sent and both are told.
+  - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
+    takes the place of what waited.
+  - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
+- A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
+  a Project always waits for the user.
 - An Agent can also be talked to inside the app (see [Chat](#chat)).
 
 ## Chat

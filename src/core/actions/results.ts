@@ -27,14 +27,14 @@ export const addFile = defineAction({
     const { staged, kind } = await files.stageFile(input.path, signal)
     return { staged: [staged], found: kind }
   },
-  async run({ input, rows, models, staged, found: kind, place, now }) {
+  async run({ input, rows, models, staged, found: kind, place, newId, now }) {
     const node = await existing(rows, 'nodes', input.nodeId)
     if (input.port === undefined && node.kind !== kind) {
       const [file, holder] = FILES[kind]
       throw new Refusal(`"${nameOf(node)}" cannot hold ${file}. Add it to ${holder} or put it into a Port.`)
     }
     const result: Rows['results'] = {
-      id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
+      id: await idFor(rows, 'results', input.id ?? newId()), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
       runId: null, jobId: null, practice: false, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null, parts: [],
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
@@ -82,7 +82,7 @@ export const putResultOnBoard = defineAction({
   name: 'put_result_on_board',
   description: 'Puts a copy of a Result on the Board, as an Asset in a new Node of its own. Returns the ids of the Node and the copy.',
   input: z.strictObject({ id: resultId, nodeId: newId, x, y }),
-  async run({ input: { id, nodeId: chosen, x, y }, rows, models }) {
+  async run({ input: { id, nodeId: chosen, x, y }, rows, models, newId }) {
     const result = await existing(rows, 'results', id)
     const { projectId, kind, name } = result
     const newNode = await idFor(rows, 'nodes', chosen)
@@ -91,7 +91,7 @@ export const putResultOnBoard = defineAction({
       position: await rows.nextPosition(),
     })
     const copy: Rows['results'] = {
-      ...result, id: crypto.randomUUID(), nodeId: newNode, runId: null, status: 'kept', origin: 'file', credits: 0,
+      ...result, id: newId(), nodeId: newNode, runId: null, status: 'kept', origin: 'file', credits: 0,
       position: await rows.nextPosition(),
     }
     await rows.insert('results', copy)

@@ -70,7 +70,14 @@ h2, p { margin: 0; }
 
 .addbar { position: absolute; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; }
 .floating { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 32px rgb(0 0 0 / 45%); }
-.notice { position: fixed; z-index: 60; top: 56px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 8px 8px 14px; border-color: var(--danger); }
+/* The room around it is for the shadows, which scrolling would cut off. */
+.above { position: fixed; z-index: 60; top: 46px; padding: 10px 40px 40px; left: calc(50% + 108px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: calc(100% - 46px); overflow-y: auto; pointer-events: none; }
+.above > * { pointer-events: auto; }
+/* In the middle of the Board, whatever is beside it. */
+.start .above { left: 50%; }
+.panel ~ .above { left: calc(50% - 44px); }
+.panel.wide ~ .above { left: calc(50% - 72px); }
+.notice { display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 8px 8px 14px; border-color: var(--danger); }
 .addbar button, .menu button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px; color: var(--muted); }
 .addbar button:hover, .menu button:hover { background: var(--hover); color: var(--text); }
 .menu { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 150px; padding: 4px; }
@@ -84,6 +91,25 @@ h2, p { margin: 0; }
 .at-work b { color: var(--text); font-weight: 550; }
 .at-work .secondary { flex: none; min-height: 24px; padding: 2px 9px; color: var(--text); }
 .at-work .secondary[aria-pressed='true'] { background: rgb(255 255 255 / 12%); border-color: var(--border-strong); }
+/* Beside what Agents ask the user, which is in the middle. */
+body:has(.approval) .at-work { max-width: max(200px, min(420px, calc(50% - 232px))); }
+
+/* What Agents ask the user */
+.approvals { display: flex; flex-direction: column; gap: 8px; }
+.approval { display: flex; flex-direction: column; gap: 8px; width: 420px; padding: 12px; border-color: var(--border-strong); animation: appear 0.15s; }
+.approval header { display: flex; align-items: center; gap: 8px; font-weight: 550; overflow-wrap: anywhere; }
+.approval .hint { color: var(--muted); font-size: 12px; }
+.approval .hint.note { color: var(--warning); }
+.approval ul { max-height: 154px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.approval .row { padding: 4px 8px; }
+.approval .row:disabled { opacity: 1; }
+.approval .row:disabled:hover { background: none; color: var(--muted); }
+.approval .row .grow { color: var(--text); }
+.approval .answer { padding: 0; }
+.approval .field { flex: 1; padding: 5px 9px; }
+.approval .primary { flex: none; }
+.approval button { transition: opacity 0.15s; }
+.approval button[aria-disabled='true'] { opacity: 0.45; }
 
 /* Nodes */
 .kind-text { --kind: var(--text-kind); }

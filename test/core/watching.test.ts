@@ -1,13 +1,11 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { shownEntry, type Core } from '../../src/core'
 import { applyChange, changedProject, type Change, type Snapshot } from '../../src/shared/changes'
+import { ask, stands } from './asking'
 import { accepted, AGENT, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
 import { fullProject, undo } from './undoing'
 
 /** What the window needs to show an Agent at work. */
-
-// Stands in for the Approval that lets an Agent start a Run.
-vi.mock('../../src/core/actions/action', async (importOriginal) => ({ ...(await importOriginal<object>()), needAllowed: () => {} }))
 
 /** What the core tells about changes, from now on. */
 function hear(core: Core): Change[] {
@@ -55,9 +53,14 @@ it('says which Agent started a Run, for as long as that goes on', async () => {
   const [anna, max, eva] = [await film.add('image', 'Anna', 'red'), await film.add('image', 'Max', 'beard'), await film.add('image', 'Eva', 'hat')]
   let copy: Snapshot = await core.snapshot()
   core.onChange((change) => { copy = applyChange(copy, change)! })
-  const start = async (id: string, actor = AGENT) => (await accepted<{ id: string }>(core, 'generate', { id, credits: 100 }, actor)).id
+  /** The user approves it, but the Agent is who did it. */
+  const start = async (id: string, agent = AGENT) => {
+    const approval = await ask(core, [['generate', { id, credits: 100 }]], agent)
+    expect(await core.approve(USER, approval.id)).toEqual({ ok: true })
+    return (stands(core, approval, agent)!.end as { results: { id: string }[] }).results[0]!.id
+  }
   const [first, second] = [await start(anna), await start(max, { kind: 'agent', name: 'Codex' })]
-  await start(eva, USER)
+  await accepted(core, 'generate', { id: eva, credits: 100 }, USER)
   await film.act('write_text', { id: anna, text: 'blue' })
   const both = { [first]: 'Claude Code', [second]: 'Codex' }
   // A window that followed all along knows it as well as one that opens now.

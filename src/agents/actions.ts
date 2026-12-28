@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { checkInput, Refusal, type ActionDescription } from '../core'
-import type { Actor, Outcome } from '../shared/changes'
+import { madeStep, type Actor, type Outcome } from '../shared/changes'
+import { askedUser } from './approvals'
 import { listed, shorten } from './size'
 import { inJson, type CoreForAgents, type Tool } from './tool'
 
@@ -13,9 +14,9 @@ function accepted(outcome: Outcome): Accepted {
 }
 
 /** What an Agent has to name to undo what it just did. Nothing if that cannot be undone, or if nothing was changed. */
-function stepOf({ change, entry }: Accepted) {
-  const next = change.steps?.undo
-  return next && next.id === entry && { step: { id: next.id, summary: shorten(next.summary, 400) } }
+function stepOf(outcome: Accepted) {
+  const step = madeStep(outcome)
+  return step && { step: { id: step.id, summary: shorten(step.summary, 400) } }
 }
 
 /**
@@ -27,10 +28,14 @@ export const actionTools = (actions: ActionDescription[]): Tool[] => {
   return [...open.map(actionTool), doTogether(open.filter(({ alone }) => !alone).map(({ name }) => name)), undo, redo]
 }
 
+const ASKS = ' The user is asked for their Approval first. The answer has its id, and wait_for_approval tells what became of it.'
+
 const actionTool = ({ name, description, input, needsApproval }: ActionDescription): Tool => ({
-  name, description, input, needsApproval, readOnly: false,
+  name, description: needsApproval ? description + ASKS : description, input, readOnly: false,
   async run(given, { core, actor }) {
-    const done = accepted(await core.run(actor, name, given))
+    const outcome = await core.run(actor, name, given)
+    if (!outcome.ok && outcome.approval) return askedUser(outcome.approval)
+    const done = accepted(outcome)
     return inJson({ done: true, ...(done.result !== undefined && { result: done.result }), ...stepOf(done) })
   },
 })
@@ -54,6 +59,7 @@ function doTogether(names: string[]): Tool {
     async run(given, { core, actor }) {
       const { actions } = checkInput({ input }, given)
       const outcome = await core.runTogether(actor, actions)
+      if (!outcome.ok && outcome.approval) return askedUser(outcome.approval)
       if (!outcome.ok && outcome.refusedAt !== undefined) {
         throw new Refusal(`${outcome.reason} That was Action ${outcome.refusedAt + 1} of ${actions.length}, and none of them was done.`)
       }

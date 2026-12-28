@@ -1,11 +1,9 @@
-import type { ElectronApplication, Page } from 'playwright'
+import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import { enterAt } from '../agents/helper'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
 
 /** The user watches a real MCP client work. The steps share one window, which is never shown, and depend on each other. */
-let app: ElectronApplication
 let page: Page
 const errors: string[] = []
 let agent: Awaited<ReturnType<typeof enterAt>>
@@ -40,7 +38,7 @@ const connect = async () => { agent = await enterAt(access.address, access.secre
 
 beforeAll(async () => {
   const { profile } = await newProfile()
-  ;({ app, page } = await openApp(profile, errors))
+  ;({ page } = await openApp(profile, errors))
   await boardShown(page)
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   const dialog = page.getByRole('dialog', { name: 'Connect an agent' })
@@ -178,24 +176,20 @@ it('says when an Agent works in another Project, and leads there', async () => {
   await atWork().getByRole('button', { name: 'Go there' }).waitFor()
 })
 
-it('names an Agent on a Node for as long as its Run goes on', async () => {
-  // Until Agents may ask for a Run, the user starts one and the window hears that it was an Agent.
-  await app.evaluate(async ({ BrowserWindow }) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const { webContents } = BrowserWindow.getAllWindows()[0]!
-    const send = webContents.send.bind(webContents)
-    webContents.send = (channel, ...args: unknown[]) => {
-      const [change] = args as [{ actor?: unknown } | undefined]
-      send(channel, ...(change?.actor ? [{ ...change, actor: { kind: 'agent', name: 'Codex' } }] : args))
-    }
-    const outcome = await core.run({ kind: 'user' }, 'generate', { id: 'anna', credits: 1000 })
-    if (!outcome.ok) throw new Error(outcome.reason)
-  })
-  await expect.poll(() => markOn('Anna').getAttribute('data-why')).toBe('generating')
-  expect(await markOn('Anna').innerText()).toBe('Codex')
-  await card('Anna').getByRole('button', { name: /^Generate ·/ }).waitFor({ timeout: 15_000 })
-  await expect.poll(() => markOn('Anna').getAttribute('data-why')).toBe('changed')
-  await markOn('Anna').waitFor({ state: 'detached', timeout: 15_000 })
+it('names an Agent on a Node while it asks the user, and for as long as its Run goes on', async () => {
+  await connect()
+  const { credits } = await agent.read<{ credits: number }>('read_price', { nodeId: 'anna' })
+  await agent.read('generate', { id: 'anna', credits })
+  await expect.poll(() => markOn('Anna').innerText()).toBe(`${NAME} · asks you`)
+  await atWork().getByText(`${NAME} asks you`).waitFor()
+  await page.keyboard.press('f')
+  await shot('6 asks')
+  const generating = card('Anna').locator('.agent-mark[data-why="generating"]').getByText(NAME, { exact: true }).waitFor({ state: 'attached' })
+  await page.getByRole('region', { name: 'Approvals' }).getByRole('button', { name: /^Approve/ }).click()
+  await generating
+  await atWork().getByText(`${NAME} is working`).waitFor()
+  await card('Anna').getByRole('button', { name: /^Generate/ }).waitFor()
+  await expect.poll(() => markOn('Anna').count()).toBe(0)
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))
