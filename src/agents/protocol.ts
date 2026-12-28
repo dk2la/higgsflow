@@ -1,5 +1,6 @@
 import { createMcpHandler, Server, type McpHttpHandler } from '@modelcontextprotocol/server'
 import { Refusal, type Core } from '../core'
+import { noteError } from '../shared/errorNotes'
 import type { DrawPicture } from './pictures'
 import { shorten } from './size'
 import type { Tool } from './tool'
@@ -42,7 +43,7 @@ export function speakProtocol(core: Core, version: string, drawPicture: DrawPict
         return { content: await tool.run(params.arguments ?? {}, { core, actor, signal, drawPicture }) }
       } catch (error) {
         if (error instanceof Refusal) return said(error.message)
-        console.error(`An Agent got no answer from ${tool.name}`, error)
+        noteError('An Agent got no answer', error)
         return said('HiggsFlow could not answer because something went wrong. Try again, and tell the user if it keeps happening.')
       }
     })
