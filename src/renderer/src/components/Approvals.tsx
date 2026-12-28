@@ -36,17 +36,23 @@ function Runs({ approval }: { approval: Approval }) {
 function Asked({ approval }: { approval: Approval }) {
   const { about, project, credits, others, again, state } = approval
   const [why, setWhy] = useState('')
+  /** From the press on, so that a double click is one answer. */
+  const [answering, setAnswering] = useState(false)
   const settling = useApprovals((view) => view.settling)
   const isElsewhere = useOpenRow()?.id !== project.id
   const deletes = about === 'deletion'
   // Not `disabled`: then the focus of a user who is already there would be lost.
-  const off = settling || state !== 'waiting'
-  const ifOn = (work: () => unknown) => () => { if (!off) void work() }
+  const off = settling || answering || state !== 'waiting'
+  function answer(work: () => Promise<void>): void {
+    if (off) return
+    setAnswering(true)
+    void work().finally(() => setAnswering(false))
+  }
   const doing = deletes ? 'Deleting…' : 'Starting…'
   return (
     <form
       className="approval floating" role="group" aria-label={questionOf(approval)}
-      onSubmit={(event) => { event.preventDefault(); ifOn(() => decline(approval, why))() }}
+      onSubmit={(event) => { event.preventDefault(); answer(() => decline(approval, why)) }}
       // ⌘↵ would generate on the selected Node.
       onKeyDown={(event) => { if (event.key === 'Enter') event.stopPropagation() }}
     >
@@ -58,7 +64,7 @@ function Asked({ approval }: { approval: Approval }) {
       <div className="answer">
         <input className="field" aria-label="Why not" placeholder="If not, why?" value={why} onChange={(event) => setWhy(event.target.value)} />
         <button className="secondary" aria-disabled={off}>Decline</button>
-        <button type="button" className={deletes ? 'secondary danger' : 'primary'} aria-disabled={off} onClick={ifOn(() => approve(approval))}>
+        <button type="button" className={deletes ? 'secondary danger' : 'primary'} aria-disabled={off} onClick={() => answer(() => approve(approval))}>
           {state === 'waiting' ? (deletes ? 'Delete project' : `Approve · ${inCredits(credits)}`) : doing}
         </button>
       </div>

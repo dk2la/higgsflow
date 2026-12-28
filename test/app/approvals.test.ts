@@ -17,7 +17,7 @@ const card = (question: string) => cards().filter({ hasText: question })
 const focused = () => page.evaluate(() => document.activeElement?.getAttribute('placeholder') ?? document.activeElement?.tagName)
 
 interface Asked { approval: { id: string; credits: number }; next: string }
-interface Stands { state: string; why?: string; askedAnew?: string }
+interface Stands { state: string; why?: string; askedAnew?: string; results?: { id: string }[] }
 const waitFor = (id: string, seconds = 20) => agent.read<Stands>('wait_for_approval', { id, seconds })
 /** Makes an Image Node beside the others, like an Agent that builds something. */
 async function addImage(name: string, x: number): Promise<string> {
@@ -30,7 +30,11 @@ async function addImage(name: string, x: number): Promise<string> {
   })
   return id
 }
-const generate = (...ids: string[]) => agent.read<Asked>('do_together', { actions: ids.map((nodeId) => ({ action: 'generate', input: { nodeId } })) })
+/** Asks to generate on these Nodes for what it takes now. */
+async function generate(...ids: string[]): Promise<Asked> {
+  const prices = await Promise.all(ids.map((nodeId) => agent.read<{ credits: number }>('read_price', { nodeId })))
+  return agent.read('do_together', { actions: ids.map((id, at) => ({ action: 'generate', input: { id, credits: prices[at]!.credits } })) })
+}
 
 interface Told { title: string; body: string; closed: boolean; click: () => void }
 type Test = typeof globalThis & { notifications?: Told[] }
@@ -87,8 +91,10 @@ it('asks above the Board while the user types, and takes neither the focus nor a
 it('generates once the user approves', async () => {
   const { approval } = await generate(anna, max)
   await cards().getByRole('button', { name: `Approve · ${approval.credits} credits` }).click()
-  expect(await waitFor(approval.id)).toMatchObject({ state: 'done' })
+  const { state, results } = await waitFor(approval.id)
+  expect(state).toBe('done')
   await expect.poll(() => cards().count()).toBe(0)
+  for (const { id } of results!) await agent.read('wait_for_run', { id })
   for (const name of ['Rain on Anna', 'Rain on Max']) await cardOf(page, name).locator('.result').waitFor()
   expect(await page.locator('.agent-mark').count()).toBe(0)
   await shot('2 approved')
@@ -99,6 +105,9 @@ it('tells the Agent why the user declines, and is answered from the keyboard onl
   await card('Claude Code wants to generate 1 result').waitFor()
   const why = cards().getByPlaceholder('If not, why?')
   await why.fill('Too many of Anna')
+  // Until then nothing answers it.
+  await cards().getByRole('button', { name: 'Decline' }).click({ trial: true })
+  await why.focus()
   await shot('3 declining')
   await page.keyboard.press('Enter')
   expect(await waitFor(approval.id)).toMatchObject({ state: 'declined', why: 'Too many of Anna' })
@@ -109,9 +118,10 @@ it('tells the Agent why the user declines, and is answered from the keyboard onl
 it('asks anew when the user changed what would be generated', async () => {
   const { approval } = await generate(max)
   await cardOf(page, 'Rain on Max').getByPlaceholder('Describe what you want…').fill('Max in the snow')
-  await cards().getByRole('button', { name: /^Approve/ }).click()
+  // The second click is not an answer to what is asked anew.
+  await cards().getByRole('button', { name: /^Approve/ }).dblclick()
   await cards().getByText('What would be generated has changed since you were asked.').waitFor()
-  expect(await page.getByRole('alert').count()).toBe(0)
+  expect(await page.locator('.notice').count()).toBe(0)
   expect(await waitFor(approval.id, 0)).toMatchObject({ state: 'waiting', askedAnew: expect.any(String) })
   await shot('4 asked anew')
   await cards().getByRole('button', { name: 'Decline' }).click()
@@ -161,9 +171,9 @@ it('deletes a Project only after the user approves', async () => {
   await shot('7 a deletion')
   expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(0)
   await cards().getByRole('button', { name: 'Delete project' }).click()
-  expect(await waitFor(asked.approval.id)).toMatchObject({ state: 'done' })
-  await expect.poll(() => page.locator('.projects').getByRole('button', { name, exact: true }).count()).toBe(0)
   await page.getByRole('status').filter({ hasText: `“${name}” is in the Trash of your Mac.` }).waitFor()
+  expect(await page.locator('.projects').getByRole('button', { name, exact: true }).count()).toBe(0)
+  expect(await waitFor(asked.approval.id)).toMatchObject({ state: 'done' })
   expect(await cards().count()).toBe(0)
 })
 
