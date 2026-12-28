@@ -1,11 +1,12 @@
 import type { AgentServer } from '../agents'
 import { listed, named } from '../agents/size'
 import type { Core } from '../core'
-import { endAnswer, nameInChat, type AnswerPart, type ChatMessage, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
+import { endAnswer, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
 import { outcomeOf } from '../shared/chatActions'
 import { noteError } from '../shared/errorNotes'
-import { ask, failed, type AgentEvent, type Ending, type Limits, type Running } from './chatRunner'
+import { ask, failed, type AgentEvent, type AgentProgram, type Ending, type Limits, type Running } from './chatRunner'
 import { claudeCode } from './claudeCode'
+import { codex } from './codex'
 import type { Programs } from './programs'
 
 /** What the user and an Agent say to each other. A Project has any number of conversations, and each may go on while another does. */
@@ -15,12 +16,15 @@ export interface Chat {
   /** Oldest first. None in a conversation that has not begun. */
   messages(conversationId: string): Promise<ChatMessage[]>
   /**
-   * Hands a message to the Agent, once it is saved, with the Nodes the user has selected. The first one begins the conversation.
-   * Gives why it was not sent, else `null`.
+   * Hands a message to the Agent, once it is saved, with the Nodes the user has selected. The first one begins the conversation, with
+   * this program. Later ones go to the program it began with. Gives why it was not sent, else `null`.
    */
-  send(to: { projectId: string; conversationId: string }, text: string, nodes?: SentNode[]): Promise<string | null>
-  /** Hands over the newest message once more, if it got no whole answer. Its answer begins anew. Otherwise like `send`. */
-  again(conversationId: string): Promise<string | null>
+  send(to: { projectId: string; conversationId: string; program: ChatProgram }, text: string, nodes?: SentNode[]): Promise<string | null>
+  /**
+   * Hands over the newest message once more, if it got no whole answer. Its answer begins anew. Otherwise like `send`. If it failed
+   * because HiggsFlow does not know the version of the program, `allow` lets that one answer from now on, until the app is closed.
+   */
+  again(conversationId: string, allow?: boolean): Promise<string | null>
   /** Ends the Agent's program, and then gives up what it asked for. Done when that is so. */
   stop(conversationId: string): Promise<void>
   /** Ends all that is running, and is done when that is saved. Nothing of it continues later. */
@@ -55,7 +59,7 @@ const MOMENT_MS = 40
 /** How much of an answer a crash may take. */
 const SAVE_MS = 1000
 
-const notAnswered = () => ({ sentAt: Date.now(), answer: [], state: 'working', problem: null, until: null, notes: [] }) satisfies Partial<ChatMessage>
+const notAnswered = () => ({ sentAt: Date.now(), answer: [], state: 'working', problem: null, until: null, notes: [], unknownVersion: undefined }) satisfies Partial<ChatMessage>
 
 function addTo(answer: AnswerPart[], event: AgentEvent): void {
   if (event.type === 'text') {
@@ -82,7 +86,8 @@ function later(ms: number, work: (conversation: Open, message: ChatMessage) => v
   }
 }
 
-const NAME = nameInChat(claudeCode.id)
+const AGENT_PROGRAMS: Record<ChatProgram, AgentProgram> = { claude: claudeCode, codex }
+
 /** Many can be selected at once. The Agent reads the rest from the Board. */
 const MOST_BYTES_OF_NODES = 8000
 
@@ -96,6 +101,8 @@ const asData = (data: object): string =>
 
 export function openChat({ programs, folder, opened, agents, show, limits }: ChatOptions): Chat {
   const conversations = new Map<string, Open>()
+  /** The versions the user allows, by program. */
+  const allowed: Record<ChatProgram, Set<string>> = { claude: new Set(), codex: new Set() }
   let closed = false
 
   void opened.then((core) => core.onChange(({ written }) => {
@@ -124,12 +131,14 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     saveLater(conversation, message)
   }
 
-  async function open(id: string, projectId?: string): Promise<Open | undefined> {
+  async function open(id: string, begin?: Pick<Conversation, 'projectId' | 'program'>): Promise<Open | undefined> {
     const kept = conversations.get(id) ?? await (await opened).conversations.read(id)
     const begun = conversations.get(id)
+    // Until a message is saved nothing has begun, and the user may choose another program.
+    if (begun && begin && !begun.work && !begun.messages.length) Object.assign(begun, begin)
     if (begun) return begun
-    if (!kept && projectId === undefined) return undefined
-    const conversation: Open = { ...(kept ?? { id, projectId: projectId!, program: claudeCode.id, session: null, messages: [] }), running: null, work: null }
+    if (!kept && !begin) return undefined
+    const conversation: Open = { ...(kept ?? { id, ...begin!, session: null, messages: [] }), running: null, work: null }
     conversations.set(id, conversation)
     return conversation
   }
@@ -189,10 +198,10 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
   const isOff = ({ gone, stopping }: Open) => closed || gone || stopping
 
   /** Gives up what the Agent asked for in this conversation, also what still waits for the user from an earlier message. */
-  async function giveUpAsked({ messages }: Open): Promise<void> {
+  async function giveUpAsked({ program, messages }: Open): Promise<void> {
     const core = await opened
     const waiting = core.approvals().map(({ message }) => message)
-    await Promise.all(messages.flatMap(({ id }, index) => (index === messages.length - 1 || waiting.includes(id) ? core.stopAgent(NAME, id) : [])))
+    await Promise.all(messages.flatMap(({ id }, index) => (index === messages.length - 1 || waiting.includes(id) ? core.stopAgent(nameInChat(program), id) : [])))
   }
 
   /** Starts the program for this message, and lets it in for as long as it runs. */
@@ -201,9 +210,10 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     if (isOff(conversation)) return { state: 'stopped' }
     const { problem } = server.state()
     if (problem) return failed(`The Agent cannot reach the board. ${problem} You can do that under “Connect an agent”. Then send your message again.`)
-    const access = server.letIn(NAME, message.id, () => stop(conversation))
+    const access = server.letIn(nameInChat(conversation.program), message.id, () => stop(conversation))
+    const { program } = conversation
     let { session } = conversation
-    conversation.running = ask(claudeCode, programs, folder, { text, session, access }, (event) => {
+    conversation.running = ask(AGENT_PROGRAMS[program], programs, folder, { text, session, access, allowed: allowed[program] }, (event) => {
       if (event.type === 'started') ({ session, notes: message.notes } = event)
       else {
         // Not earlier, because the program may not have kept a conversation in which nothing was said.
@@ -233,14 +243,15 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
   return {
     conversations: async (projectId) => (await opened).conversations.list(projectId),
     messages: async (id) => (conversations.get(id) ?? await (await opened).conversations.read(id))?.messages ?? [],
-    async send({ projectId, conversationId }, text, nodes = []) {
-      const conversation = await open(conversationId, projectId)
+    async send({ conversationId, ...begin }, text, nodes = []) {
+      const conversation = await open(conversationId, begin)
       return handOver(conversation!, { id: crypto.randomUUID(), text, nodes, startsAnew: false, ...notAnswered() })
     },
-    async again(id) {
+    async again(id, allow = false) {
       const conversation = await open(id)
       const last = conversation?.messages.at(-1)
       if (last?.state !== 'failed' && last?.state !== 'interrupted') return 'There is nothing to send again.'
+      if (allow && last.unknownVersion) allowed[conversation!.program].add(last.unknownVersion)
       return handOver(conversation!, { ...last, ...notAnswered() })
     },
     async stop(id) {

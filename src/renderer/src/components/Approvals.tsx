@@ -3,6 +3,7 @@ import { inResults, questionOf, type Approval } from '../../../shared/approvals'
 import { inCreditsOrFree } from '../../../shared/credits'
 import { approve, decline, isOff, leadTo, useApprovals, writeWhy } from '../approvals'
 import { useCopy, useOpenRow } from '../copy'
+import { AboutBudget } from './Budget'
 import { BeforeDeleting } from './Dialogs'
 
 /** What Agents ask the user. It never takes the focus, and no shortcut answers it: the user may be typing when it comes. */
@@ -53,6 +54,7 @@ export function Asked({ approval }: { approval: Approval }) {
       {deletes ? <BeforeDeleting id={project.id} /> : <Runs approval={approval} />}
       {!deletes && isElsewhere && <p className="hint">In “{project.name}”</p>}
       {others > 0 && <p className="hint">{others === 1 ? 'One other change is' : `${others} other changes are`} made with it.</p>}
+      {!deletes && <AboutBudget projectId={project.id} credits={credits} />}
       <div className="answer">
         <input className="field" aria-label="Why not" placeholder="If not, why?" value={why} onChange={(event) => writeWhy(approval, event.target.value)} />
         <button className="secondary" aria-disabled={off}>Decline</button>

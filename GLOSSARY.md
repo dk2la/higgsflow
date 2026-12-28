@@ -66,7 +66,7 @@ What an Agent needs from the user before it spends Credits or deletes a Project.
 _Avoid_: permission, confirmation
 
 **Budget**:
-Credits an Agent may spend in one Project without asking for Approval.
+Credits that Agents may spend in one Project without asking for Approval. All Agents share it, and only the user sets it.
 _Avoid_: limit, quota
 
 ### Results

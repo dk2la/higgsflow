@@ -4,7 +4,7 @@ import { creditsUsed, jobsGoingOn, shownSettings, unfinished } from '../../src/s
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
   id, projectId: 'film', nodeId: 'anna', state: 'done', kind: 'image', name: 'Anna', prompt: '', modelId: 'm', modelName: 'M',
-  settings: {}, credits: 2, madeFrom: '', count: 1, startedAt: 0, practice: false, position: 0, ...more,
+  settings: {}, credits: 2, madeFrom: '', count: 1, startedAt: 0, practice: false, budgetId: null, position: 0, ...more,
 })
 const result = (id: string, runId: string | null, credits: number): Rows['results'] => ({
   id, projectId: 'film', nodeId: 'anna', runId, jobId: null, practice: false, kind: 'image', status: 'trashed', origin: 'generated', name: id, file: null, parts: [], seed: 1,

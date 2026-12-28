@@ -142,6 +142,20 @@ it('puts a saved frame straight into a Port and on the Board, and tells where it
   await page.keyboard.press('Escape')
 })
 
+it('stays on the frame that is saved, also in a video that jumped while it plays', async () => {
+  await card('Take').getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'rain.mp4' })
+  await expect.poll(shown).toBe(0)
+  await page.keyboard.press('Space')
+  await viewer.getByLabel('Position').fill('3.02')
+  await expect.poll(shown).toBeGreaterThan(80)
+  await page.keyboard.press('s')
+  await expect.poll(() => viewer.getByTitle('Save frame as a picture').textContent()).toBe('Saved to Assets')
+  // One more frame can come after a video was stopped, unless it was told to go back to this one.
+  expect(await viewer.locator('video').evaluate((video) => (video as HTMLVideoElement).currentTime)).toBeCloseTo((await shown()) / 25 + 0.001, 5)
+  await page.keyboard.press('Escape')
+})
+
 it('gives an Agent frames, and keeps the window awake for that as long as it takes', async () => {
   const agent: Actor = { kind: 'agent', name: 'Claude Code' }
   // A covered or minimised window sleeps and opens no video. Under Playwright a page is never hidden, so this only sees that it is woken.

@@ -37,8 +37,8 @@ function Choose({ connect }: { connect: (program: Program, name: string) => void
     <form onSubmit={(event) => { event.preventDefault(); connect(program, name) }}>
       <p className="hint">
         An agent works on your boards from its own window, for as long as HiggsFlow is open. It can do what you can do, but
-        HiggsFlow asks you before it spends credits or deletes a project. Each one gets a secret of its own, so you can take the
-        access of one away without disturbing the others.
+        HiggsFlow asks you before it deletes a project, and before it spends credits, unless they fit into a budget you gave the
+        project. Each one gets a secret of its own, so you can take the access of one away without disturbing the others.
       </p>
       <div className="tabs" role="group" aria-label="Program">
         {PROGRAMS.map((each) => (

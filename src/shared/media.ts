@@ -12,6 +12,12 @@ export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.
 
 const isOf = (type: 'video' | 'audio', file: string | null): boolean => file !== null && Boolean(mediaType(file)?.startsWith(`${type}/`))
 
+/** What Chromium names as the reason why a video or sound failed, without what it adds from the file. */
+export const MEDIA_FAILURES = [
+  'HARDWARE_CONTEXT_RESET', 'INITIALIZATION_FAILED', 'COULD_NOT_RENDER', 'COULD_NOT_PARSE', 'DECODE', 'NETWORK', 'READ', 'ABORT', 'Format',
+] as const
+export type MediaFailure = (typeof MEDIA_FAILURES)[number]
+
 /** What a video shows from one moment on, until its next frame. */
 export interface Frame {
   /** When it begins, in seconds. */

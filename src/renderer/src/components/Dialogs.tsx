@@ -11,12 +11,14 @@ import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
+import { BudgetDialog } from './Budget'
 import { ConnectAgent } from './ConnectAgent'
 import { FirstStart, HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
+import { UndoPart } from './UndoPart'
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
@@ -212,6 +214,8 @@ export function OpenDialog() {
   if (dialog?.type === 'shortcuts') return <Shortcuts />
   if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
+  if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
+  if (dialog?.type === 'undo') return <UndoPart entry={dialog.entry} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : <AppDialog />
 }

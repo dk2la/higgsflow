@@ -27,7 +27,7 @@ export async function addExample(rows: RowStore, sql: Transaction): Promise<void
     await addToMove(sql, id, fakePicture('image', seed, name, '1:1'))
   }
 
-  await rows.insert('projects', { id: projectId, name: 'Example: rainy city', position: await rows.nextPosition() })
+  await rows.insert('projects', { id: projectId, name: 'Example: rainy city', budget: null, position: await rows.nextPosition() })
   await node('characters', 'text', 'Characters', 0, 0, 'Realistic, soft evening light, same film look for everyone.')
   await node('anna', 'image', 'Anna', 340, -260, 'Anna, 28, short dark hair, red raincoat.', { modelId: 'gpt_image_2_5', variants: 2 })
   await node('max', 'image', 'Max', 340, 400, 'Max, 35, beard, grey hoodie, headphones.', { modelId: 'gpt_image_2_5' })
