@@ -15,7 +15,7 @@ async function withModel(options: Parameters<typeof openTestCore>[1] = {}) {
   return { open, core, film, model: model.id, inFolder: () => readdir(join(filesFolder, 'Film')) }
 }
 
-it('saves the view of a 3D model as a picture that can be used like any other', async () => {
+it('saves the view of a 3D model as a picture that remembers where it is from and can be used like any other', async () => {
   const { asked, pictures } = testPictures()
   const { open, core, film, model } = await withModel({ pictures })
   const view: View3d = { turn: 120, tilt: -10, zoom: 2.5, centre: [0.1, 0.4, 0], colours: false }
@@ -27,6 +27,7 @@ it('saves the view of a 3D model as a picture that can be used like any other', 
   const { results } = await film.board(again)
   expect(results[1]).toMatchObject({
     id: saved.id, nodeId: '', kind: 'image', status: 'kept', origin: 'file', name: 'dragon view', file: 'dragon view.png', credits: 0,
+    cameFrom: { resultId: model, view },
   })
   expect(await readFile((await again.fileOf(saved.id))!)).toEqual(DRAWN)
   const scene = await accepted<{ id: string }>(again, 'add_node', { projectId: film.id, kind: 'video', x: 0, y: 0 })
@@ -43,7 +44,7 @@ it('lets an Agent say only what differs from the first view', async () => {
 })
 
 it('saves no view of what is no 3D model, is missing or cannot be drawn', async () => {
-  const pictures: Pictures = { of3d: () => Promise.reject(new Refusal('This app cannot show this 3D model.')) }
+  const pictures: Pictures = { ...testPictures().pictures, of3d: () => Promise.reject(new Refusal('This app cannot show this 3D model.')) }
   const { core, film, model, inFolder } = await withModel({ pictures })
   const portrait = await film.picture(await film.add('image', 'Anna'), 'portrait.png')
   const before = await inFolder()

@@ -36,7 +36,7 @@ export const addFile = defineAction({
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id ?? newId()), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
       runId: null, jobId: null, practice: false, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null, parts: [],
-      seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
+      seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, cameFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }
     await rows.insert('results', result)

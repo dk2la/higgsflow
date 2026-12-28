@@ -37,7 +37,7 @@ function Cube({ seed }: { seed: number }) {
 const Unreadable = ({ result, large }: { result: Result; large: boolean }) => (
   <span className="missing">
     {result.kind === '3d' ? <><Box />HiggsFlow cannot show this 3D model</>
-      : isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video</>}
+      : isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video{large && ', so it gives no frames'}</>}
     {/* The large view, which opens at once, has this button for every Result. */}
     {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
   </span>

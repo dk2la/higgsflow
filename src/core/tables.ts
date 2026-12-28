@@ -44,7 +44,7 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
       id: 'id', projectId: 'project_id', nodeId: 'node_id', runId: 'run_id', jobId: 'job_id', kind: 'kind', status: 'status', origin: 'origin',
       name: 'name', file: 'file', parts: 'parts', seed: 'seed', prompt: 'prompt', modelId: 'model_id', modelName: 'model_name',
       settings: 'settings', credits: 'credits', madeFrom: 'made_from', createdAt: 'created_at', practice: 'practice',
-      position: 'position',
+      cameFrom: 'came_from', position: 'position',
     },
   },
   models: {

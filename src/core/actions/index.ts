@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Refusal } from '../refusal'
 import type { Action } from './action'
+import { saveFrame } from './frames'
 import { generate } from './generate'
 import { link, unlink } from './links'
 import { changeModelGroup, createModelGroup, deleteModelGroup } from './modelGroups'
@@ -18,7 +19,7 @@ const ACTIONS = [
   createProject, renameProject, setBudget, deleteProject, exportProjectAction, importProject,
   addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, chooseVoice, changeVariants,
   link, unlink, putInPort, takeOutOfPort,
-  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveView, generate,
+  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveFrame, saveView, generate,
   createModelGroup, changeModelGroup, deleteModelGroup,
 ]
 

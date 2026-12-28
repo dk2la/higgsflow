@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Refusal } from '../core'
 import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problems, runParams } from '../shared/board'
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
-import type { Rows, Snapshot } from '../shared/changes'
+import type { CameFrom, Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
@@ -99,6 +99,13 @@ const putInPorts = (look: Look, node: Node, bytes: number) =>
 const lookOf = (look: Look, result: Result) => ({
   ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
 })
+
+/** For a Result that was made out of another one, which may be gone. */
+function sourceOf(look: Look, { resultId, moment, view }: CameFrom) {
+  const source = look.board.results.find(({ id }) => id === resultId)
+  if (view) return { origin: 'a view of a 3D model', ...(source && { model3d: named(source) }), view }
+  return { origin: 'a frame of a video', ...(source && { video: named(source) }), moment }
+}
 
 /** What a Node is, without its texts and lists. */
 const headOf = (look: Look, node: Node, model: Model | null) => ({
@@ -222,7 +229,7 @@ export const readNode = defineReading({
       ...lookOf(look, result), madeAt: new Date(result.createdAt).toISOString(),
       ...(result.origin === 'generated'
         ? { model: nameOf({ name: result.modelName ?? '' }), ...(result.practice ? { practice: true } : { credits: result.credits }) }
-        : { origin: 'a file of the user' }),
+        : result.cameFrom ? sourceOf(look, result.cameFrom) : { origin: 'a file of the user' }),
     }), resultsFrom)
     return {
       ...answer,

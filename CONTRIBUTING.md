@@ -218,8 +218,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
   security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
   the decoders for compressed models.
-- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
-  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
+- The core cannot draw, and only the window can read a frame out of a video. When an Action needs a picture of a Result, it asks for
+  it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
+  `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.

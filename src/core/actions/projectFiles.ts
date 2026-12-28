@@ -98,6 +98,9 @@ function withNewIds({ nodes, links, attachedAssets, runs, jobs, results, ...proj
       ...result, id: idOf('result', result.id), nodeId: nodeOf(result.nodeId), runId: result.runId === null ? null : idOf('run', result.runId),
       jobId: result.jobId === null ? null : idOf('job', result.jobId), settings: result.settings && sent(result.settings),
       madeFrom: result.madeFrom === null ? null : inputs(result.madeFrom),
+      // Its video may be gone. The id would then mean nothing in this Project.
+      cameFrom: result.cameFrom && known.has(result.cameFrom.resultId)
+        ? { ...result.cameFrom, resultId: idOf('result', result.cameFrom.resultId) } : null,
     })),
   }
 }
