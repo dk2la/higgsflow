@@ -17,7 +17,7 @@ export const saveFrame = defineAction({
     await read(async (rows, sql) => {
       const video = await existing(rows, 'results', input.resultId)
       if (video.kind !== 'video') throw new Refusal(`"${video.name}" is not a video.`)
-      if (await files.isMissing(await folderOf(sql, video.projectId), video)) {
+      if ((await files.missing(await folderOf(sql, video.projectId), video)).length) {
         throw new Refusal(`The file "${video.file ?? video.name}" is missing from the folder of this Project. Put it back and try again.`)
       }
       if (!isVideo(video)) throw new Refusal(`"${video.name}" is only a placeholder for a video, so it gives no frames.`)
@@ -32,7 +32,7 @@ export const saveFrame = defineAction({
     const id = await idFor(rows, 'results', input.id)
     await rows.insert('results', {
       ...named, id, projectId: video.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
-      file: await place(staged[0]!, video.projectId, named), cameFrom: { resultId: video.id, moment }, seed: 0, prompt: '',
+      ...(await place(staged[0]!, video.projectId, named)), cameFrom: { resultId: video.id, moment }, seed: 0, prompt: '',
       modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
     })
     return { summary: `save a frame of ${video.name}`, result: { id, moment } }

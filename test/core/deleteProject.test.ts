@@ -214,7 +214,7 @@ it('gives the folder name of a deleted Project to no other, so that a restored b
   const core = await openAgain({ now: () => NOON + 2 * HOUR })
   expect(await projectNames(core)).toEqual(['Example: rainy city', 'Film'])
   expect(await core.fileOf(old)).toBeNull()
-  expect(await core.missingFiles(film.id)).toEqual([old])
+  expect(await core.missingFiles(film.id)).toMatchObject([{ resultId: old }])
   expect(await readdir(join(files, 'Film 2'))).toEqual(['Anna.png'])
   // Deleting it again works too. The stand-in for the Trash does not take two of the same name.
   await rm(join(trash, 'Film'), { recursive: true })

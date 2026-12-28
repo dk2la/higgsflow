@@ -1,11 +1,13 @@
 import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { basename, extname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, parse, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { MEDIA_TYPES } from '../shared/media'
+import { nameAmongParts } from '../shared/parts'
 import type { MediaKind } from '../shared/types'
+import type { NamedFile } from './generator'
 import { diskIsFull, Refusal } from './refusal'
 
 /**
@@ -16,16 +18,25 @@ import { diskIsFull, Refusal } from './refusal'
  * Result, but never a Result without its file. Files are never changed or deleted once their Result is saved.
  */
 export interface Staged {
-  /** Where the content is until it is placed. A folder for the files of a whole Project. */
+  /** Where the content is until it is placed. A folder for the files of a whole Project, and for several of one Result. */
   readonly path: string
   /** Says what the content is, whatever the original was called. Empty for a folder. */
   readonly extension: string
+  /** The names in the folder of a Result of several files, the one to show first. */
+  readonly inside?: string[]
   /** Set while it is placed. `madeFolder` is there if the folder had to be made for it. */
   placed?: { path: string; madeFolder?: string }
 }
 
 /** What a file is named after. */
 type Named = Pick<Rows['results'], 'kind' | 'name'>
+/** Where the files of a Result are, as it is saved in the Result. */
+export type Placed = { file: string } & Pick<Rows['results'], 'parts'>
+/** A file to write, under a name that has been checked. It may be in folders. */
+interface Content {
+  name: string
+  read(): Promise<AsyncIterable<Uint8Array>>
+}
 
 /** Hidden, and in the same folder as the Projects, because a file can only be renamed within one disk. */
 const UNFINISHED = '.unfinished'
@@ -46,11 +57,25 @@ const EXTENSIONS: Record<string, string> = {
  */
 const MEDIA_EXTENSIONS = new Set([
   ...Object.values(EXTENSIONS), 'bin', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+  // What 3D models consist of.
+  'mtl', 'usd', 'usda', 'usdc', 'dae', '3mf', 'vrm', 'jpeg', 'tga', 'tif', 'tiff', 'exr', 'hdr', 'ktx2', 'dds', 'json', 'txt',
 ])
-/** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
-export const isMediaFile = (name: string): boolean =>
+const isPlainName = (name: string): boolean =>
   // oxlint-disable-next-line no-control-regex
-  !/^\.|[\u0000-\u001f\u007f/\\:]/.test(name) && Buffer.byteLength(name) <= 255 && MEDIA_EXTENSIONS.has(extname(name).slice(1))
+  name !== '' && !/^\.|[\u0000-\u001f\u007f/\\:]/.test(name) && Buffer.byteLength(name) <= 255
+/** Not one that Finder takes for a program. FBX models keep their pictures in "Robot.fbm". */
+const isFolderName = (name: string): boolean => isPlainName(name) && !/\.(?!fbm$)[a-z]+$/i.test(name)
+/** Of a file among several that belong together, which came with its name. */
+const isPartName = (name: string): boolean => isPlainName(name) && MEDIA_EXTENSIONS.has(extname(name).slice(1).toLowerCase())
+/**
+ * Whether the app could have saved a file of a Result there in the Project's folder: directly, or in a folder with others. It
+ * leads nowhere else, is not hidden, and is no program.
+ */
+export function isMediaFile(path: string): boolean {
+  const folders = path.split('/')
+  const name = folders.pop()!
+  return folders.length ? folders.every(isFolderName) && isPartName(name) : isPlainName(name) && MEDIA_EXTENSIONS.has(extname(name).slice(1))
+}
 
 export class Files {
   readonly #root: string
@@ -78,7 +103,21 @@ export class Files {
   /** Writes a picture that the app drew itself. */
   stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
 
-  async #stage(content: Uint8Array | NodeJS.ReadableStream, extension: string): Promise<Staged> {
+  /**
+   * Writes what was generated. Files that belong together get a folder, where they keep their names, because they refer to each
+   * other by them. Stops when the signal says so.
+   */
+  async stageMade(src: string | NamedFile[], signal: AbortSignal): Promise<Staged> {
+    if (typeof src === 'string') return this.stageDataUrl(src)
+    const inside = namesInside(src.map(({ name }) => name))
+    const content = src.map(({ src }, index) => ({ name: inside[index]!, read: async () => (await fetch(src)).body! }))
+    const [first, ...others] = content
+    if (!first) throw new Error('A Result needs a file')
+    if (!others.length) return this.#stage(await first.read(), extname(first.name).slice(1).toLowerCase())
+    return { ...(await this.stageFolder(content, signal)), inside }
+  }
+
+  async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
     try {
       await mkdir(join(this.#root, UNFINISHED), { recursive: true })
@@ -96,13 +135,15 @@ export class Files {
     return this.#root
   }
 
-  /** Writes the files of a new Project, whose names have been checked, into one folder. Stops when the signal says so. */
-  async stageFolder(content: { name: string; read(): Promise<AsyncIterable<Uint8Array>> }[], signal: AbortSignal): Promise<Staged> {
+  /** Writes files into one folder. Stops when the signal says so. */
+  async stageFolder(content: Content[], signal: AbortSignal): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension: '' }
     try {
       await mkdir(staged.path, { recursive: true })
       for (const { name, read } of content) {
-        await pipeline(await read(), createWriteStream(join(staged.path, name), { flags: 'wx' }), { signal })
+        const path = join(staged.path, name)
+        await mkdir(dirname(path), { recursive: true })
+        await pipeline(await read(), createWriteStream(path, { flags: 'wx' }), { signal })
       }
       return staged
     } catch (error) {
@@ -119,11 +160,11 @@ export class Files {
   }
 
   /**
-   * Gives a staged file its name in the Project's folder, made from `name`, without taking one that is or was used.
-   * Returns the path to save in the Result. If the transaction then fails, call `takeBack`.
+   * Gives a staged file, or the folder with those of one Result, its name in the Project's folder, made from `name`, without
+   * taking one that is or was used. Returns what to save in the Result. If the transaction then fails, call `takeBack`.
    * With `again`, the same may have been tried before a crash: a file of the same content that no Result has is taken over.
    */
-  async place(sql: Transaction, staged: Staged, projectId: string, { kind, name }: Named, again = false): Promise<string> {
+  async place(sql: Transaction, staged: Staged, projectId: string, { kind, name }: Named, again = false): Promise<Placed> {
     const folder = join(this.#root, await this.chooseFolder(sql, projectId))
     let madeFolder: string | undefined
     try {
@@ -136,13 +177,15 @@ export class Files {
          WHERE project_id = $1 AND state = 'undone' AND change->>'table' = 'results' AND change->'after'->>'file' IS NOT NULL`,
         [projectId],
       )
-      const used = new Set(rows.map(({ file }) => alike(file)))
-      for (const file of candidates(safeName(name) || FALLBACK[kind], staged.extension)) {
-        const path = join(folder, file)
-        if (used.has(alike(file)) || !((await reserve(path)) || (again && (await isSame(path, staged.path))))) continue
+      const used = new Set(rows.map(({ file }) => alike(file.split('/')[0]!)))
+      const { inside } = staged
+      for (const chosen of candidates((inside ? folderName(name) : safeName(name)) || FALLBACK[kind], staged.extension)) {
+        const path = join(folder, chosen)
+        if (used.has(alike(chosen)) || !((await reserve(path, inside !== undefined)) || (again && (await isSame(path, staged.path))))) continue
         await rename(staged.path, path)
         staged.placed = { path, ...(madeFolder && { madeFolder: folder }) }
-        return file
+        const [file, ...parts] = inside?.map((each) => `${chosen}/${each}`) ?? [chosen]
+        return { file: file!, parts }
       }
     } catch (error) {
       if (madeFolder) await rmdir(folder).catch(() => {})
@@ -162,9 +205,7 @@ export class Files {
       throw notWritten(error)
     })
     const used = new Set([...there, ...(await this.#trashed()), ...rows.flatMap(({ folder }) => folder ?? [])].map(alike))
-    // Finder takes a folder called "Movie.app" for a program.
-    const name = safeName(project.name).replace(/\.(?=[a-z]+$)/i, ' ') || FALLBACK.project
-    for (const folder of candidates(name)) {
+    for (const folder of candidates(folderName(project.name) || FALLBACK.project)) {
       if (used.has(alike(folder))) continue
       await sql.query('UPDATE projects SET folder = $2 WHERE id = $1', [projectId, folder])
       return folder
@@ -255,12 +296,21 @@ export class Files {
     return stat(path).then((found) => (found.isDirectory() ? path : null), () => null)
   }
 
-  /** Whether the Result should have a file and it is not there. 3D Results from before there were files never had one. */
-  async isMissing(folder: string | null, { file, kind }: Pick<Rows['results'], 'file' | 'kind'>): Promise<boolean> {
-    if (!file) return kind !== '3d'
-    return (await this.find(folder, file)) === null
+  /**
+   * The files of a Result that are not there, or its own name if it should have a file and never got one. 3D Results from before
+   * there were files need none.
+   */
+  async missing(folder: string | null, { file, parts, kind, name }: Pick<Rows['results'], 'file' | 'parts' | 'kind' | 'name'>): Promise<string[]> {
+    if (!file) return kind === '3d' ? [] : [name]
+    const all = [file, ...parts]
+    const found = await Promise.all(all.map((each) => this.find(folder, each)))
+    return all.filter((_, index) => found[index] === null)
   }
 }
+
+/** The file of a Result that the others call this, in the way the disk of a Mac finds it. */
+export const fileCalled = ({ file, parts }: Pick<Rows['results'], 'file' | 'parts'>, name: string): string | null =>
+  [file, ...parts].find((each) => each !== null && alike(nameAmongParts(each)) === alike(name)) ?? null
 
 async function isAbsent(path: string): Promise<boolean> {
   try {
@@ -301,10 +351,34 @@ export function safeName(name: string): string {
   return short.replace(/[. ]+$/, '')
 }
 
-/** Takes a name with an empty file, unless something has it. Renaming alone would replace what is there. */
-async function reserve(path: string): Promise<boolean> {
+/** The same for a folder: Finder takes one called "Movie.app" for a program. */
+const folderName = (name: string): string => safeName(name).replace(/\.(?=[a-z]+$)/i, ' ')
+
+/**
+ * What files that belong together are called in their folder. They refer to each other by name, so only a name that cannot be
+ * kept is changed. None is left out, because the Result was paid for.
+ */
+function namesInside(names: string[]): string[] {
+  const used = new Set<string>()
+  return names.map((name) => {
+    const segments = name.split(/[/\\]/)
+    const last = segments.pop()!
+    const folders = segments.flatMap((segment) => (isFolderName(segment) ? segment : folderName(segment) || []))
+    const file = parse([last, safeName(last)].find(isPartName) ?? `${safeName(last) || 'File'}.bin`)
+    for (const free of candidates([...folders, file.name].join('/'), file.ext.slice(1))) {
+      if (used.has(alike(free))) continue
+      used.add(alike(free))
+      return free
+    }
+    throw new Error('There are always more names')
+  })
+}
+
+/** Takes a name with an empty file or folder, unless something has it. Renaming alone would replace what is there. */
+async function reserve(path: string, isFolder: boolean): Promise<boolean> {
   try {
-    await (await open(path, 'wx')).close()
+    if (isFolder) await mkdir(path)
+    else await (await open(path, 'wx')).close()
     return true
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false
@@ -383,6 +457,6 @@ export async function folderOf(sql: Transaction, projectId: string): Promise<str
   return (await sql.query<{ folder: string | null }>('SELECT folder FROM projects WHERE id = $1', [projectId])).rows[0]?.folder ?? null
 }
 
-/** Tells whether the file of a Result is no longer where it should be. */
-export const missingIn = (files: Files, sql: Transaction) => async (result: Pick<Rows['results'], 'projectId' | 'file' | 'kind'>): Promise<boolean> =>
-  files.isMissing(await folderOf(sql, result.projectId), result)
+/** Tells which files of a Result are no longer where they should be. */
+export const missingIn = (files: Files, sql: Transaction) => async (result: Rows['results']): Promise<string[]> =>
+  files.missing(await folderOf(sql, result.projectId), result)

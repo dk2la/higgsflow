@@ -47,7 +47,8 @@ export const EMPTY_PORTS: Readonly<Record<string, null | []>> = Object.fromEntri
   [...LINKED_PARAMS].flatMap(([name, { kind, many }]) => (kind === 'text' ? [] : [[name, many ? [] : null]])),
 )
 
-const modelPorts = (model: Model): Port[] => {
+/** The Ports a Model gives every Node. */
+export const modelPorts = (model: Model): Port[] => {
   const names = new Set(model.params.map((param) => param.name))
   return [...LINKED_PARAMS].flatMap(([id, port]) => (names.has(id) ? [{ id, ...port }] : []))
 }

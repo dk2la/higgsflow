@@ -59,12 +59,19 @@ export type DrawnPictures = { ok: true; pictures: Frame[] } | { ok: false; reaso
 
 /** The app's own protocol, through which the window gets the files of Results. */
 export const MEDIA_SCHEME = 'higgsflow-media'
-export const mediaUrl = (resultId: string): string => `${MEDIA_SCHEME}://result/${encodeURIComponent(resultId)}`
+/**
+ * The file of a Result, or with a name one of its files as they call each other (`nameAmongParts`). With the names, addresses
+ * lead from one to the next: what the file at `mediaUrl(id, 'scene.gltf')` calls "textures/wood.png" is at `mediaUrl(id, 'textures/wood.png')`.
+ */
+export const mediaUrl = (resultId: string, name?: string): string =>
+  `${MEDIA_SCHEME}://result/${[resultId, ...(name?.split('/') ?? [])].map(encodeURIComponent).join('/')}`
 /** `null` if the address does not name a Result. */
-export function resultInUrl(url: string): string | null {
+export function resultInUrl(url: string): { id: string; name?: string } | null {
   const { host, pathname } = new URL(url)
+  if (host !== 'result') return null
   try {
-    return host === 'result' ? decodeURIComponent(pathname.slice(1)) : null
+    const [id, ...name] = pathname.slice(1).split('/').map(decodeURIComponent)
+    return { id: id!, ...(name.length && { name: name.join('/') }) }
   } catch {
     return null
   }

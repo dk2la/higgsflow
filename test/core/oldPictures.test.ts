@@ -56,7 +56,7 @@ it('loses no picture and makes none twice when a full disk or a folder that cann
   // Nothing can be written where the folder should be.
   await writeFile(files, '')
   const without = await openTestCore(folder)
-  expect((await without.missingFiles('film')).toSorted()).toEqual(['copy', 'one', 'two'])
+  expect((await without.missingFiles('film')).map(({ resultId }) => resultId).toSorted()).toEqual(['copy', 'one', 'two'])
   await without.close()
   await rm(files)
   const full = await openTestCore(folder, { freeSpace: async () => 0 })

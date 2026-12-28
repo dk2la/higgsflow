@@ -1,17 +1,18 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
+import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
+import type { Model } from '../shared/types'
 import { StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
-import { readActivity, type ActivityEntry } from './activity'
+import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
-import { Files, folderOf, missingIn } from './files'
+import { fileCalled, Files, folderOf, missingIn } from './files'
 import { carryOut, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
@@ -29,7 +30,8 @@ export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
-export type { Generator, Made, Order } from './generator'
+export type { ActivityEntry } from './activity'
+export type { Generator, Made, NamedFile, Order } from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -89,8 +91,11 @@ export interface Core {
   /** Brings back this step and never another one, if it is the one that was undone last. */
   redoStep(actor: Actor, step: number): Promise<Outcome>
   snapshot(): Promise<Snapshot>
-  /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
-  fileOf(resultId: string): Promise<string | null>
+  /**
+   * Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project.
+   * For another of its files, give the name by which its files refer to each other, such as "textures/wood.png".
+   */
+  fileOf(resultId: string, name?: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
   /**
@@ -98,10 +103,12 @@ export interface Core {
    * the Node from generating. Sends and uploads nothing. The Action asks again before it sends anything.
    */
   price(nodeId: string): Promise<Price>
-  /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
-  missingFiles(projectId: string): Promise<string[]>
+  /** The Results of a Project whose files are not there, or not all of them. Nothing tells when that changes: ask again. */
+  missingFiles(projectId: string): Promise<MissingFiles[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
   useProject(id: string): Promise<void>
+  /** What a Model takes, read from Higgsfield if that was never done. `null` if it cannot be read, or there is no such Model. */
+  describeModel(id: string): Promise<Model | null>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
   /**
@@ -111,6 +118,11 @@ export interface Core {
   importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
+  /**
+   * One page of what was done in a Project, or with `null` to the Model groups, newest first. For the next page give the id of the
+   * last entry as `before`: it stays right when something is done meanwhile.
+   */
+  activityOf(projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
@@ -373,12 +385,12 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
     redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
-    async fileOf(resultId) {
-      const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(
-        'SELECT folder, file FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
+    async fileOf(resultId, name) {
+      const found = await inTurn(() => database.query<{ folder: string | null } & Pick<Rows['results'], 'file' | 'parts'>>(
+        'SELECT folder, file, parts FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
       ))
       const [result] = found.rows
-      return result ? files.find(result.folder, result.file) : null
+      return result ? files.find(result.folder, name === undefined ? result.file : fileCalled(result, name)) : null
     },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
     async price(nodeId) {
@@ -396,16 +408,20 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     },
     async missingFiles(projectId) {
-      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
-        'SELECT results.id, kind, file, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
+      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(
+        'SELECT results.id, kind, results.name, file, parts, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
       ))
-      const missing = await Promise.all(rows.map((result) => files.isMissing(result.folder, result)))
-      return rows.flatMap(({ id }, index) => (missing[index] ? [id] : []))
+      const missing = await Promise.all(rows.map(async (result) => ({ resultId: result.id, files: await files.missing(result.folder, result) })))
+      return missing.filter((each) => each.files.length)
     },
     useProject: (id) => inTurn(async () => {
       needSpace(await freeSpace())
       await database.query('UPDATE app_state SET last_project_id = id FROM projects WHERE id = $1', [id])
     }),
+    async describeModel(id) {
+      const unavailable = new Set<string>()
+      return withDescriptions(() => inTurn(() => database.transaction((sql) => new KnownModels(new RowStore(sql), unavailable).describe(id))), unavailable)
+    },
     async refreshModels() {
       try {
         const list = await models.list()
@@ -430,6 +446,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
+    activityOf: (projectId, limit, before) => inTurn(() => database.transaction((sql) => readActivityOf(sql, projectId, limit, before))),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

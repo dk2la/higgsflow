@@ -22,7 +22,8 @@ import { diskIsFull, Refusal } from './refusal'
 import type { RowStore } from './rows'
 
 /**
- * A Project file: a ZIP archive with `project.json` and the files of its Results under `media/`, named as in the Project's folder.
+ * A Project file: a ZIP archive with `project.json` and the files of its Results under `media/`, where they are named and in
+ * folders as in the Project's folder.
  *
  * Nothing in it is compressed. Pictures and videos would not get smaller, and so a file can never hold more than its own size.
  *
@@ -31,10 +32,10 @@ import type { RowStore } from './rows'
  */
 const FORMAT = 'higgsflow-project'
 /**
- * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and `location_image`.
- * 4: which Result another one was made out of.
+ * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
+ * `location_image`. 4: a Result can have several files. 5: which Result another one was made out of.
  */
-const VERSION = 4
+const VERSION = 5
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -83,15 +84,16 @@ const job = z.strictObject({
 }) satisfies z.ZodType<PackedJob>
 const result = z.strictObject({
   id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
-  status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(), seed: z.int(),
+  status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
+  parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
   madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
-  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional() }).nullable().default(null),
+  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional() }).nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
   format: z.literal(FORMAT),
-  version: z.int().min(2).max(VERSION),
+  version: z.literal(VERSION),
   name: z.string(),
   nodes: z.array(node),
   links: z.array(link),
@@ -100,14 +102,21 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
+/** From before a Result could be made out of another one. */
+const dataOfVersion4 = projectData.extend({ version: z.literal(4), results: z.array(result.omit({ cameFrom: true })) })
+/** From before a Result could have several files. Version 2 looks the same as 3, only with fewer Ports. */
+const dataOfVersion3 = projectData.extend({ version: z.int().min(2).max(3), results: z.array(result.omit({ parts: true, cameFrom: true })) })
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = projectData.omit({ jobs: true }).extend({
   version: z.literal(1),
   runs: z.array(run.omit({ practice: true })),
-  results: z.array(result.omit({ jobId: true, practice: true })),
+  results: z.array(result.omit({ parts: true, cameFrom: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
 export type ProjectData = z.infer<typeof projectData>
+
+/** Every file its Results have, once each. */
+const filesIn = ({ results }: ProjectData): Set<string> => new Set(results.flatMap(({ file, parts }) => (file === null ? [] : [file, ...parts])))
 
 /** The name for a Project file that the user is likely to want. */
 export const projectFileName = (projectName: string): string => (safeName(projectName) || 'Untitled project') + PROJECT_FILE_EXTENSION
@@ -130,7 +139,7 @@ export async function exportProject(projectId: string, path: string, { files, re
   const unfinished = join(dirname(path), unfinishedExport())
   try {
     const media: Media[] = []
-    for (const name of new Set(data.results.flatMap(({ file }) => file ?? []))) {
+    for (const name of filesIn(data)) {
       const source = await files.find(folder, name)
       if (source) media.push({ name, source, size: (await stat(source)).size })
     }
@@ -236,7 +245,7 @@ export interface OpenProjectFile {
 
 /**
  * Opens a Project file, which anybody may have made, and checks everything in it except the content of the media.
- * Throws a `Refusal`. Nothing from it is used as a path: media are given by their names, which are names of media files only.
+ * Throws a `Refusal`. The names it gives for media lead nowhere but into the folder they are written to, and are those of media files.
  */
 async function openProjectFile(path: string): Promise<OpenProjectFile> {
   let archive: yauzl.ZipFile | undefined
@@ -272,7 +281,7 @@ async function openProjectFile(path: string): Promise<OpenProjectFile> {
     const data = checkData(json, version)
 
     entries.delete(DATA)
-    const files = new Set(data.results.map(({ file }) => file))
+    const files = filesIn(data)
     const media = [...entries.values()].map((entry): MediaInFile => {
       checkEntry(entry)
       const name = entry.fileName.slice(MEDIA.length)
@@ -341,10 +350,10 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === 1 ? fromVersion1(json) : projectData.parse(json)
+  const data = version === VERSION ? projectData.parse(json) : fromOlder(json, version)
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
-  if (lists.reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
+  if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
   const [nodeIds, , , runIds, jobIds, resultIds] = lists.map((list) => {
     const ids = new Set(list.map(({ id }) => id))
     // The empty id stands for no Node.
@@ -356,17 +365,32 @@ function checkData(json: unknown, version: number): ProjectData {
   if (!jobs.every(({ runId }) => runIds.has(runId))) throw new Error('A Job has no Run')
   if (!results.every(({ runId }) => runId === null || runIds.has(runId))) throw new Error('A Result has no Run')
   if (!results.every(({ jobId }) => jobId === null || jobIds.has(jobId))) throw new Error('A Result has no Job')
+  if (!results.every(isTogether)) throw new Error('The files of a Result are not in one folder of their own')
   if (hasLoop(links)) throw new Error('Its Links make a loop')
   // On a disk that does not tell them apart, one would show up in place of the other.
-  const files = new Set(results.flatMap(({ file }) => file ?? []))
+  const files = filesIn(data)
   if (new Set([...files].map(alike)).size !== files.size) throw new Error('Two files have the same name')
   return data
 }
 
-function fromVersion1(json: unknown): ProjectData {
+/** Several files of a Result are in one folder, and a single one is in none. */
+function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
+  const folders = new Set([file ?? '', ...parts].map((path) => path.slice(0, path.indexOf('/') + 1)))
+  return folders.size === 1 && folders.has('') === !parts.length
+}
+
+function fromOlder(json: unknown, version: number): ProjectData {
+  const data = version === 4 ? dataOfVersion4.parse(json) : fromVersion3(version === 1 ? fromVersion1(json) : dataOfVersion3.parse(json))
+  return { ...data, version: VERSION, results: data.results.map((result) => ({ ...result, cameFrom: null })) }
+}
+
+const fromVersion3 = (data: z.infer<typeof dataOfVersion3>): z.infer<typeof dataOfVersion4> =>
+  ({ ...data, version: 4, results: data.results.map((result) => ({ ...result, parts: [] })) })
+
+function fromVersion1(json: unknown): z.infer<typeof dataOfVersion3> {
   const { runs, results, ...data } = dataOfVersion1.parse(json)
   return {
-    ...data, version: VERSION, jobs: [],
+    ...data, version: 3, jobs: [],
     runs: runs.map((run) => ({ ...run, practice: true })),
     results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result) })),
   }

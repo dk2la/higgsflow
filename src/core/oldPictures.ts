@@ -27,7 +27,7 @@ export async function movePictures(database: PGlite, files: Files): Promise<void
     const staged = await files.stageDataUrl(src)
     try {
       await database.transaction(async (sql) => {
-        const file = await files.place(sql, staged, owner.projectId, owner, true)
+        const { file } = await files.place(sql, staged, owner.projectId, owner, true)
         await sql.query('UPDATE results SET file = $2, picture_id = NULL WHERE picture_id = $1', [id, file])
         // Undo puts back rows from the Activity, so they have to name the file too.
         await sql.query(

@@ -9,14 +9,14 @@ import { defineAction, type Context } from './action'
 import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
 
 /** What a Run of this Node would be for now. Refused with everything that keeps the Node from generating. */
-export async function planRun(rows: RowStore, models: KnownModels, isMissing: Context<unknown>['isMissing'], id: string): Promise<Plan> {
+export async function planRun(rows: RowStore, models: KnownModels, missing: Context<unknown>['missing'], id: string): Promise<Plan> {
   const { node, board } = await nodeOnBoard(rows, id)
   if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
   const model = await modelOf(models, node)
   const found = problems(board, node, model)
   const needed = new Set(Object.values(linkedAssets(board, node, model)).flat().map((asset) => asset.id))
   for (const asset of board.results.filter((result) => needed.has(result.id))) {
-    if (await isMissing(asset)) found.push(missingFile(asset))
+    found.push(...(await missing(asset)).map(missingFile))
   }
   if (found.length) throw new Refusal(found)
   return {
@@ -34,12 +34,12 @@ export const generate = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  async run({ input, rows, models, runs, practice, isMissing, now }) {
+  async run({ input, rows, models, runs, practice, missing, now }) {
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const { plan, price } = await runs.priced(node.id, () => planRun(rows, models, isMissing, node.id))
+    const { plan, price } = await runs.priced(node.id, () => planRun(rows, models, missing, node.id))
     if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`)
     const total = creditsFor(price.credits, plan.count)
     if (total > creditsFor(input.credits, 1)) {
