@@ -1,0 +1,20 @@
+{
+  "json": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "name": "Studio Fox",
+      "plan_type": "team",
+      "credits": 1200,
+      "is_selected": true,
+      "user_role": "owner"
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000a2",
+      "name": null,
+      "plan_type": "free",
+      "credits": 7.5,
+      "is_selected": false,
+      "user_role": "owner"
+    }
+  ]
+}

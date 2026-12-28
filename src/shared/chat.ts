@@ -1,3 +1,5 @@
+import type { ProgramId } from './programs'
+
 /** What an Agent said and did, in the order it came. The text is Markdown. A program wrote it, so nothing in it is trusted. */
 export type AnswerPart =
   | { kind: 'text'; text: string }
@@ -7,12 +9,39 @@ export type AnswerPart =
 export interface ChatMessage {
   id: string
   text: string
+  /** When it was sent, or sent again. */
+  sentAt: number
   answer: AnswerPart[]
-  state: 'working' | 'done' | 'stopped' | 'failed'
+  /** `interrupted` when the app was closed before the answer was complete. */
+  state: 'working' | 'done' | 'stopped' | 'interrupted' | 'failed'
   /** Why it failed and what the user can do. */
   problem: string | null
   /** When the limit of the user's plan ends, if that is why it failed and the time is known. */
   until: number | null
   /** What the user should know about the program that answers. */
   notes: string[]
+  /** Whether the program no longer knew what was said before this message, so that its answer does not build on that. */
+  startsAnew: boolean
+}
+
+/** What the user and an Agent say to each other, from a first message on. It belongs to a Project. */
+export interface Conversation {
+  id: string
+  projectId: string
+  /** The one that answers. */
+  program: ProgramId
+  /** The program's own name for it, once something was said in it that is worth going on from. */
+  session: string | null
+}
+
+/** What the user finds a conversation by. */
+export interface ListedConversation extends Pick<ChatMessage, 'sentAt' | 'state'>, Pick<Conversation, 'id'> {
+  /** How its first message begins. The other fields are those of its last one. */
+  title: string
+}
+
+/** Ends an answer. Nobody knows what became of an Action that was not over by then. */
+export function endAnswer(message: ChatMessage, ending: Pick<ChatMessage, 'state'> & Partial<Pick<ChatMessage, 'problem' | 'until'>>): void {
+  for (const part of message.answer) if (part.kind === 'action' && part.state === 'running') part.state = 'failed'
+  Object.assign(message, ending)
 }
