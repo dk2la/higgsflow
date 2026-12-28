@@ -18,8 +18,12 @@ const LINKED_PARAMS: ReadonlyMap<string, Omit<Port, 'id'>> = new Map(Object.entr
   prompt: { label: 'prompt', kind: 'text', many: true },
   dialogue: { label: 'dialogue', kind: 'text', many: true },
   image_references: { label: 'image references', kind: 'image', many: true },
+  character_images: { label: 'character images', kind: 'image', many: true },
   start_image: { label: 'first frame', kind: 'image', many: false },
   end_image: { label: 'last frame', kind: 'image', many: false },
+  location_image: { label: 'location image', kind: 'image', many: false },
+  video: { label: 'video', kind: 'video', many: false },
+  input_video: { label: 'input video', kind: 'video', many: false },
   video_references: { label: 'video references', kind: 'video', many: true },
   audio_references: { label: 'audio references', kind: 'audio', many: true },
   model_url: { label: '3D model', kind: '3d', many: false },
@@ -35,17 +39,30 @@ export const isLinkedParam = (name: string): boolean => LINKED_PARAMS.has(name)
 /** Whether this parameter is a Port that takes the files of Assets. */
 export const takesAssets = (name: string): boolean => isLinkedParam(name) && LINKED_PARAMS.get(name)!.kind !== 'text'
 
+/** What a Port of this name is called on every Node. */
+export const portLabel = (name: string): string | undefined => LINKED_PARAMS.get(name)?.label
+
 /** Whether any Node could have a Port of this name. */
 export const isPortName = (name: string): boolean => name === TEXT_PORT.id || isLinkedParam(name)
+
+/** Every Port for media with nothing in it, by the name of the parameter. */
+export const EMPTY_PORTS: Readonly<Record<string, null | []>> = Object.fromEntries(
+  [...LINKED_PARAMS].flatMap(([name, { kind, many }]) => (kind === 'text' ? [] : [[name, many ? [] : null]])),
+)
+
+const modelPorts = (model: Model): Port[] => {
+  const names = new Set(model.params.map((param) => param.name))
+  return [...LINKED_PARAMS].flatMap(([id, port]) => (names.has(id) ? [{ id, ...port }] : []))
+}
+
+/** The Ports of a Model that take Assets. */
+export const mediaPorts = (model: Model): Port[] => modelPorts(model).filter(({ kind }) => kind !== 'text')
 
 /** The Ports a Node offers now, plus any still in use that its Model no longer supports. */
 export function inputPorts(node: BoardNode, model: Model | undefined, links: Link[]): Port[] {
   if (node.kind === 'text') return [TEXT_PORT]
   if (!model) return []
-  const names = new Set(model.params.map((param) => param.name))
-  const ports: Port[] = [...LINKED_PARAMS]
-    .filter(([name]) => names.has(name))
-    .map(([id, port]) => ({ id, ...port }))
+  const ports = modelPorts(model)
   const offered = new Set(ports.map((port) => port.id))
   const linked = links.filter((link) => link.to === node.id).map((link) => link.port)
   const attached = Object.entries(node.attached ?? {}).flatMap(([id, assets]) => (assets.length ? [id] : []))

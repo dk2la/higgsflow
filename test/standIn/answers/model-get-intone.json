@@ -1,0 +1,131 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "intone"
+  ],
+  "json": {
+    "display_name": "Higgsfield Intone",
+    "job_type": "intone",
+    "params": [
+      {
+        "name": "aspect_ratio",
+        "type": "string",
+        "default": "16:9",
+        "required": false,
+        "enum": [
+          "21:9",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ]
+      },
+      {
+        "name": "audio_references",
+        "type": "array",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "audio_speakers",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "bitrate_mode",
+        "type": "string",
+        "default": "high",
+        "required": false,
+        "enum": [
+          "high",
+          "standard"
+        ]
+      },
+      {
+        "name": "character_images",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "location_image",
+        "type": "object|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": "",
+        "required": false
+      },
+      {
+        "name": "resolution",
+        "type": "string",
+        "default": "1080p",
+        "required": false,
+        "enum": [
+          "480p",
+          "720p",
+          "1080p"
+        ]
+      },
+      {
+        "name": "video",
+        "type": "object|null",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [
+      {
+        "cel": "size(params.image_references) == 0 || (size(params.image_references) == 2 && size(params.character_images) == 0 && params.location_image == null)",
+        "message": "image_references takes exactly two images, the character then the location, and neither character_images nor location_image"
+      },
+      {
+        "cel": "!(params.video == null) || size(params.image_references) == 2 || size(params.character_images) >= 1",
+        "message": "character_images, or a video, are required"
+      },
+      {
+        "cel": "params.video == null || (size(params.character_images) == 0 && params.location_image == null && size(params.image_references) == 0 && size(params.audio_references) == 1)",
+        "message": "a video takes exactly one audio_references item and no images"
+      },
+      {
+        "cel": "params.video == null || !has(params.video.type_) || params.video.type_ == \"video_input\"",
+        "message": "video must be an uploaded video: a media_upload id"
+      },
+      {
+        "cel": "size(params.audio_references) >= 1",
+        "message": "at least one audio_references item is required"
+      },
+      {
+        "cel": "size(params.character_images) <= 2 || size(params.audio_speakers) > 0",
+        "message": "three character_images or more need audio_speakers"
+      },
+      {
+        "cel": "size(params.audio_speakers) == 0 || size(params.character_images) >= 2",
+        "message": "audio_speakers goes with two character_images or more"
+      },
+      {
+        "cel": "size(params.audio_speakers) == 0 || size(params.audio_speakers) == size(params.audio_references)",
+        "message": "audio_speakers needs one number for every audio_references item"
+      },
+      {
+        "cel": "params.audio_speakers.all(number, number >= 1 && number <= size(params.character_images))",
+        "message": "audio_speakers numbers the character_images, 1 for the first"
+      },
+      {
+        "cel": "params.video == null || params.resolution != \"480p\"",
+        "message": "a video renders in 720p or 1080p"
+      },
+      {
+        "cel": "size(params.character_images) > 2 || size(params.audio_references) <= 6",
+        "message": "one or two characters take at most six audio_references"
+      }
+    ],
+    "type": "video"
+  }
+}

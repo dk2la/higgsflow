@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { Refusal, type Order } from '../core'
-import { label } from '../shared/board'
+import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
 import { takesAssets } from '../shared/ports'
@@ -125,6 +125,9 @@ function asPrompt(value: string): string {
 /** Whether the CLI could take this for the place of a file. */
 const namesFile = (value: string): boolean => /^(~\/|file:)/.test(value) || Boolean(statSync(value, { throwIfNoEntry: false })?.isFile())
 
+/** Ports for which the CLI wants an object that holds the id of the file. For all others it makes one by itself. */
+const FILE_OBJECTS = new Set(['input_video', 'location_image', 'character_images'])
+
 /**
  * The values of a Job as arguments. `idOf` gives the id under which Higgsfield knows the file of a Result: the CLI would upload
  * every file whose place it is given, and anybody may have written a setting. So one that names a file is refused.
@@ -133,13 +136,18 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
   return Object.entries(settings).flatMap(([name, value]) => {
     const flag = `--${name}`
     if (value === null || value === undefined || (value === '' && name !== 'prompt')) return []
-    if (takesAssets(name)) return [value].flat().flatMap((id) => [flag, idOf(String(id))])
+    if (Array.isArray(value) && !value.length) return []
+    if (takesAssets(name)) {
+      const ids = [value].flat().map((id) => idOf(String(id)))
+      if (!FILE_OBJECTS.has(name)) return ids.flatMap((id) => [flag, id])
+      const files = ids.map((id) => ({ id }))
+      return [flag, JSON.stringify(Array.isArray(value) ? files : files[0])]
+    }
     if (typeof value === 'string' && name !== 'prompt' && namesFile(value)) {
       throw new Refusal(`"${label(name)}" names a file on this Mac, which ${CLI} would send to Higgsfield. Change it.`)
     }
-    if (name === 'prompt') return [flag, asPrompt(String(value))]
-    if (typeof value !== 'object') return [flag, notAFile(String(value))]
-    return Array.isArray(value) && !value.length ? [] : [flag, JSON.stringify(value)]
+    if (typeof value === 'object') return [flag, JSON.stringify(value)]
+    return [flag, name === 'prompt' ? asPrompt(String(value)) : notAFile(String(value))]
   })
 }
 

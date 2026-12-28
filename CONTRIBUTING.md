@@ -86,6 +86,10 @@ data folder it kept.
 - Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
   `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
   `src/main/higgsfield.ts`.
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
+  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
+  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives, and try by hand
+  with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to

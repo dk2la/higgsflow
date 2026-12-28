@@ -20,8 +20,8 @@ same again by asking an Agent, while watching it work.
 - Five kinds of Node: Text, Image, Video, Audio, 3D. There are no technical nodes such as samplers.
 - Ports are coloured by kind and come from the Model's own description. A Link fits only a Port of its
   kind, and loops are refused.
-- Which Port a Link ends on decides its role: first frame, last frame or reference. When the user does
-  not aim at one, references come before frames.
+- Which Port a Link ends on decides its role: first frame, last frame, reference, or what else the Model takes, such as
+  characters, a place or a video to work on. When the user does not aim at one, references come before frames.
 - Text passes down: a "Characters" text linked to Anna and Max is put before both their prompts.
   Several texts go in the order they were linked, then the Node's own text, with an empty line between.
   The Node names each source and shows the full prompt on request.
@@ -50,7 +50,12 @@ same again by asking an Agent, while watching it work.
 - If more credits are asked than are left, the Node says so before Generate is pressed, and Generate is refused. The app asks for what
   is left at that moment. Runs started together have to fit into it together. If Higgsfield does not say what is left, it decides.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
-- A Node that cannot run turns red and says what to do.
+- A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
+  Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
+  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal.
+- A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
+- A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
+  cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
@@ -68,8 +73,9 @@ same again by asking an Agent, while watching it work.
   as practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
   Higgsfield makes until pictures are real.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
-- If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
-  unless the user set it.
+- If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
+  unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
+  prompt, because modes such as `pro` cost more.
 
 ## Agents
 
@@ -199,7 +205,7 @@ same again by asking an Agent, while watching it work.
   connection. Before the first answer from Higgsfield it knows a few samples.
 - Descriptions are read four at a time, those an Action waits for first. Quitting waits for none of them: a chosen Model is
   saved without the format of its group, and a Link or Generate that needs the description is refused.
-- A Node shows format, duration, resolution and variants. Other settings are under "More settings".
+- A Node shows format, duration, resolution, variants and what its Model requires. Other settings are under "More settings".
 
 ## Higgsfield
 

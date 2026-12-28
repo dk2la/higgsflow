@@ -45,6 +45,15 @@ it('never names a file of the user, which the CLI would send to Higgsfield', asy
     ['generate', 'cost', 'z_image', '--prompt', ' @anna walks', '--dialogue', '["@max stops"]', '--json'],
   ])
 
+  // For a few Ports the CLI does not find out by itself that an id stands for a file.
+  const file = { id: NO_FILE }
+  await higgsfield.price(order({ input_video: RESULT, location_image: RESULT, character_images: [RESULT, RESULT], video: RESULT }))
+  expect((await cli.calls()).at(-1)!.slice(3)).toEqual([
+    '--input_video', JSON.stringify(file), '--location_image', JSON.stringify(file), '--character_images', JSON.stringify([file, file]), '--video', NO_FILE, '--json',
+  ])
+  await higgsfield.price(order({ input_video: null, character_images: [] }))
+  expect((await cli.calls()).at(-1)!.slice(3)).toEqual(['--json'])
+
   // A setting is only text. If it happens to be a file, for example in a Project that somebody else made, the CLI is not even asked.
   const secret = join(await emptyFolder(), 'secret.png')
   await writeFile(secret, 'secret')
@@ -55,7 +64,7 @@ it('never names a file of the user, which the CLI would send to Higgsfield', asy
   }
   // A text may name one: it is never opened.
   expect(await higgsfield.price(order({ prompt: secret }))).toEqual({ credits: 0.15 })
-  expect(await cli.calls()).toHaveLength(asked.length + 1)
+  expect(await cli.calls()).toHaveLength(asked.length + 3)
 })
 
 it('keeps a text a text, where the CLI would read a number, a yes or a list', async () => {

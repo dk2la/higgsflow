@@ -1,6 +1,7 @@
-import { inputPorts, isLinkedParam } from './ports'
-import { brokenRules } from './rules'
-import type { Board, BoardNode, Model, Param, Result, Setting } from './types'
+import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
+import { isEmpty, isSetting } from './params'
+import { inputPorts, isLinkedParam, mediaPorts, portLabel } from './ports'
+import type { Board, BoardNode, Link, Model, Result } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
 
@@ -95,11 +96,6 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
   return assets
 }
 
-const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
-
-/** Parameters shown as settings: single values that no Link fills. */
-export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)
-
 /**
  * Every parameter value a Run would send. A Node from a Project file can have a setting where the Model takes a file, which would
  * be uploaded: it is left out.
@@ -109,54 +105,74 @@ export function runParams(board: Board, node: BoardNode, model: Model): Record<s
   const assets = linkedAssets(board, node, model)
   const values: Record<string, unknown> = {}
   for (const param of model.params) {
-    if (param.name === 'prompt') values.prompt = text
+    // Where a prompt can be left out, some rules forbid one, even if nothing is in it.
+    if (param.name === 'prompt') values.prompt = text || (param.type.endsWith('|null') ? null : '')
     else if (param.name === 'dialogue') values.dialogue = text ? [text] : []
     else if (isLinkedParam(param.name)) {
       const ids = (assets[param.name] ?? []).map((asset) => asset.id)
       values[param.name] = param.type.startsWith('array') ? ids : (ids[0] ?? null)
     } else values[param.name] = (isSetting(param) ? node.settings[param.name] : undefined) ?? param.default
   }
-  return withFittingMode(node, model, values)
+  return node.settings.mode === undefined && 'mode' in values ? { ...values, mode: fittingMode(model, values) } : values
 }
 
-/**
- * Some Models have a `mode` that only says which inputs are linked, such as `text-to-video`.
- * Unless the user set it, follow the Links instead of making them keep the two in step.
- */
-function withFittingMode(node: BoardNode, model: Model, values: Record<string, unknown>): Record<string, unknown> {
-  const modes = model.params.find((param) => param.name === 'mode')?.enum
-  if (!modes || node.settings.mode !== undefined) return values
-  const broken = (mode: Setting) => brokenRules(model, { ...values, mode }).length
-  let best = values.mode as Setting
-  for (const mode of modes) if (broken(mode) < broken(best)) best = mode
-  return { ...values, mode: best }
+/** How many files are in each Port of the Node. A Link from a Node with nothing kept counts as one that will be there. */
+function filesInPorts(board: Board, node: BoardNode, model: Model): Record<string, number> {
+  const assets = linkedAssets(board, node, model)
+  const waiting = waitingLinks(board, node)
+  return Object.fromEntries(mediaPorts(model).map(({ id, many }) => {
+    const count = (assets[id]?.length ?? 0) + waiting.filter(({ link }) => link.port === id).length
+    return [id, many ? count : Math.min(1, count)]
+  }))
 }
 
-/** Links and Assets the Node's current Model cannot use. Shown at once, unlike the other problems. */
-export const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[] =>
+/** The Links into the Node that lead from one with nothing kept yet. */
+const waitingLinks = (board: Board, node: BoardNode): { link: Link; from: BoardNode }[] =>
+  board.links.filter((link) => link.to === node.id).flatMap((link) => {
+    const from = byId(board, link.from)
+    return from && from.kind !== 'text' && !assetsOf(board, from.id).length ? [{ link, from }] : []
+  })
+
+/** The mode to show on the Node. It already fits Links from Nodes with nothing kept, for which nothing would be sent yet. */
+export function plannedMode(board: Board, node: BoardNode, model: Model): unknown {
+  const values = runParams(board, node, model)
+  return node.settings.mode === undefined ? fittingMode(model, withFiles(model, values, filesInPorts(board, node, model))) : values.mode
+}
+
+/** Links and Assets the Node's current Model cannot use. */
+const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[] =>
   inputPorts(node, model, board.links)
     .filter((port) => port.unsupported)
     .map((port) => `${model.name} has no "${port.label}" input. Remove what is in it or choose another model.`)
 
+/** What speaks against the values of a Run: its Model as a whole, or rules of it. */
+function against(board: Board, node: BoardNode, model: Model): { never: string | null; rules: Misfit[] } {
+  const values = runParams(board, node, model)
+  const never = unsupportedNeed(model, values)
+  return { never, rules: never ? [] : ruleMisfits(model, values, filesInPorts(board, node, model), node.settings.mode !== undefined) }
+}
+
+/** What the Model does not take, whatever else is still missing. Shown at once, unlike the other problems. */
+export function misfits(board: Board, node: BoardNode, model: Model): string[] {
+  const { never, rules } = against(board, node, model)
+  return [...unsupportedLinks(board, node, model), ...(never ? [never] : rules.filter(({ isWrong }) => isWrong).map(({ message }) => message))]
+}
+
 /** Why the Node cannot generate now, in words for the user. Empty when it can. */
 export function problems(board: Board, node: BoardNode, model: Model): string[] {
+  const { never, rules } = against(board, node, model)
   const found = unsupportedLinks(board, node, model)
-  const ports = inputPorts(node, model, board.links)
-  for (const link of board.links.filter((link) => link.to === node.id)) {
-    const from = byId(board, link.from)
-    if (from && from.kind !== 'text' && !assetsOf(board, from.id).length) {
-      found.push(`Keep a result in "${from.name}" first.`)
-    }
-  }
+  if (never) return [...found, never]
+  for (const { from } of waitingLinks(board, node)) found.push(`Keep a result in "${from.name}" first.`)
   const values = runParams(board, node, model)
-  const labels = new Map(ports.map((port) => [port.id, port.label]))
-  for (const param of model.params.filter((param) => param.required)) {
-    const value = values[param.name]
-    if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) {
-      found.push(param.name === 'prompt' ? 'Write a prompt or link a text.' : `Add: ${labels.get(param.name) ?? label(param.name)}.`)
-    }
-  }
-  return [...new Set([...found, ...brokenRules(model, values)])]
+  const files = filesInPorts(board, node, model)
+  const missing = model.params.filter(({ name, required }) => required && isLinkedParam(name) && isEmpty(values[name]) && !files[name]).map(({ name }) => name)
+  for (const name of missing) found.push(name === 'prompt' ? 'Write a prompt or link a text.' : `Add: ${portLabel(name)}.`)
+  const settings = missingSettings(model, values)
+  if (settings) found.push(settings)
+  // Some Models have a rule for what they also mark as required.
+  for (const { names, message } of rules) if (!isOnlyAbout(names, new Set(missing))) found.push(message)
+  return [...new Set(found)]
 }
 
 /** Said when a Run needs a file that is not there. */
@@ -174,5 +190,3 @@ export function isOutdated(board: Board, node: BoardNode, model: Model): boolean
   )
   return newest !== undefined && newest.madeFrom !== fingerprint(board, node, model)
 }
-
-export const label = (name: string): string => name.replaceAll('_', ' ')
