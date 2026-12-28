@@ -68,8 +68,19 @@ same again by asking an Agent, while watching it work.
 - Up to four Jobs are on their way at once, for all Projects together, and the others wait in the order in which Generate was
   pressed. One that Higgsfield has had for a quarter of an hour no longer holds up the others.
 - No Job is sent twice. That it is being sent is on the disk before Higgsfield's CLI is started. When nobody can know whether
-  Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear, and stays
-  so. The Node then says that it may have cost credits. Only what is known to be a refusal counts as one, and anything else as unclear.
+  Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear. Only what is
+  known to be a refusal counts as one, and anything else as unclear.
+- What became of an unclear Job only the user can say. The Node asks about it, and says that it may have cost credits, until it is
+  settled, also when it generates again. "Look for it on Higgsfield" goes through the newest hundred Jobs of that kind the user has
+  there, and shows with their pictures and times those that may be the one: of the same Model, made within a quarter of an hour of when
+  it was sent, and not known as another Job of the app. Nor may a value or file that Higgsfield names surely be another one. What it
+  does not name, or names in another way, speaks against nothing: rather one too many is shown than one too few.
+- The user takes one, and its Result comes to the Node like any other, also if it is still being generated. Or they say that none is
+  theirs. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
+  be taken, because it could be that.
+- Finding nothing is said to be no proof: Higgsfield may name the Job later, names only the newest ones, and only those of the workspace
+  that is chosen now. The user can look again, or have the app not ask again. If the app could not look, for example because the user
+  is signed out, it says so and why, and there is nothing to answer.
 - Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
   not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
@@ -88,7 +99,8 @@ same again by asking an Agent, while watching it work.
 - What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, has
   "Practice" written on it, and does not count as used. Everything from before pictures were real is practice, and so are the
   pictures of the example.
-- A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
+- A Node generates once at a time. Only an unclear Job of an earlier Run that the user took can be awaited beside it. If the Node is
+  deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
   prompt, because modes such as `pro` cost more.
@@ -96,8 +108,8 @@ same again by asking an Agent, while watching it work.
 ## Agents
 
 - HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
-  Action is a tool for Agents, except those marked as for the user only because they decide what Agents may do. A test fails
-  when another one is missing or badly described. See
+  Action is a tool for Agents, except those marked as for the user only, because they decide what Agents may do or what became of an
+  unclear Job. A test fails when another one is missing or badly described. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
 - An Agent is refused with the sentence the user would see. It can send several Actions as one, and is then told which of them
   was refused. The answer to a change names its step, for undo (see [Undo](#undo)).
@@ -123,7 +135,8 @@ same again by asking an Agent, while watching it work.
 - An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
   than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
-  and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already.
+  and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already, and which Job
+  is unclear and waits for the user. What the user has on Higgsfield it is not shown.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
@@ -550,7 +563,7 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
+- Generating, what becomes of Jobs, what the user says about an unclear one, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
   sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
   generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results

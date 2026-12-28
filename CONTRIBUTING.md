@@ -282,9 +282,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/higgsfieldJobs.ts` decides whether a call of `generate create` that failed surely made nothing (`REFUSED`). Only words that
   are known to be a refusal belong there: whatever is not in it is unclear, and the user is not told to try again for free. Every
   entry has a case in `test/main/sending.test.ts`.
+- `src/core/unclear.ts` says which Jobs on Higgsfield may be an unclear one, for the user to choose from. Only what is surely another
+  value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Whoever sends something
+  new to Higgsfield, such as uploaded files, says in `sentFiles` there what Higgsfield calls it.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
-  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits, or says what became of them, `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.
@@ -344,6 +347,7 @@ await cli.answer('model get', null)                        // what was recorded 
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
                                                            // waits: true (until the test tells another one), after: 100 (ms)
 await cli.answer('generate get', jobIs('in_progress'))     // what became of every Job, or of one: `generate get ${id}`
+await cli.answer('generate list', { json: [listedJob()] }) // the newest Jobs of the user, each made up
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind

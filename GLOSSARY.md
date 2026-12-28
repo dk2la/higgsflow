@@ -79,6 +79,10 @@ _Avoid_: request, generation
 Higgsfield's record of one generation it was asked for; a Run creates one Job per Result.
 _Avoid_: request, task
 
+**Unclear**:
+Said of a Job of which nobody knows whether Higgsfield took it. Only the user can settle what became of it.
+_Avoid_: lost, unknown, pending
+
 **Practice**:
 Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent. Only older versions made them.
 _Avoid_: demo, trial
