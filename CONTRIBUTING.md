@@ -68,6 +68,9 @@ When a walk fails in CI, the page of the run has its `screenshots` to download (
 week: those of the steps until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>`
 keeps them too.
 
+CI takes the walk on Linux as well, in two halves at once, because GitHub often has no Mac free for a long time. The required check
+"Tests and typecheck" waits for that one. The Mac shows what is different there: a walk must not depend on how fast the computer is.
+
 After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
 crash test. It makes about 300 kills and takes about ten minutes:
 
