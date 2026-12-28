@@ -265,8 +265,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
   security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
   the decoders for compressed models.
-- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
-  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
+- The core cannot draw, and only the window can read a frame out of a video. When an Action needs a picture of a Result, it asks for
+  it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
+  `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
   what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
@@ -301,7 +302,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
-  then blue. `unplayable.mov` is ProRes, which the app cannot play.
+  then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
+  sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
+- On a busy computer a video says that it has arrived somewhere before its frame is there. `test/app/lateFrames.test.ts` makes the
+  page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.

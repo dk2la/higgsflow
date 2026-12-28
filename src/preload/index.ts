@@ -185,7 +185,8 @@ const api = {
   /** Draws pictures when the core needs some that only the window can make. */
   onDraw: (draw: (wanted: PicturesToDraw) => Promise<DrawnPictures>): void => {
     ipcRenderer.on(PICTURES_DRAW, ({ ports: [port] }, wanted: PicturesToDraw) => {
-      void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
+      // Closing it says that there is no answer. The error itself is noted in the window.
+      draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
     })
   },
   /** Which Agents are connected, and whether they can reach the app. */

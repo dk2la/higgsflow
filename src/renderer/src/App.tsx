@@ -13,7 +13,7 @@ import { Above, ProjectList, Working } from './components/Frame'
 import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
-import { PlayerControls } from './components/Player'
+import { clock, PlayerControls } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -66,13 +66,17 @@ const close = () => useView.setState({ viewing: null })
 const go = (variant: { id: string } | undefined) => { if (variant) viewLarge(variant.id) }
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
-/** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
+/** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const { cameFrom } = result
+  const { nodes, results } = useProject()
+  const source = results.find(({ id }) => id === cameFrom?.resultId)?.name
   const voices = useVoices()
-  const { nodes } = useProject()
   // One of another account is known only from the Node it is chosen on.
   const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),

@@ -112,7 +112,7 @@ it('marks everything generated before there were Jobs as practice, which no long
   ])
 })
 
-it('brings back a Result that was undone before Results could have several files', async () => {
+it('brings back a Result that was undone before Results could have several files or be made out of others', async () => {
   const folder = await emptyFolder()
   const old = await PGlite.create(join(folder, 'database'))
   for (const step of [modelGroups, board, files, prototype, undoable, deletions, turns, jobs]) await old.exec(step)
@@ -126,5 +126,5 @@ it('brings back a Result that was undone before Results could have several files
   await old.close()
   const core = await openTestCore(folder)
   await redo(core, 'film')
-  expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [] }])
+  expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [], cameFrom: null }])
 })
