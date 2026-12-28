@@ -204,6 +204,18 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .tabs button[aria-pressed='true'] { background: rgb(255 255 255 / 8%); color: var(--text); }
 .shortcuts { overflow-y: auto; }
 .shortcuts .model-line { padding: 0 8px; }
+.agents { overflow-y: auto; }
+.agents ul { margin: 0; padding: 0; list-style: none; }
+.agents .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
+.agents .model-line { padding: 0 2px 0 8px; }
+.agents .model-line .grow { color: var(--text); }
+.agents .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
+.agents .line .label { padding: 0; }
+.agents .tabs { padding-left: 8px; }
+.agents .primary { flex: none; }
+.agents pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
+.agents pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agents code { color: var(--text); }
 .program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
 .program .grow { flex: 1; min-width: 0; }
 .program small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; user-select: text; }

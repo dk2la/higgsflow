@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { PROGRAM_IDS, type ProgramId, type ProgramPlace } from '../../shared/programs'
+import { tellToo } from './core'
 import { checkHiggsfield } from './higgsfield'
-import { useView } from './view'
 
 /** Where the programs were when somebody last looked. One that is still being looked for is missing. */
 export const usePrograms = create<Partial<Record<ProgramId, ProgramPlace>>>(() => ({}))
@@ -40,6 +40,5 @@ export async function forgetProgram(id: ProgramId): Promise<string | null> {
 
 /** Says which programs are not where the user chose them any more. */
 export async function tellGonePrograms(): Promise<void> {
-  const gone = await window.higgsflow.gonePrograms()
-  if (gone.length) useView.setState(({ notice }) => ({ notice: [notice, ...gone].filter(Boolean).join(' ') }))
+  tellToo(await window.higgsflow.gonePrograms())
 }

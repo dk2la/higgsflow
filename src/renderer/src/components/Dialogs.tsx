@@ -11,6 +11,7 @@ import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
+import { ConnectAgent } from './ConnectAgent'
 import { HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
@@ -189,6 +190,7 @@ export function OpenDialog() {
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'agents') return <ConnectAgent />
   if (dialog?.type === 'higgsfield') return <Higgsfield />
   if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
