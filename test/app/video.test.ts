@@ -1,10 +1,10 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
-import type { Core } from '../../src/core'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
+import { frameOf as frameOn } from './clip'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
 
 /**
@@ -30,29 +30,7 @@ async function stills(): Promise<Record<string, number>> {
   const names = await readdir(folder).catch(() => [])
   return Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await stat(join(folder, name))).mtimeMs] as const)))
 }
-/** Which frame of `clip.mp4` a picture or video on the page shows. */
-const frameOf = (selector: string) => page.locator(selector).evaluate((element) => {
-  const shown = element as HTMLVideoElement & HTMLImageElement
-  const canvas = new OffscreenCanvas(160, 90)
-  const context = canvas.getContext('2d')!
-  context.drawImage(shown, 0, 0, 160, 90)
-  return Array.from({ length: 8 }, (_, bit) => (context.getImageData(bit * 20 + 10, 20, 1, 1).data[0]! > 128 ? 2 ** bit : 0)).reduce((sum, value) => sum + value, 0)
-})
-
-/** What a saved picture of a frame of `clip.mp4` is: its size, which frame, and whether the lower half has exactly the colour the video was made with. */
-async function pictureIn(path: string) {
-  const { size, frame, below } = await page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))
-    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
-    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!
-    context.drawImage(image, 0, 0)
-    const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data]
-    const frame = Array.from({ length: 8 }, (_, bit) => (at(bit * 20 + 10, 20)[0]! > 128 ? 2 ** bit : 0)).reduce((sum, value) => sum + value, 0)
-    return { size: [image.width, image.height], frame, below: at(80, 70) }
-  }, (await readFile(path)).toString('base64'))
-  const isNear = (colour: number[]) => below.every((value, index) => Math.abs(value - colour[index]!) <= 2)
-  return { size, frame, colour: isNear([255, 0, 0, 255]) ? 'red' : isNear([0, 0, 255, 255]) ? 'blue' : below }
-}
+const frameOf = (selector: string) => frameOn(page, selector)
 
 const sizeOf = async (element: Locator) => { const box = (await element.boundingBox())!; return [box.width, box.height].map(Math.round) }
 
@@ -94,15 +72,6 @@ beforeAll(async () => {
   for (const name of ['Take', 'Other']) await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId(name), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('adds a video of the user, and shows a still picture of it that is made once and not kept in the Project', async () => {
   const original = join(profile, 'rain.mp4')
@@ -237,7 +206,16 @@ it('plays a video in the large view with the usual keys, frame by frame, and sta
   await page.keyboard.press('Space')
   await expect.poll(async () => (await state()).paused).toBe(false)
   await expect.poll(async () => (await state()).paused).toBe(true)
-  expect(await frame()).toBe(149)
+  await expect.poll(frame).toBe(149)
+  // Also on a busy computer, where the video leaves out the last frames: it says that it ended while it shows an earlier one.
+  await viewer.getByLabel('Position').fill('5.82')
+  await expect.poll(frame).toBe(145)
+  await viewer.locator('video').evaluate((video) => {
+    Object.defineProperty(video, 'ended', { value: true, configurable: true })
+    video.dispatchEvent(new Event('pause'))
+    Reflect.deleteProperty(video, 'ended')
+  })
+  await expect.poll(frame).toBe(149)
   await page.keyboard.press('l')
   await page.keyboard.press('m')
   await expect.poll(state).toEqual({ paused: true, loop: true, muted: true })
@@ -301,103 +279,10 @@ it('goes on where the Node was, and from variant to variant', async () => {
   // One that cannot be played is a variant like the others.
   await card('Other').locator('.result').filter({ hasText: 'This Mac cannot play this video' }).getByTitle('View large').click()
   await viewer('unplayable.mov').getByText('This Mac cannot play this video').waitFor()
-  await viewer('unplayable.mov').getByText('It gives no frames either.').waitFor()
   expect(await viewer('unplayable.mov').getByLabel('Position').count()).toBe(0)
   expect(await viewer('unplayable.mov').getByRole('button', { name: 'Show in Finder' }).count()).toBe(1)
   await shot('7 unplayable large')
   await page.keyboard.press('Escape')
-})
-
-it('saves the frame that is shown, and the last one, as pictures with the size and colours of the video', async () => {
-  const folder = join(profile, 'HiggsFlow', 'Film')
-  const picture = (name: string) => pictureIn(join(folder, name))
-  await fit()
-  await card('Take').locator('.result').filter({ has: page.locator('[alt="rain.mp4"]') }).getByTitle('View large').click()
-  const viewer = page.getByRole('dialog', { name: 'rain.mp4' })
-  await expect.poll(() => frameOf('.viewer video')).toBe(0)
-  await shot('8 saving frames')
-  const save = viewer.getByTitle('Save frame as a picture')
-  const saveLast = viewer.getByTitle('Save last frame as a picture')
-  const saved = (button: Locator) => expect.poll(() => button.textContent()).toBe('Saved to Assets')
-
-  // The frame that was asked for before it arrived.
-  for (let press = 0; press < 3; press++) await page.keyboard.press('.')
-  await page.keyboard.press('s')
-  await saved(save)
-  expect(await picture('rain frame.png')).toEqual({ size: [160, 90], frame: 3, colour: 'red' })
-  await shot('9 frame saved')
-  await page.keyboard.press('.')
-  await expect.poll(() => save.textContent()).toMatch(/^Save frame/)
-  await page.keyboard.press(',')
-  await saved(save)
-  await page.keyboard.press('s') // it is there already
-
-  // While it plays, it stops at what is saved.
-  await page.keyboard.press('Space')
-  await expect.poll(() => frameOf('.viewer video')).toBeGreaterThan(80)
-  await page.keyboard.press('s')
-  await saved(save)
-  const stopped = await frameOf('.viewer video')
-  expect(await picture('rain frame 2.png')).toEqual({ size: [160, 90], frame: stopped, colour: 'blue' })
-
-  await page.keyboard.press('Home')
-  await expect.poll(() => frameOf('.viewer video')).toBe(0)
-  await page.keyboard.press('Shift+S')
-  await saved(saveLast)
-  expect(await picture('rain frame 3.png')).toEqual({ size: [160, 90], frame: 149, colour: 'blue' })
-  expect(await frameOf('.viewer video')).toBe(0)
-  await save.click()
-  await saved(save)
-  expect(await picture('rain frame 4.png')).toEqual({ size: [160, 90], frame: 0, colour: 'red' })
-  await viewer.getByRole('button', { name: 'Close' }).click()
-
-  const assets = async () => Number(await page.getByRole('button', { name: /^Assets/ }).locator('.count').textContent())
-  const before = await assets()
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(assets).toBe(before - 1)
-})
-
-it('puts a saved frame straight into a Port and on the Board, and tells where it is from', async () => {
-  await run((projectId) => [{ action: 'add_node', input: { projectId, kind: 'video', name: 'Next', x: 680, y: 0 } }])
-  await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Next'), modelId: 'kling3_0' } }])
-  await fit()
-  await card('Next').getByTitle('Choose for first frame').click()
-  // The oldest is the first that was saved.
-  await card('Next').getByRole('dialog').getByTitle('rain frame').first().click()
-  await card('Next').getByTitle('Remove rain frame from first frame').locator('img').waitFor()
-  expect(await frameOf('[title="Remove rain frame from first frame"] img')).toBe(3)
-  await shot('10 frame in a port')
-
-  const nodes = await page.locator('.react-flow__node').count()
-  await page.getByRole('button', { name: /^Assets/ }).click()
-  await page.getByRole('complementary', { name: 'Assets' }).locator('.result:has([alt="rain frame"])').first().getByTitle('Add to the board').click()
-  await expect.poll(() => page.locator('.react-flow__node').count()).toBe(nodes + 1)
-  await page.getByRole('complementary', { name: 'Assets' }).getByTitle('Close').click()
-  await page.locator('.react-flow__node.selected .result').getByTitle('View large').click()
-  await page.getByRole('dialog', { name: 'rain frame' }).getByText('rain.mp4, at 0:05.96').waitFor()
-  await shot('11 where it is from')
-  await page.keyboard.press('Escape')
-})
-
-it('gives an Agent a frame also while nobody sees the window, and says when a video gives none', async () => {
-  const save = (name: string, moment?: number) => app.evaluate(async (_, [name, moment]) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const { id } = (await core.snapshot()).rows.results.find((result) => result.name === name)!
-    const outcome = await core.run({ kind: 'agent', name: 'Claude Code' }, 'save_frame', { resultId: id, moment })
-    return outcome.ok ? outcome.result : outcome.reason
-  }, [name, moment] as const)
-  const sleeps = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getBackgroundThrottling())
-  // As when it is covered or minimised. No video opens in it then.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setBackgroundThrottling(true))
-  await expect.poll(() => page.evaluate(() => document.hidden)).toBe(true)
-  expect(await Promise.all([save('snow.mp4', 1.21), save('snow.mp4')])).toMatchObject([{ moment: 1.2 }, { moment: 5.96 }])
-  expect(await sleeps()).toBe(true)
-  expect(await save('unplayable.mov')).toBe('This Mac cannot play "unplayable.mov", so it gives no frames.')
-  expect(await sleeps()).toBe(true)
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.setBackgroundThrottling(false))
-  const folder = join(profile, 'HiggsFlow', 'Film')
-  const frames = await Promise.all(['snow frame.png', 'snow frame 2.png'].map((name) => pictureIn(join(folder, name))))
-  expect(frames.map(({ frame }) => frame).toSorted((one, other) => one - other)).toEqual([30, 149])
 })
 
 it('lists the keys for playing', async () => {
@@ -405,7 +290,7 @@ it('lists the keys for playing', async () => {
   await page.keyboard.press('Shift+Slash')
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await dialog.getByText('Play or pause').waitFor()
-  await shot('12 shortcuts')
+  await shot('8 shortcuts')
   await page.keyboard.press('Escape')
 })
 
