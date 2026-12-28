@@ -64,7 +64,7 @@ it('ends an answer that was interrupted by a crash, and leaves the others as the
   const again = await openTestCore(folder)
   expect((await again.conversations.read('talk'))!.messages).toEqual([
     message('m1', 'A fox', { state: 'stopped' }),
-    message('m2', 'At night', { state: 'interrupted', answer: [{ ...action, state: 'done' }, { ...action, state: 'failed' }] }),
+    message('m2', 'At night', { state: 'interrupted', answer: [{ ...action, state: 'done' }, { ...action, state: 'cut off' }] }),
   ])
 })
 
