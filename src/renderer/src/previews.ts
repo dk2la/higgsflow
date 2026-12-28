@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { mediaUrl } from '../../shared/connection'
-import { isSound, isVideo } from '../../shared/media'
+import { isPlaceholder, isSound, isVideo } from '../../shared/media'
 import type { SoundShape } from '../../shared/sounds'
 import type { Result } from '../../shared/types'
 import { checkFiles, isMissing, useIsMissing } from './files'
+import { stillOf3d } from './pictures3d'
 import { shapeOf } from './sounds'
 import { stillOf } from './videos'
 
@@ -17,9 +18,10 @@ interface Preview {
 }
 
 /** How the preview of a Result is made from its file, given the address of that. `null` for one that needs none: it is shown as it is. */
-const makerFor = (result: Result): ((url: string) => Promise<Blob | null>) | null => {
+function makerFor(result: Result): ((url: string) => Promise<Blob | null>) | null {
   if (isVideo(result)) return stillOf
-  return isSound(result) ? shapeOf : null
+  if (isSound(result)) return shapeOf
+  return result.kind === '3d' && !isPlaceholder(result) ? () => stillOf3d(result) : null
 }
 
 /** By Result. `unreadable` when the window can make nothing of the file. Asked for again after a restart. */
@@ -45,6 +47,12 @@ export function useCanPlay(result: Result): boolean {
   return usePreview(result) !== 'unreadable' && (isVideo(result) || isSound(result)) && !missing
 }
 
+/** The same for a 3D model and turning it. */
+export function useCanTurn(result: Result): boolean {
+  const missing = useIsMissing(result.id)
+  return usePreview(result) !== 'unreadable' && result.kind === '3d' && !isPlaceholder(result) && !missing
+}
+
 /** One at a time, so that a Board with many new videos stays usable. */
 let making: Promise<unknown> = Promise.resolve()
 
@@ -68,7 +76,7 @@ async function show(result: Result, content: Blob): Promise<void> {
   usePreviews.setState({ [result.id]: { content, url: URL.createObjectURL(content), ...(sound && { sound }) } })
 }
 
-/** For when the file of a Result could not be shown: it is missing, or of a kind this Mac cannot play. */
+/** For when the file of a Result could not be shown: it is missing, or of a kind the app cannot show. */
 export async function notRead(id: string): Promise<void> {
   await checkFiles()
   // It may come back, and is then looked at again.
