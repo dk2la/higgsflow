@@ -2,9 +2,10 @@ import { create } from 'zustand'
 import type { Rows } from '../../shared/changes'
 import { act, newId } from './actions/act'
 import { currentProject } from './copy'
-import { Frames, shownFrame } from './frames'
+import { tell as tellUser } from './core'
+import { frameNow, Frames, THE_END } from './frames'
 import { soundLength } from './previews'
-import { closeVideo, THE_END } from './videos'
+import { closeVideo } from './videos'
 import { useView } from './view'
 
 /**
@@ -62,10 +63,10 @@ const EVENTS = ['play', 'pause', 'ended', 'seeking', 'seeked', 'durationchange']
 export function openPlayer(media: HTMLMediaElement, resultId: string): () => void {
   const tell = () => usePlayer.setState({
     playing: !media.paused,
-    time: media instanceof HTMLVideoElement && media.paused && !media.seeking ? shownFrame(media) : media.currentTime,
+    time: media instanceof HTMLVideoElement && media.paused && !media.seeking ? frameNow(media)?.begins ?? 0 : media.currentTime,
     length: Number.isFinite(media.duration) ? media.duration : soundLength(resultId),
   })
-  const mine: Open = { media, resultId, frames: media instanceof HTMLVideoElement ? new Frames(media) : null }
+  const mine: Open = { media, resultId, frames: media instanceof HTMLVideoElement ? new Frames(media, tell) : null }
   open?.media.pause()
   open = mine
   usePlayer.setState({ saving: null, lastFrame: null })
@@ -125,10 +126,16 @@ async function save(which: 'shown' | 'last'): Promise<void> {
   const { resultId, frames } = open
   usePlayer.setState({ saving: which })
   const moment = which === 'shown' ? await frames.stop() : lastFrame
+  // Another Result may be open by now.
+  const isOpen = () => open?.frames === frames
+  if (which === 'shown' && moment === null) {
+    if (!isOpen()) return
+    tellUser(['The frame that is shown could not be read. Try again.'])
+    return usePlayer.setState({ saving: null })
+  }
   const id = newId()
   if (!isSaved(currentProject().results, resultId, moment)) await act('save_frame', { id, resultId, moment: moment ?? undefined })
-  // Another Result may be open by now.
-  if (open?.frames !== frames) return
+  if (!isOpen()) return
   const saved = currentProject().results.find((result) => result.id === id)?.cameFrom?.moment
   usePlayer.setState({ saving: null, ...(which === 'last' && { lastFrame: saved ?? lastFrame }) })
 }
