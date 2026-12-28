@@ -172,4 +172,16 @@ it('names a voice without a connection, and shows it as missing once Higgsfield 
   await shot('5-missing')
 })
 
+it('reads the voices again when the user chooses another workspace', async () => {
+  await cli.answer('voices list', null)
+  await cli.answer('workspace set', {})
+  await page.locator('.status').getByRole('button', { name: 'models from Higgsfield' }).click()
+  const place = page.getByRole('dialog', { name: 'Higgsfield', exact: true })
+  await place.getByRole('radio', { name: 'Workspace without a name' }).click()
+  // Without opening the list.
+  await expect.poll(() => picker('Line').textContent()).toBe('Anna, whispering')
+  expect(await cli.calls('workspace set')).toHaveLength(1)
+  await page.keyboard.press('Escape')
+})
+
 it('logged no errors', () => expect(errors).toEqual([]))

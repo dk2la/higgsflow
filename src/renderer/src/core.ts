@@ -22,17 +22,10 @@ export function followCore(): void {
       else useCopy.setState({ failure: wordsOf(error) })
     },
   )
-  readFromHiggsfield()
-}
-
-/** For the start, and for when Higgsfield may answer at last or answer something else. */
-export function readFromHiggsfield(): void {
-  void readModels()
-  void readVoices()
 }
 
 /** Has the Models read from Higgsfield, and shows whether that worked. */
-async function readModels(): Promise<void> {
+export async function readModels(): Promise<void> {
   useCopy.setState({ models: 'reading' })
   const fresh = await window.higgsflow.refreshModels().catch(() => false)
   useCopy.setState({ models: fresh ? 'fresh' : 'remembered' })

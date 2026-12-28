@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // HiggsFlow's stand-in for Higgsfield's CLI: it plays recorded answers, reaches nobody and spends nothing.
 // The app looks for the line above before it starts for a test (src/main/index.ts).
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /** A test links this program into a folder of its own. What the test told it is there, and so is what it was asked. */
@@ -36,12 +36,19 @@ function pageOf(answer) {
 
 // The real one waits at times while its standard input is open. This one always does, so that no call can leave it open.
 readFileSync(0)
-const { json, stdout = json === undefined ? '' : `${JSON.stringify(json, null, 2)}\n`, stderr = '', exit = 0, cutOff, hangs } = findAnswer()
+const { json, stdout = json === undefined ? '' : `${JSON.stringify(json, null, 2)}\n`, stderr = '', exit = 0, cutOff, hangs, afterwards = {} } = findAnswer()
 if (hangs) {
   // Nor does it end when it is asked to. After a minute it does, so that no test leaves it behind.
   process.on('SIGTERM', () => {})
   setTimeout(() => {}, 60_000)
 } else {
+  for (const [command, answer] of Object.entries(afterwards)) {
+    const file = join(folder, 'answers', `${command.replaceAll(' ', '-')}.json`)
+    if (answer) {
+      writeFileSync(`${file}.new`, JSON.stringify(answer))
+      renameSync(`${file}.new`, file)
+    } else rmSync(file, { force: true })
+  }
   writeFileSync(1, cutOff ? stdout.slice(0, stdout.length / 2) : stdout)
   if (cutOff) process.kill(process.pid, 'SIGKILL')
   writeFileSync(2, stderr)

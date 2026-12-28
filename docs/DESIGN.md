@@ -272,8 +272,8 @@ same again by asking an Agent, while watching it work.
   means choosing it or generating with it, in any Project, and undo does not change that. Voices the user cloned on Higgsfield
   say "mine".
 - A Model that has a list of its own shows that one instead.
-- The app remembers the voices, so their names are there without a connection. It reads them at start and whenever the list is
-  opened, because the user may just have cloned one.
+- The app remembers the voices, so their names are there without a connection. It reads them at start, after the user signed in or
+  chose another workspace, and whenever the list is opened, because the user may just have cloned one.
 - A voice that Higgsfield no longer lists is shown as missing, with its last name, and the Node cannot generate with it. It works
   again when Higgsfield lists it again. Until the voices were read once, nothing is said to be missing.
 - Changing the Model keeps the voice, also while the new Model takes none. Where a Model can do without one, the user can go back
@@ -282,6 +282,22 @@ same again by asking an Agent, while watching it work.
 - For a dialogue the app sends the whole text as one line with one voice.
 - Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
   another account a cloned one is shown as missing.
+
+## Higgsfield
+
+- The top of the window says in a few words how things stand with Higgsfield: how many Models were read from it, or what is wrong.
+  Pressing that, or "Higgsfield: signing in and workspace" in the command menu, opens the one place that says more and helps.
+- It shows the first thing to put right, and the next one when that is done: no CLI, a version Higgsfield does not take any more,
+  signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
+- A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every
+  ten seconds while something is wrong. The Models are then read by themselves. Without a problem it looks at most once a minute.
+- Signing in starts the CLI's own sign-in, which opens the browser. The app never sees the password or the token, and drops what the
+  CLI prints. It waits ten minutes at most, and the user can cancel.
+- Higgsfield takes the Credits from the workspace the user chose. The CLI remembers it, so it also applies in the terminal, and one
+  chosen there applies here. The app says so, and another one can be chosen at any time.
+- Without the CLI the app shows the commands to install it, but does not install it.
+- The app says when it was not tested with this version of the CLI, older or newer, and works with it all the same.
+- Signing in and choosing a workspace change nothing in a Project. They are not Actions, and Agents cannot do them.
 
 ## Installed programs
 

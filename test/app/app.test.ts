@@ -8,9 +8,9 @@ import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import { standIn } from '../standIn'
-import { noNetwork } from '../standIn/failures'
+import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, cardOf, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -178,7 +178,7 @@ it('says why a model group cannot be without a name, and keeps the one it had', 
   await field.blur()
   const notice = page.getByRole('alert').filter({ hasText: 'A Model group needs a name.' })
   await notice.waitFor()
-  expect(await field.inputValue()).toBe('After it')
+  await expect.poll(() => field.inputValue()).toBe('After it')
   await shot('5b-notice')
   await notice.getByTitle('Dismiss').click()
 })
@@ -523,7 +523,7 @@ it('undoes and redoes with the keyboard, and shows what changed', async () => {
     await expect.poll(inView).toBe(true)
   }
   await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await boardStill(page)
 })
 
 it('undoes typing in the field, and the whole of it after leaving', async () => {
@@ -906,7 +906,7 @@ it('brings the open window forward when started again, and leaves the database t
 
 it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
   await app.close()
-  await cli.answer('model list', noNetwork)
+  await cli.answer('workspace list', noNetworkElsewhere)
   await launch()
   // Of the window that is open now.
   const dialog = () => page.getByRole('dialog', { name: 'Installed programs' })
@@ -921,7 +921,7 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
     await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, path)
     await row().getByRole('button', { name: 'Choose…' }).click()
   }
-  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await page.locator('.status').getByText('No connection to Higgsfield').waitFor()
   await cli.remove()
   await open()
   await expect.poll(() => dialog().locator('.program small').allInnerTexts()).toEqual(Array(4).fill('Not found'))
@@ -943,14 +943,14 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
 
   await app.close()
   await elsewhere.remove()
-  await cli.answer('model list', null)
+  await cli.answer('workspace list', null)
   await cli.install()
   await launch()
   await page.locator('.notice').getByText(`Higgsfield’s CLI is no longer at ${chosen}.`).waitFor()
   await shot('30-program-gone')
   await open()
   await row().getByText(`Nothing is at ${chosen} any more.`).waitFor()
-  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await page.locator('.status').getByText('Higgsfield’s CLI was moved').waitFor()
   await row().getByRole('button', { name: 'Find it for me' }).click()
   await row().getByText(join(cli.folder, 'higgsfield')).waitFor()
   await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })

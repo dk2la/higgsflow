@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -17,6 +18,8 @@ export interface Answer {
   hangs?: true
   /** For a list that comes in pages: what it says to each `--cursor`, and with `''` to a call without one. */
   pages?: Record<string, Answer>
+  /** What other commands answer from then on, as if `answer` had been called for each: after `auth login`, `workspace list` works. */
+  afterwards?: Record<string, Answer | null>
 }
 
 /** A Model as Higgsfield described it when it was recorded, for tests that need no CLI. */
@@ -53,6 +56,10 @@ export async function standIn(folder: string) {
       await writeFile(`${path}.new`, JSON.stringify(answer))
       await rename(`${path}.new`, path)
     },
+    /** How many calls that begin with these words have not come to an end. */
+    running: (command: string): Promise<number> => new Promise((resolve) => {
+      execFile('pgrep', ['-f', `${file} ${command}`], (_error, pids) => resolve(pids.split('\n').filter(Boolean).length))
+    }),
     /** The arguments of every call so far, oldest first. With a command, such as `generate create`, only of those. */
     async calls(command = ''): Promise<string[][]> {
       const lines = await readFile(join(folder, 'calls.jsonl'), 'utf8').catch(() => '')
