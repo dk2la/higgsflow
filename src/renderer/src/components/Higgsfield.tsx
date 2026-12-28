@@ -1,21 +1,24 @@
 import { Check } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { EXAMPLE_ID } from '../../../shared/example'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState, type Workspace } from '../../../shared/higgsfield'
-import { useCopy, useModels } from '../copy'
+import { useCopy, useModels, useOpenRow } from '../copy'
+import { endFirstStart } from '../firstStart'
 import { checkHiggsfield, chooseWorkspace, lookForCli, signIn, stopSigningIn, useHiggsfield } from '../higgsfield'
 import { useView } from '../view'
+import { Modal } from './Modal'
+import { Piece } from './Piece'
 
 /** From Higgsfield's own instructions: https://github.com/higgsfield-ai/cli */
 const SCRIPT = 'curl -fsSL https://raw.githubusercontent.com/higgsfield-ai/cli/main/install.sh | sh'
+/** The first works on every Mac. */
 const WAYS = [
+  { name: 'With Higgsfield’s own script, which may ask for the password of your Mac', install: SCRIPT, update: SCRIPT },
   { name: 'With Homebrew', install: 'brew install higgsfield-ai/tap/higgsfield', update: 'brew update && brew upgrade higgsfield' },
   { name: 'With npm', install: 'npm install -g @higgsfield/cli', update: 'npm install -g @higgsfield/cli@latest' },
-  { name: 'Without either', install: SCRIPT, update: SCRIPT },
 ]
 
-function Commands({ to }: { to: 'install' | 'update' }) {
-  return <dl className="commands">{WAYS.map((way) => <div key={way.name}><dt>{way.name}</dt><dd><code>{way[to]}</code></dd></div>)}</dl>
-}
+const Commands = ({ to }: { to: 'install' | 'update' }) => WAYS.map((way) => <Piece key={way.name} label={way.name} text={way[to]} />)
 
 /** A button for what may take a moment. */
 function Look({ name, look }: { name: string; look: () => Promise<void> }) {
@@ -27,16 +30,23 @@ function Look({ name, look }: { name: string; look: () => Promise<void> }) {
 const showPrograms = () => useView.setState({ dialog: { type: 'programs' } })
 
 function GetCli({ problem }: { problem: HiggsfieldProblem }) {
+  useEffect(() => {
+    // The user comes back, perhaps after installing it in a folder that only a new shell knows.
+    const look = () => void lookForCli()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [])
   return (
     <>
+      <p className="hint note">{problem.words}</p>
       {problem.kind === 'no-cli' && (
         <>
           <p className="hint">
-            HiggsFlow reaches Higgsfield through this small program, which Higgsfield makes. To install it, copy one of these
-            lines into the Terminal app of your Mac:
+            HiggsFlow reaches Higgsfield through this small program, which Higgsfield makes. To install it, open the Terminal
+            app of your Mac, paste one of these lines and press Return:
           </p>
           <Commands to="install" />
-          <p className="hint">Then come back: HiggsFlow notices when it is there. Until then you can go on working on your boards.</p>
+          <p className="hint">Then come back: HiggsFlow notices when it is there.</p>
         </>
       )}
       <div className="answer">
@@ -96,8 +106,17 @@ function ChooseWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   )
 }
 
-/** What the user can do about the first thing that is wrong. Each part goes when its problem is solved, and the next one comes. */
-export function PutRight({ problem, workspaces }: { problem: HiggsfieldProblem; workspaces: Workspace[] }) {
+/** What the user has to do about each problem. */
+const TO_DO: Record<HiggsfieldProblem['kind'], string> = {
+  ...PROBLEM_NAMES,
+  'no-cli': 'Install Higgsfield’s CLI',
+  'cli-moved': 'Choose Higgsfield’s CLI again',
+  'too-old': 'Update Higgsfield’s CLI',
+  'signed-out': 'Sign in to Higgsfield',
+  'no-workspace': 'Choose a workspace',
+}
+
+function How({ problem, workspaces }: { problem: HiggsfieldProblem; workspaces: Workspace[] }) {
   switch (problem.kind) {
     case 'no-cli': case 'cli-moved': return <GetCli problem={problem} />
     case 'too-old': return <UpdateCli problem={problem} />
@@ -118,6 +137,28 @@ export function PutRight({ problem, workspaces }: { problem: HiggsfieldProblem; 
   }
 }
 
+/** Why the last try did not work. */
+function Refused() {
+  const refused = useHiggsfield((higgsfield) => higgsfield.refused)
+  return refused && <p className="hint note" role="alert">That did not work: {refused}</p>
+}
+
+/**
+ * The first thing that is missing or wrong, and what the user can do about it: a step for a new user, a problem for all others.
+ * It goes when it is done, and the next one takes its place.
+ */
+function NextStep({ problem, workspaces }: { problem: HiggsfieldProblem; workspaces: Workspace[] }) {
+  return (
+    <>
+      <h2>{TO_DO[problem.kind]}</h2>
+      <Refused />
+      <How problem={problem} workspaces={workspaces} />
+    </>
+  )
+}
+
+const NOT_OURS = 'HiggsFlow is not made by Higgsfield.'
+
 function Version({ version, untested }: HiggsfieldState) {
   if (!untested) return version && <p className="hint">Higgsfield’s CLI {version}</p>
   return (
@@ -134,21 +175,52 @@ function Version({ version, untested }: HiggsfieldState) {
 
 /** What the place shows, under its heading. */
 export function HiggsfieldNow() {
-  const { state, refused } = useHiggsfield()
+  const state = useHiggsfield((higgsfield) => higgsfield.state)
   useEffect(() => void checkHiggsfield(), [])
   if (!state) return <p className="hint">Asking Higgsfield…</p>
   const { problem, workspaces } = state
-  // What the app says itself when it looks for the CLI is more exact.
-  const isAboutCli = problem?.kind === 'no-cli' || problem?.kind === 'cli-moved'
   return (
     <div className="higgsfield">
       {problem
-        ? <p className="hint note">{isAboutCli ? problem.words : `${PROBLEM_NAMES[problem.kind]}.`}</p>
-        : <p className="hint">HiggsFlow is connected to Higgsfield.</p>}
-      {refused && <p className="hint note" role="alert">That did not work: {refused}</p>}
-      {problem ? <PutRight problem={problem} workspaces={workspaces} /> : <ChooseWorkspace workspaces={workspaces} />}
+        ? <NextStep problem={problem} workspaces={workspaces} />
+        : <><p className="hint">HiggsFlow is connected to Higgsfield.</p><Refused /><ChooseWorkspace workspaces={workspaces} /></>}
       {problem?.kind !== 'too-old' && <Version {...state} />}
+      <p className="hint">{NOT_OURS}</p>
     </div>
+  )
+}
+
+/** All that a new user may have to do, in this order. */
+const STEPS = ['no-cli', 'signed-out', 'no-workspace'] as const
+const ORDER = Object.keys(PROBLEM_NAMES)
+
+/** Leads a new user through what HiggsFlow needs. What is done already is not in it. */
+export function FirstStart() {
+  const state = useHiggsfield((higgsfield) => higgsfield.state)
+  const seesExample = useOpenRow()?.id === EXAMPLE_ID
+  const heading = useRef<HTMLElement>(null)
+  // The keys no longer go to the Board behind it.
+  useEffect(() => heading.current?.focus(), [])
+  const problem = state?.problem
+  if (!problem) return null
+  const later = STEPS.filter((step) => ORDER.indexOf(step) > ORDER.indexOf(problem.kind))
+  return (
+    <Modal label="Welcome to HiggsFlow" stays>
+      <header ref={heading} tabIndex={-1}>Welcome to HiggsFlow</header>
+      <div className="higgsfield">
+        <p className="hint">
+          To generate, HiggsFlow needs Higgsfield’s CLI, a small program on your Mac, and a subscription at Higgsfield. {NOT_OURS}
+        </p>
+        <ol>
+          <li aria-current="step"><NextStep problem={problem} workspaces={state.workspaces} /></li>
+          {later.map((step) => <li key={step}><h2>{TO_DO[step]}{step === 'no-workspace' && ', if you have several'}</h2></li>)}
+        </ol>
+      </div>
+      <div className="answer">
+        <p className="hint">Everything else works without it. You find this again when you generate, and in the Help menu.</p>
+        <button className="secondary" onClick={endFirstStart}>{seesExample ? 'Skip and look at the example' : 'Skip for now'}</button>
+      </div>
+    </Modal>
   )
 }
 

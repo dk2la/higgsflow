@@ -33,6 +33,11 @@ export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+/** Tells the window that the user wants to set up Higgsfield, from the menu of the Mac. */
+export const HIGGSFIELD_SET_UP = 'higgsfield:set-up'
+/** Whether the user was neither led through the first start yet nor skipped it. */
+export const FIRST_START_IS_DUE = 'first-start:is-due'
+export const FIRST_START_END = 'first-start:end'
 /** Hands over a note about an error in the window. */
 export const ERRORS_KEEP = 'errors:keep'
 /** Shows the file with the notes about errors in Finder. */

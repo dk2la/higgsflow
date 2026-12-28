@@ -15,6 +15,8 @@ interface View {
   /** The Result shown large. */
   viewing: string | null
   dialog: Dialog
+  /** A new user is being led through what HiggsFlow needs. A dialog that is opened meanwhile lies over it. */
+  firstStart: boolean
   /** The Node whose Model list is open. */
   choosingModel: string | null
   /** The Node the Board should select and show next; `edit` also puts the cursor in its text. */
@@ -36,5 +38,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, firstStart: false, choosingModel: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))

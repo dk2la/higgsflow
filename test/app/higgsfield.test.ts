@@ -41,6 +41,8 @@ beforeAll(async () => {
   await cli.answer('workspace list', signedOutElsewhere)
   ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
+  // How a new user is led through it is in firstStart.test.ts.
+  await page.getByRole('dialog', { name: 'Welcome to HiggsFlow' }).getByRole('button', { name: /^Skip/ }).click()
 })
 
 it('opens the Board while the user is signed out, and says so', async () => {
