@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import type { Core } from '../core'
 import type { AgentAccess, ConnectedAgent } from '../shared/agents'
 import { noteError } from '../shared/errorNotes'
-import { ConnectedAgents } from './connected'
+import { ConnectedAgents, type ChatAccess } from './connected'
 import { refusal, send, toRequest } from './http'
 import type { DrawPicture } from './pictures'
 import { speakProtocol } from './protocol'
@@ -33,6 +33,11 @@ export interface AgentServer {
   state(): AgentAccess
   /** Lets an Agent in. Its secret is given here and never again. */
   connect(name: string): Promise<{ agent: ConnectedAgent; secret: string }>
+  /**
+   * Lets in the Agent of the chat for one start of its program, and says where. It does what it does for this message. Its secret
+   * is not saved, and has to be ended with the program.
+   */
+  letIn(name: string, message: string): ChatAccess & { address: string }
   /** Takes the access of an Agent away. The others notice nothing. */
   remove(id: string): Promise<void>
   /** Tries again to listen, after `state` told of a problem. */
@@ -59,7 +64,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     const agent = connected.enter(/^Bearer (.+)$/i.exec(authorization ?? '')?.[1] ?? '')
     if (!agent) return refusal(401, NOT_KNOWN)
     if (incoming.url !== PATH) return refusal(404, `HiggsFlow answers at ${PATH}.`)
-    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.name, scopes: [] } })
+    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.actor.name, scopes: [], extra: { agent } } })
   }
 
   // An Agent thinks for longer than the usual five seconds. If a connection was closed just then, its next request would fail.
@@ -95,10 +100,12 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     }
   }
   await listenAt(port)
+  const address = () => `http://${HOST}:${port}${PATH}`
 
   return {
-    state: () => ({ address: `http://${HOST}:${port}${PATH}`, problem, agents: connected.list }),
+    state: () => ({ address: address(), problem, agents: connected.list }),
     connect: (name) => connected.add(name, port),
+    letIn: (name, message) => ({ address: address(), ...connected.letIn(name, message) }),
     remove: connected.remove,
     async listen() {
       if (!server.listening) await listenAt(port)

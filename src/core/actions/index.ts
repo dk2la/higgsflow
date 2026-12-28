@@ -49,6 +49,8 @@ export interface ActionDescription {
   alone: boolean
   /** Whether Agents are refused, and get no tool for it. */
   userOnly: boolean
+  /** Whether it names a file on this Mac, so that the Agent in the chat is refused and gets no tool for it. */
+  usesFiles: boolean
   /** What an Agent cannot do by itself. */
   needsApproval: Action['needsApproval']
   /** JSON Schema. */
@@ -56,7 +58,7 @@ export interface ActionDescription {
 }
 
 export const listActions = (): ActionDescription[] =>
-  ACTIONS.map(({ name, description, undoable, alone, userOnly, needsApproval, input }: Action) => ({
-    name, description, undoable: undoable === undefined, alone: alone === true, userOnly: userOnly === true, needsApproval,
+  ACTIONS.map(({ name, description, undoable, alone, userOnly, usesFiles, needsApproval, input }: Action) => ({
+    name, description, undoable: undoable === undefined, alone: alone === true, userOnly: userOnly === true, usesFiles: usesFiles === true, needsApproval,
     input: z.toJSONSchema(input, { io: 'input' }),
   }))

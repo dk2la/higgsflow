@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { tooLong } from '../shared/board'
-import type { Actor, Change, Rows, Table } from '../shared/changes'
+import { isSameActor, type Actor, type Change, type Rows, type Table } from '../shared/changes'
 import { reaches, takesMany } from '../shared/ports'
 import { existing } from './actions/board'
 import { findEntry, giveUp, isLeftByUndo, markRedone, markUndone, toRedo, toUndo, type ActivityEntry } from './activity'
@@ -45,7 +45,7 @@ export const undoNext = (surroundings: Surroundings, actor: Actor, projectId: st
     if (projectId !== null) await existing(rows, 'projects', projectId)
     const entry = await toUndo(sql, projectId)
     if (!entry) throw new Refusal('There is nothing to undo.')
-    if (seen !== undefined && entry.id !== seen && !isDeepStrictEqual(entry.actor, actor)) {
+    if (seen !== undefined && entry.id !== seen && !isSameActor(entry.actor, actor)) {
       const who = entry.actor.kind === 'agent' ? entry.actor.name : 'The user'
       throw new Refusal(`${who} just did something else: ${entry.summary}. Undo again to take that back.`)
     }
@@ -91,7 +91,7 @@ async function existingStep(rows: RowStore, sql: Transaction, step: number): Pro
 }
 
 function named(entry: ActivityEntry, actor: Actor): string {
-  const who = isDeepStrictEqual(entry.actor, actor) ? 'you' : entry.actor.kind === 'agent' ? entry.actor.name : 'the user'
+  const who = isSameActor(entry.actor, actor) ? 'you' : entry.actor.kind === 'agent' ? entry.actor.name : 'the user'
   return `step ${entry.id} by ${who}: "${entry.summary}"`
 }
 

@@ -23,6 +23,7 @@ export const addFile = defineAction({
     path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
       .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards. The files a 3D model names are copied too, if they are beside it.'),
   }),
+  usesFiles: true,
   async stage(input, { files, signal }) {
     const { staged, kind } = await files.stageFile(input.path, signal)
     return { staged: [staged], found: kind }
