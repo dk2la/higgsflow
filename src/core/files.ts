@@ -116,8 +116,9 @@ export class Files {
     if (typeof src === 'string') return this.stageDataUrl(src)
     const inside = namesInside(src.map(({ name }) => name))
     const content = src.map(({ src }, index) => ({ name: inside[index]!, read: async () => (await fetch(src)).body! }))
-    const [only, ...others] = content
-    if (only && !others.length) return this.#stage(await only.read(), extname(only.name).slice(1).toLowerCase())
+    const [first, ...others] = content
+    if (!first) throw new Error('A Result needs a file')
+    if (!others.length) return this.#stage(await first.read(), extname(first.name).slice(1).toLowerCase())
     return { ...(await this.stageFolder(content, signal)), inside }
   }
 
