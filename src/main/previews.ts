@@ -7,7 +7,7 @@ import { freeSpaceOf, isAlmostFull } from '../core/diskSpace'
 import { PREVIEW_KEEP, PREVIEW_READ } from '../shared/connection'
 
 /** Raise it when the window makes them differently, so that the older ones are made again. */
-const FORM = 1
+const FORM = 2
 const DAY = 24 * 60 * 60 * 1000
 /** Those of deleted Projects are never asked for again. */
 const UNUSED = 30 * DAY

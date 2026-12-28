@@ -10,6 +10,13 @@ export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
  */
 export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
 
+/** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
+export interface CameFrom {
+  resultId: string
+  /** In a video: when the frame begins, in seconds. */
+  moment?: number
+}
+
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
 interface Row {
   id: string
@@ -69,6 +76,7 @@ export interface Rows {
     jobId: string | null
     /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
     practice: boolean
+    cameFrom: CameFrom | null
     modelId: string | null
     settings: Record<string, unknown> | null
   }

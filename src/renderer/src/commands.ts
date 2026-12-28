@@ -33,7 +33,8 @@ const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: '
 /** What the keys do while a Result is shown large, besides K and X. */
 const LARGE_VIEW = [
   ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
-  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'],
+  ['Save the frame', 's'], ['Save the last frame', 'shift+s'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
 ] as const
 
 /** Where the mouse is on the Board, in window coordinates. */

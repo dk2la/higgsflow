@@ -1,10 +1,14 @@
-import { Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
+import { Camera, Check, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
-import { goTo, openPlayer, playInCard, playOrPause, step, switchLoop, switchSound, usePlayer } from '../player'
+import { useProject } from '../copy'
+import {
+  goTo, isSaved, openPlayer, playInCard, playOrPause, saveLastFrame, saveShownFrame, step, switchLoop, switchSound, usePlayer,
+} from '../player'
 import { notRead } from '../previews'
+import { Keys } from './Dialogs'
 
 /** Plays the file of a Result, over whatever stands for it. What played before stops. */
 export function Playing({ result: { id, name } }: { result: Result }) {
@@ -47,7 +51,7 @@ function Progress() {
 }
 
 /** "0:02.04": hundredths tell the frames apart. */
-const clock = (seconds: number): string =>
+export const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`
 
 /** Under a Result that is shown large. */
@@ -69,6 +73,20 @@ export function PlayerControls({ result }: { result: Result }) {
       <span className="time">{clock(time)} / {clock(length)}</span>
       <Control title="Loop (L)" pressed={loop} onClick={switchLoop}><Repeat /></Control>
       <Control title="Sound (M)" pressed={!muted} onClick={switchSound}>{muted ? <VolumeOff /> : <Volume2 />}</Control>
+      {isVideo(result) && <SaveFrames video={result.id} />}
     </div>
   )
+}
+
+/** Saves frames of the video as pictures. A button says that it did as long as the picture is among the Assets. */
+function SaveFrames({ video }: { video: string }) {
+  const { playing, time, saving, lastFrame } = usePlayer()
+  const { results } = useProject()
+  const saved = { shown: !playing && isSaved(results, video, time), last: isSaved(results, video, lastFrame) }
+  const button = (which: 'shown' | 'last', name: string, keys: string, onClick: () => Promise<void>) => (
+    <button className="secondary" title={`${name} as a picture`} disabled={saving !== null || saved[which]} onClick={() => void onClick()}>
+      {saved[which] ? <><Check />Saved to Assets</> : <><Camera />{saving === which ? 'Saving…' : <>{name}<Keys keys={keys} /></>}</>}
+    </button>
+  )
+  return <>{button('shown', 'Save frame', 's', saveShownFrame)}{button('last', 'Save last frame', 'shift+s', saveLastFrame)}</>
 }

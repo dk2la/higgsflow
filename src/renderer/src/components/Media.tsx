@@ -38,6 +38,7 @@ function Video({ result, playing }: { result: Result; playing: boolean }) {
     return (
       <span className="missing">
         <VideoOff />This Mac cannot play this video
+        {playing && <span>It gives no frames either.</span>}
         {/* The large view, which plays at once, has this button for every Result. */}
         {!playing && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
       </span>

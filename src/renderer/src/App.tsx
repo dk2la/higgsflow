@@ -12,7 +12,7 @@ import { OpenPanel } from './components/Panels'
 import { Notice, ProjectList, Working } from './components/Frame'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
-import { PlayerControls } from './components/Player'
+import { clock, PlayerControls } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -60,9 +60,13 @@ const close = () => useView.setState({ viewing: null })
 const go = (variant: { id: string } | undefined) => { if (variant) viewLarge(variant.id) }
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
-/** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
+/** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const { cameFrom } = result
+  const { results } = useProject()
+  const video = results.find(({ id }) => id === cameFrom?.resultId)?.name ?? 'a video that is gone'
   const facts: [name: string, value: string][] = [
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${video}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),

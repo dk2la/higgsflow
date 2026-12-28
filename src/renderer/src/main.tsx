@@ -5,6 +5,7 @@ import { tellIfNoAgentCanConnect } from './agents'
 import { App } from './App'
 import { OpenedData } from './components/OpenedData'
 import { followCore } from './core'
+import { drawPictures } from './pictures'
 import { tellGonePrograms } from './programs'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
@@ -12,6 +13,7 @@ import { saveNow } from './unsaved'
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 window.higgsflow.onClosing(saveNow)
+window.higgsflow.onDraw(drawPictures)
 // Reloading the page does not ask first.
 window.addEventListener('beforeunload', () => void saveNow())
 createRoot(document.getElementById('root')!).render(<OpenedData><App /></OpenedData>)

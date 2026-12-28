@@ -2,7 +2,7 @@ import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order, type Pictures } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
@@ -44,6 +44,20 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
   const path = join(await emptyFolder(), name)
   await copyFile(join(import.meta.dirname, '..', 'media', original), path)
   return path
+}
+
+/** What `testPictures` draws. */
+export const DRAWN = Buffer.concat([PNG, Buffer.from('drawn')])
+/** Stands in for the window: videos of six seconds with 25 frames in each, which all look the same. Remembers what it was asked for. */
+export function testPictures() {
+  const asked: { resultId: string; moments: number[] }[] = []
+  const pictures: Pictures = {
+    async ofVideo(resultId, moments) {
+      asked.push({ resultId, moments })
+      return moments.map((moment) => ({ moment: Math.floor(Math.min(moment, 5.96) * 25) / 25, picture: DRAWN }))
+    },
+  }
+  return { asked, pictures }
 }
 
 /** Opens a core on a real database. Give the folder of an earlier one to test what is there after a restart. */
@@ -100,7 +114,7 @@ export function testGenerator() {
     /** Every Job that was sent, whatever became of it. */
     sent,
     /** Finishes the oldest Result a Node of this name waits for. The file holds this text. */
-    finish: async (name: string, picture = 'picture') => (await next(name)).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
+    finish: async (name: string, picture = 'picture', type = 'image/png') => (await next(name)).resolve({ src: `data:${type},${picture}`, seed: 7 }),
     fail: async (name: string, reason = new Error('no')) => (await next(name)).reject(reason),
   }
 }

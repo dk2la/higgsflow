@@ -9,7 +9,9 @@ import { boardOf } from '../../src/shared/boardOf'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { describedModel } from '../../src/shared/models'
-import { accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import {
+  accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, testPictures, USER, videoFile,
+} from './helper'
 
 /** Another Mac: a core with its own data and HiggsFlow folder. */
 async function anotherMac(more = {}) {
@@ -192,7 +194,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":2')
+  expect(bytes).toContain('"format":"higgsflow-project","version":3')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -265,7 +267,7 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   const data = (change: (data: Data) => void) => rebuilt(path, change)
   const withPart = (part: Part) => archiveOf([...parts, part])
 
-  await check('newer', await data((all) => { all.version = 3; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
+  await check('newer', await data((all) => { all.version = 4; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
   await check('missing', join(files, 'none.higgsflow'), '"none.higgsflow" could not be read.')
   await check('a folder', files, '"files" could not be read.')
   await check('empty', await written(Buffer.alloc(0)))
@@ -317,6 +319,31 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   expect(await core.snapshot()).toEqual(before)
   // The file as it was is still fine.
   await importFrom(core, path)
+})
+
+it('knows after an import which video a saved frame is from, also in a file from before there were any', async () => {
+  const { core } = await anotherMac({ pictures: testPictures().pictures })
+  const film = await newProject(core)
+  const video = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+  await film.act('save_frame', { resultId: video.id, moment: 2 })
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  const imported = async (file: string) => {
+    const id = await importFrom(core, file)
+    return boardOf((await core.snapshot()).rows, id).results
+  }
+  const [take, frame] = await imported(path)
+  expect(take!.id).not.toBe(video.id)
+  expect([take!.cameFrom, frame!.cameFrom]).toEqual([null, { resultId: take!.id, moment: 2 }])
+
+  // Nothing is made up for a video that is not in the file.
+  expect((await imported(await rebuilt(path, (all) => { all.results[1].cameFrom.resultId = 'x' })))[1]!.cameFrom).toBeNull()
+  const versionTwo = await rebuilt(path, (all) => { all.version = 2; for (const each of all.results) delete each.cameFrom })
+  expect((await imported(versionTwo)).map(({ cameFrom }) => cameFrom)).toEqual([null, null])
+  for (const cameFrom of [{ resultId: 5 }, { resultId: 'x', moment: -1 }, { resultId: 'x', path: '/etc/hosts' }, 'x']) {
+    const wrong = await rebuilt(path, (all) => { all.results[1].cameFrom = cameFrom })
+    expect(await refused(core, 'import_project', { path: wrong })).toMatch(/is damaged or is not a HiggsFlow Project file/)
+  }
 })
 
 it('still opens a file of version 1, in which everything generated was practice', async () => {

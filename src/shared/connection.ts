@@ -1,5 +1,6 @@
 import type { AgentAccess, ConnectedAgent } from './agents'
 import type { Snapshot } from './changes'
+import type { Frame } from './media'
 
 /** The names of the messages between the main process and the window. */
 export const CORE_RUN = 'core:run'
@@ -26,6 +27,8 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+/** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
+export const PICTURES_DRAW = 'pictures:draw'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
@@ -35,6 +38,11 @@ export type FileToShow = { resultId: string; projectId?: never } | { projectId: 
 
 /** With the name of a Project, where to export it to. Without, a file to import. */
 export type FileToChoose = { exportOf?: string }
+
+/** The frames a video Result shows at these moments, as `Pictures` in the core says. */
+export interface PicturesToDraw { resultId: string; moments: number[] }
+/** With a sentence for the user if there are none. */
+export type DrawnPictures = { ok: true; pictures: Frame[] } | { ok: false; reason: string }
 
 /** The app's own protocol, through which the window gets the files of Results. */
 export const MEDIA_SCHEME = 'higgsflow-media'

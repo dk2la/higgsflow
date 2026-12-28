@@ -119,7 +119,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     const id = resultIds.of(result.id)
     await rows.insert('results', {
       ...result, ...howItWasMade(madeFrom, resultIds), id, projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
-      jobId: null, practice: wasPractice(result), file: null, position: await rows.nextPosition(),
+      jobId: null, practice: wasPractice(result), cameFrom: null, file: null, position: await rows.nextPosition(),
     })
     if (src !== null) await addToMove(sql, id, src)
   }

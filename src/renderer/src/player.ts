@@ -1,6 +1,9 @@
 import { create } from 'zustand'
+import type { Rows } from '../../shared/changes'
+import { act, newId } from './actions/act'
+import { currentProject } from './copy'
 import { Frames, shownFrame } from './frames'
-import { closeVideo } from './videos'
+import { closeVideo, THE_END } from './videos'
 import { useView } from './view'
 
 /**
@@ -18,8 +21,14 @@ interface Player {
   length: number
   loop: boolean
   muted: boolean
+  /** Which frame is being saved as a picture. */
+  saving: 'shown' | 'last' | null
+  /** When its last frame begins, once that was saved from here. */
+  lastFrame: number | null
 }
-export const usePlayer = create<Player>(() => ({ card: null, playing: false, time: 0, length: 0, loop: false, muted: false }))
+export const usePlayer = create<Player>(() => ({
+  card: null, playing: false, time: 0, length: 0, loop: false, muted: false, saving: null, lastFrame: null,
+}))
 
 interface Open {
   media: HTMLMediaElement
@@ -58,6 +67,7 @@ export function openPlayer(media: HTMLMediaElement, resultId: string): () => voi
   const mine: Open = { media, resultId, frames: media instanceof HTMLVideoElement ? new Frames(media) : null }
   open?.media.pause()
   open = mine
+  usePlayer.setState({ saving: null, lastFrame: null })
   if (begin.time) media.currentTime = begin.time
   if (begin.playing) play(media)
   for (const event of EVENTS) media.addEventListener(event, tell)
@@ -95,8 +105,29 @@ export const step = (direction: 1 | -1, held = false): void => open?.frames?.ste
 export const switchLoop = (): void => usePlayer.setState(({ loop }) => ({ loop: !loop }))
 export const switchSound = (): void => usePlayer.setState(({ muted }) => ({ muted: !muted }))
 
-/** Longer than anything that is played. */
-const THE_END = 1e6
+/** Saves the frame that is shown as a picture, which becomes an Asset. Stops first, so that the user sees which one it is. */
+export const saveShownFrame = (): Promise<void> => save('shown')
+/** Saves the last frame, wherever the user is. */
+export const saveLastFrame = (): Promise<void> => save('last')
+
+/** Whether the frame of a video that begins at this moment is among the Assets. */
+export const isSaved = (results: Rows['results'][], video: string, moment: number | null): boolean =>
+  results.some(({ status, cameFrom }) => status === 'kept' && cameFrom?.resultId === video && cameFrom.moment === moment)
+
+async function save(which: 'shown' | 'last'): Promise<void> {
+  const { saving, lastFrame } = usePlayer.getState()
+  if (!open?.frames || saving) return
+  const { resultId, frames } = open
+  usePlayer.setState({ saving: which })
+  const moment = which === 'shown' ? await frames.stop() : lastFrame
+  const id = newId()
+  if (!isSaved(currentProject().results, resultId, moment)) await act('save_frame', { id, resultId, moment: moment ?? undefined })
+  // Another Result may be open by now.
+  if (open?.frames !== frames) return
+  const saved = currentProject().results.find((result) => result.id === id)?.cameFrom?.moment
+  usePlayer.setState({ saving: null, ...(which === 'last' && { lastFrame: saved ?? lastFrame }) })
+}
+
 /** Clips are short, so a jump is too. */
 const JUMP = 1
 
@@ -110,6 +141,8 @@ const KEYS: Record<string, (held: boolean) => void> = {
   end: () => goTo(THE_END),
   l: (held) => { if (!held) switchLoop() },
   m: (held) => { if (!held) switchSound() },
+  s: (held) => { if (!held) void saveShownFrame() },
+  'shift+s': (held) => { if (!held) void saveLastFrame() },
 }
 /** Does what a key is for while something is open to play. `held` when the key repeats by itself. Says whether it is for anything. */
 export function pressForPlayer(key: string, held: boolean): boolean {

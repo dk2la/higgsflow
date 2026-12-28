@@ -75,6 +75,9 @@ export class Files {
     return this.#stage(new Uint8Array(await response.arrayBuffer()), EXTENSIONS[type] ?? 'bin')
   }
 
+  /** Writes a picture that the app drew itself. */
+  stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
+
   async #stage(content: Uint8Array | NodeJS.ReadableStream, extension: string): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
     try {

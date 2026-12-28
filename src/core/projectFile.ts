@@ -29,7 +29,7 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-const VERSION = 2
+const VERSION = 3
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -81,6 +81,7 @@ const result = z.strictObject({
   status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
   madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
+  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional() }).nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
@@ -94,11 +95,13 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
+/** From before a Result could be made out of another one. */
+const dataOfVersion2 = projectData.extend({ version: z.literal(2), results: z.array(result.omit({ cameFrom: true })) })
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = projectData.omit({ jobs: true }).extend({
   version: z.literal(1),
   runs: z.array(run.omit({ practice: true })),
-  results: z.array(result.omit({ jobId: true, practice: true })),
+  results: z.array(result.omit({ jobId: true, practice: true, cameFrom: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
 export type ProjectData = z.infer<typeof projectData>
@@ -335,7 +338,7 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === 1 ? fromVersion1(json) : projectData.parse(json)
+  const data = version === 1 ? fromVersion1(json) : version === 2 ? fromVersion2(json) : projectData.parse(json)
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if (lists.reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
@@ -362,8 +365,13 @@ function fromVersion1(json: unknown): ProjectData {
   return {
     ...data, version: VERSION, jobs: [],
     runs: runs.map((run) => ({ ...run, practice: true })),
-    results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result) })),
+    results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result), cameFrom: null })),
   }
+}
+
+function fromVersion2(json: unknown): ProjectData {
+  const { results, ...data } = dataOfVersion2.parse(json)
+  return { ...data, version: VERSION, results: results.map((result) => ({ ...result, cameFrom: null })) }
 }
 
 /** The database takes neither a zero character nor half of a pair. */

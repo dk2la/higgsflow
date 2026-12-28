@@ -5,9 +5,10 @@ import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT,
-  DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND,
-  PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
-  type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
+  DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PICTURES_DRAW, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE,
+  PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  type AgentsAnswer, type ConnectAnswer, type DataProblem, type DrawnPictures, type FileToChoose, type FileToShow, type PicturesToDraw,
+  type SnapshotAnswer,
 } from '../shared/connection'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
@@ -65,6 +66,12 @@ const api = {
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
   /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
   importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
+  /** Draws pictures when the core needs some that only the window can make. */
+  onDraw: (draw: (wanted: PicturesToDraw) => Promise<DrawnPictures>): void => {
+    ipcRenderer.on(PICTURES_DRAW, ({ ports: [port] }, wanted: PicturesToDraw) => {
+      void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
+    })
+  },
   /** Which Agents are connected, and whether they can reach the app. */
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),

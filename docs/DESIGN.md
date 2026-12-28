@@ -118,7 +118,20 @@ inside the app.
 - From there the user goes from variant to variant, which are the Results of the same Node that are not in the Trash. While one
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
-- A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
+- A video this Mac cannot play says so in place of its picture and offers "Show in Finder". It gives no frames either.
+
+### Saving a frame
+
+- The large view saves the frame that is shown as a picture, and the last frame with one press, wherever the user is. While the
+  video plays, it stops at the frame that is saved.
+- The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
+  put into a Port or on the Board like any other. It costs no Credits and can be undone.
+- It remembers its video and the moment, which its large view shows. It stays when the video is gone.
+- It has the colours the video was made with. A video that plays may look a little lighter or paler, because macOS and the
+  browser inside the app adapt it to the screen. That is not saved: a clip that goes on from such a picture would become a
+  little lighter each time.
+- Agents save frames with the same Action. The app's window draws the picture, so it has to be open, but may be covered or
+  minimised.
 
 ## Project files
 

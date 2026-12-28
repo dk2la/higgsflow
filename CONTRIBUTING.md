@@ -91,6 +91,9 @@ data folder it kept.
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
+- Only the window can read a frame out of a video, so the core asks through `Pictures` (`src/core/pictures.ts`), which
+  `src/main/pictures.ts` answers with the help of `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made
+  out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that

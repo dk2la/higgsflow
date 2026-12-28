@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { Refusal, type Core } from '../core'
 import { isOutdated, linkedAssets, missingFile, passedDown, problems, runParams, settingParams } from '../shared/board'
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
-import { shownProject, type Rows, type Snapshot } from '../shared/changes'
+import { shownProject, type CameFrom, type Rows, type Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { inputPorts, type Port } from '../shared/ports'
 import { unfinished, waitingResults } from '../shared/runs'
@@ -91,6 +91,11 @@ const putInPorts = (look: Look, node: Node, bytes: number) =>
 const lookOf = (look: Look, result: Result) => ({
   ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
 })
+
+const frameOf = (look: Look, { resultId, moment }: CameFrom) => {
+  const video = look.board.results.find(({ id }) => id === resultId)
+  return { origin: 'a frame of a video', ...(video && { video: named(video) }), moment }
+}
 
 /** What a Node is, without its texts and lists. */
 const headOf = (look: Look, node: Node, model: Model | null) => ({
@@ -217,7 +222,7 @@ export const readNode = defineReading({
       ...lookOf(look, result), madeAt: new Date(result.createdAt).toISOString(),
       ...(result.origin === 'generated'
         ? { model: nameOf({ name: result.modelName ?? '' }), ...(result.practice ? { practice: true } : { credits: result.credits }) }
-        : { origin: 'a file of the user' }),
+        : result.cameFrom ? frameOf(look, result.cameFrom) : { origin: 'a file of the user' }),
     }), resultsFrom)
     return {
       ...answer,

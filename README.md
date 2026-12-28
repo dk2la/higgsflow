@@ -37,6 +37,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
+- **Save a frame** in the large view: the one you see, or the last one with a single press. The picture is an asset right away,
+  for example for the "first frame" of the next clip.
 - **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
   file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
@@ -65,6 +67,7 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 | `Space`, `←` `→` | play or pause, one second back or on |
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
 | `L`, `M` | loop, sound |
+| `S`, `⇧S` | save the frame you see, or the last one, as a picture |
 | `↑` `↓` | previous or next variant |
 
 ## Documents

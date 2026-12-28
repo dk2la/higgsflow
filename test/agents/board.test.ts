@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { ENOUGH, openTestCore, testGenerator } from '../core/helper'
+import { accepted, ENOUGH, openTestCore, testGenerator, testPictures, videoFile } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
 const { generator, answers, finish, fail } = testGenerator()
@@ -104,6 +104,15 @@ it('gives everything about one Node', async () => {
     linksOut: [{ id: toScene.id, to: { id: scene, name: 'Scene' }, port: 'start_image' }],
     results: [{ id: face, name: 'face.png', status: 'kept', madeAt, origin: 'a file of the user' }],
   })
+})
+
+it('says of a saved frame which video it is from', async () => {
+  const { core, film, agent } = await startIn(await openTestCore(undefined, { pictures: testPictures().pictures }), 'Frames')
+  const take = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+  const { id } = await film.act('save_frame', { resultId: take.id, moment: 2.03 })
+  const { nodeId } = await accepted<{ nodeId: string }>(core, 'put_result_on_board', { id, x: 0, y: 0 })
+  const { results } = await agent.read<{ results: unknown[] }>('read_node', { id: nodeId })
+  expect(results).toEqual([expect.objectContaining({ name: 'rain frame', origin: 'a frame of a video', video: { id: take.id, name: 'rain.mp4' }, moment: 2 })])
 })
 
 it('says what a Result took, and that a placeholder took nothing', async () => {
