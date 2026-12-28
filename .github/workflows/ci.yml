@@ -53,6 +53,8 @@ jobs:
 
   walk:
     name: Walk through the app
+    # Macs are scarce at GitHub. A pull request is already tried together with what is in its base.
+    if: github.event_name == 'pull_request'
     # With Apple silicon, like the Macs the app is for.
     runs-on: macos-latest
     timeout-minutes: 15

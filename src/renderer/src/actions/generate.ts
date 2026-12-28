@@ -1,12 +1,9 @@
-import { missingResults } from '../../../shared/runs'
+import { waitingResults } from '../../../shared/runs'
 import { currentProject, type OpenProject } from '../copy'
 import { act } from './act'
 
 /** How many Results a Node is still waiting for. `null` when it is not generating. */
-export function waitingFor(project: OpenProject, nodeId: string): number | null {
-  const run = project.runs.find((each) => each.nodeId === nodeId && each.state === 'running')
-  return run ? missingResults(run, project.results) : null
-}
+export const waitingFor = (project: OpenProject, nodeId: string): number | null => waitingResults(project.runs, project.results, nodeId)
 
 /** Nodes for which Generate was pressed and the core has not answered. */
 const asking = new Set<string>()
