@@ -1,8 +1,7 @@
 import { once } from 'node:events'
-import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import { enterAt, status } from '../agents/helper'
 import { boardShown, newProfile, openApp, screenshot } from './open'
 
@@ -23,15 +22,6 @@ beforeAll(async () => {
   ;({ profile } = await newProfile())
   await launch()
 }, 60_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 const agentsDialog = () => page.getByRole('dialog', { name: 'Connect an agent' })
 /** The connected Agents as the user reads them. */

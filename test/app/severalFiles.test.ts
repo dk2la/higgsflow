@@ -1,7 +1,7 @@
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { mediaUrl } from '../../src/shared/connection'
 import { emptyFolder } from '../core/helper'
@@ -23,11 +23,6 @@ beforeAll(async () => {
   page.setDefaultTimeout(10_000)
   await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
 }, 60_000)
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 /** Does an Action in the core, past the window. */
 const run = (action: string, input: unknown) => app.evaluate(async (_, [action, input]) => {
