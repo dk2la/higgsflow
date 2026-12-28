@@ -275,8 +275,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
   starts a Run gets its price from `runs` in its context, which is the only way to one.
-- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
-  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+- A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
+  rows it writes; only one that creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits
+  `undoable: 'stays'`.
+- Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
+  `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
+  somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
+  in the Activity too, in all entries and not only in those that are undone, because any of them can bring a deleted row back.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.

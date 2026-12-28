@@ -80,7 +80,8 @@ workspace, or see what to do.
   moving the board ends that.
 - **Stop an agent** with "Stop" next to its name there, or under "Connect an agent". Nothing more of it happens until you press "Let
   it continue". What it already generates still arrives, because it is paid for.
-- **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
+- **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes. The arrow on it undoes just
+  that change, or everything an agent did from there on, and leaves what came later. It first shows what cannot be undone, and why.
 
 | Keys | |
 |---|---|

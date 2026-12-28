@@ -1,5 +1,5 @@
 import type { AskedAction } from '../../core/actions'
-import type { Outcome } from '../../shared/changes'
+import type { Change, Outcome } from '../../shared/changes'
 import { findProject, useCopy } from './copy'
 import { follow } from './follow'
 import { useView } from './view'
@@ -45,10 +45,17 @@ export async function readVoices(): Promise<void> {
  */
 export const send = async (asked: AskedAction[], at?: string): Promise<boolean> => (await answered(window.higgsflow.run(asked), at)).ok
 
+/** The core's answer, or why there is none. */
+export const answerTo = <Answer>(asking: Promise<Answer>): Promise<Answer | { ok: false; reason: string }> =>
+  asking.catch((error: unknown) => ({ ok: false, reason: wordsOf(error) }))
+
+/** Takes over a change now that the core will tell of soon. */
+export const takeOver = (change: Change): void => follower?.take(change)
+
 /** Waits for the core's answer, takes over the change or shows why there is none, and gives the answer. */
 export async function answered(asking: Promise<Outcome>, at?: string): Promise<Outcome> {
-  const outcome = await asking.catch((error: unknown): Outcome => ({ ok: false, reason: wordsOf(error) }))
-  if (outcome.ok) follower?.take(outcome.change)
+  const outcome: Outcome = await answerTo(asking)
+  if (outcome.ok) takeOver(outcome.change)
   tell(outcome.ok ? null : (outcome.reasons ?? [outcome.reason]), at)
   return outcome
 }

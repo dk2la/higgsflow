@@ -105,12 +105,12 @@ it.each(UNDOABLE)('undoes $name after any other Action, or says what was built o
   async function tryAfter(then: string): Promise<void> {
     const now = await rowsOf(core)
     const later = (await core.activity(20)).filter(({ id, state }) => id > entry!.id && state === 'done').flatMap(({ changes }) => changes)
-    const { undone, stays } = await look(core, part)
+    const { undone, stays, seen } = await look(core, part)
     outcomes[then] = undone.length ? 'undone' : 'stays'
     const said = `${name}, then ${then}`
     if (undone.length) {
       expect(stays, said).toEqual([])
-      await undoPart(core, part)
+      expect(await core.undoPart(USER, part, seen), said).toMatchObject({ ok: true })
       const rows = await rowsOf(core)
       expectKept(later, now, rows)
       expectWhole(now, rows)
@@ -123,7 +123,7 @@ it.each(UNDOABLE)('undoes $name after any other Action, or says what was built o
       for (const sentence of why) expect(sentence, said).toMatch(/^(?!.*([0-9a-f]{8}-|undefined|null|(added|deleted) something)).*"[^"]+".*\.$/)
       const [mine, theirs] = [about(entry!.changes, before, now), about(later, before, now)]
       expect([...mine].filter((id) => theirs.has(id)), `${said}: they have nothing to do with each other`).not.toEqual([])
-      expect(await core.undoPart(USER, part, (await look(core, part)).seen)).toMatchObject({ ok: false })
+      expect(await core.undoPart(USER, part, seen), said).toEqual({ ok: false, reason: 'Nothing of this can be undone.' })
     }
     expect(own(await rowsOf(core)), said).toEqual(own(now))
   }
