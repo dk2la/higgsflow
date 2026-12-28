@@ -58,7 +58,7 @@ The list of Actions done in a Project and who did them: the user or a named Agen
 _Avoid_: log, history
 
 **Approval**:
-The user's answer to an Agent that wants to spend Credits or delete a Project.
+What an Agent needs from the user before it spends Credits or deletes a Project. It waits until the user approves or declines.
 _Avoid_: permission, confirmation
 
 **Budget**:

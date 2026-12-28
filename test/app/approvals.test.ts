@@ -1,0 +1,170 @@
+import type { ElectronApplication, Page } from 'playwright'
+import { beforeAll, beforeEach, expect, it } from 'vitest'
+import { enterAt } from '../agents/helper'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+
+/** An Agent asks for what only the user can decide, while the user works. The steps share one window and depend on each other. */
+let app: ElectronApplication
+let page: Page
+let agent: Awaited<ReturnType<typeof enterAt>>
+let access: { address: string; secret: string }
+let projectId: string
+const errors: string[] = []
+
+const shot = (name: string) => screenshot(page, `approvals ${name}`)
+const cards = () => page.getByRole('region', { name: 'Approvals' }).getByRole('group')
+const card = (question: string) => cards().filter({ hasText: question })
+const focused = () => page.evaluate(() => document.activeElement?.getAttribute('placeholder') ?? document.activeElement?.tagName)
+
+interface Asked { approval: { id: string; credits: number }; next: string }
+interface Stands { state: string; why?: string; askedAnew?: string }
+const waitFor = (id: string, seconds = 20) => agent.read<Stands>('wait_for_approval', { id, seconds })
+/** Makes an Image Node beside the others, like an Agent that builds something. */
+async function addImage(name: string, x: number): Promise<string> {
+  const id = crypto.randomUUID()
+  await agent.read('do_together', {
+    actions: [
+      { action: 'add_node', input: { id, projectId, kind: 'image', name, x, y: 900 } },
+      { action: 'write_text', input: { id, text: `${name} in the rain` } },
+    ],
+  })
+  return id
+}
+const generate = (...ids: string[]) => agent.read<Asked>('do_together', { actions: ids.map((nodeId) => ({ action: 'generate', input: { nodeId } })) })
+
+interface Told { title: string; body: string; closed: boolean; click: () => void }
+type Test = typeof globalThis & { notifications?: Told[] }
+const notifications = () => app.evaluate(() => ((globalThis as Test).notifications ?? []).map(({ title, body, closed }) => ({ title, body, closed })))
+/** The window is never shown, so the Mac would never say that it is in front. */
+const setInFront = (isInFront: boolean) => app.evaluate(({ BrowserWindow }, focus) => {
+  for (const window of BrowserWindow.getAllWindows()) window.isFocused = () => focus
+}, isInFront)
+
+beforeAll(async () => {
+  const { profile } = await newProfile()
+  ;({ app, page } = await openApp(profile, errors))
+  await boardShown(page)
+  // Let in as the "Connect an agent" screen does it.
+  const answer = await page.evaluate(() => window.higgsflow.connectAgent('Claude Code'))
+  if (!answer.ok) throw new Error(answer.reason)
+  access = { address: answer.access.address, secret: answer.secret }
+})
+
+beforeEach(async () => { agent = await enterAt(access.address, access.secret) })
+
+let anna: string
+let max: string
+
+it('asks above the Board while the user types, and takes neither the focus nor a key', async () => {
+  await setInFront(true)
+  projectId = (await agent.read<{ project: { id: string } }>('read_board')).project.id
+  ;[anna, max] = [await addImage('Rain on Anna', 0), await addImage('Rain on Max', 340)]
+  await page.keyboard.press('f')
+  const text = cardOf(page, 'Scenario').getByPlaceholder('Scenario, style, notes…')
+  await text.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Fog ')
+  const { approval } = await generate(anna, max)
+  await card('Claude Code wants to generate 2 results').waitFor()
+  await page.keyboard.type('over\n')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('the sea ')
+  expect(await text.inputValue()).toBe('Fog over\n\nthe sea ')
+  expect(await focused()).toBe('Scenario, style, notes…')
+  expect(await cards().count()).toBe(1)
+  expect(await waitFor(approval.id, 0)).toMatchObject({ state: 'waiting' })
+
+  const shown = await cards().innerText()
+  for (const name of ['Rain on Anna', 'Rain on Max']) {
+    expect(shown).toContain(name)
+    expect(await cardOf(page, name).locator('.agent-mark').innerText()).toBe('Claude Code · asks you')
+  }
+  expect(await cardOf(page, 'Scenario').locator('.agent-mark').count()).toBe(0)
+  expect(await notifications()).toEqual([])
+  await shot('1 asked')
+})
+
+it('generates once the user approves', async () => {
+  const { approval } = await generate(anna, max)
+  await cards().getByRole('button', { name: `Approve · ${approval.credits} credits` }).click()
+  expect(await waitFor(approval.id)).toMatchObject({ state: 'done' })
+  await expect.poll(() => cards().count()).toBe(0)
+  for (const name of ['Rain on Anna', 'Rain on Max']) await cardOf(page, name).locator('.result').waitFor()
+  expect(await page.locator('.agent-mark').count()).toBe(0)
+  await shot('2 approved')
+})
+
+it('tells the Agent why the user declines, and is answered from the keyboard only where the user went', async () => {
+  const { approval } = await generate(anna)
+  await card('Claude Code wants to generate 1 result').waitFor()
+  const why = cards().getByPlaceholder('If not, why?')
+  await why.fill('Too many of Anna')
+  await shot('3 declining')
+  await page.keyboard.press('Enter')
+  expect(await waitFor(approval.id)).toMatchObject({ state: 'declined', why: 'Too many of Anna' })
+  await expect.poll(() => cards().count()).toBe(0)
+  expect(await cardOf(page, 'Rain on Anna').locator('.result').count()).toBe(1)
+})
+
+it('asks anew when the user changed what would be generated', async () => {
+  const { approval } = await generate(max)
+  await cardOf(page, 'Rain on Max').getByPlaceholder('Describe what you want…').fill('Max in the snow')
+  await cards().getByRole('button', { name: /^Approve/ }).click()
+  await cards().getByText('What would be generated has changed since you were asked.').waitFor()
+  expect(await page.getByRole('alert').count()).toBe(0)
+  expect(await waitFor(approval.id, 0)).toMatchObject({ state: 'waiting', askedAnew: expect.any(String) })
+  await shot('4 asked anew')
+  await cards().getByRole('button', { name: 'Decline' }).click()
+  expect(await waitFor(approval.id)).toMatchObject({ state: 'declined' })
+})
+
+it('has the Mac tell a user who is in another program, and leads from there to the Node', async () => {
+  await setInFront(false)
+  // Another Project is open.
+  await page.getByTitle('New project').click()
+  await page.getByText('Start with a text or an image').waitFor()
+  const { approval } = await generate(anna)
+  await cards().getByText('In “').waitFor()
+  await shot('5 for another Project')
+  const credits = `${approval.credits} ${approval.credits === 1 ? 'credit' : 'credits'}`
+  expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: `${credits} for Rain on Anna`, closed: false }])
+  await app.evaluate(() => (globalThis as Test).notifications![0]!.click())
+  await expect.poll(() => page.locator('.react-flow__node.selected input[aria-label="Node name"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value)))
+    .toEqual(['Rain on Anna'])
+  expect(await app.evaluate(() => (globalThis as { timesBroughtForward?: number }).timesBroughtForward)).toBe(1)
+  await cards().getByRole('button', { name: 'Decline' }).click()
+  await waitFor(approval.id)
+  expect((await notifications()).map(({ closed }) => closed)).toEqual([true])
+  await setInFront(true)
+})
+
+it('lets the user say why while a Result is shown large', async () => {
+  await cardOf(page, 'Rain on Anna').locator('.result .open').click()
+  await page.getByRole('dialog', { name: 'Rain on Anna' }).waitFor()
+  const { approval } = await generate(anna)
+  await cards().getByPlaceholder('If not, why?').click()
+  await page.keyboard.type('kx more fog')
+  expect(await cards().getByPlaceholder('If not, why?').inputValue()).toBe('kx more fog')
+  await shot('6 over the large view')
+  await page.keyboard.press('Escape')
+  expect(await page.getByRole('dialog').count()).toBe(1)
+  await cards().getByRole('button', { name: 'Decline' }).click()
+  expect(await waitFor(approval.id)).toMatchObject({ state: 'declined', why: 'kx more fog' })
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
+})
+
+it('deletes a Project only after the user approves', async () => {
+  const asked = await agent.read<Asked>('delete_project', { id: projectId })
+  const name = await page.getByLabel('Project name').inputValue()
+  await card(`Claude Code wants to delete “${name}”`).waitFor()
+  await shot('7 a deletion')
+  expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(0)
+  await cards().getByRole('button', { name: 'Delete project' }).click()
+  expect(await waitFor(asked.approval.id)).toMatchObject({ state: 'done' })
+  await expect.poll(() => page.locator('.projects').getByRole('button', { name, exact: true }).count()).toBe(0)
+  await page.getByRole('status').filter({ hasText: `“${name}” is in the Trash of your Mac.` }).waitFor()
+  expect(await cards().count()).toBe(0)
+})
+
+it('logged no errors', () => expect(errors).toEqual([]))

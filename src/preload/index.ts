@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
+import type { Answered, Approval } from '../shared/approvals'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import type { ChatMessage } from '../shared/chat'
 import {
-  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
+  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, APPROVALS_APPROVE,
+  APPROVALS_CHANGE, APPROVALS_DECLINE, APPROVALS_FOLLOW, APPROVALS_SHOW, CHAT_AGAIN, CHAT_CHANGE,
   CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS,
   CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW,
   LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN,
@@ -90,6 +92,22 @@ const api = {
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. Returns a function that stops listening. */
+  onApprovals: (listener: (approvals: Approval[]) => void): (() => void) => {
+    const hear = (_event: unknown, approvals: Approval[]) => listener(approvals)
+    ipcRenderer.on(APPROVALS_CHANGE, hear)
+    ipcRenderer.send(APPROVALS_FOLLOW)
+    return () => ipcRenderer.removeListener(APPROVALS_CHANGE, hear)
+  },
+  /** Has it done. Answers when that is finished, or the user is asked anew. */
+  approve: (id: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_APPROVE, id),
+  decline: (id: string, why: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_DECLINE, id, why),
+  /** Hears the id of an Approval whose notification the user clicked. Returns a function that stops listening. */
+  onShowApproval: (listener: (id: string) => void): (() => void) => {
+    const hear = (_event: unknown, id: string) => listener(id)
+    ipcRenderer.on(APPROVALS_SHOW, hear)
+    return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
+  },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {

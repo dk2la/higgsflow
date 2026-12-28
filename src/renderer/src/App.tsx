@@ -9,7 +9,7 @@ import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
-import { Notice, ProjectList, Working } from './components/Frame'
+import { Above, ProjectList, Working } from './components/Frame'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
 import { PlayerControls } from './components/Player'
@@ -111,8 +111,8 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
     const onKey = (event: KeyboardEvent) => {
       const key = pressed(event)
       const target = event.target as HTMLElement
-      // The chat stays beside it, and the user can write there.
-      if (target.matches('textarea')) return key === 'escape' ? target.blur() : undefined
+      // The chat stays beside it and Approvals above it, and the user can write there.
+      if (target.matches('textarea, .approval input')) return key === 'escape' ? target.blur() : undefined
       if (key === 'space' && target.matches('button')) return // presses that button
       if (!does(key, event.repeat)) return
       event.preventDefault()
@@ -185,7 +185,7 @@ function Work() {
         <OpenPanel />
         <Viewer />
         <OpenDialog />
-        <Notice />
+        <Above />
         <Shortcuts />
       </div>
     </ReactFlowProvider>
@@ -198,7 +198,7 @@ function BeingDeleted() {
     <div className="app">
       <nav className="sidebar"><ProjectList /></nav>
       <main className="work"><div className="start"><Working /></div></main>
-      <Notice />
+      <Above />
     </div>
   )
 }
@@ -212,7 +212,7 @@ function Start() {
       {!rows && !failure && <p>Opening your projects…</p>}
       {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button><button className="secondary" onClick={() => void importProject()}><FileInput />Import project</button></>}
       <Working />
-      <Notice />
+      <Above />
     </div>
   )
 }

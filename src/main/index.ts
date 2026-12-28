@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { connectAgents } from './agents'
+import { connectApprovals } from './approvals'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
@@ -77,7 +78,7 @@ if (unseen && !(standIns && holdsStandIns(standIns))) {
 
 allowMediaProtocol()
 
-/** Shows the open window to a user who started the app a second time. */
+/** Shows the open window to a user who started the app a second time, or clicked on a notification. */
 function bringForward(): void {
   const [window] = BrowserWindow.getAllWindows()
   if (!window) return createWindow()
@@ -127,8 +128,9 @@ function start(): void {
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
+  const approvals = connectApprovals(data.opened, bringForward, unseen)
   // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
-  closeBeforeQuitting([chat, agents, data])
+  closeBeforeQuitting([chat, agents, approvals, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

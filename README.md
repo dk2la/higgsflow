@@ -51,7 +51,7 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can. What it does appears at once,
-  and you can undo it. It cannot generate or delete a project.
+  and you can undo it. Before it spends credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
 
 | Keys | |
 |---|---|

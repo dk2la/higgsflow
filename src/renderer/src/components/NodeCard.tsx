@@ -13,6 +13,7 @@ import { addFile } from '../actions/results'
 import { useModel, useProject } from '../copy'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { useView } from '../view'
+import { AgentMark } from './AgentMark'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
@@ -176,6 +177,7 @@ export function NodeCard({ id }: NodeProps) {
         else if (port && file) void addFile(id, file, port.id)
       }}
     >
+      <AgentMark nodeId={id} />
       <header>
         <span className="dot" />
         <NodeName node={node} />
