@@ -57,7 +57,6 @@ h2, p { margin: 0; }
 .topbar .title { width: 260px; font-weight: 550; }
 .topbar .status { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
 .topbar .status button:hover { color: var(--text); }
-.demo { color: var(--warning); }
 .bare { width: 100%; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; background: none; text-overflow: ellipsis; }
 .bare:hover { border-color: var(--border); }
 .bare:focus { outline: none; border-color: var(--border-strong); background: var(--canvas); }
@@ -214,13 +213,17 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
+.result .marks { position: absolute; top: 5px; left: 5px; display: flex; gap: 4px; pointer-events: none; }
+.practice { display: flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: rgb(10 10 10 / 78%); color: white; font-size: 11px; }
+.result .badge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
 /* So that they fit on one of two in a row. */
 .tools:has(> :nth-child(5)) { gap: 2px; }
 .tools:has(> :nth-child(5)) .icon { width: 22px; height: 22px; }
-.result .badge { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
 .tools .icon { background: rgb(10 10 10 / 78%); color: white; }
 .tools .icon:hover { background: #333; }
-.waiting { aspect-ratio: 16 / 10; border-radius: 7px; background: linear-gradient(100deg, #181818 30%, #2a2a2a 50%, #181818 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+.waiting { display: grid; place-items: center; padding: 8px; color: var(--muted); font-size: 12px; text-align: center; aspect-ratio: 16 / 10; border-radius: 7px; background: linear-gradient(100deg, #181818 30%, #2a2a2a 50%, #181818 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+/* Nothing happens with it yet. */
+.waiting.waiting-turn { background: #181818; animation: none; }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: 0 0; } }
 .cube-stage { display: grid; place-items: center; aspect-ratio: 16 / 10; perspective: 500px; cursor: grab; touch-action: none; }
 .cube { position: relative; width: 70px; height: 70px; transform-style: preserve-3d; }

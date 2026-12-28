@@ -1,10 +1,12 @@
 import { expect, it, vi } from 'vitest'
-import { Refusal } from '../../src/core'
+import { Refusal, type Order } from '../../src/core'
 import { openTestCore, testGenerator } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn, type FORMS } from './helper'
 
-const { generator, answers, finish, fail, sent } = testGenerator()
-const shared = sharedCore({ generator })
+const { generator, answers, finish, fail, sent, followed } = testGenerator()
+/** Tells the Job that is followed last what it is held up by. */
+let hold = (_reason: string | null) => {}
+const shared = sharedCore({ generator: { ...generator, follow(id, order, following) { hold = following.held; return generator.follow(id, order, following) } } })
 type Started = Awaited<ReturnType<typeof startIn>>
 
 /** A Project with a Node that asks for several Results. */
@@ -100,8 +102,43 @@ it('says of each Result that did not arrive why', async () => {
     { state: 'failed', reason: 'Why is not known.' },
     { state: 'unclear', reason: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.' },
   ]))
-  expect(await agent.read('read_node', { id: anna })).toMatchObject({ run, lastRun: '3 of 4 results did not arrive. You can generate again.' })
+  expect(await agent.read('read_node', { id: anna })).toMatchObject({ run, lastRun: expect.stringContaining('1 of 4 results did not arrive: Higgsfield refused the picture.') })
   logged.mockRestore()
+})
+
+it('says what holds up a Result, and what was never sent', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { film, agent, anna } = await start('Held up', 2)
+  let first = true
+  answers.send = async () => {
+    if (!first) return 'held up'
+    first = false
+    throw new Refusal('Signed out of Higgsfield.')
+  }
+  await film.generate(anna)
+  const { run } = await agent.read<{ run: string }>('read_node', { id: anna })
+  // Before that nobody listens to what holds it up.
+  await expect.poll(() => followed.map(({ job }) => job)).toContain('held up')
+  hold('No connection to Higgsfield.')
+  await expect.poll(() => wait(agent, run, 0)).toMatchObject({
+    awaited: 1, heldUp: 'No connection to Higgsfield. Nothing is lost: HiggsFlow keeps trying.', notArrived: [{ state: 'failed', reason: 'Signed out of Higgsfield.' }],
+  })
+  expect(await agent.read('read_node', { id: anna })).toMatchObject({ generating: 1, heldUp: 'No connection to Higgsfield. Nothing is lost: HiggsFlow keeps trying.' })
+  await finish('Anna')
+  expect(await wait(agent, run)).not.toHaveProperty('heldUp')
+  logged.mockRestore()
+})
+
+it('says what this version cannot generate, and what it would take', async () => {
+  const fake = testGenerator()
+  const notYet = ({ model }: Order) => (model.kind === 'video' ? 'HiggsFlow cannot generate videos yet.' : null)
+  const { film, agent, core } = await startIn(await openTestCore(undefined, { generator: { ...fake.generator, notYet } }), 'Not yet')
+  const clip = await film.add('video', 'Clip', 'rain', 'kling3_0')
+  expect(await agent.read('read_node', { id: clip })).toMatchObject({ problems: ['HiggsFlow cannot generate videos yet.'] })
+  expect(await agent.read('read_price', { nodeId: clip })).toMatchObject({ credits: 2 })
+  expect(await core.run({ kind: 'user' }, 'generate', { id: clip, credits: 100 })).toMatchObject({ ok: false, reason: 'HiggsFlow cannot generate videos yet.' })
+  expect(await agent.read('read_node', { id: await film.add('image', 'Anna', 'red coat', 'z_image') })).not.toHaveProperty('problems')
+  expect(fake.sent).toEqual([])
 })
 
 it('marks what was only practice, and knows a Run whose Node was deleted', async () => {

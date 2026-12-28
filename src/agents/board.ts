@@ -6,7 +6,7 @@ import type { CameFrom, Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
-import { unfinished, waitingResults } from '../shared/runs'
+import { heldUp, unfinished, waitingResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
@@ -27,6 +27,7 @@ interface Look {
   voices: Rows['voices'][]
   /** The files that are not there, by Result. */
   missing: ReadonlyMap<string, string[]>
+  notYet: CoreForAgents['notYet']
 }
 
 /** `find` says which Project, or why there is none. */
@@ -42,6 +43,7 @@ async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string)
     models: new Map(rows.models.map((model) => [model.id, model])),
     voices: rows.voices,
     missing: new Map((await core.missingFiles(id)).map(({ resultId, files }) => [resultId, files])),
+    notYet: core.notYet,
   }
 }
 
@@ -54,7 +56,7 @@ const takes = ({ label, kind, many, unsupported }: Port) =>
 export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */
-function wrong({ board, models, voices, missing }: Look, node: Node, model: Model | null): string[] {
+function wrong({ board, models, voices, missing, notYet }: Look, node: Node, model: Model | null): string[] {
   if (node.kind === 'text') return []
   if (!node.modelId) return ['Choose a Model first.']
   if (!model) {
@@ -63,7 +65,10 @@ function wrong({ board, models, voices, missing }: Look, node: Node, model: Mode
   }
   const gone = Object.values(linkedAssets(board, node, model)).flat().flatMap(({ id }) => missing.get(id) ?? [])
   const noVoice = missingVoiceOf(node, model, voices)
-  return [...new Set([...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : [])])]
+  const later = notYet({ model, settings: runParams(board, node, model), name: node.name })
+  return [...new Set([
+    ...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : []), ...(later ? [later] : []),
+  ])]
 }
 
 /** What the forms of a Node have in common. */
@@ -71,7 +76,8 @@ function basics(look: Look, node: Node) {
   const { board, runs, jobs, models } = look
   const model = describedModel(node.modelId ? models.get(node.modelId) : null)
   const generating = waitingResults(runs, jobs, node.id)
-  const lastRun = unfinished(runs, board.results, node.id)
+  const held = heldUp(runs, jobs, node.id)
+  const lastRun = unfinished(runs, jobs, board.results, node.id)
   return {
     model,
     /** Newest first. */
@@ -79,6 +85,7 @@ function basics(look: Look, node: Node) {
     problems: wrong(look, node, model),
     state: {
       ...(generating !== null && { generating }),
+      ...(held && { heldUp: held }),
       ...(generating === null && model && isOutdated(board, node, model) && { outdated: true }),
       ...(lastRun && { lastRun }),
       // For whoever wants to wait for it, or to know why something did not arrive.

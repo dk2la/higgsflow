@@ -268,7 +268,8 @@ it('stops a download when the user wants, and leaves nothing of it', async () =>
 
 it('restarts once nothing would be broken off, unless the user thinks otherwise', async () => {
   let exporting = Promise.withResolvers<void>()
-  const { installer, updates } = await found({ idle: () => exporting.promise })
+  const signals: AbortSignal[] = []
+  const { installer, updates } = await found({ idle: (calledOff) => { signals.push(calledOff); return exporting.promise } })
   await updates.restart()
   expect(updates.state().step).toBe('none')
   await updates.install()
@@ -279,6 +280,7 @@ it('restarts once nothing would be broken off, unless the user thinks otherwise'
   exporting.resolve()
   await exporting.promise
   expect(installer.restarts).toBe(0)
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true])
 
   exporting = Promise.withResolvers()
   void updates.restart()
@@ -296,6 +298,7 @@ it('restarts once nothing would be broken off, unless the user thinks otherwise'
   expect(closed).toBe(false)
   exporting.resolve()
   await closing
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false, false])
 })
 
 it('quits without waiting for that when the user did not restart', async () => {
@@ -306,10 +309,12 @@ it('quits without waiting for that when the user did not restart', async () => {
 
 it('goes on when the restart fails', async () => {
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { installer, updates } = await found()
+  let signal: AbortSignal | undefined
+  const { installer, updates } = await found({ idle: async (calledOff) => { signal = calledOff } })
   await updates.install()
   installer.restart = async () => { throw new Error('No') }
   await updates.restart()
+  expect(signal!.aborted).toBe(true)
   expect(updates.state()).toMatchObject({ step: 'none', problem: 'HiggsFlow could not install this version.', release: { version: '1.3.0' } })
   errors.mockRestore()
 })

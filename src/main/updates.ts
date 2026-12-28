@@ -38,8 +38,8 @@ export interface UpdateOptions {
   folder: string
   /** `null` for a copy that cannot become another version, because it was made from the source. It never looks for one. */
   installer: Installer | null
-  /** Resolves when ending the app would break nothing off. */
-  idle(): Promise<void>
+  /** Resolves when ending the app would break nothing off. Until the restart is called off, nothing more is sent to Higgsfield. */
+  idle(calledOff: AbortSignal): Promise<void>
   freeSpace?: (folder: string) => Promise<number>
 }
 
@@ -197,17 +197,17 @@ export function openUpdates({ version, address, fetch, folder, installer, idle, 
   const tidy = () => rm(downloads, { recursive: true, force: true }).catch((error: unknown) => noteError('What was downloaded was not removed', error))
 
   let restarting = false
-  /** Which press of the button is waited for. */
-  let waiting = 0
+  let calledOff = new AbortController()
   async function restart(): Promise<void> {
     if (state.step !== 'ready') return
-    const mine = ++waiting
+    const mine = (calledOff = new AbortController())
     change({ step: 'waiting' })
-    await idle()
-    if (mine !== waiting) return
+    await idle(mine.signal)
+    if (mine.signal.aborted) return
     restarting = true
     await installer!.restart().catch((error: unknown) => {
       restarting = false
+      mine.abort()
       noteError('The new version was not started', error)
       change({ step: 'none', problem: 'HiggsFlow could not install this version.' })
     })
@@ -236,13 +236,13 @@ export function openUpdates({ version, address, fetch, folder, installer, idle, 
     stop() {
       stopping.abort()
       if (state.step !== 'waiting' || restarting) return
-      waiting++
+      calledOff.abort()
       change({ step: 'ready' })
     },
     async close() {
       clearInterval(timer)
       stopping.abort()
-      if (restarting) await idle()
+      if (restarting) await idle(calledOff.signal)
     },
   }
 }

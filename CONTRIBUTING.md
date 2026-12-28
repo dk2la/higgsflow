@@ -277,8 +277,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
-- Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
-  starts a Run gets its price from `runs` in its context, which is the only way to one.
+- Only `send` in `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" and flushes that to the disk before it asks
+  the generator. An Action that starts a Run gets its price from `runs` in its context, which is the only way to one.
+- `src/main/higgsfieldJobs.ts` decides whether a call of `generate create` that failed surely made nothing (`REFUSED`). Only words that
+  are known to be a refusal belong there: whatever is not in it is unclear, and the user is not told to try again for free. Every
+  entry has a case in `test/main/sending.test.ts`.
+- What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
   rows it writes; only one that creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits
   `undoable: 'stays'`.
@@ -301,10 +305,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code](#the-stand-in-for-claude-code) and
-  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Agents
-  then connect at a free port instead of the user's, and nothing is copied to the clipboard or shown as a notification.
-  `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also saves the screenshot of
-  a failure and cleans up.
+  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Nothing
+  it asks for over https leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and
+  everything else is not found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or
+  shown as a notification. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also
+  saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
@@ -327,7 +332,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   above, cyan below.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
-  or the real Blender, only the stand-ins.
+  or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts`
+  hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
+- The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -340,7 +347,8 @@ const cli = await standIn(folder)                          // for higgsfieldCli(
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
-                                                           // waits: true (until the test tells another one)
+                                                           // waits: true (until the test tells another one), after: 100 (ms)
+await cli.answer('generate get', jobIs('in_progress'))     // what became of every Job, or of one: `generate get ${id}`
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind
@@ -357,7 +365,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
   balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
   those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
-  said to each `--cursor`, and with `""` to a call without one.
+  said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
+  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
