@@ -115,6 +115,9 @@ it('names a picture that Higgsfield made by its Job, also after a restart', asyn
   const cat = await add('Cat', 900)
   await act({ action: 'put_in_port', input: { nodeId: cat, resultId: made } })
   const before = (await uploads()).length
+  // Its button is below the window until then. A click on it makes the Board jump, and may be lost.
+  await page.keyboard.press('f')
+  await boardStill(page)
   await generateOn(card('Cat')).click()
   await arrived('Cat', 1)
   // Both variants of the stand-in are the same picture, so it is the id of either.

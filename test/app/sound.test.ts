@@ -180,7 +180,9 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   await clip.locator('img[src]').waitFor()
   await fit()
   const line = result('Voice', 'line.m4a')
-  const box = await line.boundingBox()
+  /** Its place on the Node. That on the screen also changes with the Board. */
+  const place = () => line.evaluate((element: HTMLElement) => [element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight])
+  const before = await place()
   /** What plays, and whether it has stopped. */
   const playing = () => page.locator('audio, video').evaluateAll((all) => all.map((each) => [each.tagName, (each as HTMLMediaElement).paused]))
   await line.getByTitle('Play').click()
@@ -194,7 +196,7 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   const stopped = await line.locator('.length').textContent()
   await page.waitForTimeout(1100)
   expect(await line.locator('.length').textContent()).toBe(stopped)
-  expect(await line.boundingBox()).toEqual(box)
+  expect(await place()).toEqual(before)
 
   await line.getByTitle('Play').click()
   await expect.poll(playing).toEqual([['AUDIO', false]])

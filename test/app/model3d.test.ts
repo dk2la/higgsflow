@@ -353,8 +353,12 @@ it('draws the large view again after the graphics card failed', async () => {
 
 it('says that it cannot show a format, and shows the file in Finder', async () => {
   const files = { 'robot.fbx': 'Kaydara FBX Binary  \0\x1a\0', 'packed.glb': cubeGlb({ needs: ['KHR_draco_mesh_compression'] }) }
-  for (const [name, content] of Object.entries(files)) await choose('Unknown', name, content)
   const cards = card('Unknown').locator('.result')
+  for (const [index, [name, content]] of Object.entries(files).entries()) {
+    await choose('Unknown', name, content)
+    // The next one could be added faster, and then they stand the other way round.
+    await expect.poll(() => cards.count()).toBe(index + 1)
+  }
   await expect.poll(() => cards.getByText('HiggsFlow cannot show this 3D model').count(), { timeout: 15_000 }).toBe(2)
   await shot('9 unknown format')
   await cards.last().getByText('Show in Finder').click()
