@@ -75,6 +75,10 @@ _Avoid_: request, generation
 Higgsfield's record of one generation it was asked for; a Run creates one Job per Result.
 _Avoid_: request, task
 
+**Practice**:
+Said of Runs and Results made without Higgsfield: placeholders with made-up Credits, which do not count as used.
+_Avoid_: demo, trial
+
 **Result**:
 One image, video, sound or 3D file on a Node, generated or added by the user.
 _Avoid_: output, generation
