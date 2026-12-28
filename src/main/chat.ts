@@ -1,6 +1,12 @@
+import type { AgentServer } from '../agents'
+import { listed, named } from '../agents/size'
 import type { Core } from '../core'
-import { endAnswer, type AnswerPart, type ChatMessage, type Conversation, type ListedConversation } from '../shared/chat'
-import { ask, type AgentEvent, type Limits, type Running } from './chatRunner'
+import type { Actor } from '../shared/changes'
+import { endAnswer, type AnswerPart, type ChatMessage, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
+import { outcomeOf } from '../shared/chatActions'
+import { noteError } from '../shared/errorNotes'
+import { PROGRAM_NAMES } from '../shared/programs'
+import { ask, failed, type AgentEvent, type Ending, type Limits, type Running } from './chatRunner'
 import { claudeCode } from './claudeCode'
 import type { Programs } from './programs'
 
@@ -10,11 +16,14 @@ export interface Chat {
   conversations(projectId: string): Promise<ListedConversation[]>
   /** Oldest first. None in a conversation that has not begun. */
   messages(conversationId: string): Promise<ChatMessage[]>
-  /** Hands a message to the Agent, once it is saved. The first one begins the conversation. Gives why it was not sent, else `null`. */
-  send(to: { projectId: string; conversationId: string }, text: string): Promise<string | null>
+  /**
+   * Hands a message to the Agent, once it is saved, with the Nodes the user has selected. The first one begins the conversation.
+   * Gives why it was not sent, else `null`.
+   */
+  send(to: { projectId: string; conversationId: string }, text: string, nodes?: SentNode[]): Promise<string | null>
   /** Hands over the newest message once more, if it got no whole answer. Its answer begins anew. Otherwise like `send`. */
   again(conversationId: string): Promise<string | null>
-  /** Ends the Agent's program, and is done when that is gone. */
+  /** Ends the Agent's program and then declines what it asked the user for. Done when the program is gone. */
   stop(conversationId: string): Promise<void>
   /** Ends all that is running, and is done when that is saved. Nothing of it continues later. */
   close(): Promise<void>
@@ -26,16 +35,20 @@ interface Open extends Conversation {
   running: Running | null
   /** Until a message was handed over and answered. */
   work: Promise<void> | null
+  /** Set while the user is stopping it, until it can do the next message. */
+  stopping?: boolean
   /** Set when its Project was deleted. */
   gone?: true
 }
 
 export interface ChatOptions {
   programs: Pick<Programs, 'toStart'>
-  /** Where the programs work. Nothing is ever put there. */
+  /** Where the programs work. Nothing is ever put there. A file with the same name beside it may hold settings for them. */
   folder: string
-  /** Where conversations are kept. */
-  opened: Promise<Pick<Core, 'conversations' | 'onChange'>>
+  /** Where conversations are kept, and what the Agent works on. */
+  opened: Promise<Pick<Core, 'conversations' | 'onChange' | 'snapshot' | 'approvals' | 'decline'>>
+  /** Lets the Agent in. */
+  agents: Promise<Pick<AgentServer, 'letIn' | 'state'>>
   /** Told a message when it is new or different, a moment later: a program writes dozens of words in a millisecond. */
   show?(conversationId: string, message: ChatMessage): void
   limits?: Limits
@@ -54,7 +67,7 @@ function addTo(answer: AnswerPart[], event: AgentEvent): void {
   } else if (event.type === 'action begun') {
     answer.push({ kind: 'action', id: event.id, name: event.name, input: event.input, state: 'running' })
   } else if (event.type === 'action ended') {
-    for (const part of answer) if (part.kind === 'action' && part.id === event.id) part.state = event.failed ? 'failed' : 'done'
+    for (const part of answer) if (part.kind === 'action' && part.id === event.id) Object.assign(part, outcomeOf(part.name, event.answer, event.failed))
   }
 }
 
@@ -71,7 +84,21 @@ function later(ms: number, work: (conversation: Open, message: ChatMessage) => v
   }
 }
 
-export function openChat({ programs, folder, opened, show, limits }: ChatOptions): Chat {
+const USER: Actor = { kind: 'user' }
+/** So that the Activity tells it apart from the same program in a terminal. */
+const NAME_IN_CHAT = `${PROGRAM_NAMES[claudeCode.id]} (chat)`
+/** Many can be selected at once. The Agent reads the rest from the Board. */
+const MOST_BYTES_OF_NODES = 8000
+
+/**
+ * What the app says at the beginning of a message, in one line. The names in it may be from anybody, so they cannot end the line or the
+ * element, nor name a file to a program that would send it along: `@/etc/hosts` does that in Claude Code. A message that begins with it
+ * is no command of the program either, whatever the user wrote.
+ */
+const asData = (data: object): string =>
+  `<higgsflow>${JSON.stringify(data).replace(/[<@]/g, (sign) => `\\u00${sign.charCodeAt(0).toString(16)}`)}</higgsflow>`
+
+export function openChat({ programs, folder, opened, agents, show, limits }: ChatOptions): Chat {
   const conversations = new Map<string, Open>()
   let closed = false
 
@@ -123,13 +150,20 @@ export function openChat({ programs, folder, opened, show, limits }: ChatOptions
 
   async function answer(conversation: Open, message: ChatMessage): Promise<void> {
     conversation.messages = [...conversation.messages.filter(({ id }) => id !== message.id), message]
-    let ending = await askOnce(conversation, message)
-    // Without a session there is none to forget.
-    while (ending.state === 'forgotten') {
-      conversation.session = null
-      message.startsAnew = true
-      ending = await askOnce(conversation, message)
+    const askAll = async () => {
+      let ending = await askOnce(conversation, message)
+      // Without a session there is none to forget.
+      while (ending.state === 'forgotten') {
+        conversation.session = null
+        message.startsAnew = true
+        ending = await askOnce(conversation, message)
+      }
+      return ending
     }
+    const ending = await askAll().catch((error: unknown) => {
+      noteError('A message was not handed to the Agent', error)
+      return failed('HiggsFlow could not hand your message to the Agent. Restart HiggsFlow, then send it again.')
+    })
     const isInterrupted = ending.state === 'stopped' && closed
     endAnswer(message, isInterrupted ? { state: 'interrupted' } : ending)
     changed(conversation, message)
@@ -141,11 +175,40 @@ export function openChat({ programs, folder, opened, show, limits }: ChatOptions
     })
   }
 
-  /** Starts the program for this message. */
-  async function askOnce(conversation: Open, message: ChatMessage) {
-    if (closed || conversation.gone) return { state: 'stopped' } as const
+  /** The message with what the Agent has to know about the Board: which Project is open, and what "this one" is. */
+  async function forAgent({ projectId }: Open, { text, nodes }: ChatMessage): Promise<string> {
+    const { rows } = await (await opened).snapshot()
+    const project = rows.projects.find(({ id }) => id === projectId)
+    const onBoard = new Map(rows.nodes.map((node) => [node.id, node]))
+    return `${asData({
+      ...(project && { project: named(project) }),
+      ...listed('selectedNodes', nodes, MOST_BYTES_OF_NODES, (node) => {
+        const now = onBoard.get(node.id)
+        return now ? { ...named(now), kind: now.kind } : { ...named(node), deleted: true }
+      }),
+    })}\n\n${text}`
+  }
+
+  /** Whether nothing may be started for this conversation. */
+  const isOff = ({ gone, stopping }: Open) => closed || gone || stopping
+
+  /** What the Agent asked for in this conversation and the user has not decided yet. */
+  async function declineAsked({ messages }: Open): Promise<void> {
+    const core = await opened
+    for (const { id, message, state } of core.approvals()) {
+      if (state === 'waiting' && messages.some((each) => each.id === message)) core.decline(USER, id, 'The user stopped you before they had answered.')
+    }
+  }
+
+  /** Starts the program for this message, and lets it in for as long as it runs. */
+  async function askOnce(conversation: Open, message: ChatMessage): Promise<Ending> {
+    const [server, text] = await Promise.all([agents, forAgent(conversation, message)])
+    if (isOff(conversation)) return { state: 'stopped' }
+    const { problem } = server.state()
+    if (problem) return failed(`The Agent cannot reach the board. ${problem} You can do that under “Connect an agent”. Then send your message again.`)
+    const access = server.letIn(NAME_IN_CHAT, message.id)
     let { session } = conversation
-    conversation.running = ask(claudeCode, programs, folder, { text: message.text, session }, (event) => {
+    conversation.running = ask(claudeCode, programs, folder, { text, session, access }, (event) => {
       if (event.type === 'started') ({ session, notes: message.notes } = event)
       else {
         // Not earlier, because the program may not have kept a conversation in which nothing was said.
@@ -157,15 +220,21 @@ export function openChat({ programs, folder, opened, show, limits }: ChatOptions
     changed(conversation, message)
     const ending = await conversation.running.over
     conversation.running = null
+    // The process is gone. What it asked for just before may still be under way, for example until the price is known.
+    const isOver = access.end()
+    if (ending.state === 'stopped') {
+      await declineAsked(conversation)
+      void isOver.then(() => declineAsked(conversation))
+    }
     return ending
   }
 
   return {
     conversations: async (projectId) => (await opened).conversations.list(projectId),
     messages: async (id) => (conversations.get(id) ?? await (await opened).conversations.read(id))?.messages ?? [],
-    async send({ projectId, conversationId }, text) {
+    async send({ projectId, conversationId }, text, nodes = []) {
       const conversation = await open(conversationId, projectId)
-      return handOver(conversation!, { id: crypto.randomUUID(), text, startsAnew: false, ...notAnswered() })
+      return handOver(conversation!, { id: crypto.randomUUID(), text, nodes, startsAnew: false, ...notAnswered() })
     },
     async again(id) {
       const conversation = await open(id)
@@ -175,9 +244,12 @@ export function openChat({ programs, folder, opened, show, limits }: ChatOptions
     },
     async stop(id) {
       const conversation = conversations.get(id)
-      if (!conversation?.running) return
-      await conversation.running.stop()
+      if (!conversation?.work) return
+      // The program may not have been started yet.
+      conversation.stopping = true
+      await conversation.running?.stop()
       await conversation.work
+      conversation.stopping = false
     },
     async close() {
       closed = true

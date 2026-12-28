@@ -16,7 +16,7 @@ const PORT = 43569
  * Lets Agents in once the data is open, and the user say which, on the "Connect an agent" screen. That is not an Action:
  * no Agent may let in another one. When unseen, any free port is used and nothing goes to the user's clipboard.
  */
-export function connectAgents(opening: Promise<Core>, folder: string, unseen: boolean): { close(): Promise<void> } {
+export function connectAgents(opening: Promise<Core>, folder: string, unseen: boolean): { started: Promise<AgentServer>; close(): Promise<void> } {
   let starting: Promise<AgentServer> | undefined
   const started = opening.then((core) => (starting = openAgentServer(core, { folder, port: unseen ? 0 : PORT, version: app.getVersion(), drawPicture })))
   started.catch((error: unknown) => noteError('Agents cannot connect', error))
@@ -43,6 +43,7 @@ export function connectAgents(opening: Promise<Core>, folder: string, unseen: bo
   })
 
   return {
+    started,
     // Not opened yet, the server has let nobody in.
     close: async () => (await starting)?.close(),
   }

@@ -148,10 +148,10 @@ function start(showErrorNotes: () => void): void {
   connectPrograms(programs, unseen)
   connectHiggsfield(higgsfield)
   serveMedia(data.opened)
-  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
+  const agents = connectAgents(data.opened, folder, unseen)
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, agents: agents.started, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
-  const agents = connectAgents(data.opened, folder, unseen)
   const approvals = connectApprovals(data.opened, bringForward, unseen)
   // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
   closeBeforeQuitting([chat, agents, approvals, data])
