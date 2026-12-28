@@ -20,15 +20,15 @@ npm start
 To have it as an app of its own, run `npm run pack` and move `dist/HiggsFlow-darwin-arm64/HiggsFlow.app` to Applications. It needs a
 Mac with Apple silicon and shows the same projects as `npm start`.
 
-For the real models, also run:
+For the real models, also install Higgsfield's CLI:
 
 ```sh
 brew install higgsfield-ai/tap/higgsfield
-higgsfield auth login
-higgsfield workspace list            # then: higgsfield workspace set <id>
 ```
 
-HiggsFlow finds the CLI by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
+HiggsFlow finds it by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
+The top of the window says when you are signed out or something else is wrong with Higgsfield. Press that to sign in, choose a
+workspace, or see what to do.
 
 ## Use it
 
