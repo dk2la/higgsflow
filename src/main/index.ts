@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { getModel, listModels } from './higgsfield'
+import { higgsfieldCli, installedCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
@@ -54,6 +55,16 @@ if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).to
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
+/** The program of this name says in its first lines whether it is our stand-in. Any other one could be the real CLI. */
+function couldBeRealCli(folder: string): boolean {
+  const program = join(folder, 'higgsfield')
+  return existsSync(program) && !readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+}
+const programs = process.env.HIGGSFLOW_PROGRAMS
+if (unseen && (!programs || couldBeRealCli(programs))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with a stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
+}
+
 allowMediaProtocol()
 
 /** Shows the open window to a user who started the app a second time. */
@@ -86,8 +97,9 @@ function closeBeforeQuitting(data: Data): void {
 }
 
 function start(): void {
+  const higgsfield = higgsfieldCli(installedCli)
   const data = openData(join(app.getPath('userData'), 'data'), {
-    models: { list: listModels, get: getModel },
+    models: { list: higgsfield.listModels, get: higgsfield.getModel },
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,

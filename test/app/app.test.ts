@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
@@ -8,6 +8,7 @@ import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
+import { standIn } from '../standIn'
 import type { HiggsflowApi } from '../../src/preload'
 
 /**
@@ -17,6 +18,8 @@ import type { HiggsflowApi } from '../../src/preload'
 let app: ElectronApplication
 let page: Page
 let profile: string
+/** Higgsfield's CLI, as far as the app knows. */
+let cli: Awaited<ReturnType<typeof standIn>>
 const shots = process.env.HIGGSFLOW_SCREENSHOTS
 const errors: string[] = []
 
@@ -37,7 +40,9 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+const unseenEnv = () => ({
+  ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: cli.folder, HIGGSFLOW_UNSEEN: '1',
+}) as Record<string, string>
 
 /** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
 async function launch({ opens = true } = {}) {
@@ -90,6 +95,7 @@ const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  cli = await standIn(join(profile, 'programs'))
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
@@ -112,6 +118,13 @@ it('shows the example with all its links', async () => {
     expect(box!.x + box!.width).toBeLessThan(await page.evaluate(() => innerWidth))
   }
   await shot('1-example')
+})
+
+it('reads the Models and those on the Board from Higgsfield', async () => {
+  expect(await page.locator('.status').textContent()).toMatch(/\d{3} models from Higgsfield/)
+  const asked = (await cli.calls()).map((args) => args.join(' '))
+  expect(asked[0]).toBe('model list --json')
+  expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
 })
 
 it('explains what is missing, then generates once it is kept', async () => {
@@ -444,18 +457,29 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user', async () => {
-  const { HIGGSFLOW_FILES: _, ...env } = unseenEnv()
-  for (const files of [{}, { HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }]) {
-    const start = spawn(electron as unknown as string, ['.'], { env: { ...env, ...files, HIGGSFLOW_USER_DATA: join(profile, 'other') }, stdio: ['ignore', 'ignore', 'pipe'] })
+it('does not start unseen with the folder of the user, or without a stand-in for the CLI', async () => {
+  // Never started: the app only looks at it.
+  const real = join(profile, 'real programs')
+  await mkdir(real)
+  await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
+  const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
+  const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
+  await Promise.all([
+    [{ HIGGSFLOW_FILES: undefined }, FILES],
+    [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
+    [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
+  ].map(async ([wrong, reason], index) => {
+    const env = { ...unseenEnv(), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
+    const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
     let said = ''
     start.stderr.setEncoding('utf8').on('data', (text: string) => { said += text })
     const [code] = await once(start, 'close')
     clearTimeout(stop)
+    expect(said).toContain(reason)
     expect(code).toBe(1)
-    expect(said).toContain('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES')
-  }
+  }))
 }, 40_000)
 
 it('deletes a Node with its Links as one Action', async () => {

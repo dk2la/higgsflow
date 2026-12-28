@@ -91,6 +91,33 @@ data folder it kept.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
-  folders of its own in place of the user's data and `~/HiggsFlow`, and refuses to start without them.
+  folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
+  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits.**
+- **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
+
+## The stand-in for Higgsfield's CLI
+
+`test/standIn/higgsfield` is started like the real CLI. It plays recorded answers, writes down every call before it answers,
+and reaches nobody. Like the real one it reads a value that begins with `@` as a file, and it waits as long as its standard
+input is open.
+
+```ts
+const cli = await standIn(folder)                          // cli.toStart for higgsfieldCli(), cli.folder for HIGGSFLOW_PROGRAMS
+await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
+await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+```
+
+What it says by itself is in `test/standIn/answers`, one file per command: `model-get-z_image.json` answers `model get z_image …`,
+and `generate-cost.json` would answer every `generate cost …` that has no file of its own. To add an answer:
+
+- **From the real CLI**, if the command spends and uploads nothing and says nothing about an account (`version`, `model`,
+  `workflow`, `generate cost`): `node test/standIn/record.mjs model get z_image`. It refuses all others. The CLI has to be
+  installed and signed in.
+- **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
+  up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
+  balances and workspaces it cannot check, so take care of them yourself.
+- **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
+
+After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed.

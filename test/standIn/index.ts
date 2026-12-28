@@ -1,0 +1,47 @@
+import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+export interface Answer {
+  /** Printed on standard output the way the CLI prints JSON. */
+  json?: unknown
+  /** Standard output that is not JSON. */
+  stdout?: string
+  stderr?: string
+  /** 0 unless given. */
+  exit?: number
+  /** Half of the output comes, then the program is gone. */
+  cutOff?: true
+  /** No answer comes. */
+  hangs?: true
+}
+
+/**
+ * Puts a stand-in for Higgsfield's CLI into this folder. It is started like the real one, plays the recorded answers in
+ * `answers/` and counts what it was asked. CONTRIBUTING.md says how to add an answer.
+ */
+export async function standIn(folder: string) {
+  const file = join(folder, 'higgsfield')
+  await mkdir(join(folder, 'answers'), { recursive: true })
+  await symlink(join(import.meta.dirname, 'higgsfield'), file)
+  return {
+    /** For `HIGGSFLOW_PROGRAMS`, when the whole app is started. */
+    folder,
+    toStart: () => ({ file, env: process.env }),
+    /**
+     * What it says from now on to every call that begins with these words, such as `model get` or `model get z_image`. The
+     * one with the most words wins.
+     */
+    async answer(command: string, answer: Answer): Promise<void> {
+      const path = join(folder, 'answers', `${command.replaceAll(' ', '-')}.json`)
+      // Never read half written.
+      await writeFile(`${path}.new`, JSON.stringify(answer))
+      await rename(`${path}.new`, path)
+    },
+    /** The arguments of every call so far, oldest first. With a command, such as `generate create`, only of those. */
+    async calls(command = ''): Promise<string[][]> {
+      const lines = await readFile(join(folder, 'calls.jsonl'), 'utf8').catch(() => '')
+      const calls = lines.split('\n').filter(Boolean).map((line) => JSON.parse(line) as string[])
+      return calls.filter((args) => args.join(' ').startsWith(command))
+    },
+  }
+}
