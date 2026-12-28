@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { ENOUGH, openTestCore, testGenerator } from '../core/helper'
+import { ENOUGH, GLB, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
 const { generator, answers, finish, fail } = testGenerator()
@@ -127,6 +127,29 @@ it('gives everything about one Node', async () => {
     linksIn: [{ id: fromStyle.id, from: { id: style, name: 'Style' }, port: 'prompt' }],
     linksOut: [{ id: toScene.id, to: { id: scene, name: 'Scene' }, port: 'start_image' }],
     results: [{ id: face, name: 'face.png', status: 'kept', madeAt, origin: 'a file of the user' }],
+  })
+})
+
+it('saves a frame of a video, puts it to use, and says later which video it is from, and the same for a view of a 3D model', async () => {
+  const { asked, pictures } = testPictures()
+  const { film, agent } = await startIn(await openTestCore(undefined, { pictures }), 'Frames')
+  const take = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+  const next = await film.add('video', 'Next', 'she goes on', 'kling3_0')
+  const { result: last } = await agent.read<{ result: { id: string; moment: number } }>('save_frame', { resultId: take.id })
+  expect([last.moment, asked]).toEqual([5.96, [{ resultId: take.id, moments: [Infinity] }]])
+  await agent.read('put_in_port', { nodeId: next, resultId: last.id, port: 'start_image' })
+  const { result: { nodeId } } = await agent.read<{ result: { nodeId: string } }>('put_result_on_board', { id: last.id, x: 0, y: 0 })
+  expect(await agent.read('read_node', { id: next })).toMatchObject({ assetsInPorts: [{ port: 'start_image', id: last.id, name: 'rain frame' }] })
+  expect(await agent.read('read_node', { id: nodeId })).toMatchObject({
+    results: [{ name: 'rain frame', origin: 'a frame of a video', video: { id: take.id, name: 'rain.mp4' }, moment: 5.96 }],
+  })
+  expect(await agent.refused('save_frame', { resultId: last.id })).toBe('"rain frame" is not a video.')
+
+  const dragon = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+  const { result: side } = await agent.read<{ result: { id: string } }>('save_view', { resultId: dragon.id, view: { turn: 90 } })
+  const { result: shown } = await agent.read<{ result: { nodeId: string } }>('put_result_on_board', { id: side.id, x: 0, y: 0 })
+  expect(await agent.read('read_node', { id: shown.nodeId })).toMatchObject({
+    results: [{ name: 'dragon view', origin: 'a view of a 3D model', model3d: { id: dragon.id, name: 'dragon.glb' }, view: { turn: 90, tilt: 15 } }],
   })
 })
 

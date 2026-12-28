@@ -81,6 +81,7 @@ export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
     runId: { did: did('changed'), names: ({ runId }) => needs('runs', runId) },
     jobId: { did: did('changed'), names: ({ jobId }) => needs('jobs', jobId) },
     settings: { did: did('changed'), names: ({ settings }) => sentAssets(settings) },
+    cameFrom: { did: did('changed'), names: ({ cameFrom }) => mentions('results', cameFrom?.resultId) },
   },
   modelGroups: {
     id: changed, position: changed, name: { did: did('renamed') }, modelIds: { did: did('changed the Models of') },

@@ -1,10 +1,14 @@
 import { create } from 'zustand'
 import type { Rows, ShownEntry } from '../../shared/changes'
 
-/** `group` is the Model group whose Models are being chosen, `projectId` the Project and `entry` what was done that the user is asked about. */
+/**
+ * `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about, `resultId` what to open
+ * in Blender once it is found, `entry` what was done that the user wants undone.
+ */
 export type Dialog =
   | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'higgsfield' } | { type: 'programs' } | { type: 'updates' }
-  | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | { type: 'undo'; entry: ShownEntry } | null
+  | { type: 'blender'; resultId: string } | { type: 'undo'; entry: ShownEntry }
+  | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | 'activity' | 'chat' | null
 
 /** What is only about looking. Nothing here is saved or known to the core. */

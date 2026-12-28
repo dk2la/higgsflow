@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Actor } from '../../src/shared/changes'
-import { AGENT, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, USER } from './helper'
+import { AGENT, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, testPictures, USER, videoFile } from './helper'
 import { CODEX, entryOf, fullProject, look, next, planned, redo, rowsOf, undo, undoPart, undoUntil } from './undoing'
 
 it('undoes one entry although others came later, and leaves those as they are', async () => {
@@ -109,10 +109,14 @@ const BUILT_ON: Record<string, { first(full: Full): Asked | Promise<Asked>; late
     first: async ({ anna }) => ['add_file', { nodeId: anna, path: await pictureFile('own.png') }],
     later: ({ max }, own) => [['put_in_port', { nodeId: max, resultId: own }]], why: ['Later, you put "own.png" into "Max".'],
   },
+  'a video with a saved frame': {
+    first: async ({ film }) => ['add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') }],
+    later: (_, video) => [['save_frame', { resultId: video, moment: 2 }]], why: ['"rain frame" was made from "rain.mp4".'],
+  },
 }
 
 it('names what was built on an entry, by the titles of the Nodes, and then changes nothing', async () => {
-  const core = await openTestCore()
+  const core = await openTestCore(undefined, { pictures: testPictures().pictures })
   const full = await fullProject(core)
   const [start] = await core.activity(1)
   for (const [name, { first, later, why }] of Object.entries(BUILT_ON)) {

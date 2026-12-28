@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { CoreOptions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
 import { recordedModel } from '../standIn'
-import { emptyFolder, GLB, pictureFile, testGenerator, testPictures } from './helper'
+import { emptyFolder, GLB, pictureFile, testGenerator, testPictures, videoFile } from './helper'
 import type { fullProject } from './undoing'
 
 /** What the tests share that go through every Action. */
@@ -45,6 +45,10 @@ export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs
   trash_result: ({ portrait }) => ({ id: portrait }),
   restore_result: ({ portrait }) => ({ id: portrait }),
   put_result_on_board: ({ portrait }) => ({ id: portrait, x: 1, y: 2 }),
+  save_frame: async ({ film }) => {
+    const { id } = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+    return { resultId: id, moment: 2 }
+  },
   save_view: async ({ film }) => {
     const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
     return { resultId: id, view: { turn: 90 } }

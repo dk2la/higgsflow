@@ -42,8 +42,8 @@ export const saveView = defineAction({
     const id = await idFor(rows, 'results', input.id ?? newId())
     await rows.insert('results', {
       ...named, id, projectId: model.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
-      ...(await place(staged[0]!, model.projectId, named)), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
-      credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
+      ...(await place(staged[0]!, model.projectId, named)), cameFrom: { resultId: model.id, view: input.view }, seed: 0, prompt: '',
+      modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
     })
     return { summary: `save a view of ${model.name}`, result: { id } }
   },

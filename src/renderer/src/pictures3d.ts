@@ -1,10 +1,9 @@
-import { mediaUrl, resultInUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
+import { mediaUrl, resultInUrl, type DrawnPictures } from '../../shared/connection'
 import { noteError } from '../../shared/errorNotes'
 import { format3d } from '../../shared/media'
 import { alike, nameAmongParts } from '../../shared/parts'
 import type { Result } from '../../shared/types'
-import { FIRST_VIEW } from '../../shared/view3d'
-import { useCopy } from './copy'
+import { FIRST_VIEW, type PictureSize, type View3d } from '../../shared/view3d'
 import type { Source3d } from './read3d'
 
 /** The 3D library is larger than the rest of the app, and many Boards have no 3D model. */
@@ -38,9 +37,8 @@ export async function stillOf3d(result: Result): Promise<Blob | null> {
   return source && (await (await library()).drawModel(source, [FIRST_VIEW], STILL, 'image/webp'))[0]!
 }
 
-/** Draws what the core asked for. */
-export async function drawPictures({ resultId, views, size }: PicturesToDraw): Promise<DrawnPictures> {
-  const result = useCopy.getState().rows?.results.find(({ id }) => id === resultId)
+/** Draws a 3D Result from each of these sides. */
+export async function drawViews(result: Result | undefined, views: View3d[], size: PictureSize): Promise<DrawnPictures> {
   const source = result && sourceOf(result)
   const notShown = { ok: false, reason: `HiggsFlow cannot show ${result ? `"${result.name}"` : 'this 3D model'}, so there is no picture of it.` } as const
   if (!source) return notShown

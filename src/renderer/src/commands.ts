@@ -1,4 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
+import { opensInBlender } from '../../shared/media'
 import { hasOwnVoices, takesVoice } from '../../shared/params'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
@@ -10,6 +11,7 @@ import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
 import { letAgentContinue, stopAgent, useAgents } from './agents'
+import { openInBlender } from './blender'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
@@ -38,7 +40,8 @@ const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: '
 /** What the keys do while a Result is shown large, besides K and X. */
 const LARGE_VIEW = [
   ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
-  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'],
+  ['Save the frame', 's'], ['Save the last frame', 'shift+s'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
   ['Turn a 3D model to its right', 'arrowleft'], ['Turn a 3D model to its left', 'arrowright'], ['Zoom in', '+'], ['Zoom out', '-'],
   ['Whole 3D model', 'home'], ['Colours of a 3D model', 'c'], ['Save the view of a 3D model', 's'],
 ] as const
@@ -133,6 +136,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Show the outlined result in Finder', group: 'Selected node',
       ...(undecided?.file && { run: () => void showInFinder({ resultId: undecided.id }) }),
+    },
+    {
+      name: 'Open the outlined result in Blender', group: 'Selected node',
+      ...(undecided && opensInBlender(undecided) && { run: () => void openInBlender(undecided.id) }),
     },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {

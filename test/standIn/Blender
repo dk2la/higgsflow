@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+# HiggsFlow's stand-in for Blender: it has no window, imports nothing, and only notes what it was asked to do.
+# The app looks for the line above before it starts for a test (src/main/index.ts).
+#
+# It takes its arguments one after the other like the real one, and runs the script it is given with a `bpy` of its own. That
+# one knows the importers of each version of Blender, and refuses what the real one refuses.
+import json
+import os
+import signal
+import stat
+import sys
+import time
+import types
+
+# So that no test leaves it behind.
+signal.alarm(60)
+
+
+def held():
+    """What the program that started it had open and passed on. It would keep that open for as long as it runs."""
+    found = []
+    for number in sorted(map(int, os.listdir("/dev/fd"))):
+        try:
+            state = os.fstat(number)
+        except OSError:
+            continue  # The list itself, which is closed again.
+        if not os.path.samestat(state, os.stat(os.devnull)):
+            path = "/proc/self/fd/%d" % number
+            found.append("%d %s" % (number, os.readlink(path) if os.path.islink(path) else stat.filemode(state.st_mode)))
+    return found
+
+
+HELD = held()
+
+# A test puts this program into an app in a folder of its own. What the test told it is there, and so is what it did.
+FOLDER = os.path.abspath(os.path.join(os.path.dirname(sys.argv[0]), "../../.."))
+
+
+def told():
+    try:
+        with open(os.path.join(FOLDER, "blender-told.json")) as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return {}
+
+
+TOLD = told()
+VERSION = tuple(TOLD.get("version", (5, 2, 3)))
+DID = {"args": sys.argv[1:], "pid": os.getpid(), "held": HELD, "imported": None}
+
+# From the source of each version: since when an importer is there, and since when it is not any more.
+IMPORTERS = {
+    "import_scene.gltf": ((2, 80), None),
+    "import_scene.obj": ((2, 80), (4, 0)),
+    "import_scene.fbx": ((2, 80), None),
+    "import_mesh.ply": ((2, 80), (4, 0)),
+    "import_mesh.stl": ((2, 80), (4, 2)),
+    "wm.obj_import": ((3, 2), None),
+    "wm.usd_import": ((3, 0), None),
+    "wm.ply_import": ((3, 6), None),
+    "wm.stl_import": ((3, 6), None),
+    "wm.fbx_import": ((4, 5), None),
+}
+
+
+class Image:
+    def __init__(self, path, packed=False, there=True):
+        self.source = "FILE"
+        self.filepath = path
+        self.packed_file = b"picture" if packed else None
+        self.there = there
+
+    def pack(self):
+        # The real one lets go of what is packed before it reads the file again.
+        self.packed_file = None
+        if not self.there:
+            raise RuntimeError("Error: Unable to pack file, source path '%s' not found" % self.filepath)
+        self.packed_file = b"picture"
+
+
+# What the real one starts with.
+OBJECTS = ["Camera", "Cube", "Light"]
+IMAGES = []
+WINDOW = object()
+CONTEXT = types.SimpleNamespace(window=WINDOW, window_manager=types.SimpleNamespace(windows=[WINDOW]))
+
+
+class Override:
+    def __init__(self, window):
+        self.window = window
+
+    def __enter__(self):
+        self.before, CONTEXT.window = CONTEXT.window, self.window
+
+    def __exit__(self, *_error):
+        CONTEXT.window = self.before
+
+
+if VERSION >= (3, 2):
+    CONTEXT.temp_override = Override
+
+
+def read_homefile(use_empty=False):
+    OBJECTS[:] = [] if use_empty else ["Camera", "Cube", "Light"]
+    IMAGES.clear()
+    # The real one leaves its scripts without a window after it has opened a file.
+    CONTEXT.window = None
+    return {"FINISHED"}
+
+
+def import_with(name, filepath):
+    if name != "import_scene.gltf" and CONTEXT.window is None:
+        raise RuntimeError("Operator bpy.ops.%s.poll() failed, context is incorrect" % name)
+    with open(filepath, "rb") as file:
+        content = file.read()
+    if content.startswith(b"broken"):
+        # Some importers say so, and others only bring nothing.
+        if name.startswith("wm."):
+            return {"FINISHED"}
+        raise RuntimeError("Error: Bad file")
+    DID["imported"] = {"with": name, "file": filepath, "beside": list(OBJECTS)}
+    OBJECTS.append("Model")
+    if filepath.endswith((".obj", ".fbx")):
+        IMAGES.extend([Image("/wood.png"), Image("/gone.png", there=False)])
+    else:
+        IMAGES.append(Image("/inside.png", packed=True))
+    return {"FINISHED"}
+
+
+def undo_push(message):
+    DID["undo"] = {"message": message, "objects": list(OBJECTS)}
+    return {"FINISHED"}
+
+
+OPERATORS = {"wm.read_homefile": read_homefile, "ed.undo_push": undo_push}
+for name, (since, until) in IMPORTERS.items():
+    if VERSION >= since and (until is None or VERSION < until):
+        OPERATORS[name] = lambda filepath, name=name: import_with(name, filepath)
+
+
+class Module:
+    """The real one gives something for every name, and fails only when that is called. Only `dir` tells what there is."""
+
+    def __init__(self, module):
+        self.module = module
+
+    def __getattr__(self, name):
+        def call(**how):
+            operator = OPERATORS.get("%s.%s" % (self.module, name))
+            if operator is None:
+                raise AttributeError('Calling operator "bpy.ops.%s.%s" error, could not be found' % (self.module, name))
+            return operator(**how)
+        return call
+
+    def __dir__(self):
+        return [name.split(".")[1] for name in OPERATORS if name.startswith(self.module + ".")]
+
+
+class Operators:
+    def __getattr__(self, name):
+        return Module(name)
+
+
+bpy = types.ModuleType("bpy")
+bpy.app = types.SimpleNamespace(version=VERSION)
+bpy.context = CONTEXT
+bpy.data = types.SimpleNamespace(objects=OBJECTS, images=IMAGES)
+bpy.ops = Operators()
+sys.modules["bpy"] = bpy
+
+
+def end(code):
+    DID.update(objects=OBJECTS, images=[[image.filepath, image.packed_file is not None] for image in IMAGES], exit=code)
+    # One line at once, so that it is never read half written.
+    with open(os.path.join(FOLDER, "blender-starts.jsonl"), "a") as file:
+        file.write(json.dumps(DID) + "\n")
+    if code is None:
+        time.sleep(60)
+    sys.exit(code)
+
+
+arguments = iter(sys.argv[1:])
+exit_code = 0
+for argument in arguments:
+    if argument == "--":
+        break
+    elif argument == "--python-exit-code":
+        exit_code = int(next(arguments))
+    elif argument == "--python":
+        script = next(arguments)
+        try:
+            with open(script) as file:
+                exec(compile(file.read(), script, "exec"), {"__name__": "__main__", "__file__": script})
+        except Exception as error:
+            DID["error"] = "%s: %s" % (type(error).__name__, error)
+            if exit_code:
+                end(exit_code)
+    else:
+        # The real one would open it, or take it for an option.
+        DID["error"] = "Unexpected: %s" % argument
+        end(70)
+end(None if TOLD.get("staysOpen") else 0)
