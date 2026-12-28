@@ -1,6 +1,7 @@
-import { creditsFor, inCredits, inCreditsLeft } from '../../shared/credits'
+import { creditsFor, inCredits, inCreditsLeft, sumOfCredits } from '../../shared/credits'
 import type { Planned } from '../prices'
 import { Refusal } from '../refusal'
+import type { RowStore } from '../rows'
 import type { Context } from './action'
 
 /** What a sentence says about a Run: what takes the Credits, such as `"Anna"`, and what to do to try again. */
@@ -10,6 +11,19 @@ interface Said {
 }
 
 const atStart = (sentence: string): string => sentence.charAt(0).toUpperCase() + sentence.slice(1)
+
+/**
+ * The Credits of Jobs that Higgsfield had not taken off when it was asked what is left: those that are not sent yet, also of the Runs that
+ * start together with this one, and those that were sent since.
+ */
+async function notTakenOff(rows: RowStore, askedAt: number): Promise<number> {
+  const all = await Promise.all((await rows.all('runs', { state: 'running', practice: false })).map(async ({ id, credits }) => {
+    const jobs = (await rows.all('jobs', { runId: id })).filter(({ state, sentAt }) =>
+      ['waiting', 'uploading', 'sending'].includes(state) || (state !== 'failed' && sentAt !== null && sentAt > askedAt))
+    return creditsFor(credits, jobs.length)
+  }))
+  return sumOfCredits(all)
+}
 
 /**
  * Saves a Run with its Jobs, which are sent once that is done. The only place that does it. Refuses one whose price is not known, that
@@ -25,10 +39,11 @@ export async function startRun(
       ? `${atStart(what)} takes ${inCredits(total)} now, not ${agreed}. Nothing was sent.`
       : `${atStart(what)} takes ${inCredits(total)}, which was not known before. Nothing was sent. ${again} if that is fine.`)
   }
-  if (left !== null && total > left) {
+  const free = left && sumOfCredits([left.credits, -(await notTakenOff(rows, left.askedAt))])
+  if (free !== null && total > free) {
     const but = (who: string) => `${atStart(what)} takes ${inCredits(total)}, but ${who} left for it. Nothing was sent.`
     // What is on the account of the user is no business of an Agent.
-    throw new Refusal(but(`you have only ${inCreditsLeft(left)}`), { toAgents: but('the user has fewer') })
+    throw new Refusal(but(`you have only ${inCreditsLeft(Math.max(0, free))}`), { toAgents: but('the user has fewer') })
   }
   const id = crypto.randomUUID()
   await rows.insert('runs', {

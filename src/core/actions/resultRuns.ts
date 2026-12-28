@@ -4,6 +4,7 @@ import { titleOf } from '../../shared/media'
 import { keptFrom, modelsFor, settingsFor, TIMES, type Measured, type Offer, type Task, type Times } from '../../shared/resultRuns'
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { Model } from '../../shared/types'
+import { measureSaved } from '../files'
 import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import { keyOfRun, type Plan } from '../prices'
@@ -13,7 +14,7 @@ import { defineAction, type Context } from './action'
 import { existing, nameOf, resultId } from './board'
 import { startRun } from './startRun'
 
-type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'measure' | 'notYet'>
+type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>
 
 /** What a Model of the list would make of a Result, or why it cannot. */
 interface Way {
@@ -37,9 +38,11 @@ async function offered(rows: RowStore, task: Task, kind: Rows['results']['kind']
 
 /**
  * What each Model that Higgsfield offers would make of a Result. Throws a `Refusal` with everything that keeps it from being done,
- * whichever Model it is.
+ * whichever Model it is. `measure` says how large it is, and is asked only for upscaling.
  */
-export async function waysFor({ rows, models, missing, measure, notYet }: Needed, id: string, task: Task, times: Times | undefined): Promise<Way[]> {
+export async function waysFor(
+  { rows, models, missing, notYet }: Needed, measure: (result: Rows['results']) => Promise<Measured | null>, id: string, task: Task, times: Times | undefined,
+): Promise<Way[]> {
   const result = await existing(rows, 'results', id)
   const why = keptFrom(task, result, await rows.all('runs', { projectId: result.projectId, resultId: id }), await missing(result))
   if (why) throw new Refusal(why)
@@ -85,11 +88,14 @@ export async function toTry(rows: RowStore, ways: Way[], chosen: string | undefi
   throw new Refusal(`This cannot be done with ${name}. Use one of: ${ways.map(({ model }) => `${model.name} (${model.id})`).join(', ')}.`)
 }
 
-async function start(context: Context<{ id: string; model?: string | undefined; credits: number }>, task: Task, times?: Times): Promise<{ summary: string; result: { id: string } }> {
-  const { rows, runs, input } = context
+type Saved = Awaited<ReturnType<typeof measureSaved>>
+
+async function start(context: Context<{ id: string; model?: string | undefined; credits: number }>, task: Task, times?: Times, saved?: Saved): Promise<{ summary: string; result: { id: string } }> {
+  const { rows, runs, input, measure } = context
   const result = await existing(rows, 'results', input.id)
   const what = `${task === 'upscale_result' ? 'upscaling' : 'removing the background of'} "${nameOf(result)}"`
-  const ways = await waysFor(context, input.id, task, times)
+  // One that is only added together with this was not there before.
+  const ways = await waysFor(context, async (each) => (saved ? saved.measured : measure(each)), input.id, task, times)
   const tries = await toTry(rows, ways, input.model)
   for (const { plan, why } of tries) {
     if (!plan) throw new Refusal(why)
@@ -113,7 +119,8 @@ export const upscaleResult = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  run: (context) => start(context, 'upscale_result', context.input.times),
+  stage: async ({ id }, { files, read }) => ({ staged: [], found: await measureSaved(files, read, id) }),
+  run: (context) => start(context, 'upscale_result', context.input.times, context.found),
 })
 
 export const removeBackground = defineAction({

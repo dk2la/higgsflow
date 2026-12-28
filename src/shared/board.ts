@@ -210,7 +210,7 @@ export const fingerprint = (board: Board, node: BoardNode, model: Model): string
  * Whether these are the inputs something was made from. Higgsfield may list the settings of a Model in another order than then, or
  * new ones: nobody changed those that are as the Model gives them.
  */
-function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
+export function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
   const [modelId, then] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
   const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
   const isUntouched = (name: string) => isEmpty(values[name]) || same(values[name], model.params.find((param) => param.name === name)?.default)

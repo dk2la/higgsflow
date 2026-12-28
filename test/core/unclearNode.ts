@@ -1,6 +1,6 @@
 import { expect, vi } from 'vitest'
-import { Unclear, type Core } from '../../src/core'
-import { creditsUsed } from '../../src/shared/runs'
+import { Refusal, Unclear, type Core } from '../../src/core'
+import { creditsUsed, GIVEN_UP } from '../../src/shared/runs'
 import type { Actor } from '../../src/shared/changes'
 import { recordedModel } from '../standIn'
 import { ENOUGH, newProject, USER, type testGenerator } from './helper'
@@ -24,6 +24,16 @@ export async function generateUnclear(
   await settled(core, film.id)
   fake.answers.send = take
   return (outcome.result as { id: string }).id
+}
+
+/** Generates on a Node, and Higgsfield makes a Result whose file is given up. Gives the id of the Run. */
+export async function generateGivenUp(core: Core, fake: Fake, film: Awaited<ReturnType<typeof newProject>>, nodeId: string): Promise<string> {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { id } = await film.generate(nodeId)
+  // So it ends after ten tries, which take minutes.
+  await fake.fail((await film.node(nodeId)).name, new Refusal(`Higgsfield did not hand out the file. ${GIVEN_UP}`))
+  await expect.poll(async () => (await core.snapshot()).rows.runs.find((run) => run.id === id)!.state).toBe('failed')
+  return id
 }
 
 /** A Project of its own with a Node "Anna", "red coat", and one Run of which nobody knows what became. */

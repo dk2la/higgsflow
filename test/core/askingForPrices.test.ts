@@ -125,6 +125,44 @@ it('says before it sends anything that too few Credits are left, also for Runs t
   expect(await core.runTogether(USER, both)).toMatchObject({ ok: true })
 })
 
+it('counts what others will take that Higgsfield has not taken off yet, and nothing twice', async () => {
+  let now = NOON
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator, now: () => now })
+  const film = await newProject(core)
+  const [anna, max, tram] = await Promise.all(['Anna', 'Max', 'Tram'].map((name) => film.add('image', name, name)))
+  for (const id of [anna!, max!, tram!]) await film.act('change_variants', { id, variants: 3 })
+  const statesOf = async (nodeId: string) => {
+    const { runs, jobs } = (await core.snapshot()).rows
+    return jobs.filter(({ runId }) => runs.find(({ id }) => id === runId)!.nodeId === nodeId).map(({ state }) => state)
+  }
+  fake.answers.left = async () => 8
+  const accept: (() => void)[] = []
+  fake.answers.send = () => new Promise((resolve) => { accept.push(() => resolve(`job-${accept.length} ${crypto.randomUUID()}`)) })
+  await film.generate(anna!)
+  const tooFew = '"Max" takes 6 credits, but you have only 2 credits left for it. Nothing was sent.'
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  await expect.poll(() => accept).toHaveLength(3)
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  // Once Higgsfield has them, what it says is left is without them.
+  for (const one of accept) one()
+  await expect.poll(() => statesOf(anna!)).toEqual(Array(3).fill('accepted'))
+  now += 1000
+  // Unless they were sent only after it was asked.
+  fake.answers.send = async () => crypto.randomUUID()
+  fake.answers.left = async () => {
+    now += 1000
+    fake.answers.left = async () => 8
+    for (let each = 0; each < 3; each++) await fake.finish('Anna')
+    await film.generate(tram!)
+    await expect.poll(() => statesOf(tram!)).toEqual(Array(3).fill('accepted'))
+    return 8
+  }
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  now += 1000
+  await film.generate(max!, 6)
+})
+
 it('leaves it to Higgsfield when it is not known how many Credits are left', async () => {
   const fake = testGenerator()
   const core = await openTestCore(undefined, { generator: fake.generator })

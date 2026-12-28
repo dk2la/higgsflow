@@ -33,20 +33,22 @@ export async function draftRun(
   return { plan, hindrances }
 }
 
-async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>, id: string): Promise<Plan> {
+async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>, id: string, count?: number): Promise<Plan> {
   const { plan, hindrances } = await draftRun(rows, models, missing, id)
+  if (count !== undefined && count > plan.count) hindrances.push(`"${nameOf(plan)}" makes ${plan.count === 1 ? 'one variant' : `${plan.count} variants`} at once. Change that first to generate ${count}.`)
   const later = notYet(orderOf(plan))
   if (later) hindrances.push(later)
   if (hindrances.length) throw new Refusal(hindrances)
-  return plan
+  return { ...plan, count: count ?? plan.count }
 }
 
 export const generate = defineAction({
   name: 'generate',
-  description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. It is refused if it takes more Credits now than you give, or if nobody knows how many. Returns the id of the Run at once; the Results arrive later.',
+  description: 'Starts a Run: generates as many Results as the Node has variants, or fewer, which takes Credits. It is refused if it takes more Credits now than you give, or if nobody knows how many. Returns the id of the Run at once; the Results arrive later.',
   input: z.strictObject({
     id: nodeId,
     credits: z.number().nonnegative().describe('The Credits that were shown for all Results of the Run together.'),
+    count: z.int().min(1).optional().describe('How many Results, if only some of the variants are to be generated, such as those of the Run before that did not arrive. Left out, all are. Each takes the same Credits.'),
   }),
   undoable: 'stays',
   needsApproval: 'credits',
@@ -56,7 +58,7 @@ export const generate = defineAction({
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).some(({ resultId }) => resultId === null)) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const planned = await runs.priced(node.id, () => planRun(context, node.id))
+    const planned = await runs.priced(node.id, () => planRun(context, node.id, input.count))
     const id = await startRun(context, planned, input.credits, { what: `"${nameOf(node)}"`, again: 'Generate again' })
     const { plan } = planned
     const spoken = voiceIn(plan.settings)

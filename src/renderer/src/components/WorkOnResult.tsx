@@ -1,9 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import type { Price } from '../../../shared/credits'
 import { goingOnFor, keptFrom, modelsFor, TIMES, type Offer, type Task, type Times } from '../../../shared/resultRuns'
-import { heldUp, unfinishedWork, unsettled, workOnResults } from '../../../shared/runs'
+import { heldUp, isGivenUp, unfinishedWork, unsettled, workOnResults } from '../../../shared/runs'
 import { act } from '../actions/act'
 import { useModels, useProject } from '../copy'
 import { useMissingFiles } from '../files'
@@ -59,6 +59,12 @@ export function WorkMark({ result }: { result: Result }) {
   )
 }
 
+/** Lets the user have files fetched again that were given up. */
+export function FetchAgain({ run }: { run: Rows['runs'] }) {
+  const { length } = useProject().jobs.filter((job) => job.runId === run.id && isGivenUp(job))
+  return length > 0 && <button className="secondary" onClick={() => void act('fetch_again', { id: run.id })}>Fetch {length === 1 ? 'it' : 'them'} again</button>
+}
+
 /** The same in the large view, in full. An Asset may have no Node that says it. */
 export function AboutWork({ result }: { result: Result }) {
   const { works, held, ended, ofResult } = useWork(result)
@@ -66,7 +72,7 @@ export function AboutWork({ result }: { result: Result }) {
     <>
       {works.map(({ job, task }) => <p key={job.id} className="hint">{GOES_ON[task]}{job.state !== 'accepted' && ` ${stageOf(job)}`}</p>)}
       {held && <p className="note">{held}</p>}
-      {ended.map(({ run, says }) => <p key={run.id} className="note">{says}</p>)}
+      {ended.map(({ run, says }) => <Fragment key={run.id}><p className="note">{says}</p><FetchAgain run={run} /></Fragment>)}
       <Unsettled runs={ofResult} />
     </>
   )

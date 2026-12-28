@@ -1,5 +1,5 @@
-import { open } from 'node:fs/promises'
 import type { Measured } from '../shared/resultRuns'
+import { findPart, numberIn, partsOfMatroska, partsOfMp4, reading, type Part, type Read } from './containers'
 
 /**
  * How large a picture or video is when it is shown, and how many pictures a video has in a second, as its file says. Only what is needed
@@ -7,28 +7,18 @@ import type { Measured } from '../shared/resultRuns'
  */
 export async function measure(path: string): Promise<Measured | null> {
   try {
-    const file = await open(path)
-    try {
-      const size = await sizeIn(async (at, length) => {
-        const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, at)
-        return buffer.subarray(0, bytesRead)
-      })
-      return size && size.width > 0 && size.height > 0 ? size : null
-    } finally {
-      await file.close()
-    }
+    const size = await reading(path, sizeIn)
+    return size && size.width > 0 && size.height > 0 ? size : null
   } catch {
-    // Also when it ends where something should be.
+    // Also when it ends where something should be, or is made of nothing but tiny parts.
     return null
   }
 }
 
-/** Gives less at the end of the file. */
-type Read = (at: number, length: number) => Promise<Buffer>
 type Found = Measured | null | Promise<Measured | null>
 
 /** What each kind of file begins with. */
-const READERS: [begins: RegExp, size: (start: Buffer, read: Read) => Found][] = [
+const READERS: [begins: RegExp, size: (start: Buffer, read: Read, size: number) => Found][] = [
   [/^\x89PNG\r\n/, (start) => ({ width: start.readUInt32BE(16), height: start.readUInt32BE(20) })],
   [/^\xff\xd8\xff/, (_start, read) => sizeOfJpeg(read)],
   [/^GIF8/, (start) => ({ width: start.readUInt16LE(6), height: start.readUInt16LE(8) })],
@@ -36,14 +26,14 @@ const READERS: [begins: RegExp, size: (start: Buffer, read: Read) => Found][] = 
   [/^BM/, (start) => ({ width: Math.abs(start.readInt32LE(18)), height: Math.abs(start.readInt32LE(22)) })],
   [/^RIFF[^]{4}WEBP/, sizeOfWebp],
   [/^[^]{4}ftypavi[fs]/, async (_start, read) => sizeOfAvif(await read(0, 1 << 16))],
-  [/^[^]{4}(ftyp|moov|mdat|wide|free|skip)/, (_start, read) => sizeOfMp4(read)],
-  [/^[^]E\xdf\xa3/, (_start, read) => sizeOfMatroska(read)],
+  [/^[^]{4}(ftyp|moov|mdat|wide|free|skip)/, (_start, read, size) => sizeOfMp4(read, size)],
+  [/^[^]E\xdf\xa3/, (_start, read, size) => sizeOfMatroska(read, size)],
 ]
 
-async function sizeIn(read: Read): Promise<Measured | null> {
+async function sizeIn(read: Read, size: number): Promise<Measured | null> {
   const start = await read(0, 64)
   const text = start.toString('latin1')
-  return READERS.find(([begins]) => begins.test(text))?.[1](start, read) ?? null
+  return READERS.find(([begins]) => begins.test(text))?.[1](start, read, size) ?? null
 }
 
 const turned = <Size extends Measured>(size: Size): Size => ({ ...size, width: size.height, height: size.width })
@@ -102,103 +92,50 @@ function sizeOfAvif(start: Buffer): Measured | null {
   return largest && turn >= 0 && start[turn + 4]! & 1 ? turned(largest) : largest
 }
 
-/** More than the list of all frames of a film takes. */
-const MOST_OF_A_LIST = 256 * 1024 * 1024
-
-/** Parts with a length and a name of four letters, which can hold others. */
-async function sizeOfMp4(read: Read): Promise<Measured | null> {
-  for (let at = 0; ;) {
-    const head = await read(at, 16)
-    const short = head.readUInt32BE(0)
-    const length = short === 1 ? Number(head.readBigUInt64BE(8)) : short
-    if (head.toString('latin1', 4, 8) === 'moov') {
-      const list = await read(at, Math.min(length || MOST_OF_A_LIST, MOST_OF_A_LIST))
-      return partsIn(list.subarray(short === 1 ? 16 : 8)).flatMap(({ name, content }) => (name === 'trak' ? sizeOfTrack(content) ?? [] : []))[0] ?? null
-    }
-    if (length < 8) return null
-    at += length
+async function sizeOfMp4(read: Read, end: number): Promise<Measured | null> {
+  const list = await findPart(partsOfMp4, read, { begins: 0, end }, 'moov')
+  if (list) for await (const track of partsOfMp4(read, list.begins, list.end)) {
+    const size = track.name === 'trak' ? await sizeOfTrack(read, track) : null
+    if (size) return size
   }
+  return null
 }
-
-function partsIn(content: Buffer): { name: string; content: Buffer }[] {
-  const parts: { name: string; content: Buffer }[] = []
-  for (let at = 0; at + 8 <= content.length;) {
-    const length = content.readUInt32BE(at)
-    if (length < 8) break
-    parts.push({ name: content.toString('latin1', at + 4, at + 8), content: content.subarray(at + 8, at + length) })
-    at += length
-  }
-  return parts
-}
-
-const partCalled = (content: Buffer | undefined, ...path: string[]): Buffer | undefined =>
-  path.reduce((inside, name) => inside && partsIn(inside).find((part) => part.name === name)?.content, content)
 
 /** `null` for a sound, which has no size. */
-function sizeOfTrack(track: Buffer): Measured | null {
-  const about = partCalled(track, 'tkhd')
+async function sizeOfTrack(read: Read, track: Part): Promise<Measured | null> {
+  /** Where it begins, as much as is needed of it. */
+  const startOf = async (...path: string[]) => {
+    const part = await findPart(partsOfMp4, read, track, ...path)
+    return part && read(part.begins, Math.min(part.end - part.begins, 128))
+  }
+  const about = await startOf('tkhd')
   if (!about || about.length < 44) return null
   // Both end with how the picture is to be turned, in nine numbers, and with its size.
   const end = about.length
   const size = { width: Math.round(about.readUInt32BE(end - 8) / 65536), height: Math.round(about.readUInt32BE(end - 4) / 65536) }
   if (!size.width || !size.height) return null
   const isTurned = Math.abs(about.readInt32BE(end - 40)) > Math.abs(about.readInt32BE(end - 44))
-  const time = partCalled(track, 'mdia', 'mdhd')
-  const frames = partCalled(track, 'mdia', 'minf', 'stbl', 'stsz')?.readUInt32BE(8)
+  const time = await startOf('mdia', 'mdhd')
+  const frames = (await startOf('mdia', 'minf', 'stbl', 'stsz'))?.readUInt32BE(8)
   const isLong = time?.[0] === 1
   const [perSecond, length] = !time ? [0, 0] : isLong ? [time.readUInt32BE(20), Number(time.readBigUInt64BE(24))] : [time.readUInt32BE(12), time.readUInt32BE(16)]
   const measured = { ...size, ...(frames && length ? { fps: (frames * perSecond) / length } : {}) }
   return isTurned ? turned(measured) : measured
 }
 
-const SEGMENT = 0x18538067
-const TRACKS = 0x1654ae6b
-const TRACK = 0xae
-const VIDEO = 0xe0
-const [WIDTH, HEIGHT, FRAME_NANOSECONDS] = [0xb0, 0xba, 0x23e383]
+const [SEGMENT, TRACKS, TRACK, VIDEO, WIDTH, HEIGHT, FRAME_NANOSECONDS] = ['18538067', '1654ae6b', 'ae', 'e0', 'b0', 'ba', '23e383'] as const
 
-/** WebM and Matroska: parts with a number that says what they are, and a length, which can hold others. */
-async function sizeOfMatroska(read: Read): Promise<Measured | null> {
-  const next = async (at: number) => partAt(await read(at, 12), at)
-  const segment = await next((await next(0)).end)
-  if (segment.id !== SEGMENT) return null
-  // What the tracks are comes before what is in them.
-  for (let part = await next(segment.begins); ; part = await next(part.end)) {
-    if (part.id === TRACKS) return sizeOfTracks(await read(part.begins, part.end - part.begins))
-  }
-}
-
-function sizeOfTracks(tracks: Buffer): Measured | null {
-  for (const track of inside(tracks, TRACK)) {
-    const [video] = inside(track, VIDEO)
-    if (!video) continue
-    const [width, height, nanoseconds] = [inside(video, WIDTH), inside(video, HEIGHT), inside(track, FRAME_NANOSECONDS)].map(([number]) => numberIn(number))
+/** What the tracks are comes before what is in them. */
+async function sizeOfMatroska(read: Read, end: number): Promise<Measured | null> {
+  const tracks = await findPart(partsOfMatroska, read, { begins: 0, end }, SEGMENT, TRACKS)
+  if (tracks) for await (const track of partsOfMatroska(read, tracks.begins, tracks.end)) {
+    if (track.name !== TRACK) continue
+    const number = async (...path: string[]) => {
+      const part = await findPart(partsOfMatroska, read, track, ...path)
+      return part ? numberIn(await read(part.begins, Math.min(part.end - part.begins, 8))) : 0
+    }
+    const [width, height, nanoseconds] = [await number(VIDEO, WIDTH), await number(VIDEO, HEIGHT), await number(FRAME_NANOSECONDS)]
     if (width && height) return { width, height, ...(nanoseconds && { fps: 1e9 / nanoseconds }) }
   }
   return null
-}
-
-const numberIn = (content: Buffer | undefined): number => [...(content ?? [])].reduce((sum, byte) => sum * 256 + byte, 0)
-
-/** What the parts of this kind hold. */
-function inside(content: Buffer, id: number): Buffer[] {
-  const found: Buffer[] = []
-  for (let at = 0; at < content.length;) {
-    const part = partAt(content.subarray(at, at + 12), at)
-    if (part.id === id) found.push(content.subarray(part.begins, part.end))
-    at = part.end
-  }
-  return found
-}
-
-/** What begins there, and where its content does and ends. The first bits of both numbers say how many bytes they have. */
-function partAt(head: Buffer, at: number): { id: number; begins: number; end: number } {
-  const bytesOf = (first: number) => Math.clz32(first) - 23
-  const ofId = bytesOf(head.readUInt8(0))
-  const first = head.readUInt8(ofId)
-  const ofLength = bytesOf(first)
-  if (head.length < ofId + ofLength) throw new Error('The file ends here')
-  const length = numberIn(Buffer.from([first & (0xff >> ofLength), ...head.subarray(ofId + 1, ofId + ofLength)]))
-  const begins = at + ofId + ofLength
-  return { id: head.readUIntBE(0, ofId), begins, end: begins + length }
 }

@@ -126,6 +126,27 @@ it('lets a Node generate again after a Result did not arrive, and keeps the ones
   logged.mockRestore()
 })
 
+it('generates only as many of its variants as are asked for, such as those that did not arrive', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.act('change_variants', { id: anna, variants: 3 })
+  expect(await refused(core, 'generate', { id: anna, credits: 8, count: 4 })).toBe('"Anna" makes 3 variants at once. Change that first to generate 4.')
+  expect(await refused(core, 'generate', { id: anna, credits: 3, count: 2 })).toBe('"Anna" takes 4 credits now, not 3. Nothing was sent.')
+  await film.act('generate', { id: anna, credits: 4, count: 2 })
+  await fake.finish('Anna')
+  await fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new', 'Anna: new'])
+  const { runs, jobs } = (await core.snapshot()).rows
+  expect(runs).toMatchObject([{ count: 2, state: 'done' }])
+  expect(creditsUsed(runs, jobs)).toBe(4)
+  expect(fake.sent).toHaveLength(2)
+  // It is still the same Node: nothing is Outdated because of it.
+  const board = await film.board()
+  expect(isOutdated(board, board.nodes[0]!, model(board.nodes[0]!.modelId!))).toBe(false)
+})
+
 it('saves the end of a Job again until it works, so that its Node can generate again', async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   const fake = testGenerator()

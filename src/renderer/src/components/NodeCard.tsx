@@ -1,14 +1,15 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
-import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
+import { fullText, isMadeFrom, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
+import { creditsFor, inCreditsOrFree } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import type { Task } from '../../../shared/resultRuns'
-import { generatingSince, heldUp, unfinished, unfinishedWork, workOnResults } from '../../../shared/runs'
+import { generatingSince, heldUp, newestRun, notMade, unfinished, unfinishedWork, workOnResults } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
 import { generate, waitingFor } from '../actions/generate'
@@ -29,7 +30,7 @@ import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
 import { Unsettled } from './UnclearJobs'
 import { VoiceField } from './VoicePicker'
-import { stageOf } from './WorkOnResult'
+import { FetchAgain, stageOf } from './WorkOnResult'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
@@ -87,6 +88,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   // What is made of its Results does not keep it from generating.
   const works = workOnResults(ofNode, project.jobs, () => true)
   const notDone = unfinishedWork(ofNode, project.jobs, project.results)
+  const newest = newestRun(ofNode, node.id)
   const places: { job: Rows['jobs']; task?: Task }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
@@ -96,6 +98,9 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
   const priced = useMemo(() => pricedOf(project, node, model), [project, node, model])
   const price = usePrice(node.id, priced)
+  // Only while the Node still makes what that Run was for. If nothing came of it, the button for all of them does the same.
+  const missing = newest && isMadeFrom(newest.madeFrom, model, params) ? notMade(newest, project.jobs, project.results) : 0
+  const fewer = missing > 0 && missing < node.variants && price && 'credits' in price && { count: missing, credits: creditsFor(price.credits / node.variants, missing) }
   // Why Generate was refused was about what was there then. A linked text can change without anything happening on this Node.
   const reportedFor = useRef(priced)
   useEffect(() => {
@@ -146,7 +151,13 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       <Unsettled runs={ofNode} />
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}
-      {notDone.map(({ run, says }) => <div key={run.id} className="note">{says}</div>)}
+      {newest && <FetchAgain run={newest} />}
+      {fewer && (
+        <button className="secondary" onClick={() => void generate(node.id, fewer)}>
+          Generate the missing {fewer.count === 1 ? 'one' : fewer.count} · {inCreditsOrFree(fewer.credits)}
+        </button>
+      )}
+      {notDone.map(({ run, says }) => <Fragment key={run.id}><div className="note">{says}</div><FetchAgain run={run} /></Fragment>)}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">

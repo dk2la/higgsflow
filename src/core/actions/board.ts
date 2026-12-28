@@ -24,7 +24,7 @@ export const KIND_NAMES: Record<Kind, string> = { text: 'Text', image: 'Image', 
 export const nameOf = (node: { name: string; kind: Kind }): string => node.name.trim() || KIND_NAMES[node.kind]
 export const countOf = (count: number, thing: string): string => `${count} ${thing}${count === 1 ? '' : 's'}`
 
-const THINGS = { projects: 'Project', nodes: 'Node', links: 'Link', jobs: 'Job', results: 'Result', modelGroups: 'Model group' }
+const THINGS = { projects: 'Project', nodes: 'Node', links: 'Link', runs: 'Run', jobs: 'Job', results: 'Result', modelGroups: 'Model group' }
 
 export async function existing<T extends keyof typeof THINGS>(rows: RowStore, table: T, id: string): Promise<Rows[T]> {
   const row = await rows.get(table, id)

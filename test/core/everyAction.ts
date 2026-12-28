@@ -4,7 +4,7 @@ import type { Core, CoreOptions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
 import { recordedModel } from '../standIn'
 import { emptyFolder, GLB, pictureFile, testGenerator, testPictures, videoFile } from './helper'
-import { generateUnclear } from './unclearNode'
+import { generateGivenUp, generateUnclear } from './unclearNode'
 import { rowsOf, type fullProject } from './undoing'
 
 /** What the tests share that go through every Action. */
@@ -72,6 +72,7 @@ export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs
     await generateUnclear(core, fake, film, anna)
     return { id: (await rowsOf(core)).jobs[0]!.id, higgsfieldId: null }
   },
+  fetch_again: async ({ core, fake, film, anna }) => ({ id: await generateGivenUp(core, fake, film, anna) }),
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   delete_model_group: () => ({ id: 'videos' }),

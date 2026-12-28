@@ -23,7 +23,7 @@ import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } fr
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import type { Fetch } from './download'
-import { fileCalled, Files, folderOf, measureIn, missingIn } from './files'
+import { fileCalled, Files, folderOf, measureSaved, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
 import { KnownFiles } from './knownFiles'
@@ -446,6 +446,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     },
   }
   const beforeRun: Questions = {
+    now,
     price: (order) => untilClosed(prices.now(order)),
     creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), isClosing.then(() => null)]),
   }
@@ -691,12 +692,12 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       const nothing: Offer = { models: [], modelId: null, sizes: [], price: { unknown: '' } }
       try {
         const unavailable = new Set<string>()
+        const saved = task === 'upscale_result' ? await measureSaved(files, staging.read, resultId) : undefined
         const { ways, tries } = await withDescriptions(() => inTurn(() => database.transaction(async (sql) => {
           const rows = new RowStore(sql)
           const ways = await waysFor({
-            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), measure: measureIn(files, sql),
-            notYet: (order) => generator.notYet?.(order) ?? null,
-          }, resultId, task, task === 'upscale_result' ? times : undefined)
+            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), notYet: (order) => generator.notYet?.(order) ?? null,
+          }, async () => saved?.measured ?? null, resultId, task, task === 'upscale_result' ? times : undefined)
           return { ways, tries: await toTry(rows, ways, modelId) }
         })), unavailable)
         const asked = await Promise.all(tries.map(async ({ plan, why }) => (plan ? untilClosed(prices.lately(orderOf(plan))) : { unknown: why })))

@@ -1,11 +1,11 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { jobIs } from '../standIn'
 import { noNetwork, noNetworkElsewhere } from '../standIn/failures'
-import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
 
 /** Makes pictures with the stand-in for Higgsfield's CLI, and quits in between. The steps depend on each other. */
 let app: ElectronApplication
@@ -30,6 +30,12 @@ const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(asy
   const outcome = await core.runTogether({ kind: 'user' }, asked)
   if (!outcome.ok) throw new Error(outcome.reason)
 }, asked)
+/** Shows the whole Board, with no Node selected. */
+async function fit() {
+  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('f')
+  await boardStill(page)
+}
 /** An Image Node with a text, out of the way of the others. */
 async function add(name: string, y: number, variants: number) {
   const id = crypto.randomUUID()
@@ -53,7 +59,13 @@ it('marks placeholders from before, and generates nothing from them', async () =
   // A Project where nothing was generated yet has used nothing, but nowhere does it say that generating is free.
   expect(await page.locator('.topbar').innerText()).not.toMatch(/placeholder|nothing is spent/i)
   await card('Scene 1').getByText('"Anna" is only a placeholder from practice', { exact: false }).waitFor()
-  expect(await card('Anna').getByText('Practice', { exact: true }).count()).toBe(2)
+  const marks = card('Anna').getByText('Practice', { exact: true })
+  expect(await marks.count()).toBe(2)
+  // Its title only appears if it notices the mouse.
+  expect(await marks.first().evaluate((mark) => {
+    const { x, y, width, height } = mark.getBoundingClientRect()
+    return document.elementsFromPoint(x + width / 2, y + height / 2).includes(mark)
+  })).toBe(true)
   expect(await sent()).toBe(0)
   await shot('1-practice')
 })
@@ -101,13 +113,53 @@ it('brings what was sent after quitting, and does not send what had to wait', as
   expect(await jobs()).toHaveLength(3 + 3)
 }, 90_000)
 
+it('generates only what is missing, for the credits of that', async () => {
+  await fit()
+  await shot('7-one-is-missing')
+  await card('Owl').getByRole('button', { name: /^Generate the missing one · 0\.\d+ credits$/ }).click()
+  await expect.poll(() => card('Owl').locator('.result').count()).toBe(4)
+  expect(await card('Owl').getByRole('button', { name: /^Generate the missing/ }).count()).toBe(0)
+  expect(await sent()).toBe(3 + 3 + 1)
+})
+
+it('gives up on a picture whose file is wrong each time, and fetches it again when the user says so', async () => {
+  // The pauses between ten tries take minutes.
+  await app.evaluate(() => {
+    const timers = process.getBuiltinModule('node:timers/promises')
+    const { setTimeout: wait } = timers
+    timers.setTimeout = ((ms: number, ...more: [undefined]) => wait(Math.min(ms, 20), ...more)) as typeof wait
+    process.getBuiltinModule('node:module').syncBuiltinESMExports()
+  })
+  await writeFile(join(cli.files, 'page.png'), '<!doctype html><title>Try later</title>')
+  await writeFile(join(cli.files, 'strange.png'), Buffer.from([1, 2, 3, 4, 250, 251, 252, 253, 254, 255]))
+  await cli.answer('generate get', jobIs('completed', 'https://example.com/page.png'))
+  await add('Elk', 900, 1)
+  await fit()
+  await generateOn(card('Elk')).click()
+  await note('Elk', 'It can be fetched again, which takes no credits.').waitFor({ timeout: 45_000 })
+  expect(await card('Elk').getByRole('button', { name: /^Generate the missing/ }).count()).toBe(0)
+  await shot('8-given-up')
+  await cli.answer('generate get', null)
+  await card('Elk').getByRole('button', { name: 'Fetch it again' }).click()
+  await card('Elk').locator('.result img').waitFor()
+  await expect.poll(() => card('Elk').locator('.note').count()).toBe(0)
+
+  // One in a form the app does not know is paid for too.
+  await cli.answer('generate get', jobIs('completed', 'https://example.com/strange.png'))
+  await generateOn(card('Elk')).click()
+  await card('Elk').getByText('HiggsFlow cannot show this picture').waitFor({ timeout: 45_000 })
+  await shot('9-unknown-form')
+  await cli.answer('generate get', null)
+  expect(await sent()).toBe(3 + 3 + 1 + 2)
+}, 120_000)
+
 it('does not send again what may have been sent, and says so', async () => {
   await cli.answer('generate create', noNetwork)
   await generateOn(card('Fox')).click()
   await note('Fox', 'It is not known whether Higgsfield made 3 of 3 results: No connection to Higgsfield. HiggsFlow does not send it again, because it may have cost credits.').waitFor({ timeout: 20_000 })
-  await shot('7-unclear')
+  await shot('10-unclear')
   const before = await sent()
-  expect(before).toBe(3 + 3 + 3)
+  expect(before).toBe(3 + 3 + 1 + 2 + 3)
   await app.close()
   await cli.answer('generate create', null)
   await launch()

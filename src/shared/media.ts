@@ -30,8 +30,8 @@ export interface Frame {
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
 export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
-/** Whether it is a sound in a form that cannot be played, such as bare samples. It was paid for, so it is kept. */
-export const isUnplayable = ({ kind, file }: Pick<Result, 'kind' | 'file'>): boolean => kind === 'audio' && file !== null && !mediaType(file)
+/** Whether it is a picture, video or sound in a form the app does not know, such as bare samples. It was paid for, so it is kept. */
+export const isUnknown = ({ kind, file }: Pick<Result, 'kind' | 'file'>): boolean => kind !== '3d' && file !== null && !mediaType(file)
 
 /** The one it shows best comes first: with everything it is made of, then with colours, then only its shape. */
 const FORMATS_3D = ['glb', 'gltf', 'obj', 'ply', 'stl'] as const

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Rows } from '../shared/changes'
-import { creditsFor, sumOfCredits, type Price } from '../shared/credits'
+import type { Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import { taskOf } from '../shared/resultRuns'
 import { FewAtOnce } from './fewAtOnce'
@@ -103,13 +103,14 @@ export interface Questions {
   price(order: Order): Promise<Price>
   /** `null` if it is not known. */
   creditsLeft(): Promise<number | null>
+  now(): number
 }
 
 export interface Planned {
   plan: Plan
   price: Price
-  /** The Credits that are left for it, after the Runs planned before it. `null` if that is not known. */
-  left: number | null
+  /** The Credits that are left, and when they were asked for. `null` if that is not known. */
+  left: { credits: number; askedAt: number } | null
 }
 
 /**
@@ -118,7 +119,7 @@ export interface Planned {
  */
 export class PlannedRuns {
   readonly #runs = new Map<string, { plan: Plan; price?: Price }>()
-  #left: number | null = null
+  #left: Planned['left'] = null
   /**
    * Whether the user approved them for an Agent. What the Agent said about their Credits then no longer matters, because the user
    * was shown the real ones.
@@ -139,16 +140,15 @@ export class PlannedRuns {
     let run = this.#runs.get(key)
     if (!run) this.#runs.set(key, (run = { plan: await make() }))
     if (!run.price) throw new PriceNeeded()
-    const all = [...this.#runs.values()]
-    const before = all.slice(0, all.indexOf(run)).map(({ plan, price }) => (price && 'credits' in price ? creditsFor(price.credits, plan.count) : 0))
-    return { plan: run.plan, price: run.price, left: this.#left === null ? null : sumOfCredits([this.#left, ...before.map((credits) => -credits)]) }
+    return { plan: run.plan, price: run.price, left: this.#left }
   }
 
   /** Asks for all prices that are missing, at once, and for the Credits that are left. */
-  async askPrices({ price, creditsLeft }: Questions): Promise<void> {
+  async askPrices({ price, creditsLeft, now }: Questions): Promise<void> {
+    const askedAt = now()
     const [left] = await Promise.all([
       creditsLeft(), ...[...this.#runs.values()].map(async (run) => { run.price ??= await price(orderOf(run.plan)) }),
     ])
-    this.#left = left
+    this.#left = left === null ? null : { credits: left, askedAt }
   }
 }

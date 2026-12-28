@@ -19,6 +19,9 @@ const isOfNode = (run: Run, nodeId: string): boolean => run.nodeId === nodeId &&
 
 const sentFirst = (a: Job, b: Job): number => Number(a.sentAt === null) - Number(b.sentAt === null)
 
+/** The one a Node speaks of. */
+export const newestRun = (runs: Run[], nodeId: string): Run | undefined => runs.findLast((run) => isOfNode(run, nodeId))
+
 /** The Jobs whose Results a Node is still waiting for, those first that were sent first. `null` when it is not generating. */
 export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | null {
   // There are two when the user recognised an unclear Job of an earlier one.
@@ -93,6 +96,11 @@ export function askedInTrash(
 /** What an Agent is told beside it. */
 export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them what Higgsfield has, on the Node, in the large view of the Result it works on, or beside the Trash if these are gone. Its result may still come then, so do not generate the same again before they have.'
 
+/** Ends the reason of a Job whose file was given up. Higgsfield made it, so it is paid for and can be fetched again. */
+export const GIVEN_UP = 'You find the result on Higgsfield’s site.'
+export const isGivenUp = ({ state, higgsfieldId, reason }: Pick<Job, 'state' | 'higgsfieldId' | 'reason'>): boolean =>
+  state === 'failed' && higgsfieldId !== null && reason !== null && reason.endsWith(GIVEN_UP)
+
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
 function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): string {
   return sentAt === null ? `${which} ${isOne ? 'was' : 'were'} not sent${because(reason)}` : `${which} did not arrive${because(reason)}`
@@ -103,7 +111,7 @@ function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): str
  * to say. What is unclear is not in it: see `unsettled`.
  */
 export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runId'>[], nodeId: string): string | null {
-  const run = runs.findLast((each) => isOfNode(each, nodeId))
+  const run = newestRun(runs, nodeId)
   return run ? missingOf(run, jobs, results, 'You can generate again.') : null
 }
 
@@ -124,14 +132,25 @@ export function unfinishedWork(runs: Run[], jobs: Job[], results: Pick<Result, '
 /** What is said first, so that nobody takes it for something about the Node. */
 const aboutResult = ({ resultId, modelId, name }: Run): string[] => (resultId === null ? [] : [`${doing(taskOf(modelId), name)}:`])
 
+/** The Jobs of a Run that brought no Result and will bring none, without those that only the user can settle. */
+const lostOf = (run: Run, jobs: Job[]): Job[] =>
+  // Nobody goes on with those of an imported Run, whatever they are.
+  jobs.filter((job) => job.runId === run.id && job.state !== 'arrived' && !isUnsettled(run, job) && (run.state !== 'running' || !goesOn(job)))
+
+/** How many Results of a Run that is over would have to be generated again. */
+export function notMade(run: Run, jobs: Job[], results: Pick<Result, 'runId'>[]): number {
+  if (run.state === 'running' || run.state === 'done') return 0
+  // A Run from before there were Jobs has none.
+  return jobs.some(({ runId }) => runId === run.id) ? lostOf(run, jobs).filter((job) => !isGivenUp(job)).length : missingResults(run, results)
+}
+
 /** What to say about Results of a Run that did not arrive, or `null`. `ifOver` is said last if none are to come. */
 function missingOf(run: Run, jobs: Job[], results: Pick<Result, 'runId'>[], ifOver: string): string | null {
   if (run.state === 'done') return null
   const isOver = run.state !== 'running'
-  const again = isOver ? [ifOver] : []
   const ofRun = jobs.filter((job) => job.runId === run.id)
-  // Nobody goes on with those of an imported Run, whatever they are.
-  const lost = ofRun.filter((job) => job.state !== 'arrived' && !isUnsettled(run, job) && (isOver || !goesOn(job)))
+  const lost = lostOf(run, ofRun)
+  const again = !isOver ? [] : lost.length && lost.every(isGivenUp) ? ['It can be fetched again, which takes no credits.'] : [ifOver]
   if (lost.length) {
     return [...aboutAlike(lost, (one, count) => whatBecame(one, run.count === 1 ? 'The result' : `${count} of ${run.count} results`, count === 1)), ...again].join(' ')
   }

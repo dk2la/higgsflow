@@ -23,7 +23,8 @@ it.each(listActions())('asks before an Agent does $name if that spends Credits o
   const after = await rowsOf(core)
   if (name === 'export_project') expect(after).toEqual(before)
   else expect(after).not.toEqual(before)
-  const [spends, deletes] = [after.runs.some(({ state }) => state === 'running'), after.projects.length < before.projects.length]
+  const isNew = ({ id }: { id: string }) => !before.runs.some((run) => run.id === id)
+  const [spends, deletes] = [after.runs.some((run) => run.state === 'running' && isNew(run)), after.projects.length < before.projects.length]
   expect(needsApproval, `Give "${name}" the \`needsApproval\` that fits: Agents may not do such a thing by themselves`)
     .toBe(spends ? 'credits' : deletes ? 'deletion' : undefined)
   expect(approval !== undefined, `An Agent did "${name}" without asking the user, or asked for nothing`).toBe(!userOnly && (spends || deletes))

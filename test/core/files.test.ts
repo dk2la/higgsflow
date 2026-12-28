@@ -2,8 +2,9 @@ import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { Files } from '../../src/core/files'
 import {
-  accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, soundFile, testGenerator, USER, videoFile,
+  accepted, AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, soundFile, testGenerator, USER, videoFile,
 } from './helper'
 
 /** A core with its own empty HiggsFlow folder. */
@@ -208,6 +209,55 @@ it('gives no file that lies outside the Project\'s folder, and none that no Resu
   for (const asked of ['notes.txt', 'Film/notes.txt', '../Film/Anna.png', join(files, 'Film', 'notes.txt'), '', film.id]) {
     expect(await core.fileOf(asked)).toBeNull()
   }
+})
+
+it('asks for room on the disk before it copies a file, and copies nothing once it is stopped', async () => {
+  const files = join(await emptyFolder(), 'HiggsFlow')
+  let free = 1e12
+  const core = await openTestCore(undefined, { filesFolder: files, freeSpace: async (path) => (path === files ? free : 1e12) })
+  const film = await newProject(core)
+  const nodeId = await film.add('3d', 'Robot')
+  // Several files that belong together, which are counted together.
+  const folder = await emptyFolder()
+  await writeFile(join(folder, 'robot.obj'), 'mtllib robot.mtl\nv 0 0 0\n')
+  await writeFile(join(folder, 'robot.mtl'), Buffer.alloc(3_000_000, '#'))
+  const path = join(folder, 'robot.obj')
+  free = 65 * 1024 * 1024
+  expect(await refused(core, 'add_file', { nodeId, path })).toBe('There is not enough space on the disk. Free 2 MB and try again.')
+  expect(await refused(core, 'add_file', { nodeId: await film.add('video', 'Clip'), path: await largeVideo() })).toMatch(/^There is not enough space on the disk\./)
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+  free = 1e12
+  await film.act('add_file', { nodeId, path })
+
+  const stopped = new Files(files, { fetch, freeSpaceAt: async () => 1e12 }).stageFile(await pictureFile('large.png'), AbortSignal.abort())
+  await expect(stopped).rejects.toThrow()
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+})
+
+/** All of it is there, but nobody can play it. */
+async function largeVideo(): Promise<string> {
+  const part = (name: string, bytes: number) => { const all = Buffer.alloc(8 + bytes); all.writeUInt32BE(all.length); all.write(name, 4); return all }
+  return pictureFile('large.mp4', Buffer.concat([Buffer.from([0, 0, 0, 12]), Buffer.from('ftypisom'), part('moov', 10), part('mdat', 2_000_000)]))
+}
+
+it('refuses a video that was cut short, whoever adds it', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const nodeId = await film.add('video', 'Clip')
+  const whole = await readFile(await videoFile('clip.mp4'))
+  const streamed = await readFile(await videoFile('streamed.webm', 'streamed.webm'))
+  const beginning = await readFile(await videoFile('later.mp4', 'beginsLater.mp4'))
+  for (const [name, content] of [['half.mp4', whole.subarray(0, whole.length / 2)], ['later.mp4', beginning.subarray(0, beginning.length - 1)]] as const) {
+    const path = await pictureFile(name, content)
+    for (const actor of [USER, AGENT]) {
+      expect(await core.run(actor, 'add_file', { nodeId, path }), name).toMatchObject({ ok: false, reason: `"${name}" is damaged: its end is missing.` })
+    }
+  }
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+  // One that never said how long it is, and one with a remark of some program behind it.
+  await film.act('add_file', { nodeId, path: await pictureFile('streamed.webm', streamed) })
+  await film.act('add_file', { nodeId, path: await pictureFile('song.mp4', Buffer.concat([whole, Buffer.from('TAGA song of the rain')])) })
+  expect(await fileNames(core)).toEqual(['Clip.webm', 'Clip.mp4'])
 })
 
 it('leaves no file and no folder behind when a picture is refused', async () => {

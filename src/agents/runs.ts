@@ -3,7 +3,7 @@ import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
 import { creditsFor } from '../shared/credits'
 import { taskOf, TASKS, TIMES } from '../shared/resultRuns'
-import { goesOn, heldUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
+import { goesOn, heldUp, isGivenUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
 import { budgetOf, findProject } from './projects'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
@@ -112,6 +112,7 @@ function describe(look: Look) {
         ...(!run.practice && { credits: tookNothing(job) ? 0 : run.credits }),
       }
     }),
+    ...(notArrived.some(isGivenUp) && { canBeFetched: 'What was given up is paid for. fetch_again tries to bring it, without generating it again.' }),
     ...(waitsForUser && { waitsForUser: ONLY_USER_SETTLES }),
     ...(run.practice ? { practice: true } : over && { creditsUsed: creditsFor(run.credits, jobs.filter((job) => !tookNothing(job)).length) }),
     ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),

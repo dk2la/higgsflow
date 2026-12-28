@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { measure } from '../../src/core/mediaSize'
+import { isWholeVideo } from '../../src/core/wholeVideo'
 import { emptyFolder } from './helper'
 
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
@@ -43,6 +44,31 @@ it('says how large a video is, and how many pictures it has in a second', async 
   const matrix = turned.indexOf('tkhd') + 4 + 84 - 44
   for (const [index, value] of [0, 0x10000, 0, -0x10000, 0].entries()) turned.writeInt32BE(value, matrix + index * 4)
   expect(await measure(await file(turned))).toEqual({ width: 90, height: 160, fps: 25 })
+})
+
+it('gives up on a file that is made of nothing but tiny parts, and does not read a long list to its end', async () => {
+  const mp4 = (name: string, content: Uint8Array) => { const head = Buffer.alloc(8); head.writeUInt32BE(8 + content.length); head.write(name, 4); return Buffer.concat([head, content]) }
+  const tiny = Buffer.alloc(4_000_000, hex('00000008 66726565'))
+  const hostile = {
+    mp4: Buffer.concat([mp4('ftyp', text('isom')), tiny]),
+    'mp4 within its list': Buffer.concat([mp4('ftyp', text('isom')), mp4('moov', tiny)]),
+    'mp4 in every track': Buffer.concat([mp4('ftyp', text('isom')), mp4('moov', Buffer.concat(Array(400).fill(mp4('trak', tiny.subarray(0, 8000)))))]),
+    webm: Buffer.concat([hex('1a45dfa3 8b 4282 84 7765626d 000000 18538067 01ffffffffffffff'), Buffer.alloc(4_000_000, hex('ec80'))]),
+    jpg: Buffer.concat([hex('ffd8'), Buffer.alloc(4_000_000, 0xff)]),
+  }
+  for (const [name, content] of Object.entries(hostile)) {
+    const path = await file(content)
+    const reads = vi.spyOn(Buffer, 'alloc')
+    expect(await measure(path), name).toBeNull()
+    // Every time something is read, room is made for it.
+    expect(reads.mock.calls.length, name).toBeLessThan(25_000)
+    expect(reads.mock.calls.reduce((sum, [bytes]) => sum + bytes, 0), name).toBeLessThan(2_000_000)
+    reads.mockRestore()
+  }
+  // Whether it is whole cannot be told in time. Then the window says what is wrong with it.
+  const long = Buffer.concat([mp4('ftyp', text('isom')), mp4('moov', text('list')), mp4('mdat', text('frames')), tiny])
+  expect(await isWholeVideo(await file(long), 'mp4')).toBe(true)
+  expect(await isWholeVideo(await file(hostile.mp4), 'mp4')).toBe(false)
 })
 
 it('says nothing about a file that does not say it, that is cut short or that is gone', async () => {
