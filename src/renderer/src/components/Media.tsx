@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
-import { checkFiles, showInFinder, useIsMissing } from '../files'
+import { checkFiles, showInFinder, useMissingFiles } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
@@ -57,12 +57,13 @@ const Picture = ({ result }: { result: Result }) => (
   <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onError={() => void checkFiles()} />
 )
 
+const sayMissing = ({ length }: string[]) => (length === 1 ? 'File is missing' : `${length} files are missing`)
+
 /** What a Result looks like. `playing` opens one that can be played, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
   const preview = usePreview(result)
-  if (useIsMissing(result.id)) {
-    return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
-  }
+  const missing = useMissingFiles(result.id)
+  if (missing) return <span className="missing" title={`Not in the folder of the project: ${missing.join(', ')}`}><FileX />{sayMissing(missing)}</span>
   if (preview === 'unreadable') return <Unplayable result={result} large={playing} />
   if (isVideo(result)) return <Video result={result} playing={playing} />
   if (isSound(result)) return <Sound result={result} playing={playing} />
@@ -72,7 +73,8 @@ export function Media({ result, playing = false }: { result: Result; playing?: b
 /** The same, small. */
 export function Thumb({ result }: { result: Result }) {
   const preview = usePreview(result)
-  if (useIsMissing(result.id)) return <span className="missing" role="img" aria-label="File is missing"><FileX /></span>
+  const missing = useMissingFiles(result.id)
+  if (missing) return <span className="missing" role="img" aria-label={sayMissing(missing)}><FileX /></span>
   if (typeof preview === 'object') {
     return preview.sound
       ? <Shape peaks={preview.sound.peaks} size="small" name={result.name} />

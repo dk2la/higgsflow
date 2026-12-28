@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
-import type { Change, Outcome, Snapshot } from '../shared/changes'
+import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
 import type { ChatMessage } from '../shared/chat'
 import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
@@ -42,8 +42,8 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
-  /** The ids of the Results of a Project whose files are not there. */
-  missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
+  /** The Results of a Project whose files are not there, or not all of them. */
+  missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** What `keepPreview` was given for the file a Result has now. `null` if there is none, or no file. */
