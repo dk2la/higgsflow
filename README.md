@@ -48,7 +48,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
   project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can. What it does appears at once,
+  and you can undo it. It cannot generate or delete a project.
 
 | Keys | |
 |---|---|

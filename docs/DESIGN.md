@@ -63,8 +63,11 @@ inside the app.
 ## Agents
 
 - HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
-  Action is open to Agents. A test fails when one is missing. See
+  Action is a tool for Agents, except those marked as for the user only because they decide what Agents may do. A test fails
+  when another one is missing or badly described. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
+- An Agent is refused with the sentence the user would see. It can send several Actions as one, and is then told which of them
+  was refused. The answer to a change names its step, for undo (see [Undo](#undo)).
 - The user connects an Agent on the "Connect an agent" screen: they name it and copy what is shown into Claude Code, Codex or
   another MCP client. Only the user can connect and remove Agents, so that is no Action.
 - Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
@@ -82,7 +85,8 @@ inside the app.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
 - **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
   price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
-  approve its own request or change its Budget. Deleting a Project always waits for the user.
+  approve its own request or change its Budget. Deleting a Project always waits for the user. Until the app can ask the user,
+  an Agent is refused both.
 - Later the app gets a chat that runs the user's installed Claude Code or Codex over the same MCP server.
 
 ## Results
@@ -242,6 +246,9 @@ inside the app.
   it. An undo or redo that would overwrite a later change or break the Board's rules is refused and changes nothing. That can
   only happen when the later change is one that undo passes over. The refused step is passed over from then on, so that the
   next `⌘Z` goes on with the one before it.
+- An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
+  goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
+  one it is.
 
 ## Look
 

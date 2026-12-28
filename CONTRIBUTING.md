@@ -87,9 +87,10 @@ data folder it kept.
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
-- `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. A tool is an entry of the list in `tools.ts`; its
-  answer stays below `MOST_BYTES`, and whatever may be longer comes in parts. Texts and names on the Board go to Agents only as
-  JSON, never between sentences of the app.
+- `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. Each Action is a tool without being added
+  anywhere; the tools that read are listed in `tools.ts`. An answer stays below `MOST_BYTES`, and whatever may be longer comes in
+  parts. Texts and names on the Board go to Agents only as JSON, never between sentences of the app. Only a refusal, which is the
+  sentence the user would see, may quote a name.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -100,6 +101,9 @@ data folder it kept.
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+- An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
+  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
+  by itself, and one that only the user may do says `userOnly`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
