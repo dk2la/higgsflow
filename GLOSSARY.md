@@ -46,33 +46,50 @@ One thing that can be done in the app, such as adding a Node, keeping a Result o
 _Avoid_: command, tool, operation
 
 **Agent**:
-An AI program the user connects to HiggsFlow, such as Claude Code or Codex.
+An AI program the user connects to HiggsFlow or talks to in its Chat, such as Claude Code or Codex.
 _Avoid_: bot, assistant, AI
+
+**Chat**:
+The panel beside the Board in which the user talks to an Agent whose program HiggsFlow starts for them.
+_Avoid_: terminal, prompt, console
+
+**Conversation**:
+What the user and an Agent say to each other in the Chat, from a first message on. A Project can have several.
+_Avoid_: session (an Agent's program uses it for its own record), thread, chat history
 
 **Activity**:
 The list of Actions done in a Project and who did them: the user or a named Agent.
 _Avoid_: log, history
 
 **Approval**:
-The user's answer to an Agent that wants to spend Credits or delete a Project.
+What an Agent needs from the user before it spends Credits or deletes a Project. It waits until the user approves or declines.
 _Avoid_: permission, confirmation
 
 **Budget**:
-Credits an Agent may spend in one Project without asking for Approval.
+Credits that Agents may spend in one Project without asking for Approval. All Agents share it, and only the user sets it.
 _Avoid_: limit, quota
 
 ### Results
 
 **Run**:
-One press of Generate on a Node, asking for one or more Results.
+One press of Generate on a Node, asking for one or more Results, or one time a Result is upscaled or loses its background.
 _Avoid_: request, generation
 
 **Job**:
 Higgsfield's record of one generation it was asked for; a Run creates one Job per Result.
 _Avoid_: request, task
 
+**Unclear**:
+Said of a Job of which nobody knows whether Higgsfield took it. Only the user can settle what became of it.
+_Avoid_: lost, unknown, pending
+
+**Practice**:
+Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent. Only older versions made them, and the
+example has some.
+_Avoid_: demo, trial
+
 **Result**:
-One image, video, sound or 3D file on a Node, generated or added by the user.
+One image, video, sound or 3D model on a Node, generated or added by the user. It is one file, or several that belong together.
 _Avoid_: output, generation
 
 **Asset**:
@@ -89,10 +106,25 @@ _Avoid_: archive, deleted
 One generator offered by Higgsfield, such as Kling v3.0, with its own settings and rules.
 _Avoid_: endpoint, job type
 
+**Voice**:
+Who speaks a text: one built into Higgsfield, or one the user cloned there. It is chosen on a Node by its name and belongs to
+no Project.
+_Avoid_: speaker, narrator, sound
+
 **Model group**:
 A named list of favourite Models made by the user and shared by all Projects.
 _Avoid_: category, folder, preset
 
 **Credits**:
 The unit in which a Higgsfield subscription pays for a Run.
-_Avoid_: price, cost, tokens
+_Avoid_: tokens
+
+**Price**:
+The Credits one Run takes, as Higgsfield says before it is started. What it did take is only said in Credits.
+_Avoid_: cost, estimate
+
+### The app
+
+**Error notes**:
+The file in which the app writes down what went wrong, for the user to send to somebody.
+_Avoid_: log, crash report

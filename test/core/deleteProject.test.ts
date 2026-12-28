@@ -6,7 +6,7 @@ import { restoreBackup } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
 import { damage, HOUR, problemOf } from './backupHelper'
 import { importedFrom, macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, testGenerator, USER } from './helper'
+import { accepted, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, testGenerator, USER } from './helper'
 import { prototypeExample, prototypeState, stored } from './prototypeData'
 
 it('moves the folder to the Trash with an export inside, which brings the Project back', async () => {
@@ -74,11 +74,11 @@ it('records who deleted what, tells listeners once, and is refused together with
   expect(together).toMatchObject({ ok: false, reason: '"delete_project" cannot be sent together with other Actions.' })
   const heard = vi.fn()
   core.onChange(heard)
-  await accepted(core, 'delete_project', { id: film.id }, AGENT)
-  expect(heard.mock.calls).toMatchObject([[{ actor: AGENT, written: [{ table: 'nodes', id: node, row: null }, { table: 'projects', id: film.id, row: null }] }]])
+  await accepted(core, 'delete_project', { id: film.id }, USER)
+  expect(heard.mock.calls).toMatchObject([[{ actor: USER, written: [{ table: 'nodes', id: node, row: null }, { table: 'projects', id: film.id, row: null }] }]])
   // What was done in it before stays in the Activity, but nothing of it can be undone.
   expect(await core.activity()).toMatchObject([
-    { projectId: film.id, actor: AGENT, actions: ['delete_project'], summary: 'delete Film', undoable: false },
+    { projectId: film.id, actor: USER, actions: ['delete_project'], summary: 'delete Film', undoable: false },
     { projectId: film.id, actions: ['add_node'] }, { projectId: film.id, actions: ['create_project'] },
   ])
   expect(await core.undo(USER, film.id)).toEqual({ ok: false, reason: 'This Project no longer exists.' })
@@ -140,24 +140,24 @@ it('deletes nothing that is not in the export, also when it was changed meanwhil
   const film = await newProject(core, 'Film')
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.act('change_variants', { id: anna, variants: 2 })
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   during = async (time) => {
     if (time === 1) await film.act('write_text', { id: anna, text: 'blue coat' })
     if (time !== 2) return
-    fake.finish('Anna', 'late')
+    await fake.finish('Anna', 'late')
     await expect.poll(async () => (await film.board()).results.length).toBe(1)
   }
   await film.act('delete_project', { id: film.id })
   // Its other Result comes too late, and brings nothing back.
-  fake.finish('Anna', 'too late')
-  await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
+  await fake.finish('Anna', 'too late')
+  await expect.poll(() => readdir(join(files, '.unfinished'))).toEqual([])
   expect(await visible(files)).toEqual(['Example rainy city'])
   expect(await visible(join(trash, 'Film'))).toEqual(['Anna.png', 'Film.higgsflow'])
-  const { nodes, results, runs } = await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))
+  const { nodes, results, runs, jobs } = await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))
   expect(nodes).toMatchObject([{ text: 'blue coat' }])
   expect(results).toHaveLength(1)
   expect(runs).toMatchObject([{ state: 'interrupted', count: 2 }])
-  expect(creditsUsed(runs, results)).toBe(4)
+  expect(creditsUsed(runs, jobs)).toBe(4)
 })
 
 it('gives up on a Project that does not stop changing', async () => {
@@ -214,7 +214,7 @@ it('gives the folder name of a deleted Project to no other, so that a restored b
   const core = await openAgain({ now: () => NOON + 2 * HOUR })
   expect(await projectNames(core)).toEqual(['Example: rainy city', 'Film'])
   expect(await core.fileOf(old)).toBeNull()
-  expect(await core.missingFiles(film.id)).toEqual([old])
+  expect(await core.missingFiles(film.id)).toMatchObject([{ resultId: old }])
   expect(await readdir(join(files, 'Film 2'))).toEqual(['Anna.png'])
   // Deleting it again works too. The stand-in for the Trash does not take two of the same name.
   await rm(join(trash, 'Film'), { recursive: true })
@@ -232,7 +232,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   const film = await newProject(core, 'Film')
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.picture(anna, 'portrait.png')
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   const real = PGlite.prototype.transaction
   const failing = vi.spyOn(PGlite.prototype, 'transaction').mockImplementation(function (this: PGlite, work) {
     return real.call(this, async (sql) => {
@@ -247,11 +247,14 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   failing.mockRestore()
 
   expect(await refused(core, 'write_text', { id: anna, text: 'blue coat' })).toBe(REASON)
-  expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
+  expect(await refused(core, 'add_file', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
   expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
   expect(await core.undo(USER, film.id)).toMatchObject({ ok: false, reason: REASON })
-  fake.finish('Anna', 'late')
-  await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
+  expect(await core.conversations.keep({ id: 'talk', projectId: film.id, program: 'claude', session: null }, {
+    id: 'm1', text: 'A fox', nodes: [], sentAt: NOON, answer: [], state: 'working', problem: null, until: null, notes: [], startsAnew: false,
+  })).toBe(REASON)
+  await fake.finish('Anna', 'late')
+  await expect.poll(() => readdir(join(files, '.unfinished'))).toEqual([])
   expect(await film.results()).toEqual(['portrait.png: kept'])
   expect(await visible(files)).toEqual(['Example rainy city'])
   // Others go on.

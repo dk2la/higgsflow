@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
+import { projectName } from '../shared/names'
 import type { Staging } from './actions/action'
 import { existing } from './actions/board'
 import type { Files } from './files'
@@ -27,8 +29,6 @@ export interface Deletion {
 /** Said until the next start, for everything that would change such a Project: that would not be in the export. */
 const halfDeletedReason = (name: string) => `The folder of "${name}" is in the Trash, but the Project could not be removed. Start HiggsFlow again to finish deleting it.`
 
-export const projectName = (name: string) => name.trim() || 'Untitled project'
-
 /** Exports the Project into its folder, which is made if need be. `cancel` takes that back. */
 export async function prepareDeletion(
   projectId: string, staging: Staging,
@@ -49,7 +49,7 @@ export async function prepareDeletion(
     const reason = halfDeleted.get(projectId)
     if (reason) return reason
     await write((_, sql) => takeBack(sql, files, { id, projectId, folder, file }))
-      .catch((error: unknown) => console.error('The export of a Project that was not deleted is still in its folder', error))
+      .catch((error: unknown) => noteError('The export of a Project that was not deleted is still in its folder', error))
     return undefined
   }
   try {
@@ -81,7 +81,7 @@ export async function prepareDeletion(
 /** Removes a Project with everything in it. Its files are not touched. */
 export async function removeProject(rows: RowStore, projectId: string): Promise<Entry> {
   const { name } = await existing(rows, 'projects', projectId)
-  for (const table of ['links', 'attachedAssets', 'results', 'runs', 'nodes'] as const) {
+  for (const table of ['links', 'attachedAssets', 'results', 'jobs', 'runs', 'nodes'] as const) {
     for (const { id } of await rows.all(table, { projectId })) await rows.remove(table, id)
   }
   await rows.remove('projects', projectId)

@@ -13,20 +13,115 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    # The branch rules require a check with exactly this name.
-    name: Tests and typecheck
+  parts:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.minutes || 10 }}
+    strategy:
+      # Each part says what it found, whatever becomes of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - part: Typecheck, lint and build
+            run: npm run typecheck && npm run lint && npm run build
+          - part: Tests, 1 of 2
+            run: npm test -- --shard=1/2
+          - part: Tests, 2 of 2
+            run: npm test -- --shard=2/2
+          - part: Crash test
+            run: npm run test:crash
+            # Usually two. This is above what the tests give themselves on a computer that is slow that day.
+            minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run test:crash
-      - run: npm run build
+      - run: ${{ matrix.run }}
+
+  walk-linux:
+    name: Walk on Linux, ${{ matrix.shard }} of 2
+    # The app is for Macs. But these machines are there at once, and nearly all of the app is the same on both.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Otherwise the first test to start the app would fetch it, and those running beside it as well.
+      - run: npx install-electron
+      # Ubuntu forbids what Chromium builds its sandbox with.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The window needs a screen, and there is none.
+      - run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1200x24' npm run test:app -- --shard=${{ matrix.shard }}/2 --reporter=verbose --reporter=github-actions
+        # Less than the job has, so that the screenshots are also kept when it hangs.
+        timeout-minutes: 10
+        env:
+          HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots on Linux ${{ matrix.shard }}
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
+
+  check:
+    # The branch rules require a check with exactly this name. It stands for all parts.
+    name: Tests and typecheck
+    needs: [parts, walk-linux]
+    # Also when a part failed or was cancelled: this job would be skipped then, and GitHub takes a skipped check for a passed one.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Each is only `success` if every part of it was.
+      - run: test '${{ needs.parts.result }} ${{ needs.walk-linux.result }}' = 'success success'
+
+  walk:
+    name: ${{ matrix.name }}
+    # Macs are scarce at GitHub. A pull request is already tried together with what is in its base.
+    if: github.event_name == 'pull_request'
+    # With Apple silicon, like the Macs the app is for.
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Walk through the app
+            run: test:app
+            screenshots: screenshots
+          # As users get it, but not signed with a certificate. Some failures appear only there.
+          - name: Walk through the packed app
+            run: test:packed
+            screenshots: screenshots-packed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Otherwise the first test to start the app would fetch it, and those running beside it as well. Packing takes it from there too.
+      - run: npx install-electron
+      # Names each step with its time, and shows what failed in the pull request.
+      - run: npm run ${{ matrix.run }} -- --reporter=verbose --reporter=github-actions
+        # Packing and walking take eight to eleven minutes. Less than the job has, so that the screenshots are also kept when it hangs.
+        timeout-minutes: 20
+        env:
+          HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ matrix.screenshots }}
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7

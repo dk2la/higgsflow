@@ -1,40 +1,51 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { extname } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
-import { protocol } from 'electron'
+import { net, protocol } from 'electron'
 import type { Core } from '../core'
-import { MEDIA_SCHEME, resultInUrl } from '../shared/connection'
-
-const TYPES: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif', '.bmp': 'image/bmp',
-  '.svg': 'image/svg+xml',
-}
+import { jobInUrl, MEDIA_SCHEME, resultInUrl, voiceInUrl } from '../shared/connection'
+import { mediaType } from '../shared/media'
 
 /** Has to be called before the app is ready. */
 export function allowMediaProtocol(): void {
-  // `stream` is what lets a video be played and searched before all of it was read.
-  protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true } }])
+  // `stream` is what lets a video be played and searched before all of it was read, `corsEnabled` what lets the page take
+  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound or 3D model.
+  protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true, supportFetchAPI: true } }])
 }
 
 /**
  * Lets the window show the files of Results, and nothing else on the disk: it names a Result, never a path, and the core
- * says where the file is.
+ * says where the file is. The same goes for the example of a voice and the picture of a found Job, which are on the web.
  */
 export function serveMedia(opening: Promise<Core>): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
-    const id = resultInUrl(request.url)
-    const path = id === null ? null : await opening.then((core) => core.fileOf(id)).catch(() => null)
+    const [voice, job] = [voiceInUrl(request.url), jobInUrl(request.url)]
+    if (voice !== null) return fromWeb(opening.then((core) => core.exampleOf(voice)), 'audio/mpeg')
+    if (job !== null) return fromWeb(opening.then((core) => core.pictureOfJob(job)), 'image/webp')
+    const asked = resultInUrl(request.url)
+    const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
+}
+
+/** Asked for like a file and not by the page, which may not load anything from the web. `type` is what it is if the web does not say. */
+async function fromWeb(finding: Promise<string | null>, type: string): Promise<Response> {
+  const address = await finding.catch(() => null)
+  if (address === null) return new Response(null, { status: 404 })
+  const answer = await net.fetch(address, { credentials: 'omit' }).catch(() => null)
+  if (!answer?.ok) return new Response(null, { status: 502 })
+  const headers = { 'content-type': answer.headers.get('content-type') ?? type, 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' }
+  return new Response(answer.body, { headers })
 }
 
 /** The file, or the part of it that is asked for. */
 async function fileResponse(path: string, range: string | null): Promise<Response> {
   const { size } = await stat(path)
   const headers: Record<string, string> = {
-    'content-type': TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream',
+    'content-type': mediaType(path) ?? 'application/octet-stream',
+    // Only the app's own page can ask.
+    'access-control-allow-origin': '*',
     'x-content-type-options': 'nosniff',
     'accept-ranges': 'bytes',
     // The user may change the file in another program.

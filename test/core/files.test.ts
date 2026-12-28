@@ -2,7 +2,10 @@ import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
-import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import { Files } from '../../src/core/files'
+import {
+  accepted, AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, soundFile, testGenerator, USER, videoFile,
+} from './helper'
 
 /** A core with its own empty HiggsFlow folder. */
 async function openWithFiles(folder?: string, more = {}) {
@@ -20,7 +23,7 @@ it('copies a picture of the user byte for byte, and does not need the original a
   const anna = await film.add('image', 'Anna')
   const bytes = Buffer.concat([PNG, Buffer.from(Array.from({ length: 300_000 }, (_, index) => (index * 7) % 256))])
   const original = await pictureFile('IMG_0042.png', bytes)
-  const { id } = await film.act('add_picture', { nodeId: anna, path: original })
+  const { id } = await film.act('add_file', { nodeId: anna, path: original })
   await rm(original)
   await core.close()
 
@@ -31,15 +34,57 @@ it('copies a picture of the user byte for byte, and does not need the original a
   expect((await readdir(files)).filter((name) => !name.startsWith('.'))).toContain('Film')
 })
 
+it('copies a video of the user byte for byte, and names it by what it is', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const clip = await film.add('video', 'Clip')
+  // The name says something else.
+  for (const [name, original, extension] of [['take.png', 'clip.mp4', 'mp4'], ['take.mp4', 'unplayable.mov', 'mov']] as const) {
+    const path = await videoFile(name, original)
+    const { id } = await film.act('add_file', { nodeId: clip, path })
+    expect((await film.board()).results.at(-1)).toMatchObject({ id, name, nodeId: clip, kind: 'video', status: 'kept', origin: 'file', file: `Clip.${extension}` })
+    expect(await readFile((await core.fileOf(id))!)).toEqual(await readFile(path))
+  }
+  expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Clip.mov', 'Clip.mp4'])
+})
+
+it('copies a sound of the user byte for byte, and names it by what it is', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const voice = await film.add('audio', 'Voice')
+  const real = await readFile(await soundFile('steps.m4a'))
+  const beginning = (...parts: (string | number[])[]) => Buffer.concat([...parts.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : Buffer.from(part))), Buffer.alloc(40)])
+  const sounds: [name: string, content: Buffer, extension: string][] = [
+    ['line.mp3', real, 'm4a'], // the name says something else
+    ['a.mp3', beginning('ID3', [4, 0, 0]), 'mp3'],
+    ['b.mp3', beginning([0xff, 0xfb, 0x50, 0xc4]), 'mp3'],
+    ['c.wav', beginning('RIFF', [0x76, 0x13, 8, 0], 'WAVEfmt '), 'wav'],
+    ['d.aac', beginning([0xff, 0xf1, 0x50, 0x40]), 'aac'],
+    ['e.flac', beginning('fLaC', [0, 0, 0, 0x22]), 'flac'],
+    ['f.opus', beginning('OggS', [0, 2], Array(20).fill(0), [1, 0x13], 'OpusHead'), 'ogg'],
+    ['g.ogg', beginning('OggS', [0, 2], Array(20).fill(0), [1, 0x1e], '\x01vorbis'), 'ogg'],
+    // Recorders of phones do not say in the file that there is only a sound in it.
+    ['h.m4a', beginning([0, 0, 0, 0x1c], 'ftypmp42'), 'm4a'],
+  ]
+  for (const [name, content, extension] of sounds) {
+    const { id } = await film.act('add_file', { nodeId: voice, path: await pictureFile(name, Buffer.from(content)) })
+    const { file, ...result } = (await film.board()).results.at(-1)!
+    expect(result, name).toMatchObject({ id, name, nodeId: voice, kind: 'audio', status: 'kept', origin: 'file' })
+    expect(file, name).toMatch(new RegExp(`^Voice( \\d)?\\.${extension}$`))
+    expect(await readFile((await core.fileOf(id))!)).toEqual(content)
+  }
+  expect(await readdir(join(files, 'Film'))).toHaveLength(sounds.length)
+})
+
 it('writes generated Results as files, each with an extension that says what it is', async () => {
   const fake = testGenerator()
   const { core, files } = await openWithFiles(undefined, { generator: fake.generator })
   const film = await newProject(core)
   const clip = await film.add('video', 'Clip', 'a')
   await film.act('change_variants', { id: clip, variants: 2 })
-  await film.act('generate', { id: clip })
-  fake.finish('Clip', 'one')
-  fake.finish('Clip', 'two')
+  await film.generate(clip)
+  await fake.finish('Clip', 'one')
+  await fake.finish('Clip', 'two')
   await expect.poll(() => fileNames(core)).toEqual(['Clip.png', 'Clip 2.png'])
   const { results } = await film.board()
   const read = await Promise.all(results.map(async ({ id }) => readFile((await core.fileOf(id))!, 'utf8')))
@@ -84,7 +129,7 @@ it('leaves the folder of a renamed Project where it is', async () => {
   await film.act('rename_project', { id: film.id, name: 'Rain' })
   await core.close()
   const again = await open()
-  await accepted(again, 'add_picture', { nodeId: anna, path: await pictureFile('b.png') })
+  await accepted(again, 'add_file', { nodeId: anna, path: await pictureFile('b.png') })
   expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Anna 2.png', 'Anna.png'])
   expect(await readdir(files)).not.toContain('Rain')
   expect(await again.fileOf(first)).toMatch(/Film\/Anna\.png$/)
@@ -124,25 +169,27 @@ it('says which files are missing, on the Result and when a Node needs one, until
 
   const at = (name: string) => join(files, 'Film', name)
   await rename(at('Anna.png'), at('elsewhere.png'))
-  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await core.missingFiles(film.id)).toEqual([{ resultId: portrait, files: ['Anna.png'] }])
   expect(await core.fileOf(portrait)).toBeNull()
-  expect(await core.run(USER, 'generate', { id: scene })).toMatchObject({
+  expect(await core.run(USER, 'generate', { id: scene, credits: ENOUGH })).toMatchObject({
     ok: false, reasons: ['The file "Anna.png" is missing from the folder of this Project. Put it back, or use another Asset.'],
   })
   // A new file does not take the place of the missing one.
   await film.picture(anna, 'other.png')
-  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await core.missingFiles(film.id)).toEqual([{ resultId: portrait, files: ['Anna.png'] }])
   expect(await readdir(join(files, 'Film'))).toContain('Anna 2.png')
 
   await rename(at('elsewhere.png'), at('Anna.png'))
   expect(await core.missingFiles(film.id)).toEqual([])
-  await film.act('generate', { id: scene })
+  await film.generate(scene)
+  // Until it is sent, it needs them.
+  await expect.poll(() => fake.sent).toHaveLength(1)
   await rm(join(files, 'Film'), { recursive: true })
   expect(await core.missingFiles(film.id)).toHaveLength(3)
   expect(await core.folderOf(film.id)).toBeNull()
   expect(await core.fileOf(pose)).toBeNull()
   // The next file makes the folder again.
-  fake.finish('Scene')
+  await fake.finish('Scene')
   await expect.poll(() => core.folderOf(film.id)).toMatch(/Film$/)
 })
 
@@ -164,14 +211,63 @@ it('gives no file that lies outside the Project\'s folder, and none that no Resu
   }
 })
 
+it('asks for room on the disk before it copies a file, and copies nothing once it is stopped', async () => {
+  const files = join(await emptyFolder(), 'HiggsFlow')
+  let free = 1e12
+  const core = await openTestCore(undefined, { filesFolder: files, freeSpace: async (path) => (path === files ? free : 1e12) })
+  const film = await newProject(core)
+  const nodeId = await film.add('3d', 'Robot')
+  // Several files that belong together, which are counted together.
+  const folder = await emptyFolder()
+  await writeFile(join(folder, 'robot.obj'), 'mtllib robot.mtl\nv 0 0 0\n')
+  await writeFile(join(folder, 'robot.mtl'), Buffer.alloc(3_000_000, '#'))
+  const path = join(folder, 'robot.obj')
+  free = 65 * 1024 * 1024
+  expect(await refused(core, 'add_file', { nodeId, path })).toBe('There is not enough space on the disk. Free 2 MB and try again.')
+  expect(await refused(core, 'add_file', { nodeId: await film.add('video', 'Clip'), path: await largeVideo() })).toMatch(/^There is not enough space on the disk\./)
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+  free = 1e12
+  await film.act('add_file', { nodeId, path })
+
+  const stopped = new Files(files, { fetch, freeSpaceAt: async () => 1e12 }).stageFile(await pictureFile('large.png'), AbortSignal.abort())
+  await expect(stopped).rejects.toThrow()
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+})
+
+/** All of it is there, but nobody can play it. */
+async function largeVideo(): Promise<string> {
+  const part = (name: string, bytes: number) => { const all = Buffer.alloc(8 + bytes); all.writeUInt32BE(all.length); all.write(name, 4); return all }
+  return pictureFile('large.mp4', Buffer.concat([Buffer.from([0, 0, 0, 12]), Buffer.from('ftypisom'), part('moov', 10), part('mdat', 2_000_000)]))
+}
+
+it('refuses a video that was cut short, whoever adds it', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const nodeId = await film.add('video', 'Clip')
+  const whole = await readFile(await videoFile('clip.mp4'))
+  const streamed = await readFile(await videoFile('streamed.webm', 'streamed.webm'))
+  const beginning = await readFile(await videoFile('later.mp4', 'beginsLater.mp4'))
+  for (const [name, content] of [['half.mp4', whole.subarray(0, whole.length / 2)], ['later.mp4', beginning.subarray(0, beginning.length - 1)]] as const) {
+    const path = await pictureFile(name, content)
+    for (const actor of [USER, AGENT]) {
+      expect(await core.run(actor, 'add_file', { nodeId, path }), name).toMatchObject({ ok: false, reason: `"${name}" is damaged: its end is missing.` })
+    }
+  }
+  expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
+  // One that never said how long it is, and one with a remark of some program behind it.
+  await film.act('add_file', { nodeId, path: await pictureFile('streamed.webm', streamed) })
+  await film.act('add_file', { nodeId, path: await pictureFile('song.mp4', Buffer.concat([whole, Buffer.from('TAGA song of the rain')])) })
+  expect(await fileNames(core)).toEqual(['Clip.webm', 'Clip.mp4'])
+})
+
 it('leaves no file and no folder behind when a picture is refused', async () => {
   const { core, files } = await openWithFiles()
   const film = await newProject(core)
   const scene = await film.add('video', 'Scene')
   const path = await pictureFile('a.png')
-  expect(await refused(core, 'add_picture', { nodeId: scene, path })).toMatch(/cannot hold a picture/)
+  expect(await refused(core, 'add_file', { nodeId: scene, path })).toMatch(/cannot hold a picture/)
   const outcome = await core.runTogether(USER, [
-    { action: 'add_picture', input: { nodeId: scene, path, port: 'start_image' } },
+    { action: 'add_file', input: { nodeId: scene, path, port: 'start_image' } },
     { action: 'keep_result', input: { id: 'gone' } },
   ])
   expect(outcome.ok).toBe(false)
@@ -186,7 +282,7 @@ it('says so when a file cannot be written, and changes nothing', async () => {
   const anna = await film.add('image', 'Anna')
   await chmod(files, 0o500)
   try {
-    expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('a.png') })).toBe(
+    expect(await refused(core, 'add_file', { nodeId: anna, path: await pictureFile('a.png') })).toBe(
       'The file could not be saved in the HiggsFlow folder. Check that the folder can be written to, and try again.',
     )
   } finally {

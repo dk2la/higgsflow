@@ -1,6 +1,9 @@
 import { useReactFlow } from '@xyflow/react'
-import { Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { KIND_NAMES, projectName } from '../../../shared/names'
+import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramPlace } from '../../../shared/programs'
+import { unsettled } from '../../../shared/runs'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
@@ -8,27 +11,25 @@ import { deleteProject } from '../actions/deleteProject'
 import { changeGroup } from '../actions/modelGroups'
 import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
+import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
-import { KIND_LABEL, KindIcon } from './kinds'
+import { BudgetDialog } from './Budget'
+import { ConnectAgent } from './ConnectAgent'
+import { FirstStart, HiggsfieldNow } from './Higgsfield'
+import { KindIcon } from './kinds'
+import { close, Modal } from './Modal'
+import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
-import { useDismiss } from './useDismiss'
-
-const close = () => useView.setState({ dialog: null })
+import { UnclearJobs } from './UnclearJobs'
+import { UndoMessageDialog } from './UndoMessage'
+import { UndoPart } from './UndoPart'
+import { WorkOnResult } from './WorkOnResult'
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
 )
 
-function Modal({ label, children }: { label: string; children: ReactNode }) {
-  const root = useDismiss<HTMLDivElement>(true, close)
-  return (
-    <div className="viewer top">
-      <div className="dialog floating" role="dialog" aria-modal="true" aria-label={label} ref={root}>{children}</div>
-    </div>
-  )
-}
-
-const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
+const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Large view', 'Go to']
 
 function CommandMenu() {
   const flow = useReactFlow()
@@ -62,7 +63,7 @@ function CommandMenu() {
         id: each.id,
         text: `${each.name} project`,
         pick: pick(() => openProject(each.id)),
-        content: <span className="grow">{each.name || 'Untitled project'}</span>,
+        content: <span className="grow">{projectName(each.name)}</span>,
       })),
     },
   ]
@@ -73,8 +74,7 @@ function Shortcuts() {
   const flow = useReactFlow()
   const [all] = useState(() => commands(flow).filter((command) => command.keys))
   return (
-    <Modal label="Keyboard shortcuts">
-      <header>Keyboard shortcuts<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Keyboard shortcuts" title="Keyboard shortcuts">
       <div className="shortcuts">
         {GROUPS.map((group) => (
           <section key={group}>
@@ -90,6 +90,46 @@ function Shortcuts() {
   )
 }
 
+function Higgsfield() {
+  return (
+    <Modal label="Higgsfield" title="Higgsfield">
+      <HiggsfieldNow />
+    </Modal>
+  )
+}
+
+function Place({ place }: { place: ProgramPlace | undefined }) {
+  if (!place) return <small>Looking…</small>
+  if (place.path) return <small>{place.path}{place.chosen && ' · chosen by you'}</small>
+  return place.chosen ? <small className="note">Nothing is at {place.chosen} any more.</small> : <small>Not found</small>
+}
+
+function InstalledPrograms() {
+  const places = usePrograms()
+  /** Why the last choice was not taken. */
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    findPrograms()
+    // The user may just have installed one.
+    window.addEventListener('focus', findPrograms)
+    return () => window.removeEventListener('focus', findPrograms)
+  }, [])
+  return (
+    <Modal label="Installed programs" title="Installed programs">
+      {PROGRAM_IDS.map((id) => (
+        <div key={id} className="program" role="group" aria-label={PROGRAM_NAMES[id]}>
+          <span className="grow">{PROGRAM_NAMES[id]}<Place place={places[id]} /></span>
+          {places[id]?.chosen && <button className="secondary" onClick={() => void forgetProgram(id).then(setProblem)}>Find it for me</button>}
+          <button className="secondary" onClick={() => void chooseProgram(id).then(setProblem)}>Choose…</button>
+        </div>
+      ))}
+      {problem && <p className="hint note" role="alert">{problem}</p>}
+      <p className="hint">HiggsFlow looks in the usual folders, then asks your shell. If a program is missing or the wrong one, choose it yourself.</p>
+      <div className="answer"><button className="secondary" onClick={() => { setProblem(null); void lookAgain() }}>Look again</button></div>
+    </Modal>
+  )
+}
+
 const MEDIA_KINDS = KINDS.filter((kind): kind is MediaKind => kind !== 'text')
 
 function ModelBrowser({ group }: { group: ModelGroup }) {
@@ -101,7 +141,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
       modelIds: modelIds.includes(id) ? modelIds.filter((other) => other !== id) : [...modelIds, id],
     }))
   const sections = MEDIA_KINDS.filter((each) => !kind || each === kind).map((each) => ({
-    title: KIND_LABEL[each],
+    title: KIND_NAMES[each],
     items: models.filter((model) => model.kind === each).map((model) => ({
       id: model.id,
       text: `${model.name} ${model.id}`,
@@ -119,7 +159,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
       <div className="tabs" role="group" aria-label="Kind">
         {[null, ...MEDIA_KINDS].map((each) => (
           <button key={each ?? 'all'} aria-pressed={kind === each} onMouseDown={(event) => event.preventDefault()} onClick={() => setKind(each)}>
-            {each ? KIND_LABEL[each] : 'All'}
+            {each ? KIND_NAMES[each] : 'All'}
             <span className="count">{models.filter((model) => !each || model.kind === each).length}</span>
           </button>
         ))}
@@ -129,19 +169,35 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
+/** What the user should know before a Project is deleted. */
+export function BeforeDeleting({ id }: { id: string }) {
+  const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
+  const unclear = useCopy((copy) => (copy.rows ? unsettled(copy.rows.runs.filter((run) => run.projectId === id), copy.rows.jobs).flatMap(({ jobs }) => jobs).length : 0))
+  return (
+    <>
+      <p className="hint">
+        Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
+        before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
+      </p>
+      {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      {unclear > 0 && (
+        <p className="hint note">
+          It is not known whether Higgsfield made {unclear === 1 ? 'one more result' : `${unclear} more results`} in it, and {unclear === 1 ? 'it' : 'they'} may have cost
+          credits. Once the project is deleted, HiggsFlow cannot look for {unclear === 1 ? 'it' : 'them'} any more.
+        </p>
+      )}
+    </>
+  )
+}
+
 export function DeleteProject({ id }: { id: string }) {
   const project = useProjects().find((each) => each.id === id)
-  const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
   if (!project) return null
-  const name = project.name || 'Untitled project'
+  const name = projectName(project.name)
   return (
     <Modal label="Delete project">
       <header>Delete “{name}”?</header>
-      <p className="hint">
-        Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
-        before you empty the Trash. Undo does not bring it back.
-      </p>
-      {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      <BeforeDeleting id={id} />
       <div className="answer">
         <button className="secondary" autoFocus onClick={close}>Cancel</button>
         <button className="secondary danger" onClick={() => { close(); void deleteProject(id) }}><Trash2 />Delete project</button>
@@ -150,12 +206,28 @@ export function DeleteProject({ id }: { id: string }) {
   )
 }
 
+/** The dialogs that need no Project, so they can also open while there is none. */
+export function AppDialog() {
+  const open = useView((state) => state.dialog?.type)
+  const firstStart = useView((state) => state.firstStart)
+  if (open === 'agents') return <ConnectAgent />
+  if (open === 'higgsfield') return <Higgsfield />
+  if (open === 'programs') return <InstalledPrograms />
+  return !open && firstStart ? <FirstStart /> : null
+}
+
 export function OpenDialog() {
   const dialog = useView((state) => state.dialog)
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
+  if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
+  if (dialog?.type === 'unclear') return <UnclearJobs runId={dialog.runId} />
+  if (dialog?.type === 'work') return <WorkOnResult resultId={dialog.resultId} />
+  if (dialog?.type === 'undo') return <UndoPart entry={dialog.entry} />
+  if (dialog?.type === 'undoMessage') return <UndoMessageDialog message={dialog.message} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
-  return group ? <ModelBrowser group={group} /> : null
+  return group ? <ModelBrowser group={group} /> : <AppDialog />
 }

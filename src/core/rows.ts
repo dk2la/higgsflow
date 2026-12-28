@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { withSteps, type Rows, type Snapshot, type Table } from '../shared/changes'
-import { readSteps } from './activity'
+import { readStartedBy, readSteps } from './activity'
 import { Refusal } from './refusal'
 import { ALL_TABLES, TABLES } from './tables'
 
@@ -11,6 +11,19 @@ export type RowChange = { [T in Table]: { table: T; id: string; before: Rows[T] 
 const columnsOf = (table: Table) => TABLES[table].columns as Record<string, string>
 const selected = (table: Table) =>
   Object.entries(columnsOf(table)).map(([field, column]) => `${column} AS "${field}"`).join(', ')
+
+/**
+ * The fields in which two versions of a row differ. One that did not exist yet when one of them was written, as in an old entry of the
+ * Activity, says nothing.
+ */
+export function differingFields(table: Table, before: object, after: object): string[] {
+  const [old, now] = [before, after] as Record<string, unknown>[]
+  return Object.keys(columnsOf(table)).filter((field) =>
+    old![field] !== undefined && now![field] !== undefined && !isDeepStrictEqual(old![field], now![field]))
+}
+/** The same with what is in them after. */
+export const changedFields = (table: Table, before: object, after: object): Record<string, unknown> =>
+  Object.fromEntries(differingFields(table, before, after).map((field) => [field, (after as Record<string, unknown>)[field]]))
 
 /**
  * Reads and writes rows inside one transaction, and remembers every row it wrote. Actions write only through it:
@@ -85,6 +98,13 @@ export class RowStore {
     this.#remember(table, id, before, null)
   }
 
+  /** Does a change that was worked out before. In a row that stays, only what differs is written: something else may have changed the rest. */
+  async write({ table, id, before, after }: RowChange): Promise<void> {
+    if (!after) await this.remove(table, id)
+    else if (!before) await this.insert(table, after)
+    else await this.update(table, id, changedFields(table, before, after))
+  }
+
   async #existing<T extends Table>(table: T, id: string): Promise<Rows[T]> {
     const row = await this.get(table, id)
     if (!row) throw new Error(`There is no row ${id} in ${table}`)
@@ -110,5 +130,5 @@ export async function readSnapshot(sql: Transaction): Promise<Snapshot> {
   for (const table of ALL_TABLES) read[table] = await rows.all(table)
   let steps = withSteps({}, await readSteps(sql, null))
   for (const { id } of read.projects as Rows['projects'][]) steps = withSteps(steps, await readSteps(sql, id))
-  return { ...state, rows: read as Snapshot['rows'], steps }
+  return { ...state, rows: read as Snapshot['rows'], steps, startedBy: await readStartedBy(sql) }
 }

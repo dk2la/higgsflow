@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { boardOf, type BoardOfRows } from '../../shared/boardOf'
 import type { Rows, Table } from '../../shared/changes'
 import { LONGEST_TEXT, tooLong } from '../../shared/board'
+import { KIND_NAMES } from '../../shared/names'
 import { defaultPort, inputPorts, type Port } from '../../shared/ports'
 import type { Board, Kind, Model } from '../../shared/types'
 import type { KnownModels } from '../models'
@@ -19,12 +20,11 @@ export const resultId = z.string().describe('The id of the Result.')
 export const x = z.number().describe('Where its left edge is on the Board. A Node is about 290 wide.')
 export const y = z.number().describe('Where its top edge is on the Board, growing downwards.')
 
-export const KIND_NAMES: Record<Kind, string> = { text: 'Text', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 /** The name of a Node in a sentence. It may have been left empty. */
 export const nameOf = (node: { name: string; kind: Kind }): string => node.name.trim() || KIND_NAMES[node.kind]
 export const countOf = (count: number, thing: string): string => `${count} ${thing}${count === 1 ? '' : 's'}`
 
-const THINGS = { projects: 'Project', nodes: 'Node', links: 'Link', results: 'Result', modelGroups: 'Model group' }
+const THINGS = { projects: 'Project', nodes: 'Node', links: 'Link', runs: 'Run', jobs: 'Job', results: 'Result', modelGroups: 'Model group' }
 
 export async function existing<T extends keyof typeof THINGS>(rows: RowStore, table: T, id: string): Promise<Rows[T]> {
   const row = await rows.get(table, id)

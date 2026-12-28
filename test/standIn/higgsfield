@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// HiggsFlow's stand-in for Higgsfield's CLI: it plays recorded answers, reaches nobody and spends nothing.
+// The app looks for the line above before it starts for a test (src/main/index.ts).
+import { randomUUID } from 'node:crypto'
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+/** A test links this program into a folder of its own. What the test told it is there, and so is what it was asked. */
+const folder = dirname(process.argv[1])
+const args = process.argv.slice(2)
+// First of all: what was sent counts, whatever becomes of the answer.
+appendFileSync(join(folder, 'calls.jsonl'), `${JSON.stringify(args)}\n`)
+
+/** The words before the first flag, such as `model get z_image`. */
+const words = args[0] === '--version' ? ['version'] : args.slice(0, [...args, '--'].findIndex((arg) => arg.startsWith('--')))
+
+/** The answer for the longest beginning of these words. What the test told comes before what was recorded. */
+function findAnswer() {
+  // The real one takes a value that begins with @ for the name of a file, and sends what is in it.
+  const file = args.map((arg) => arg.replace(/^--[\w-]+=/, '')).find((value) => value.startsWith('@'))
+  if (file) return { exit: 4, stderr: `Error: Failed to read ${file.slice(1)}.\n` }
+  for (const place of [join(folder, 'answers'), join(import.meta.dirname, 'answers')]) {
+    for (let length = words.length; length > 0; length--) {
+      const file = join(place, `${words.slice(0, length).join('-')}.json`)
+      if (existsSync(file)) return pageOf(JSON.parse(readFileSync(file, 'utf8')))
+    }
+  }
+  return { exit: 70, stderr: `Error: The stand-in has no answer for: higgsfield ${args.join(' ')}. CONTRIBUTING.md says how to add one.\n` }
+}
+
+/** The page that was asked for, if the answer has several. */
+function pageOf(answer) {
+  if (!answer.pages) return answer
+  const cursor = args.includes('--cursor') ? args[args.indexOf('--cursor') + 1] : ''
+  return answer.pages[cursor] ?? { exit: 3, stderr: 'Error: invalid cursor\n' }
+}
+
+// The real one waits at times while its standard input is open. This one always does, so that no call can leave it open.
+readFileSync(0)
+let answer = findAnswer()
+// Not longer than a minute, so that no test leaves it behind.
+for (let looked = 0; answer.waits && looked < 1200; looked++) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
+  answer = findAnswer()
+}
+if (answer.after) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.after)
+// `<new id>` is another one in each answer, and `<id>` the one that was asked about.
+const newId = `00000000-0000-4000-8000-${randomUUID().slice(-12)}`
+const written = (text) => text.replaceAll('<new id>', newId).replaceAll('<id>', args[2] ?? '')
+const { json, stdout = json === undefined ? '' : `${written(JSON.stringify(json, null, 2))}\n`, stderr = '', exit = 0, cutOff, hangs, afterwards = {} } = answer
+if (hangs) {
+  // Nor does it end when it is asked to. After a minute it does, so that no test leaves it behind.
+  process.on('SIGTERM', () => {})
+  setTimeout(() => {}, 60_000)
+} else {
+  for (const [command, answer] of Object.entries(afterwards)) {
+    const file = join(folder, 'answers', `${command.replaceAll(' ', '-')}.json`)
+    if (answer) {
+      writeFileSync(`${file}.new`, JSON.stringify(answer))
+      renameSync(`${file}.new`, file)
+    } else rmSync(file, { force: true })
+  }
+  writeFileSync(1, cutOff ? stdout.slice(0, stdout.length / 2) : stdout)
+  if (cutOff) process.kill(process.pid, 'SIGKILL')
+  writeFileSync(2, stderr)
+  process.exitCode = exit
+}

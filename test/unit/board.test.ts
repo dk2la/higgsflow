@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { fingerprint, fullText, isOutdated, linkedAssets, passedDown, problems, runParams } from '../../src/shared/board'
 import { addLink, canLink, defaultPort, inputPorts } from '../../src/shared/ports'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
-import type { Board, BoardNode, Kind, Link, Model, Result } from '../../src/shared/types'
+import type { Board, BoardNode, Kind, Link, Model, Param, Result } from '../../src/shared/types'
 
 const model = (id: string): Model => SAMPLE_MODELS.find((candidate) => candidate.id === id)!
 const node = (id: string, kind: Kind, more: Partial<BoardNode> = {}): BoardNode => ({
-  id, kind, name: id, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0, ...more,
+  id, kind, name: id, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0, ...more,
 })
 const link = (from: string, to: string, port: string): Link => ({ id: `${from}-${to}-${port}`, from, to, port })
 const result = (id: string, nodeId: string, more: Partial<Result> = {}): Result => ({
-  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, seed: 1, prompt: '',
+  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, parts: [], practice: false, seed: 1, prompt: '',
   modelName: null, credits: 0, madeFrom: null, createdAt: 0, ...more,
 })
 const board = (more: Partial<Board>): Board => ({ nodes: [], links: [], results: [], ...more })
@@ -108,6 +108,21 @@ describe('running a node', () => {
     expect(problems(board({ nodes: [fast] }), fast, model('seedance_2_0'))).toEqual(["Mode 'fast' supports only 480p and 720p."])
   })
 
+  it('sends a setting of the Node only where the Model has one, so that nobody can put the place of a file into the rest', () => {
+    const modal: Model = {
+      id: 'modal', name: 'Modal', kind: 'image', rules: [],
+      params: [
+        { name: 'quality', type: 'string', default: 'low', required: false },
+        { name: 'mask', type: 'object|null', default: null, required: false },
+        { name: 'medias', type: 'array', default: null, required: false },
+        { name: 'start_image', type: 'object|null', default: null, required: false },
+      ],
+    }
+    // As it could be in a Project that somebody else exported.
+    const settings = { quality: 'high', mask: '/Users/anna/secret.png', medias: '/Users/anna/secret.png', start_image: '/Users/anna/secret.png' }
+    expect(runParams(board({}), node('a', 'image', { settings }), modal)).toEqual({ quality: 'high', mask: null, medias: null, start_image: null })
+  })
+
   it('picks the mode that fits the links, unless the user set one', () => {
     const modal: Model = {
       id: 'modal', name: 'Modal', kind: 'video',
@@ -124,7 +139,8 @@ describe('running a node', () => {
     const linked = board({ nodes: [anna, scene], links: [link('anna', 'scene', 'image_references')], results: [result('front', 'anna')] })
     expect(runParams(linked, scene, modal).mode).toBe('reference')
     expect(runParams(board({ nodes: [scene] }), scene, modal).mode).toBe('t2v')
-    expect(problems(linked, { ...scene, settings: { mode: 't2v' } }, modal)).toEqual(['t2v takes no references'])
+    expect(problems(linked, { ...scene, settings: { mode: 't2v' } }, modal))
+      .toEqual(['t2v takes no references. Empty "image references" or set "mode" to "reference".'])
   })
 })
 
@@ -146,5 +162,40 @@ describe('outdated', () => {
   it('ignores the name and position', () => {
     const moved = { ...scene, name: 'Scene 1', x: 500 }
     expect(isOutdated(board({ nodes: [style, moved], links, results: [made] }), moved, kling)).toBe(false)
+  })
+
+  it('ignores that Higgsfield lists the settings of the Model in another order, or new ones', () => {
+    const genre: Param = { name: 'genre', type: 'string', default: 'any', required: false }
+    const listedAnew = { ...kling, params: [genre, ...kling.params.toReversed()] }
+    const results = [made]
+    expect(isOutdated({ ...before, results }, scene, listedAnew)).toBe(false)
+    const longer = { ...scene, settings: { duration: 10 } }
+    expect(isOutdated(board({ nodes: [style, longer], links, results }), longer, listedAnew)).toBe(true)
+    const comedy = { ...scene, settings: { genre: 'comedy' } }
+    expect(isOutdated(board({ nodes: [style, comedy], links, results }), comedy, listedAnew)).toBe(true)
+  })
+
+  it('goes by what a Result was upscaled from, however late that was', () => {
+    const later = { ...scene, text: 'She runs in' }
+    const newer = result('run', 'scene', { kind: 'video', madeFrom: fingerprint(board({ nodes: [style, later], links }), later, kling) })
+    const large = { ...result('large', 'scene', { kind: 'video', madeFrom: made.madeFrom }), cameFrom: { resultId: 'clip' } }
+    const cut = { ...result('cut', 'scene', { kind: 'video', madeFrom: made.madeFrom }), cameFrom: { resultId: 'large' } }
+    const outdated = (results: Result[], now = scene) => isOutdated(board({ nodes: [style, now], links, results }), now, kling)
+    // An older variant that is upscaled is not newer than the one that fits what the Node says now.
+    expect(outdated([made, newer, large, cut], later)).toBe(false)
+    expect(outdated([made, newer, large, cut])).toBe(true)
+    // It stands for its original, also when that is in the Trash.
+    expect(outdated([{ ...made, status: 'trashed' }, large])).toBe(false)
+    expect(outdated([{ ...made, status: 'trashed' }, large], later)).toBe(true)
+  })
+
+  it('has nothing to do with a file of the user that was upscaled', () => {
+    const own = result('own', 'scene', { kind: 'video', origin: 'file' })
+    const large = { ...result('large', 'scene', { kind: 'video', madeFrom: null }), cameFrom: { resultId: 'own' } }
+    expect(isOutdated({ ...before, results: [own, large] }, scene, kling)).toBe(false)
+    expect(isOutdated({ ...before, results: [made, own, large] }, scene, kling)).toBe(false)
+    // As a Project file that somebody made by hand could say it.
+    const loop = [{ ...large, id: 'a', cameFrom: { resultId: 'b' } }, { ...large, id: 'b', cameFrom: { resultId: 'a' } }]
+    expect(isOutdated({ ...before, results: loop }, scene, kling)).toBe(true)
   })
 })

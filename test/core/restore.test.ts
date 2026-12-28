@@ -5,8 +5,11 @@ import { expect, it } from 'vitest'
 import { openCore, restoreBackup } from '../../src/core'
 import { modelGroups } from '../../src/core/migrations/1-model-groups'
 import { board } from '../../src/core/migrations/2-board'
+import { creditsUsed, unfinished, unfinishedActions, unsettled } from '../../src/shared/runs'
 import { backupsIn, create, damage, damaged, filesIn, HOUR, problemOf, projects, threeBackups } from './backupHelper'
-import { accepted, emptyFolder, newDataFolder, newProject, NOON, openTestCore, pictureFile } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator } from './helper'
+import { filmWithAnna } from './portrait'
+import { slowUpload } from './uploads'
 
 it('offers the newest backup, restores it when asked, and keeps the damaged data', async () => {
   const folder = await threeBackups()
@@ -116,6 +119,44 @@ it('offers a backup when the write-ahead log was cut short', async () => {
   expect((await problemOf(folder)).backup).toBe(NOON + 2 * HOUR)
 })
 
+it('asks about Jobs that still waited in the backup, because they may have been sent and paid for since', async () => {
+  const folder = await newDataFolder()
+  let at = NOON
+  const film = await filmWithAnna({ folder, now: () => at })
+  const portrait = await film.project.picture(film.anna, 'portrait.png')
+  await expect.poll(() => backupsIn(folder)).toHaveLength(1)
+  const uploads = slowUpload(film.fake)
+  const max = await film.project.add('image', 'Max', 'beard', 'gpt_image_2_5')
+  await film.project.act('put_in_port', { nodeId: max, resultId: portrait, port: 'image_references' })
+  // More than an hour later the first change is both: a Node that generates, and what is made of a Result. Both wait for the upload.
+  at += 2 * HOUR
+  const both = await film.core.runTogether({ kind: 'user' }, [
+    { action: 'generate', input: { id: max, credits: ENOUGH } }, { action: 'remove_background', input: { id: portrait, credits: 1 } },
+  ])
+  expect(both).toMatchObject({ ok: true })
+  await expect.poll(async () => (await backupsIn(folder)).filter((name) => name !== 'unfinished')).toHaveLength(2)
+  await expect.poll(() => uploads.length).toBeGreaterThan(0)
+  for (const end of uploads) end('upload-1')
+  await film.fake.finish('Max')
+  await film.fake.finish('portrait')
+  await expect.poll(async () => (await film.results()).length).toBe(3)
+  await film.core.close()
+
+  await damage(join(folder, 'database'))
+  await restoreBackup(folder, (await problemOf(folder)).backup!)
+  const next = testGenerator()
+  const core = await openTestCore(folder, { generator: next.generator, now: () => at })
+  const { runs, jobs, results } = (await core.snapshot()).rows
+  expect(jobs).toMatchObject(Array(2).fill({ state: 'unclear', sentAt: at, higgsfieldId: null }))
+  expect(creditsUsed(runs, jobs)).toBe(3)
+  expect(unsettled(runs, jobs).map(({ says }) => says)).toEqual(['', 'Removing the background of "portrait": '].map((begins) => `${begins
+    }It is not known whether Higgsfield made the result: It still waited to be sent when the backup was made that you went back to. HiggsFlow does not send it again, because it may have cost credits.`))
+  // Nothing says that it was not sent, or to generate again.
+  expect(unfinished(runs, jobs, results, max)).toBeNull()
+  expect(unfinishedActions(runs, jobs, results)).toEqual([])
+  expect(next.sent).toEqual([])
+})
+
 it('shows the files of the Results in the backup, and never puts a new one in place of a later one', async () => {
   const folder = await newDataFolder()
   const first = await openTestCore(folder)
@@ -125,7 +166,7 @@ it('shows the files of the Results in the backup, and never puts a new one in pl
   await first.close()
   // Its start makes the backup, and what comes after is lost with the damage.
   const second = await openTestCore(folder, { now: () => NOON + HOUR / 2 })
-  const after = await accepted<{ id: string }>(second, 'add_picture', { nodeId: anna, path: await pictureFile('after.png') })
+  const after = await accepted<{ id: string }>(second, 'add_file', { nodeId: anna, path: await pictureFile('after.png') })
   await second.close()
   const films = join(folder, 'files', 'Film')
   const there = await readdir(films)
@@ -138,7 +179,7 @@ it('shows the files of the Results in the backup, and never puts a new one in pl
   expect(await core.missingFiles(film.id)).toEqual([])
   expect(await core.fileOf(after.id)).toBeNull()
   expect(await readdir(films)).toEqual(there)
-  const { id } = await accepted<{ id: string }>(core, 'add_picture', { nodeId: anna, path: await pictureFile('new.png') })
+  const { id } = await accepted<{ id: string }>(core, 'add_file', { nodeId: anna, path: await pictureFile('new.png') })
   expect((await readFile((await core.fileOf(id))!)).toString()).toContain('new.png')
   expect(await readdir(films)).toHaveLength(3)
 })

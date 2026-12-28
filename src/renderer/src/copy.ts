@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { boardOf, type BoardOfRows } from '../../shared/boardOf'
-import type { Rows, Snapshot } from '../../shared/changes'
+import { shownProject, type Rows, type Snapshot } from '../../shared/changes'
 import { describedModel } from '../../shared/models'
 import type { Model, ModelGroup, ModelSummary } from '../../shared/types'
 import { useView } from './view'
@@ -11,13 +11,17 @@ interface Copy {
   rows: Snapshot['rows'] | null
   /** What can be undone and redone. */
   steps: Snapshot['steps']
+  /** Which Agents started the Runs that go on. */
+  startedBy: Snapshot['startedBy']
   /** Why there is no snapshot. */
   failure: string | null
   /** Whether Higgsfield told us its Models since the window opened. */
   models: 'reading' | 'fresh' | 'remembered'
+  /** The same for its voices. */
+  voices: 'reading' | 'fresh' | 'remembered'
 }
 
-export const useCopy = create<Copy>(() => ({ rows: null, steps: {}, failure: null, models: 'reading' }))
+export const useCopy = create<Copy>(() => ({ rows: null, steps: {}, startedBy: {}, failure: null, models: 'reading', voices: 'reading' }))
 
 /** Works something out again only when what it is made from is different. Then components see that nothing changed. */
 function remember<From extends unknown[], Made>(make: (...from: From) => Made): (...from: From) => Made {
@@ -33,23 +37,24 @@ export interface OpenProject extends BoardOfRows {
   id: string
   name: string
   runs: Rows['runs'][]
+  jobs: Rows['jobs'][]
 }
 
 type AllRows = Snapshot['rows']
 const projectOf = remember((
   { id, name }: Rows['projects'], nodes: AllRows['nodes'], links: AllRows['links'], attachedAssets: AllRows['attachedAssets'],
-  results: AllRows['results'], runs: AllRows['runs'],
+  results: AllRows['results'], runs: AllRows['runs'], jobs: AllRows['jobs'],
 ): OpenProject => ({
   id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
+  jobs: jobs.filter((job) => job.projectId === id),
 }))
 
-const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined =>
-  rows?.projects.find((each) => each.id === id) ?? rows?.projects[0]
+const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined => (rows ? shownProject(rows, id) : undefined)
 
 function openProjectIn(rows: AllRows | null, id: string | null): OpenProject | undefined {
   const project = openRowIn(rows, id)
   if (!rows || !project) return undefined
-  return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs)
+  return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs, rows.jobs)
 }
 
 /** `undefined` until the data is there, and when there is no Project. */
@@ -74,6 +79,8 @@ export function useProject(): OpenProject {
 const NONE: never[] = []
 export const useProjects = (): Rows['projects'][] => useCopy((copy) => copy.rows?.projects ?? NONE)
 export const useModelGroups = (): ModelGroup[] => useCopy((copy) => copy.rows?.modelGroups ?? NONE)
+/** All that are known, also those that are gone. */
+export const useVoices = (): Rows['voices'][] => useCopy((copy) => copy.rows?.voices ?? NONE)
 
 const listed = remember((models: AllRows['models']): ModelSummary[] => models.filter((model) => model.listed))
 const described = remember((models: AllRows['models']) =>

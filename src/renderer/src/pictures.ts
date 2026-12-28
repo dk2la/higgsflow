@@ -1,27 +1,29 @@
-import { tell } from './core'
+import { freshUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
+import { noteError } from '../../shared/errorNotes'
+import type { Result } from '../../shared/types'
+import { useCopy } from './copy'
+import { drawViews } from './pictures3d'
+import { framesOf, NotNow } from './videos'
 
-/**
- * Whether the window can draw the whole picture. The core looks only at how a file begins, and a damaged one would become
- * an Asset nobody can use. Shows it when not, like `tell`. The file is only read.
- */
-export async function isWhole(file: File, at?: string): Promise<boolean> {
-  try {
-    // Unlike an `img` element, `createImageBitmap` also refuses a picture that is cut short. But it takes no SVG at all.
-    if (await isDrawing(file)) await drawingLoads(file)
-    else (await createImageBitmap(file)).close()
-    return true
-  } catch {
-    tell([`“${file.name}” is damaged or not a picture this app can show, so it was not added.`], at)
-    return false
-  }
+/** Draws what the core asked for. */
+export function drawPictures(wanted: PicturesToDraw): Promise<DrawnPictures> {
+  const { resultId } = wanted
+  const result = useCopy.getState().rows?.results.find(({ id }) => id === resultId)
+  return 'views' in wanted ? drawViews(result, wanted.views, wanted.size) : drawFrames(resultId, result, wanted.moments)
 }
 
-/** An SVG begins with `<`, unlike a picture that only mentions one. */
-const isDrawing = async (file: File): Promise<boolean> => /^\uFEFF?\s*</.test(await file.slice(0, 200).text())
-
-function drawingLoads(file: File): Promise<void> {
-  const url = URL.createObjectURL(new Blob([file], { type: 'image/svg+xml' }))
-  const image = new Image()
-  image.src = url
-  return image.decode().finally(() => URL.revokeObjectURL(url))
+async function drawFrames(resultId: string, result: Result | undefined, moments: number[]): Promise<DrawnPictures> {
+  const name = result ? `"${result.name}"` : 'this video'
+  try {
+    const frames = await framesOf(freshUrl(resultId), moments)
+    if (frames === 'unplayable') return { ok: false, reason: `This Mac cannot play ${name}, so it gives no frames.` }
+    return { ok: true, pictures: frames }
+  } catch (error) {
+    if (!(error instanceof NotNow)) {
+      noteError('A picture was not drawn', error)
+      throw error
+    }
+    noteError('A frame of a video could not be read', error, { reason: error.reason })
+    return { ok: false, reason: `This frame of ${name} could not be read. Try again, or take another one.` }
+  }
 }

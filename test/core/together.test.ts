@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { accepted, AGENT, newDataFolder, newProject, openTestCore, testGenerator, USER } from './helper'
+import { accepted, AGENT, ENOUGH, newDataFolder, newProject, openTestCore, testGenerator, USER } from './helper'
 
 it('does several Actions as one change with one entry in the Activity', async () => {
   const folder = await newDataFolder()
@@ -37,11 +37,20 @@ it('changes nothing when one of them fails', async () => {
     const outcome = await core.runTogether(USER, asked.map(([action, input]) => ({ action, input })))
     return outcome.ok ? 'accepted' : outcome.reason
   }
-  expect(await together(['generate', { id: anna }], ['delete_nodes', { ids: [anna] }], ['write_text', { id: anna, text: 'x' }])).toBe('This Node no longer exists.')
+  expect(await together(['generate', { id: anna, credits: ENOUGH }], ['delete_nodes', { ids: [anna] }], ['write_text', { id: anna, text: 'x' }])).toBe('This Node no longer exists.')
   expect(await together(['rename_node', { id: anna, name: 'x' }], ['write_text', { id: anna }])).toBe('"text" is missing.')
   expect(await together()).toBe('Give at least one Action.')
   expect([await core.snapshot(), await core.activity()]).toEqual(before)
-  expect(fake.orders()).toEqual([])
+  expect(fake.sent).toEqual([])
+})
+
+it('says which of them was refused, unless it is about all of them', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const add = (projectId: string) => ({ action: 'add_node', input: { projectId, kind: 'text', x: 0, y: 0 } })
+  expect(await core.runTogether(USER, [add(film.id), add('gone')])).toEqual({ ok: false, reason: 'This Project no longer exists.', refusedAt: 1 })
+  expect(await core.runTogether(USER, [add(film.id), add(film.id), { action: 'link', input: {} }])).toEqual({ ok: false, reason: '"from" is missing.', refusedAt: 2 })
+  expect(await core.runTogether(USER, [add('gone')])).toEqual({ ok: false, reason: 'This Project no longer exists.' })
 })
 
 it('refuses to change several Projects, or a Project and Model groups, as one', async () => {

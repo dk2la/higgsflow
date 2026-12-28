@@ -13,14 +13,14 @@ export function useShortcuts(): void {
   useEffect(() => {
     let first = { key: '', at: 0 }
     const onKey = (event: KeyboardEvent) => {
-      const { dialog, viewing } = useView.getState()
-      if (event.defaultPrevented || event.repeat || event.isComposing || dialog || viewing) return
+      const { dialog, firstStart, viewing } = useView.getState()
+      if (event.defaultPrevented || event.repeat || event.isComposing || dialog || firstStart || viewing) return
       const target = event.target as HTMLElement
       const typing = target.matches('input, textarea, select')
       const choosing = target.matches('select')
       const key = pressed(event)
       if (key === 'escape' && typing) return target.blur()
-      if (key === 'enter' && target.matches('button')) return // presses that button
+      if (key === 'enter' && target.matches('button, a')) return // presses it
       const sequence = performance.now() - first.at < SECOND_KEY_MS ? `${first.key} ${key}` : ''
       if (key !== 'shift') first = { key: '', at: 0 }
       const all = commands(flow).filter((command) => !command.elsewhere && (!typing || command.whileTyping || (choosing && command.whileChoosing)))

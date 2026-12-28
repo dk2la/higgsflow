@@ -1,20 +1,28 @@
 import type { ReactFlowInstance } from '@xyflow/react'
+import { opensInBlender } from '../../shared/media'
+import { hasOwnVoices, takesVoice } from '../../shared/params'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
 import { addLinkedNode } from './actions/links'
 import { addNode, duplicateNode, removeNodes } from './actions/nodes'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
-import { addProject } from './actions/projects'
+import { addProject, showBudget } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
-import { currentProject } from './copy'
+import { letAgentContinue, stopAgent, useAgents } from './agents'
+import { openInBlender } from './blender'
+import { newConversation, showConversations, toggleChat } from './chat'
+import { canBeWorkedOn, workOn } from './components/WorkOnResult'
+import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
+import { showUpdates } from './updates'
 import { useView, type Panel } from './view'
+import { stopFollowing } from './watching'
 
 export interface Command {
   name: string
-  group: 'Add a node' | 'Selected node' | 'Changes' | 'Go to'
+  group: 'Add a node' | 'Selected node' | 'Changes' | 'Large view' | 'Go to'
   /** As `pressed` in keys.ts writes them; two presses are separated by a space. */
   keys?: string
   /** Also works while the user is typing in a field. */
@@ -29,6 +37,15 @@ export interface Command {
 
 export const KIND_KEY: Record<Kind, string> = { text: 't', image: 'i', video: 'v', audio: 'a', '3d': '3' }
 const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: 'video', audio: 'audio', '3d': '3D' }
+
+/** What the keys do while a Result is shown large, besides K and X. */
+const LARGE_VIEW = [
+  ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
+  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'],
+  ['Save the frame', 's'], ['Save the last frame', 'shift+s'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['Turn a 3D model to its right', 'arrowleft'], ['Turn a 3D model to its left', 'arrowright'], ['Zoom in', '+'], ['Zoom out', '-'],
+  ['Whole 3D model', 'home'], ['Colours of a 3D model', 'c'], ['Save the view of a 3D model', 's'],
+] as const
 
 /** Where the mouse is on the Board, in window coordinates. */
 export const pointer: { current: { x: number; y: number } | null } = { current: null }
@@ -76,6 +93,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
   const state = useView.getState()
   const node = currentNode(flow)
   const media = node && node.kind !== 'text' ? node : undefined
+  const model = findModel(media?.modelId ?? null)
   const undecided = currentProject().results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
   const field = node && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"] textarea`)
   const selected = flow.getNodes().flatMap((each) => (each.selected ? each.id : []))
@@ -105,6 +123,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
       ...(media && { run: () => useView.setState({ choosingModel: media.id }) }),
     },
     {
+      name: 'Choose voice', group: 'Selected node',
+      ...(media && model && (takesVoice(model) || hasOwnVoices(model)) && { run: () => useView.setState({ choosingVoice: media.id }) }),
+    },
+    {
       name: 'Keep the outlined result', group: 'Selected node', keys: 'k',
       ...(undecided && { run: () => void setStatus(undecided.id, 'kept') }),
     },
@@ -115,6 +137,14 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Show the outlined result in Finder', group: 'Selected node',
       ...(undecided?.file && { run: () => void showInFinder({ resultId: undecided.id }) }),
+    },
+    {
+      name: 'Open the outlined result in Blender', group: 'Selected node',
+      ...(undecided && opensInBlender(undecided) && { run: () => void openInBlender(undecided.id) }),
+    },
+    {
+      name: 'Upscale the outlined result or remove its background', group: 'Selected node',
+      ...(undecided && canBeWorkedOn(undecided) && { run: () => workOn(undecided) }),
     },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {
@@ -129,16 +159,30 @@ export function commands(flow: ReactFlowInstance): Command[] {
       name: steps.redo ? `Redo: ${steps.redo.summary}` : 'Redo', group: 'Changes', keys: 'mod+shift+z', whileChoosing: true,
       ...(steps.redo && { run: () => void takeStep('redo') }),
     },
+    ...LARGE_VIEW.map(([name, keys]): Command => ({ name, group: 'Large view', keys, elsewhere: true })),
     { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
-    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
+    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => { stopFollowing(); void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) } },
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
+    { name: 'Activity', group: 'Go to', keys: 'g y', run: toggle('activity') },
+    { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
+    { name: 'New conversation', group: 'Go to', keys: 'g n', run: () => newConversation(currentProject().id) },
+    { name: 'Earlier conversations', group: 'Go to', run: showConversations },
+    ...(useAgents.getState().access?.agents ?? []).map(({ name, stopped }): Command => (stopped
+      ? { name: `Let ${name} continue`, group: 'Go to', run: () => void letAgentContinue(name) }
+      : { name: `Stop ${name}`, group: 'Go to', run: () => void stopAgent(name) })),
+    { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
+    { name: 'Budget for agents', group: 'Go to', run: () => showBudget(currentProject().id) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
+    { name: 'Set up Higgsfield: CLI, signing in, workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
+    { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Version and updates of HiggsFlow', group: 'Go to', run: showUpdates },
+    { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }

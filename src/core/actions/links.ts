@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import { KIND_NAMES } from '../../shared/names'
 import { canLink, type Port } from '../../shared/ports'
 import type { Link } from '../../shared/types'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
-import { countOf, emptyPort, existing, idFor, KIND_NAMES, nameOf, needShortTexts, newId, nodeOnBoard, portFor, type NodeOnBoard } from './board'
+import { countOf, emptyPort, existing, idFor, nameOf, needShortTexts, newId, nodeOnBoard, portFor, type NodeOnBoard } from './board'
 
 /** Why `canLink` said no. */
 function whyNot(from: NodeOnBoard, to: NodeOnBoard, port: Port, links: Link[]): string {

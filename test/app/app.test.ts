@@ -1,14 +1,18 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import electron from 'electron'
-import { _electron, type ElectronApplication, type Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { AGENT } from '../core/helper'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
+import { jobIs, standIn } from '../standIn'
+import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
+import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
+import { comeBack, coreOf, damageBackups, damageData, doInCore, fitBoard, isInView, newProject } from './steps'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -17,13 +21,13 @@ import type { HiggsflowApi } from '../../src/preload'
 let app: ElectronApplication
 let page: Page
 let profile: string
+/** Higgsfield's CLI, as far as the app knows. */
+let cli: StandIn
 const shots = process.env.HIGGSFLOW_SCREENSHOTS
 const errors: string[] = []
 
-const shot = async (name: string) => {
-  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) })
-}
-const card = (name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })
+const shot = (name: string) => screenshot(page, name)
+const card = (name: string) => cardOf(page, name)
 
 async function drag(from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y)
@@ -37,41 +41,25 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
-
 /** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
 async function launch({ opens = true } = {}) {
-  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
-  page = await app.firstWindow()
-  page.setDefaultTimeout(4000)
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  ;({ app, page } = await openApp(profile, errors))
   // Trying the backups takes seconds on a busy computer, and so does creating the database at the first start.
   if (!opens) return void (await page.waitForSelector('[role=alertdialog]', { timeout: 30_000 }))
   await opened()
 }
-async function opened() {
-  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
-  await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
-}
+const opened = () => boardShown(page)
 
-/** Does an Action in the core as an Agent, past the window. With `unheard`, the window is not told. */
-const asAgent = (action: string, input: unknown, unheard = false) =>
-  app.evaluate(async ({ BrowserWindow }, [action, input, unheard]) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const { webContents } = BrowserWindow.getAllWindows()[0]!
-    const send = webContents.send
-    if (unheard) webContents.send = () => {}
-    const outcome = await core.run({ kind: 'agent', name: 'Claude Code' }, action, input)
-    webContents.send = send
-    if (!outcome.ok) throw new Error(outcome.reason)
-  }, [action, input, unheard] as const)
+/** Does an Action in the core as an Agent, past the window. */
+const asAgent = (action: string, input: unknown) => doInCore(app, action, input, AGENT)
+/** Whether the window is told what is done from now on. */
+const windowHears = (hears: boolean) => app.evaluate(({ BrowserWindow }, hears) => {
+  const { webContents } = BrowserWindow.getAllWindows()[0]!
+  if (hears) Reflect.deleteProperty(webContents, 'send')
+  else webContents.send = () => {}
+}, hears)
 /** The Actions done so far, newest first. */
-const actions = () =>
-  app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    return (await core.activity()).flatMap((entry) => entry.actions)
-  })
+const actions = async () => (await coreOf(app)).evaluate(async (core) => (await core.activity()).flatMap((entry) => entry.actions))
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
 /** What the prototype left in its storage. The app must not touch it. */
@@ -89,24 +77,15 @@ const project = (name: string) => page.locator('.projects .row').filter({ hasTex
 const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  ;({ profile, cli } = await newProfile())
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
 
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
-
 it('shows the example with all its links', async () => {
   expect(await page.locator('.react-flow__node').count()).toBe(5)
   expect(await page.locator('.react-flow__edge').count()).toBe(5)
-  await page.waitForTimeout(200)
+  await boardStill(page)
   for (const box of await Promise.all((await page.locator('.react-flow__node').all()).map((each) => each.boundingBox()))) {
     expect(box!.x).toBeGreaterThan(216)
     expect(box!.x + box!.width).toBeLessThan(await page.evaluate(() => innerWidth))
@@ -114,32 +93,49 @@ it('shows the example with all its links', async () => {
   await shot('1-example')
 })
 
-it('explains what is missing, then generates once it is kept', async () => {
+it('reads the Models and those on the Board from Higgsfield', async () => {
+  expect(await page.locator('.status').textContent()).toMatch(/\d{3} models from Higgsfield/)
+  const asked = (await cli.calls('model')).map((args) => args.join(' '))
+  expect(asked[0]).toBe('model list --json')
+  expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
+})
+
+it('explains what is missing, until it is kept, and what only stands for a picture', async () => {
   const scene = card('Scene 1')
+  const problems = () => scene.getByRole('alert').getByRole('listitem').allTextContents()
+  const practice = (name: string) => `"${name}" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.`
+  await scene.getByText(practice('Anna')).waitFor()
   await scene.getByRole('button', { name: /Generate/ }).click()
-  expect(await scene.getByRole('alert').textContent()).toBe('Keep a result in "Max" first.')
+  await expect.poll(problems).toEqual(['Keep a result in "Max" first.', practice('Anna')])
   await shot('2-problem')
   await card('Max').locator('.result').hover()
   await card('Max').getByTitle('Keep').click()
-  await scene.getByRole('button', { name: /Generate/ }).click()
-  await scene.locator('.result').waitFor()
+  await generateOn(scene).click()
+  await expect.poll(problems).toEqual([practice('Anna'), practice('Max')])
+  await generateOn(card('Max')).click()
+  await card('Max').locator('.result:not(.kept)').waitFor()
   await shot('3-generated')
 })
 
-it('marks the scene outdated when the text passed down to it changes', async () => {
-  expect(await card('Scene 1').getByText('Outdated').count()).toBe(0)
+it('marks a Node outdated when the text passed down to it changes', async () => {
+  expect(await card('Max').getByText('Outdated').count()).toBe(0)
+  await card('Characters').getByLabel('Text').fill('Grainy, like an old film.')
+  await card('Max').getByText('Outdated').waitFor()
   await card('Scenario').getByLabel('Text').fill('Anna misses the tram.')
-  await card('Scene 1').getByText('Outdated').waitFor()
+  await card('Scene 1').getByText('Anna misses the tram.').waitFor()
 })
 
 it('trashes and restores a result', async () => {
-  await card('Scene 1').locator('.result').hover()
-  await card('Scene 1').getByTitle('Move to Trash').click()
+  const made = card('Max').locator('.result:not(.kept)')
+  // Pictures that came after the Board was fitted into the window made the Nodes taller, and the bar below may cover them.
+  await fitBoard(page)
+  await made.hover()
+  await made.getByTitle('Move to Trash').click()
   await page.getByRole('button', { name: /^Trash/ }).click()
   const panel = page.getByRole('complementary', { name: 'Trash' })
   await panel.locator('.result').hover()
   await panel.getByTitle('Restore').click()
-  await card('Scene 1').locator('.result').waitFor()
+  await made.waitFor()
 })
 
 it('makes a model group', async () => {
@@ -150,12 +146,12 @@ it('makes a model group', async () => {
   await group.getByRole('button', { name: 'Choose models' }).click()
   const dialog = page.getByRole('dialog', { name: 'Models in Anime clips' })
   // The whole list is there to browse before anything is typed.
-  expect(await dialog.getByRole('option').count()).toBeGreaterThan(5)
+  await expect.poll(() => dialog.getByRole('option').count()).toBeGreaterThan(5)
   await dialog.getByRole('button', { name: /^Video/ }).click()
   await shot('4-model-browser')
   await page.keyboard.type('kling v3')
   await dialog.getByRole('option').first().click()
-  expect(await dialog.getByRole('option', { selected: true }).count()).toBe(1)
+  await expect.poll(() => dialog.getByRole('option', { selected: true }).count()).toBe(1)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await group.getByText('Kling v3').waitFor()
   await card('Scene 1').locator('.picker').click()
@@ -174,7 +170,9 @@ it('keeps links the new model cannot use, in red', async () => {
 it('shows what an Agent changes in the open window, also when a change was missed', async () => {
   await asAgent('create_model_group', { name: 'From an Agent' })
   await expect.poll(groupNames).toContain('From an Agent')
-  await asAgent('create_model_group', { name: 'Missed' }, true)
+  await windowHears(false)
+  await asAgent('create_model_group', { name: 'Missed' })
+  await windowHears(true)
   await asAgent('create_model_group', { name: 'After it' })
   await expect.poll(groupNames).toEqual([
     'Image gens', 'Anime image gens', 'Video gens', 'Music and voice', '3D', 'Anime clips', 'From an Agent', 'Missed', 'After it',
@@ -187,7 +185,7 @@ it('says why a model group cannot be without a name, and keeps the one it had', 
   await field.blur()
   const notice = page.getByRole('alert').filter({ hasText: 'A Model group needs a name.' })
   await notice.waitFor()
-  expect(await field.inputValue()).toBe('After it')
+  await expect.poll(() => field.inputValue()).toBe('After it')
   await shot('5b-notice')
   await notice.getByTitle('Dismiss').click()
 })
@@ -203,7 +201,7 @@ it('shows what is sent when texts are linked', async () => {
   const scene = card('Scene 1')
   await scene.getByText('From Scenario').waitFor()
   await scene.getByRole('button', { name: 'Show the full prompt' }).click()
-  expect(await scene.locator('.passed pre').textContent()).toBe('Anna misses the tram.\n\nSlow camera push along the platform.')
+  await expect.poll(() => scene.locator('.passed pre').textContent()).toBe('Anna misses the tram.\n\nSlow camera push along the platform.')
 })
 
 it('puts a result straight into a port, by choosing it and by dragging it', async () => {
@@ -212,7 +210,7 @@ it('puts a result straight into a port, by choosing it and by dragging it', asyn
   await shot('7-asset-picker')
   await scene.getByRole('dialog').locator('.thumb').first().click()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'))
+  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'), { steps: 10 })
   await scene.getByTitle('Remove Anna from last frame').waitFor()
   await shot('8-attached')
   await scene.getByTitle('Remove Anna from last frame').click()
@@ -223,7 +221,7 @@ it('makes a node by dragging an asset to the board', async () => {
   const before = await page.locator('.react-flow__node').count()
   await page.getByRole('button', { name: /^Assets/ }).click()
   const panel = page.getByRole('complementary', { name: 'Assets' })
-  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
+  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 }, steps: 10 })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
   // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')
@@ -233,7 +231,7 @@ it('makes a node by dragging an asset to the board', async () => {
 
 it('links a node made by dropping a link on empty space', async () => {
   await page.getByTitle('Close').click()
-  await page.getByTitle('New project').click()
+  await newProject(page)
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
   const out = await centre(card('Text').locator('.react-flow__handle.source'))
   await drag(out, { x: out.x + 160, y: out.y + 40 })
@@ -258,7 +256,7 @@ it('links two existing nodes by dragging between their dots, and unlinks with Ba
 })
 
 it('works from the keyboard', async () => {
-  await page.getByTitle('New project').click()
+  await newProject(page)
   await page.locator('.react-flow__pane').click({ position: { x: 200, y: 200 } })
   await page.keyboard.press('t')
   await page.locator('.react-flow__node textarea:focus').waitFor()
@@ -268,6 +266,7 @@ it('works from the keyboard', async () => {
   await card('Image').getByText('A fox in snow').waitFor()
   await card('Image').locator('textarea:focus').waitFor()
   await page.keyboard.type('close-up')
+  await generateOn(card('Image')).waitFor()
   await page.keyboard.press('ControlOrMeta+Enter')
   await card('Image').locator('.result.next').waitFor()
   await page.keyboard.press('Escape')
@@ -323,11 +322,9 @@ it('shows what an Agent does on the open Board, but not over a field being typed
 
 it('keeps text in its field while it cannot be saved, says so on the Node, and tries again', async () => {
   const text = card('Text').getByLabel('Text')
-  const failing = (fail: boolean) => app.evaluate(async (_electron, fail) => {
-    const test = globalThis as unknown as { higgsflowCore: Promise<Core>; working?: Core['runTogether'] }
-    const core = await test.higgsflowCore
-    test.working ??= core.runTogether
-    core.runTogether = fail ? async () => ({ ok: false, reason: 'The disk is full.' }) : test.working
+  const failing = async (fail: boolean) => (await coreOf(app)).evaluate((core: Core & { working?: Core['runTogether'] }, fail) => {
+    core.working ??= core.runTogether
+    core.runTogether = fail ? async () => ({ ok: false, reason: 'The disk is full.' }) : core.working
   }, fail)
   await failing(true)
   await text.fill('A stormy harbour')
@@ -367,11 +364,13 @@ it('keeps a Node under the mouse when something else changes, and leaves it wher
 })
 
 it('puts a Result in its Project when another one is open', async () => {
-  await card('Image').getByRole('button', { name: /Generate/ }).click()
+  await cli.answer('generate get', jobIs('in_progress'))
+  await generateOn(card('Image')).click()
   await card('Image').locator('.waiting').first().waitFor()
   await project('Example').click()
   await card('Scene 1').waitFor()
   const before = await page.locator('.result').count()
+  await cli.answer('generate get', null)
   await expect.poll(async () => (await actions())[0], { timeout: 10_000 }).toBe('receive_result')
   expect(await page.locator('.result').count()).toBe(before)
   await project('Untitled').first().click()
@@ -391,7 +390,9 @@ it('copies a picture of the user into the Project, and shows files in Finder', a
   await expect.poll(drawn).toContain(1)
   await rm(original)
   const folder = join(profile, 'HiggsFlow', 'Untitled project 2')
-  expect(await readFile(join(folder, 'Image.png'))).toEqual(picture)
+  // The Node has a generated picture already, which keeps its name and its file.
+  expect(await readFile(join(folder, 'Image.png'))).toEqual(await readFile(join(cli.files, 'fox.png')))
+  expect(await readFile(join(folder, 'Image 2.png'))).toEqual(picture)
 
   const shown = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
   const added = card('Image').locator('.result').filter({ has: page.locator('img[alt="My photo.png"]') })
@@ -401,14 +402,13 @@ it('copies a picture of the user into the Project, and shows files in Finder', a
   await expect.poll(shown).toHaveLength(1)
   await page.getByTitle('Show project in Finder').click()
   await expect.poll(shown).toHaveLength(2)
-  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image.png', 'Untitled project 2'])
+  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image 2.png', 'Untitled project 2'])
 })
 
 it('shows a file that was moved away as missing, until it is back', async () => {
-  const [there, away] = [join(profile, 'HiggsFlow', 'Untitled project 2', 'Image.png'), join(profile, 'away.png')]
-  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const [there, away] = [join(profile, 'HiggsFlow', 'Untitled project 2', 'Image 2.png'), join(profile, 'away.png')]
   await rename(there, away)
-  await comeBack()
+  await comeBack(page)
   const missing = card('Image').getByText('File is missing')
   await missing.waitFor()
   await shot('16-missing')
@@ -416,7 +416,7 @@ it('shows a file that was moved away as missing, until it is back', async () => 
   await card('Image').locator('.result').filter({ has: page.locator('.missing') }).getByTitle('Show in Finder').click()
   await page.getByRole('alert').filter({ hasText: 'The file of this Result is missing' }).getByTitle('Dismiss').click()
   await rename(away, there)
-  await comeBack()
+  await comeBack(page)
   await missing.waitFor({ state: 'detached' })
   await card('Image').locator('img[alt="My photo.png"]').waitFor()
 })
@@ -439,24 +439,48 @@ it('gives the window the files of Results and nothing else on the disk', async (
   }
   // Nor may the page add a file the user did not choose.
   const outcome = await page.evaluate((nodeId) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(
-    [{ action: 'add_picture', input: { nodeId, path: '/etc/hosts' } }],
+    [{ action: 'add_file', input: { nodeId, path: '/etc/hosts' } }],
   ), (await card('Image').getAttribute('data-id'))!)
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user', async () => {
-  const { HIGGSFLOW_FILES: _, ...env } = unseenEnv()
-  for (const files of [{}, { HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }]) {
-    const start = spawn(electron as unknown as string, ['.'], { env: { ...env, ...files, HIGGSFLOW_USER_DATA: join(profile, 'other') }, stdio: ['ignore', 'ignore', 'pipe'] })
+it('does not start unseen with the folder of the user, or with the real CLI, Claude Code, Codex or Blender', async () => {
+  // Never started: the app only looks at it.
+  const real = join(profile, 'real programs')
+  await mkdir(real)
+  await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realClaude } = await standIn(join(profile, 'real Claude Code'))
+  await writeFile(join(realClaude, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realCodex } = await standIn(join(profile, 'real Codex'))
+  await writeFile(join(realCodex, 'codex'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realBlender } = await standIn(join(profile, 'real Blender'))
+  await mkdir(join(realBlender, 'Blender.app', 'Contents', 'MacOS'), { recursive: true })
+  await writeFile(join(realBlender, 'Blender.app', 'Contents', 'MacOS', 'Blender'), '#!/bin/sh\n', { mode: 0o755 })
+  const DATA = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA'
+  const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
+  const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
+  await Promise.all([
+    // Beside the data of the user, in case the app does start.
+    [{ HIGGSFLOW_USER_DATA: join(homedir(), 'Library', 'HiggsFlow test') }, DATA],
+    [{ HIGGSFLOW_FILES: undefined }, FILES],
+    [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
+    [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realCodex }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realBlender }, PROGRAMS],
+  ].map(async ([wrong, reason], index) => {
+    const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
+    const start = spawn(PROGRAM.file, PROGRAM.args, { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
     let said = ''
     start.stderr.setEncoding('utf8').on('data', (text: string) => { said += text })
     const [code] = await once(start, 'close')
     clearTimeout(stop)
+    expect(said).toContain(reason)
     expect(code).toBe(1)
-    expect(said).toContain('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES')
-  }
-}, 40_000)
+  }))
+})
 
 it('deletes a Node with its Links as one Action', async () => {
   await card('Image').locator('header .dot').click()
@@ -500,19 +524,19 @@ it('undoes and redoes with the keyboard, and shows what changed', async () => {
 
   // A change far away, made by an Agent: redoing it brings the Node into view, and so does undoing it again.
   const id = (await card('Image').getAttribute('data-id'))!
-  const inView = async () => {
-    const [box, area] = [(await card('Image').boundingBox())!, (await page.locator('.board').boundingBox())!]
-    return box.x >= area.x && box.x + box.width <= area.x + area.width && box.y >= area.y && box.y + box.height <= area.y + area.height
-  }
+  const inView = () => isInView(page, 'Image')
+  /** Where it is on the Board. */
+  const place = () => card('Image').evaluate((node: HTMLElement) => node.style.transform)
+  const before = await place()
   await asAgent('move_nodes', { nodes: [{ id, x: 9000, y: 9000 }] })
   await expect.poll(inView).toBe(false)
-  for (const keys of ['z', 'Shift+z', 'z']) {
+  const away = await place()
+  for (const [keys, expected] of [['z', before], ['Shift+z', away], ['z', before]] as const) {
     await page.keyboard.press(`ControlOrMeta+${keys}`)
-    await expect.poll(async () => (await actions())[0]).toBe('move_nodes')
+    await expect.poll(place).toBe(expected)
     await expect.poll(inView).toBe(true)
   }
-  await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await fitBoard(page)
 })
 
 it('undoes typing in the field, and the whole of it after leaving', async () => {
@@ -595,7 +619,7 @@ it('remembers everything after a restart, also text typed just before quitting',
   await scene.getByText('From Scenario').waitFor()
   await scene.getByText('Anna misses the tram.').waitFor()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await scene.locator('.result').waitFor()
+  await card('Max').locator('.result:not(.kept)').waitFor()
   expect(await card('Max').locator('.result.kept').count()).toBe(1)
 
   await last.getByLabel('Group name').fill('Named while quitting')
@@ -643,45 +667,44 @@ it('brings in what was made in the prototype, once', async () => {
   await card('Scene 1').waitFor()
 }, 90_000)
 
-it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
+it('goes on with a Run after quitting, and shows how a Result was made and what it took', async () => {
   const id = '00000000-0000-4000-8000-000000000083'
   const used = async () => Number.parseFloat((await page.locator('.status').getByText(/credits? used/).textContent())!)
-  await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
+  await asAgent('add_node', { id, projectId: 'example', kind: 'image', name: 'Tram', x: 0, y: 800 })
   await asAgent('write_text', { id, text: 'A tram in the rain' })
-  const clip = () => card('Clip') // of the window that is open now
-  await clip().getByRole('button', { name: /Generate/ }).waitFor()
+  const tram = () => card('Tram') // of the window that is open now
+  await generateOn(tram()).waitFor()
   const before = await used()
-  const credits = Number.parseFloat((await clip().getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
-  await clip().getByRole('button', { name: /Generate/ }).click()
-  await clip().locator('.waiting').waitFor()
-  await app.close() // long before a fake video is ready
-  await launch()
-  await clip().getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
-  expect(await clip().locator('.waiting').count()).toBe(0)
-  expect(await used()).toBe(before + credits)
-  await shot('15-interrupted')
-
-  await clip().getByRole('button', { name: /Generate/ }).click()
-  await clip().locator('.result').waitFor({ timeout: 10_000 })
-  expect(await clip().getByText('Interrupted').count()).toBe(0)
+  await cli.answer('generate get', jobIs('in_progress'))
+  await generateOn(tram()).click()
+  await tram().getByText('Being generated…').waitFor()
   await app.close()
   await launch()
-  await clip().locator('.result').waitFor()
-  // Scene 1 was Outdated before, because its Model changed.
-  expect(await card('Scene 1').getByText('Outdated').count()).toBe(1)
-  expect(await clip().getByText('Outdated').count()).toBe(0)
-  await clip().getByTitle('View large').click()
-  const viewer = page.getByRole('dialog', { name: 'Clip' })
+  await tram().getByText('Being generated…').waitFor()
+  expect(await used()).toBe(before + 0.25)
+  await shot('15-goes-on')
+  await cli.answer('generate get', null)
+  await tram().locator('.result').waitFor({ timeout: 15_000 })
+  expect(await tram().locator('.waiting').count()).toBe(0)
+
+  await app.close()
+  await launch()
+  await tram().locator('.result').waitFor()
+  // Max was Outdated before, because the text passed down to him changed.
+  expect(await card('Max').getByText('Outdated').count()).toBe(1)
+  expect(await tram().getByText('Outdated').count()).toBe(0)
+  await tram().getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'Tram' })
   expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
   const facts = await viewer.locator('.facts > div').allInnerTexts()
-  expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
-  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${credits} credits`)
+  expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'quality', 'used']))
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe('used 0.25 credits')
   await shot('16-details')
 
   await viewer.getByRole('button', { name: 'Trash' }).click()
   await asAgent('delete_nodes', { ids: [id] })
-  await clip().waitFor({ state: 'detached' })
-  expect(await used()).toBe(before + 2 * credits)
+  await tram().waitFor({ state: 'detached' })
+  expect(await used()).toBe(before + 0.25)
 }, 90_000)
 
 it('exports a Project as one file and imports it as another one', async () => {
@@ -695,12 +718,14 @@ it('exports a Project as one file and imports it as another one', async () => {
   })
   const path = join(profile, 'Moved.higgsflow')
   const [before, original] = [await names(), await facts()]
+  const dialogs = () => app.evaluate(() => (globalThis as { fileDialogs?: string[] }).fileDialogs)
   await choose() // the user changes their mind
   await page.getByTitle('Export project').click()
+  await expect.poll(dialogs).toHaveLength(1)
   await choose(path)
   await page.getByTitle('Export project').click()
   await page.getByRole('status').filter({ hasText: 'Exported as “Moved.higgsflow”.' }).waitFor()
-  expect(await app.evaluate(() => (globalThis as { fileDialogs?: string[] }).fileDialogs)).toEqual(Array(2).fill('Export project: Example rainy city.higgsflow'))
+  expect(await dialogs()).toEqual(Array(2).fill('Export project: Example rainy city.higgsflow'))
   await shot('20-exported')
 
   await choose(path)
@@ -733,7 +758,7 @@ it('exports a Project as one file and imports it as another one', async () => {
     [{ action: 'export_project', input: { id: 'example', path } }],
   ), join(profile, 'Other.higgsflow'))
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
-}, 40_000)
+})
 
 it('deletes a Project after asking once, brings it back from its export, and goes on after the last one', async () => {
   const names = () => page.locator('.projects .row').allInnerTexts()
@@ -787,12 +812,9 @@ it('deletes a Project after asking once, brings it back from its export, and goe
 
   // Not even the example is there after a restart.
   await app.close()
-  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
-  page = await app.firstWindow()
-  page.setDefaultTimeout(4000)
-  page.on('pageerror', (error) => errors.push(error.message))
+  ;({ app, page } = await openApp(profile, errors))
   await page.getByText('There is no project.').waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: 'New project' }).click()
+  await newProject(page)
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
   await card('Text').waitFor()
 
@@ -834,7 +856,7 @@ it('refuses a damaged picture on the Node, leaves the file as it is, and takes a
     await anna.locator(`img[alt="${name}"]`).waitFor()
   }
   expect(await anna.getByRole('alert').count()).toBe(0)
-}, 30_000)
+})
 
 it('lets the user get to another Project, or delete it, when one cannot be drawn', async () => {
   const seen = errors.length
@@ -843,8 +865,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await asAgent('add_node', { projectId: id, kind: 'text', name: 'Style', x: 0, y: 0 })
   await project('Broken').waitFor()
   // Stands in for data that this version cannot draw.
-  await app.evaluate(async (_, id) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+  await (await coreOf(app)).evaluate((core, id) => {
     const { snapshot } = core
     core.snapshot = async () => {
       const all = await snapshot()
@@ -877,6 +898,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
+  expect(await readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8')).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
   await app.close()
   await launch()
 }, 90_000)
@@ -885,8 +907,7 @@ it('brings the open window forward when started again, and leaves the database t
   // Opening the database writes its lock file anew.
   const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs
   const before = await opened()
-  // In Node the package is the path of the program, unlike what its types say.
-  const second = spawn(electron as unknown as string, ['.'], { env: unseenEnv(), stdio: 'ignore' })
+  const second = spawn(PROGRAM.file, PROGRAM.args, { env: unseenEnv(profile), stdio: 'ignore' })
   const stop = setTimeout(() => second.kill('SIGKILL'), 20_000)
   const [code] = await once(second, 'exit')
   clearTimeout(stop)
@@ -895,7 +916,63 @@ it('brings the open window forward when started again, and leaves the database t
   await expect.poll(forward).toBe(1)
   expect(app.windows()).toHaveLength(1)
   expect(await opened()).toBe(before)
-}, 30_000)
+})
+
+it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
+  await app.close()
+  await cli.answer('workspace list', noNetworkElsewhere)
+  await launch()
+  // Of the window that is open now.
+  const dialog = () => page.getByRole('dialog', { name: 'Installed programs' })
+  const row = () => dialog().getByRole('group', { name: 'Higgsfield’s CLI' })
+  const open = async () => {
+    await clickBoard()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('installed')
+    await page.keyboard.press('Enter')
+  }
+  const choose = async (path: string) => {
+    await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, path)
+    await row().getByRole('button', { name: 'Choose…' }).click()
+  }
+  await page.locator('.status').getByText('No connection to Higgsfield').waitFor()
+  await cli.remove()
+  await open()
+  await expect.poll(() => dialog().locator('.program small').allInnerTexts()).toEqual(Array(4).fill('Not found'))
+  await shot('28-programs')
+
+  const notes = join(profile, 'notes.txt')
+  await writeFile(notes, 'not a program')
+  await choose(notes)
+  await dialog().getByRole('alert').filter({ hasText: '"notes.txt" is not a program that can be started, so nothing was changed.' }).waitFor()
+  const elsewhere = await standIn(join(profile, 'elsewhere'))
+  const chosen = join(elsewhere.folder, 'higgsfield')
+  await choose(chosen)
+  await row().getByText(`${chosen} · chosen by you`).waitFor()
+  // The page shows the place a moment before it takes the reason away.
+  await dialog().getByRole('alert').waitFor({ state: 'detached' })
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  expect(await elsewhere.calls('model list')).toHaveLength(1)
+  await shot('29-program-chosen')
+
+  await app.close()
+  await elsewhere.remove()
+  await cli.answer('workspace list', null)
+  await cli.install()
+  await launch()
+  await page.locator('.notice').getByText(`Higgsfield’s CLI is no longer at ${chosen}.`).waitFor()
+  await shot('30-program-gone')
+  await open()
+  await row().getByText(`Nothing is at ${chosen} any more.`).waitFor()
+  await page.locator('.status').getByText('Higgsfield’s CLI was moved').waitFor()
+  await row().getByRole('button', { name: 'Find it for me' }).click()
+  await row().getByText(join(cli.folder, 'higgsfield')).waitFor()
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  await cli.remove()
+  await dialog().getByRole('button', { name: 'Look again' }).click()
+  await row().getByText('Not found').waitFor()
+  await cli.install()
+}, 90_000)
 
 it('keeps its data in the folder it was given', async () => {
   expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])
@@ -904,7 +981,7 @@ it('keeps its data in the folder it was given', async () => {
 it('asks before it restores a backup of damaged data', async () => {
   const data = join(profile, 'data')
   await app.close()
-  await rm(join(data, 'database', 'global'), { recursive: true })
+  await damageData(profile)
   await launch({ opens: false })
   const question = () => page.getByRole('alertdialog', { name: 'Restore a backup?' })
   // The newest backup is from the last start, a moment ago.
@@ -931,8 +1008,8 @@ it('asks before it restores a backup of damaged data', async () => {
 it('says so when no backup opens, and quits when asked', async () => {
   const data = join(profile, 'data')
   await app.close()
-  await rm(join(data, 'database', 'global'), { recursive: true })
-  for (const name of await readdir(join(data, 'backups'))) await rm(join(data, 'backups', name, 'global'), { recursive: true })
+  await damageData(profile)
+  await damageBackups(profile)
   await launch({ opens: false })
   const message = page.getByRole('alertdialog', { name: 'Your data is not open' })
   expect(await message.textContent()).toContain(`it has no backup that opens. Nothing was deleted. The data is in ${join(data, 'database')}.`)

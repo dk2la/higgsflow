@@ -4,22 +4,30 @@ import { rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { crc32 } from 'node:zlib'
 import type { Transaction } from '@electric-sql/pglite'
 import * as yauzl from 'yauzl'
 import * as yazl from 'yazl'
 import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
-import type { Rows } from '../shared/changes'
-import { isPortName } from '../shared/ports'
+import type { JobState, Rows } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
+import { UNTITLED } from '../shared/names'
+import { alike } from '../shared/parts'
+import { isPortName, placeInPort } from '../shared/ports'
+import { RESULT_ACTIONS } from '../shared/resultRuns'
+import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
+import type { View3d } from '../shared/view3d'
+import { contentOfEntry, isNormalFile } from './archive'
 import { needRoom } from './diskSpace'
-import { alike, folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
+import { folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
+import { wasPractice } from './practice'
 import { diskIsFull, Refusal } from './refusal'
 import type { RowStore } from './rows'
 
 /**
- * A Project file: a ZIP archive with `project.json` and the files of its Results under `media/`, named as in the Project's folder.
+ * A Project file: a ZIP archive with `project.json` and the files of its Results under `media/`, where they are named and in
+ * folders as in the Project's folder.
  *
  * Nothing in it is compressed. Pictures and videos would not get smaller, and so a file can never hold more than its own size.
  *
@@ -27,7 +35,12 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-const VERSION = 1
+/**
+ * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
+ * `location_image`. 4: a Result can have several files. 5: a Node has a voice. 6: which Result another one was made out of.
+ * 7: which Result a Run belongs to. 8: which Action started a Run.
+ */
+const VERSION = 8
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -39,8 +52,12 @@ const MOST_ROWS = 100_000
 const MOST_MODELS = 300
 
 /** A row as it is in the file: its Project is the only one there, and its place in the list says its position. */
-type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'results'
+type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'jobs' | 'results'
 type Packed<T extends PackedTable> = Omit<Rows[T], 'projectId' | 'position'>
+/** Without what the user of this Mac lets their Agents spend. */
+type PackedRun = Omit<Packed<'runs'>, 'budgetId'>
+/** Without Higgsfield's id and words, which belong to the account of whoever exports. */
+type PackedJob = Omit<Packed<'jobs'>, 'higgsfieldId' | 'reason'>
 
 const amount = z.number().nonnegative()
 const mediaKind = z.enum(['image', 'video', 'audio', '3d'])
@@ -57,7 +74,9 @@ const howMade = z.string().refine((text) => {
 
 const node = z.strictObject({
   id: z.string(), kind: z.enum(KINDS), name: z.string(), text: z.string(), modelId: z.string().nullable(),
-  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])), variants: count, x: z.number(), y: z.number(),
+  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  voice: z.strictObject({ id: z.string(), name: z.string(), type: z.string() }).nullable(),
+  variants: count, x: z.number(), y: z.number(),
 }) satisfies z.ZodType<Packed<'nodes'>>
 const link = z.strictObject({ id: z.string(), from: z.string(), to: z.string(), port: z.string() }) satisfies z.ZodType<Packed<'links'>>
 const attachedAsset = z.strictObject({
@@ -66,13 +85,26 @@ const attachedAsset = z.strictObject({
 const run = z.strictObject({
   id: z.string(), nodeId: z.string(), state: z.enum(['running', 'done', 'failed', 'interrupted']), kind: mediaKind, name: z.string(),
   prompt: z.string(), modelId: z.string(), modelName: z.string(), settings: sent, credits: amount, madeFrom: howMade, count,
-  startedAt: z.int(),
-}) satisfies z.ZodType<Packed<'runs'>>
+  startedAt: z.int(), practice: z.boolean(), resultId: z.string().nullable(),
+  action: z.enum(['generate', ...RESULT_ACTIONS]),
+}) satisfies z.ZodType<PackedRun>
+const job = z.strictObject({
+  id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
+  sentAt: z.int().nullable(),
+}) satisfies z.ZodType<PackedJob>
+const view = z.strictObject({
+  turn: z.number(), tilt: z.number(), zoom: z.number(), centre: z.tuple([z.number(), z.number(), z.number()]), colours: z.boolean(),
+}) satisfies z.ZodType<View3d>
+const cameFrom = z.strictObject({
+  resultId: z.string(), moment: amount.optional(), view: view.optional(), action: z.enum(RESULT_ACTIONS).optional(),
+})
 const result = z.strictObject({
-  id: z.string(), nodeId: z.string(), runId: z.string().nullable(), kind: mediaKind, status: z.enum(['new', 'kept', 'trashed']),
-  origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(), seed: z.int(),
+  id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
+  status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
+  parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
-  madeFrom: howMade.nullable(), createdAt: z.int(),
+  madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
+  cameFrom: cameFrom.nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
@@ -83,13 +115,36 @@ const projectData = z.strictObject({
   links: z.array(link),
   attachedAssets: z.array(attachedAsset),
   runs: z.array(run),
+  jobs: z.array(job),
   results: z.array(result),
+})
+/** From before a Run said which Action started it. */
+const dataOfVersion7 = projectData.extend({
+  version: z.literal(7), runs: z.array(run.omit({ action: true })),
+  results: z.array(result.extend({ cameFrom: cameFrom.omit({ action: true }).nullable() })),
+})
+/** From before a Run could belong to a Result. */
+const dataOfVersion6 = dataOfVersion7.extend({ version: z.literal(6), runs: z.array(run.omit({ resultId: true, action: true })) })
+/** From before a Result could be made out of another one. */
+const dataOfVersion5 = dataOfVersion6.extend({ version: z.literal(5), results: z.array(result.omit({ cameFrom: true })) })
+/** From before a Node could have a voice. */
+const dataOfVersion4 = dataOfVersion5.extend({ version: z.literal(4), nodes: z.array(node.omit({ voice: true })) })
+/** From before a Result could have several files. Version 2 looks the same as 3, only with fewer Ports. */
+const dataOfVersion3 = dataOfVersion4.extend({ version: z.int().min(2).max(3), results: z.array(result.omit({ parts: true, cameFrom: true })) })
+/** From before there were Jobs. Everything generated then was practice. */
+const dataOfVersion1 = dataOfVersion3.omit({ jobs: true }).extend({
+  version: z.literal(1),
+  runs: z.array(run.omit({ practice: true, resultId: true, action: true })),
+  results: z.array(result.omit({ parts: true, cameFrom: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
 export type ProjectData = z.infer<typeof projectData>
 
+/** Every file its Results have, once each. */
+const filesIn = ({ results }: ProjectData): Set<string> => new Set(results.flatMap(({ file, parts }) => (file === null ? [] : [file, ...parts])))
+
 /** The name for a Project file that the user is likely to want. */
-export const projectFileName = (projectName: string): string => (safeName(projectName) || 'Untitled project') + PROJECT_FILE_EXTENSION
+export const projectFileName = (name: string): string => (safeName(name) || UNTITLED) + PROJECT_FILE_EXTENSION
 
 /** What a Project file is made from, or needs from the core. See `Staging` in actions/action.ts. */
 interface Outside {
@@ -109,7 +164,7 @@ export async function exportProject(projectId: string, path: string, { files, re
   const unfinished = join(dirname(path), unfinishedExport())
   try {
     const media: Media[] = []
-    for (const name of new Set(data.results.flatMap(({ file }) => file ?? []))) {
+    for (const name of filesIn(data)) {
       const source = await files.find(folder, name)
       if (source) media.push({ name, source, size: (await stat(source)).size })
     }
@@ -122,7 +177,7 @@ export async function exportProject(projectId: string, path: string, { files, re
     return data
   } catch (error) {
     await rm(unfinished, { force: true }).catch(() => {})
-    if (error instanceof NotAProjectFile) console.error('An exported Project could not be read again', error.cause)
+    if (error instanceof NotAProjectFile) noteError('An exported Project could not be read again', error)
     else if (error instanceof Refusal) throw error
     throw new Refusal(diskIsFull(error)
       ? 'The Project was not exported because the disk is full. Free some space and try again.'
@@ -140,6 +195,14 @@ async function pack(rows: RowStore, sql: Transaction, projectId: string): Promis
   return packProject(rows, project)
 }
 
+function withoutBudget(all: Packed<'runs'>): PackedRun {
+  const { budgetId: _, ...run } = all
+  return run
+}
+
+/** Elsewhere nobody goes on with one whose files are being uploaded, which was not sent, and nothing comes of one that was not recognised. */
+const stateInFile = (state: JobState) => (state === 'uploading' ? 'waiting' : state === 'unrecognised' ? 'failed' : state)
+
 export async function packProject(rows: RowStore, { id: projectId, name }: Rows['projects']): Promise<ProjectData> {
   const all = async <T extends PackedTable>(table: T) =>
     (await rows.all(table, { projectId } as Partial<Rows[T]>)).map((each) => {
@@ -149,18 +212,24 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
   return {
     format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
-    runs: await all('runs'), results: await all('results'),
+    runs: (await all('runs')).map(withoutBudget),
+    jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state: stateInFile(state), sentAt })),
+    results: await all('results'),
   }
 }
 
 /**
- * The same for the same content of a Project. The end of a Run does not count: importing one that was running finds out by
- * itself how it ended. That some Results will never arrive does.
+ * What importing makes of the data: nobody goes on with a Run that was exported while it was running. A Job that may have been
+ * sent keeps its Credits, but its Result can no longer be asked for.
  */
-export const fingerprintOf = (data: ProjectData): string =>
-  createHash('sha256').update(JSON.stringify({
-    ...data, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
-  })).digest('hex')
+export const settled = (data: ProjectData): ProjectData => ({
+  ...data,
+  runs: data.runs.map((run) => (run.state === 'running' ? { ...run, state: missingResults(run, data.results) ? 'interrupted' : 'done' } : run)),
+  jobs: data.jobs.map((job) => (['sending', 'accepted', 'unclear'].includes(job.state) ? { ...job, state: 'failed' } : job)),
+})
+
+/** The same when importing would make the same Project. */
+export const fingerprintOf = (data: ProjectData): string => createHash('sha256').update(JSON.stringify(settled(data))).digest('hex')
 
 interface Media { name: string; source: string; size: number }
 const sizeOf = (all: { size: number }[]) => all.reduce((sum, { size }) => sum + size, 0)
@@ -210,7 +279,7 @@ export interface OpenProjectFile {
 
 /**
  * Opens a Project file, which anybody may have made, and checks everything in it except the content of the media.
- * Throws a `Refusal`. Nothing from it is used as a path: media are given by their names, which are names of media files only.
+ * Throws a `Refusal`. The names it gives for media lead nowhere but into the folder they are written to, and are those of media files.
  */
 async function openProjectFile(path: string): Promise<OpenProjectFile> {
   let archive: yauzl.ZipFile | undefined
@@ -243,10 +312,10 @@ async function openProjectFile(path: string): Promise<OpenProjectFile> {
     if (version > VERSION) {
       throw new Refusal(`"${basename(path)}" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.`)
     }
-    const data = checkData(json)
+    const data = checkData(json, version)
 
     entries.delete(DATA)
-    const files = new Set(data.results.map(({ file }) => file))
+    const files = filesIn(data)
     const media = [...entries.values()].map((entry): MediaInFile => {
       checkEntry(entry)
       const name = entry.fileName.slice(MEDIA.length)
@@ -270,7 +339,9 @@ export async function openFileToImport(path: string): Promise<OpenProjectFile> {
   const file = await openProjectFile(path)
   try {
     const { nodes, links, attachedAssets } = file.data
-    for (const { port } of [...links, ...attachedAssets]) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    const inPorts = [...links, ...attachedAssets]
+    for (const { port } of inPorts) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    if (new Set(inPorts.map(placeInPort)).size < inPorts.length) throw damaged(path, new Error('Two things are in the same place of a Port'))
     if (new Set(nodes.flatMap(({ modelId }) => modelId ?? [])).size > MOST_MODELS) {
       throw new Refusal(`"${basename(path)}" uses more than ${MOST_MODELS} different Models. Nothing was imported.`)
     }
@@ -284,55 +355,94 @@ export async function openFileToImport(path: string): Promise<OpenProjectFile> {
   }
 }
 
-const TYPE_OF_FILE = 0o170000
-const NORMAL_FILE = 0o100000
-
 function checkEntry(entry: yauzl.Entry): void {
-  // The upper half has the type of file on the system the archive was made on. Zero is not said.
-  const type = (entry.externalFileAttributes >>> 16) & TYPE_OF_FILE
-  if (type && type !== NORMAL_FILE) throw new Error(`${entry.fileName} is not a normal file`)
+  if (!isNormalFile(entry)) throw new Error(`${entry.fileName} is not a normal file`)
   if (entry.compressionMethod !== 0 || entry.isEncrypted() || entry.compressedSize !== entry.uncompressedSize) {
     throw new Error(`${entry.fileName} is compressed or encrypted`)
   }
 }
 
-async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: string): Promise<AsyncIterable<Uint8Array>> {
-  const content = await archive.openReadStreamPromise(entry).catch((error: unknown) => { throw damaged(path, error) })
-  return (async function* () {
-    let sum = 0
-    try {
-      for await (const chunk of content as AsyncIterable<Buffer>) {
-        sum = crc32(chunk, sum)
-        yield chunk
-      }
-    } catch (error) {
-      throw damaged(path, error)
-    }
-    if (sum !== entry.crc32) throw damaged(path, new Error(`${entry.fileName} has other content than was saved`))
-  })()
-}
+const contentOf = (archive: yauzl.ZipFile, entry: yauzl.Entry, path: string): Promise<AsyncIterable<Uint8Array>> =>
+  contentOfEntry(archive, entry, (cause) => damaged(path, new Error(`${entry.fileName} could not be read`, { cause })))
 
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
-function checkData(json: unknown): ProjectData {
+function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = projectData.parse(json)
-  const { nodes, links, attachedAssets, runs, results } = data
-  const lists = [nodes, links, attachedAssets, runs, results]
-  if (lists.reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
-  const [nodeIds, , , runIds, resultIds] = lists.map((list) => {
+  const data = version === VERSION ? projectData.parse(json) : fromVersion7(json, version)
+  const { nodes, links, attachedAssets, runs, jobs, results } = data
+  const lists = [nodes, links, attachedAssets, runs, jobs, results]
+  if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
+  const [nodeIds, , , runIds, jobIds, resultIds] = lists.map((list) => {
     const ids = new Set(list.map(({ id }) => id))
     // The empty id stands for no Node.
     if (ids.size !== list.length || ids.has('')) throw new Error('Two things have the same id')
     return ids
-  }) as [Set<string>, Set<string>, Set<string>, Set<string>, Set<string>]
+  }) as [Set<string>, Set<string>, Set<string>, Set<string>, Set<string>, Set<string>]
   if (!links.every(({ from, to }) => nodeIds.has(from) && nodeIds.has(to))) throw new Error('A Link has no Node')
   if (!attachedAssets.every(({ nodeId, resultId }) => nodeIds.has(nodeId) && resultIds.has(resultId))) throw new Error('An Asset is in no Port')
+  if (!jobs.every(({ runId }) => runIds.has(runId))) throw new Error('A Job has no Run')
+  if (!runs.every(({ resultId, action }) => (resultId === null) === (action === 'generate'))) throw new Error('A Run did something else with its Result')
   if (!results.every(({ runId }) => runId === null || runIds.has(runId))) throw new Error('A Result has no Run')
+  if (!results.every(({ jobId }) => jobId === null || jobIds.has(jobId))) throw new Error('A Result has no Job')
+  if (!results.every(isTogether)) throw new Error('The files of a Result are not in one folder of their own')
   if (hasLoop(links)) throw new Error('Its Links make a loop')
   // On a disk that does not tell them apart, one would show up in place of the other.
-  const files = new Set(results.flatMap(({ file }) => file ?? []))
+  const files = filesIn(data)
   if (new Set([...files].map(alike)).size !== files.size) throw new Error('Two files have the same name')
   return data
+}
+
+/** Several files of a Result are in one folder, and a single one is in none. */
+function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
+  const folders = new Set([file ?? '', ...parts].map((path) => path.slice(0, path.indexOf('/') + 1)))
+  return folders.size === 1 && folders.has('') === !parts.length
+}
+
+/** The only ones that removed a background when version 7 was written. */
+const REMOVERS = ['image_background_remover', 'video_background_remover']
+
+/** Reads the version before this one, or one before that with the functions below. */
+function fromVersion7(json: unknown, version: number): ProjectData {
+  const data = version === 7 ? dataOfVersion7.parse(json) : fromVersion6(json, version)
+  const actionBy = (modelId: string | null) => (REMOVERS.includes(modelId ?? '') ? 'remove_background' : 'upscale_result')
+  return {
+    ...data, version: VERSION,
+    runs: data.runs.map((run) => ({ ...run, action: run.resultId === null ? 'generate' : actionBy(run.modelId) })),
+    // The others are frames of a video and views of a 3D model.
+    results: data.results.map((result) => {
+      const { cameFrom } = result
+      return cameFrom && cameFrom.moment === undefined && !cameFrom.view ? { ...result, cameFrom: { ...cameFrom, action: actionBy(result.modelId) } } : result
+    }),
+  }
+}
+
+function fromVersion6(json: unknown, version: number): z.infer<typeof dataOfVersion7> {
+  const data = version === 6 ? dataOfVersion6.parse(json) : fromVersion5(json, version)
+  return { ...data, version: 7, runs: data.runs.map((run) => ({ ...run, resultId: null })) }
+}
+
+function fromVersion5(json: unknown, version: number): z.infer<typeof dataOfVersion6> {
+  const data = version === 5 ? dataOfVersion5.parse(json) : fromVersion4(json, version)
+  return { ...data, version: 6, results: data.results.map((result) => ({ ...result, cameFrom: null })) }
+}
+
+function fromVersion4(json: unknown, version: number): z.infer<typeof dataOfVersion5> {
+  const data = version === 4 ? dataOfVersion4.parse(json) : fromVersion3(json, version)
+  return { ...data, version: 5, nodes: data.nodes.map((each) => ({ ...each, voice: null })) }
+}
+
+function fromVersion3(json: unknown, version: number): z.infer<typeof dataOfVersion4> {
+  const data = version === 1 ? fromVersion1(json) : dataOfVersion3.parse(json)
+  return { ...data, version: 4, results: data.results.map((result) => ({ ...result, parts: [] })) }
+}
+
+function fromVersion1(json: unknown): z.infer<typeof dataOfVersion3> {
+  const { runs, results, ...data } = dataOfVersion1.parse(json)
+  return {
+    ...data, version: 3, jobs: [],
+    runs: runs.map((run) => ({ ...run, practice: true })),
+    results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result) })),
+  }
 }
 
 /** The database takes neither a zero character nor half of a pair. */

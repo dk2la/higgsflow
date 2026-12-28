@@ -1,8 +1,10 @@
 import { FileInput, Plus, X } from 'lucide-react'
+import { projectName } from '../../../shared/names'
 import { importProject } from '../actions/projectFiles'
 import { addProject, openProject } from '../actions/projects'
 import { useOpenRow, useProjects } from '../copy'
 import { useView } from '../view'
+import { Approvals } from './Approvals'
 
 /** What surrounds the Board. None of it looks at what is on the Board, so it can be shown without one. */
 
@@ -20,7 +22,7 @@ export function ProjectList() {
       <div className="projects">
         {projects.map(({ id, name }) => (
           <button key={id} className={`row ${id === open?.id ? 'active' : ''}`} onClick={() => openProject(id)}>
-            <span className="grow">{name || 'Untitled project'}</span>
+            <span className="grow">{projectName(name)}</span>
           </button>
         ))}
       </div>
@@ -28,7 +30,10 @@ export function ProjectList() {
   )
 }
 
-export function Notice() {
+/** What the user should see whatever they are doing, above everything else. */
+export const Above = () => <div className="above"><Approvals /><Notice /></div>
+
+function Notice() {
   const notice = useView((state) => state.notice)
   if (!notice) return null
   return (

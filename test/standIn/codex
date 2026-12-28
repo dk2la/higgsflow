@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// HiggsFlow's stand-in for Codex: it plays streams, reaches nobody and uses nobody's plan.
+// The app looks for the line above before it starts for a test (src/main/index.ts).
+// Nobody has recorded the real one yet. What this one prints follows the source of version 0.180.0 (codex-rs/exec).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { print, printError, standInFor } from './playing.mjs'
+
+const { told, recorded, noteStart, play } = standInFor('codex')
+const args = process.argv.slice(2)
+if (args[0] === '--version') {
+  const version = told('version')
+  // One that is asked and never answers.
+  if (version === 'hangs') await new Promise((resolve) => { setTimeout(resolve, 60_000) })
+  await print(version ?? 'codex-cli 0.180.0\n')
+  process.exit(0)
+}
+if (args.join(' ') === 'login status') {
+  // It says so among its errors.
+  const status = told('signIn') ?? 'Logged in using ChatGPT\n'
+  printError(status)
+  process.exit(status.startsWith('Not logged in') ? 1 : 0)
+}
+
+/** What it was told with `-c`, by name. The values are TOML, and those that are used here are JSON as well. */
+const settings = Object.fromEntries(args.flatMap((arg, index) => {
+  if (args[index - 1] !== '-c') return []
+  const at = arg.indexOf('=')
+  return [[arg.slice(0, at), JSON.parse(arg.slice(at + 1))]]
+}))
+const resumed = args.includes('resume') ? args[args.indexOf('resume') + 1] : null
+// The real one reads the message there if it is asked to with "-", and waits for the end of it.
+const message = args.at(-1) === '-' ? readFileSync(0, 'utf8') : args.at(-1)
+noteStart({ message, resumed, settings, computer: process.env.CODEX_EXEC_SERVER_URL })
+
+// The real one ends at once when it does not know what it should switch off.
+const features = JSON.parse(readFileSync(join(import.meta.dirname, 'codex-features.json'), 'utf8'))
+const unknown = args.find((arg, index) => args[index - 1] === '--disable' && !features.includes(arg))
+if (unknown) {
+  printError(`Error: Unknown feature flag: ${unknown}\n`)
+  process.exit(1)
+}
+
+// As the real one does when it no longer has that session, before it prints anything else.
+if (resumed && told('forgotten')?.session === resumed) {
+  printError(`Error: thread/resume: thread/resume failed: no rollout found for thread id ${resumed} (code -32600)\n`)
+  process.exit(1)
+}
+
+const itemOf = (number, server, tool, input, rest) => ({ id: `item_${process.pid}_${number}`, type: 'mcp_tool_call', server, tool, arguments: input, result: null, error: null, ...rest })
+await play(told('steps') ?? recorded('answer'), {
+  lineOf: (line) => ({ ...line, ...(resumed && line.thread_id && { thread_id: resumed }) }),
+  connection: () => ({
+    url: settings['mcp_servers.higgsflow.url'], version: '0.180.0',
+    headers: { Authorization: `Bearer ${process.env[settings['mcp_servers.higgsflow.bearer_token_env_var']]}` },
+  }),
+  begins: (number, tool, input) => ({ type: 'item.started', item: itemOf(number, 'higgsflow', tool, input, { status: 'in_progress' }) }),
+  ends: (number, tool, input, { content, structuredContent = null, isError }) => ({
+    type: 'item.completed',
+    item: itemOf(number, 'higgsflow', tool, input, { status: isError ? 'failed' : 'completed', result: { content, structured_content: structuredContent } }),
+  }),
+})

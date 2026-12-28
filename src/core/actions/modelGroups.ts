@@ -3,7 +3,7 @@ import { defineAction } from './action'
 import { existing } from './board'
 
 const id = z.string().describe('The id of the Model group.')
-const name = z.string().trim().min(1, 'A Model group needs a name.')
+const name = z.string().trim().min(1, 'A Model group needs a name.').describe('The name of the Model group.')
 const modelIds = z.array(z.string())
   .refine((ids) => new Set(ids).size === ids.length, 'A Model can be in a group only once.')
   .describe('The ids of its Models, in the order they are shown. Each at most once.')

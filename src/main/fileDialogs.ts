@@ -13,21 +13,23 @@ export function connectFileDialogs(chosen: Set<string>, unseen: boolean): void {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (!window) return null
     const path = await (what.exportOf === undefined
-      ? choose(window, { title: 'Import project', buttonLabel: 'Import', filters, properties: ['openFile'] })
+      ? askForFile(window, { title: 'Import project', buttonLabel: 'Import', filters, properties: ['openFile'] }, unseen)
       : save(window, { title: 'Export project', buttonLabel: 'Export', filters, defaultPath: projectFileName(String(what.exportOf)) }))
     if (path) chosen.add(path)
     return path
   })
 
-  async function choose(window: BrowserWindow, options: OpenDialogOptions): Promise<string | null> {
-    if (unseen) return answered(options)
-    return (await dialog.showOpenDialog(window, options)).filePaths[0] ?? null
-  }
   /** macOS asks by itself whether to replace a file that is there. */
   async function save(window: BrowserWindow, options: SaveDialogOptions): Promise<string | null> {
     if (unseen) return answered(options)
     return (await dialog.showSaveDialog(window, options)).filePath || null
   }
+}
+
+/** The path of the file the user chose, or `null` if they changed their mind. When unseen, `filesToChoose` answers. */
+export async function askForFile(window: BrowserWindow, options: OpenDialogOptions, unseen: boolean): Promise<string | null> {
+  if (unseen) return answered(options)
+  return (await dialog.showOpenDialog(window, options)).filePaths[0] ?? null
 }
 
 function answered(options: OpenDialogOptions | SaveDialogOptions): string | null {

@@ -32,6 +32,14 @@ export interface Model extends ModelSummary {
 
 export type Setting = string | number | boolean
 
+/** Somebody who can speak a text: built into Higgsfield, or cloned by the user there. */
+export interface Voice {
+  id: string
+  name: string
+  /** What Higgsfield calls its kind: `preset` for a built-in one, `element` for a cloned one. Models ask for it beside the id. */
+  type: string
+}
+
 export interface BoardNode {
   id: string
   kind: Kind
@@ -41,6 +49,8 @@ export interface BoardNode {
   modelId: string | null
   /** Only what the user changed; everything else follows the Model's defaults. */
   settings: Record<string, Setting>
+  /** Who speaks its text. It stays when the Model changes, also to one that takes none. */
+  voice: Voice | null
   variants: number
   /** Assets put straight into a Port, without a Link: Result ids by Port. */
   attached?: Record<string, string[]>
@@ -62,10 +72,19 @@ export interface Result {
   kind: MediaKind
   status: 'new' | 'kept' | 'trashed'
   origin: 'generated' | 'file'
+  /** The Job that brought it, also for a copy of it. None for a file of the user's own. */
+  jobId?: string | null
   name: string
   /** Where its file is in the Project's folder. The window asks for it by the id of the Result. */
   file: string | null
-  /** 3D is drawn from it until there is a viewer. */
+  /**
+   * The other files that belong to it, also from the Project's folder. Then `file` is the one to show, and all are in a folder of
+   * their own: "Robot/scene.gltf" with "Robot/textures/wood.png". Empty for a Result of one file.
+   */
+  parts: string[]
+  /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
+  practice: boolean
+  /** What stands for a 3D model is drawn from it. */
   seed: number
   prompt: string
   modelName: string | null

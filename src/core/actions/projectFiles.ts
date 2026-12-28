@@ -1,11 +1,9 @@
 import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
-import type { Rows } from '../../shared/changes'
-import { missingResults } from '../../shared/runs'
-import { projectName } from '../deleting'
+import { projectName } from '../../shared/names'
 import { needRoom } from '../diskSpace'
-import { exportProject, openFileToImport, PROJECT_FILE_EXTENSION, type ProjectData } from '../projectFile'
+import { exportProject, openFileToImport, PROJECT_FILE_EXTENSION, settled, type ProjectData } from '../projectFile'
 import { Refusal } from '../refusal'
 import { madeFromWithResultIds, withResultIds } from '../sentValues'
 import { defineAction } from './action'
@@ -24,12 +22,13 @@ export const exportProjectAction = defineAction({
   }),
   undoable: false,
   alone: true,
+  usesFiles: true,
   async stage(input, staging) {
     if (!input.replace && (await lstat(input.path).catch(() => null))) {
       throw new Refusal(`"${basename(input.path)}" already exists. Choose another name.`)
     }
     await exportProject(input.id, input.path, staging)
-    return { staged: [] }
+    return { staged: [], isDone: true }
   },
   run: async ({ input, rows }) => ({ summary: `export ${projectName((await existing(rows, 'projects', input.id)).name)}` }),
 })
@@ -40,6 +39,7 @@ export const importProject = defineAction({
   input: z.strictObject({ id: newId, path: path.describe('The full path of the file on this Mac. It is not needed afterwards.') }),
   undoable: false,
   alone: true,
+  usesFiles: true,
   async stage(input, { files, freeSpaceAt, signal }) {
     const file = await openFileToImport(input.path)
     try {
@@ -52,12 +52,13 @@ export const importProject = defineAction({
   },
   async run({ input, rows, models, staged, found, placeFolder }) {
     const projectId = await idFor(rows, 'projects', input.id)
-    const { name, nodes, links, attachedAssets, runs, results } = withNewIds(found)
-    await rows.insert('projects', { id: projectId, name, position: await rows.nextPosition() })
+    const { name, nodes, links, attachedAssets, runs, jobs, results } = withNewIds(settled(found))
+    await rows.insert('projects', { id: projectId, name, budget: null, position: await rows.nextPosition() })
     const added = async () => ({ projectId, position: await rows.nextPosition() })
     for (const node of nodes) await rows.insert('nodes', { ...node, ...(await added()) })
     for (const link of links) await rows.insert('links', { ...link, ...(await added()) })
-    for (const run of runs) await rows.insert('runs', { ...run, ...(await added()) })
+    for (const run of runs) await rows.insert('runs', { ...run, budgetId: null, ...(await added()) })
+    for (const job of jobs) await rows.insert('jobs', { ...job, higgsfieldId: null, reason: null, ...(await added()) })
     for (const result of results) await rows.insert('results', { ...result, ...(await added()) })
     for (const attached of attachedAssets) await rows.insert('attachedAssets', { ...attached, ...(await added()) })
     // The Board works only once the Models are known here too.
@@ -71,9 +72,9 @@ export const importProject = defineAction({
 })
 
 /** The Project with an id of its own for everything, so that it can be imported beside the one it was made from. */
-function withNewIds({ nodes, links, attachedAssets, runs, results, ...project }: ProjectData): ProjectData {
+function withNewIds({ nodes, links, attachedAssets, runs, jobs, results, ...project }: ProjectData): ProjectData {
   const chosen = new Map<string, string>()
-  const idOf = (kind: 'node' | 'run' | 'result', id: string): string => {
+  const idOf = (kind: 'node' | 'run' | 'job' | 'result', id: string): string => {
     const key = `${kind} ${id}`
     if (!chosen.has(key)) chosen.set(key, crypto.randomUUID())
     return chosen.get(key)!
@@ -84,13 +85,6 @@ function withNewIds({ nodes, links, attachedAssets, runs, results, ...project }:
   const resultOf = (id: string) => (known.has(id) ? idOf('result', id) : id)
   const sent = (settings: Record<string, unknown>) => withResultIds(settings, resultOf)
   const inputs = (madeFrom: string) => madeFromWithResultIds(madeFrom, resultOf).madeFrom
-  const newRuns = runs.map((run) => ({
-    ...run, id: idOf('run', run.id), nodeId: nodeOf(run.nodeId), settings: sent(run.settings), madeFrom: inputs(run.madeFrom),
-  }))
-  const newResults = results.map((result) => ({
-    ...result, id: idOf('result', result.id), nodeId: nodeOf(result.nodeId), runId: result.runId === null ? null : idOf('run', result.runId),
-    settings: result.settings && sent(result.settings), madeFrom: result.madeFrom === null ? null : inputs(result.madeFrom),
-  }))
   return {
     ...project,
     nodes: nodes.map((node) => ({ ...node, id: nodeOf(node.id) })),
@@ -98,11 +92,18 @@ function withNewIds({ nodes, links, attachedAssets, runs, results, ...project }:
     attachedAssets: attachedAssets.map((attached) => ({
       ...attached, id: crypto.randomUUID(), nodeId: nodeOf(attached.nodeId), resultId: idOf('result', attached.resultId),
     })),
-    // Nobody goes on with a Run that was exported while it was running.
-    runs: newRuns.map((run) => (run.state === 'running' ? { ...run, state: endOf(run, newResults) } : run)),
-    results: newResults,
+    runs: runs.map((run) => ({
+      ...run, id: idOf('run', run.id), nodeId: nodeOf(run.nodeId), settings: sent(run.settings), madeFrom: inputs(run.madeFrom),
+      resultId: run.resultId === null ? null : resultOf(run.resultId),
+    })),
+    jobs: jobs.map((job) => ({ ...job, id: idOf('job', job.id), runId: idOf('run', job.runId) })),
+    results: results.map((result) => ({
+      ...result, id: idOf('result', result.id), nodeId: nodeOf(result.nodeId), runId: result.runId === null ? null : idOf('run', result.runId),
+      jobId: result.jobId === null ? null : idOf('job', result.jobId), settings: result.settings && sent(result.settings),
+      madeFrom: result.madeFrom === null ? null : inputs(result.madeFrom),
+      // Its video may be gone. The id would then mean nothing in this Project.
+      cameFrom: result.cameFrom && known.has(result.cameFrom.resultId)
+        ? { ...result.cameFrom, resultId: idOf('result', result.cameFrom.resultId) } : null,
+    })),
   }
 }
-
-const endOf = (run: Pick<Rows['runs'], 'id' | 'count'>, results: Pick<Rows['results'], 'runId'>[]) =>
-  missingResults(run, results) ? 'interrupted' : 'done'

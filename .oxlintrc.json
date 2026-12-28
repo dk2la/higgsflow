@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    // What is only printed never reaches the user's file. Use `noteError` from src/shared/errorNotes.ts.
+    { "files": ["src/**"], "rules": { "no-console": "error" } },
+    // It gives up after one second, and a busy computer needs longer. `expect.poll` looks for ten.
+    { "files": ["test/**"], "rules": { "no-restricted-properties": ["error", { "object": "vi", "property": "waitFor", "message": "Use expect.poll." }] } }
+  ]
+}

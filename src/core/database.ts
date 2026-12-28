@@ -1,7 +1,8 @@
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
-import { tidyAfterOpening } from './afterOpening'
+import { noteError } from '../shared/errorNotes'
+import { doubtWhatWaited, tidyAfterOpening } from './afterOpening'
 import { NoRoom, stamp, type Backups } from './backups'
 import { fillNewDatabase } from './firstStart'
 import { Refusal } from './refusal'
@@ -39,14 +40,36 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
 
   let backup: number | undefined
   try {
-    const database = await openAt(path, async () => { backup = await backups.make(now()) })
+    const database = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) })
     return { database, backedUp: backup !== undefined }
   } catch (error) {
     // The data is as it was, and a copy from every failed start would push out the older backups.
     if (backup !== undefined && error instanceof UpgradeFailed) {
-      await backups.remove(backup).catch((problem: unknown) => console.error('A backup was not removed', problem))
+      await backups.remove(backup).catch((problem: unknown) => noteError('A backup was not removed', problem))
     }
     throw error
+  }
+}
+
+/**
+ * Makes sure that everything saved so far is on the disk itself. PGlite leaves that to the system, which may take half a minute: a
+ * crash of the app takes nothing back, but a power cut could. Everything saved is in the log first, so the log is enough.
+ */
+export async function flushToDisk(folder: string): Promise<void> {
+  const log = join(databaseIn(folder), 'pg_wal')
+  const files = (await readdir(log, { withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => join(log, name))
+  // The folder comes last. It knows the names of the files.
+  for (const path of [...files, log]) {
+    const file = await open(path).catch((error: NodeJS.ErrnoException) => {
+      // The database removes and renames files of its log at any time.
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    try {
+      await file?.sync()
+    } finally {
+      await file?.close()
+    }
   }
 }
 
@@ -67,7 +90,7 @@ async function createDatabase(path: string): Promise<void> {
 }
 
 /** Opens a database that is there, and makes sure that everything the window needs can be read. */
-async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise<PGlite> {
+async function openAt(path: string, beforeUpgrade: () => Promise<void>, beforeTidying?: (database: PGlite) => Promise<void>): Promise<PGlite> {
   // Without this file PGlite would write a new, empty database over what is left of this one.
   if (await isMissing(join(path, 'PG_VERSION'))) throw new Error('The database is there only in part')
   // PGlite never removes its lock file, and refuses to open when a crash left it empty.
@@ -80,6 +103,7 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise
     await database.transaction((sql) => upgradeSchema(sql, version)).catch((error: unknown) => {
       throw error instanceof Refusal ? error : new UpgradeFailed('The schema was not upgraded', { cause: error })
     })
+    await beforeTidying?.(database)
     await tidyAfterOpening(database)
     await database.transaction(readSnapshot)
   } catch (error) {
@@ -93,10 +117,12 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise
 /** Opens a copy of the backup, which is upgraded if needed and left closed. Rejects if that does not work. */
 async function tryOut(folder: string, backups: Backups, at: number): Promise<void> {
   await backups.copyTo(at, trialIn(folder))
-  const database = await openAt(trialIn(folder), async () => {})
+  const database = await openAt(trialIn(folder), async () => {}, doubtWhatWaited)
   try {
     // Time has passed since: a deletion that was under way then may not be finished or cleaned up after now.
     await database.query('DELETE FROM deletions')
+    // Nobody knows what Agents took from a Budget since, or whether the user ended it.
+    await database.query('UPDATE projects SET budget = NULL')
   } finally {
     await database.close()
   }
@@ -111,7 +137,7 @@ export async function newestThatOpens(folder: string, backups: Backups): Promise
         return at
       } catch (error) {
         if (error instanceof NoRoom) throw error
-        console.error(`The backup ${stamp(at)} does not open`, error)
+        noteError('A backup does not open', error, { madeAt: new Date(at) })
       }
     }
     return null

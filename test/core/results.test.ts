@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
 import { expect, it } from 'vitest'
-import { accepted, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused } from './helper'
+import { accepted, newDataFolder, newProject, NOON, openTestCore, pictureFile, refused, soundFile, videoFile } from './helper'
 
 it('keeps the pictures the user adds, with their files\' names', async () => {
   const folder = await newDataFolder()
@@ -58,17 +58,49 @@ it('puts a copy of a Result on the Board as an Asset in a Node of its own', asyn
   expect(await core.fileOf(made.resultId)).toBe(await core.fileOf(id))
 })
 
-it('refuses a file that is no picture, and a picture where none belongs', async () => {
+it('puts a video of the user into a Port, or on a Video Node', async () => {
   const core = await openTestCore()
   const film = await newProject(core)
-  const scene = await film.add('video', 'Scene')
+  const [take, scene] = [await film.add('video', 'Take'), await film.add('video', 'Scene', '', 'seedance_2_0')]
+  const { id } = await film.act('add_file', { nodeId: scene, path: await videoFile('dance.mp4'), port: 'video_references' })
+  await film.act('add_file', { nodeId: take, path: await videoFile('rain.mp4') })
+  expect((await film.board()).results).toMatchObject([
+    { id, name: 'dance.mp4', nodeId: '', kind: 'video', status: 'kept', file: 'dance.mp4' },
+    { name: 'rain.mp4', nodeId: take, kind: 'video', status: 'kept', file: 'Take.mp4' },
+  ])
+  expect((await film.node(scene)).attached).toEqual({ video_references: [id] })
+  expect((await core.activity(1))[0]).toMatchObject({ actions: ['add_file'], summary: 'add rain.mp4 to Take' })
+})
+
+it('puts a sound of the user into a Port, or on an Audio Node', async () => {
+  const film = await newProject(await openTestCore())
+  const [voice, scene] = [await film.add('audio', 'Voice'), await film.add('video', 'Scene', '', 'seedance_2_0')]
+  const { id } = await film.act('add_file', { nodeId: scene, path: await soundFile('line.m4a'), port: 'audio_references' })
+  await film.act('add_file', { nodeId: voice, path: await soundFile('hum.m4a') })
+  expect((await film.board()).results).toMatchObject([
+    { id, name: 'line.m4a', nodeId: '', kind: 'audio', status: 'kept', file: 'line.m4a' },
+    { name: 'hum.m4a', nodeId: voice, kind: 'audio', status: 'kept', file: 'Voice.m4a' },
+  ])
+  expect((await film.node(scene)).attached).toEqual({ audio_references: [id] })
+})
+
+it('refuses a file that is no picture, video or sound, and one where it does not belong', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const [anna, scene] = [await film.add('image', 'Anna'), await film.add('video', 'Scene')]
   const picture = await pictureFile('a.png')
-  const add = (more: object) => refused(core, 'add_picture', { nodeId: scene, path: picture, port: 'start_image', ...more })
+  const add = (more: object) => refused(core, 'add_file', { nodeId: scene, path: picture, port: 'start_image', ...more })
   expect(await add({ path: 'https://example.com/a.png' })).toBe('Give the full path of the file, starting with "/".')
   expect(await add({ path: '/nowhere/a.png' })).toBe('"a.png" could not be read.')
   expect(await add({ path: dirname(picture) })).toMatch(/could not be read\.$/)
-  expect(await add({ path: await pictureFile('notes.png', Buffer.from('no picture')) })).toBe('"notes.png" is not a picture this app can open.')
+  // The last one is a video in the same kind of file as a sound.
+  for (const content of ['no picture', `OggS\0\x02${'\0'.repeat(20)}\x01\x2a\x80theora`]) {
+    expect(await add({ path: await pictureFile('notes.png', Buffer.from(content, 'latin1')) })).toBe('"notes.png" is not a picture, video, sound or 3D model this app can open.')
+  }
   expect(await add({ port: undefined })).toBe('"Scene" cannot hold a picture. Add it to an Image Node or put it into a Port.')
+  expect(await add({ nodeId: anna, port: undefined, path: await videoFile('b.mp4') })).toBe('"Anna" cannot hold a video. Add it to a Video Node or put it into a Port.')
+  expect(await add({ port: undefined, path: await soundFile('c.m4a') })).toBe('"Scene" cannot hold a sound. Add it to an Audio Node or put it into a Port.')
   expect(await add({ port: 'video_references' })).toBe('"video references" takes Video, and "a.png" is Image.')
+  expect(await add({ path: await videoFile('b.mp4') })).toBe('"first frame" takes Image, and "b.mp4" is Video.')
   expect(await film.results()).toEqual([])
 })

@@ -2,12 +2,13 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PGlite, Transaction } from '@electric-sql/pglite'
 import { z } from 'zod'
 import type { Rows, Table } from '../shared/changes'
+import { EXAMPLE_ID } from '../shared/example'
 import { isPortName } from '../shared/ports'
 import { KINDS, type Model, type ModelGroup, type Setting } from '../shared/types'
-import { EXAMPLE_ID } from './example'
 import { GROUPS } from './firstStart'
 import { rememberModel } from './models'
 import { addToMove } from './oldPictures'
+import { wasPractice } from './practice'
 import type { Entry } from './save'
 import type { RowStore } from './rows'
 import { madeFromWithResultIds } from './sentValues'
@@ -85,7 +86,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
   const isTaken = async () => (await rows.get('projects', project.id)) !== null || hasActivity(sql, project.id)
   const projectId = replaced || !(await isTaken()) ? project.id : crypto.randomUUID()
   if (replaced) await rows.update('projects', projectId, { name: project.name })
-  else await rows.insert('projects', { id: projectId, name: project.name, position: await rows.nextPosition() })
+  else await rows.insert('projects', { id: projectId, name: project.name, budget: null, position: await rows.nextPosition() })
 
   const nodeIds = new Ids(rows, 'nodes')
   const resultIds = new Ids(rows, 'results')
@@ -97,7 +98,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
 
   for (const { attached, ...node } of project.nodes) {
     const nodeId = nodeIds.of(node.id)
-    await rows.insert('nodes', { ...node, id: nodeId, projectId, position: await rows.nextPosition() })
+    await rows.insert('nodes', { ...node, voice: null, id: nodeId, projectId, position: await rows.nextPosition() })
     for (const [port, assets] of Object.entries(attached)) {
       if (!isPortName(port)) continue
       for (const asset of new Set(assets)) {
@@ -118,7 +119,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     const id = resultIds.of(result.id)
     await rows.insert('results', {
       ...result, ...howItWasMade(madeFrom, resultIds), id, projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
-      file: null, position: await rows.nextPosition(),
+      jobId: null, practice: wasPractice(result), cameFrom: null, file: null, parts: [], position: await rows.nextPosition(),
     })
     if (src !== null) await addToMove(sql, id, src)
   }

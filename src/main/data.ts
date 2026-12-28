@@ -1,10 +1,14 @@
 import { app, ipcMain } from 'electron'
 import { CannotOpen, openCore, restoreBackup, type Core, type CoreOptions } from '../core'
 import { APP_QUIT, DATA_PROBLEM, DATA_RESTORE, type DataProblem } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 
 export interface Data {
   /** Stays unanswered while the data cannot be opened: the user may still restore a backup. */
   opened: Promise<Core>
+  /** As the core says it. Data that is not open has nothing under way. */
+  idle(calledOff: AbortSignal): Promise<void>
   /** Finishes opening or restoring first. */
   close(): Promise<void>
 }
@@ -21,7 +25,7 @@ export function openData(folder: string, options: CoreOptions): Data {
       open(core)
       return null
     } catch (error) {
-      console.error('The data could not be opened', error)
+      noteError('The data could not be opened', error)
       return { reason: messageOf(error), backup: error instanceof CannotOpen ? error.backup : null }
     }
   }
@@ -32,7 +36,7 @@ export function openData(folder: string, options: CoreOptions): Data {
       await restoreBackup(folder, problem.backup, options)
     } catch (error) {
       // Opening again finds out what can be done now.
-      console.error('The backup was not restored', error)
+      noteError('The backup was not restored', error)
     }
     return tryToOpen()
   }
@@ -46,6 +50,7 @@ export function openData(folder: string, options: CoreOptions): Data {
 
   return {
     opened,
+    idle: async (calledOff) => core?.idle(calledOff),
     async close() {
       await attempt
       await core?.close()
@@ -53,4 +58,3 @@ export function openData(folder: string, options: CoreOptions): Data {
   }
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
