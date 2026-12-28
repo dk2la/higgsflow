@@ -200,6 +200,11 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 
 /* Chat */
 .panel.wide { width: 360px; }
+.panel .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
+.panel h2.label { color: var(--muted); font-size: 11px; font-weight: 400; }
+.conversations { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.conversations .count { flex: none; }
+.anew { width: 100%; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .panel > footer { padding: 10px 12px 12px; border-top: 1px solid var(--border); }
 .message { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .message + .message { margin-top: 8px; }

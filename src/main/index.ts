@@ -143,7 +143,7 @@ function start(showErrorNotes: () => void): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
-  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
