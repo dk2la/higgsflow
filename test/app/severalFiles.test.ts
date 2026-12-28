@@ -56,8 +56,10 @@ it('gives the window every file of a 3D model, and says which one is missing unt
   const folder = join(profile, 'HiggsFlow', 'Robots', 'Robot')
   await page.locator('.projects .row').filter({ hasText: 'Robots' }).click()
   const result = page.locator('.react-flow__node .result')
-  await result.locator('.cube').waitFor()
-  expect(await result.locator('.missing').count()).toBe(0)
+  // The files are not real, so that is what the app says of a model that has them all.
+  const complete = result.getByText('HiggsFlow cannot show this 3D model')
+  await complete.waitFor()
+  expect(await result.getByText('File is missing').count()).toBe(0)
 
   // From the address of the file to show, a viewer finds the others by what that file calls them.
   const drawn = (address: string) => page.evaluate(async ([from, name]) => {
@@ -76,6 +78,6 @@ it('gives the window every file of a 3D model, and says which one is missing unt
   if (process.env.HIGGSFLOW_SCREENSHOTS) await page.screenshot({ path: join(process.env.HIGGSFLOW_SCREENSHOTS, 'part-missing.png') })
   await rename(join(profile, 'away'), join(folder, 'textures'))
   await comeBack()
-  await result.locator('.cube').waitFor()
+  await complete.waitFor()
   expect(errors).toEqual([])
 }, 60_000)
