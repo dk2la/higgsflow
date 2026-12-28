@@ -190,9 +190,9 @@ inside the app.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions sent as one with
-  Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not generate again.
-  Generating alone does not end what can be redone.
+- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
+  sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
+  generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
   go to the Trash. Redo brings them back.
 - Model groups belong to no Project. While their panel is open, `⌘Z` takes back the newest change of the Board or the
