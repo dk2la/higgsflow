@@ -60,6 +60,8 @@ workspace, or see what to do.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
+- **Open in Blender** imports a 3D model into a new scene, if [Blender](https://www.blender.org/download/) 3.6 or newer is on your Mac.
+  The file of the result stays as it is.
 - **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
   beside the list of projects adds the project from such a file. With the app, a double-click on the file in Finder does the same.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
