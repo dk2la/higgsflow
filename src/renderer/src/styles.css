@@ -257,6 +257,9 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .entries ol { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .entry { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 8px; border-radius: 7px; text-align: left; overflow-wrap: anywhere; }
 button.entry:hover { background: var(--hover); }
+.entries li { position: relative; }
+.entries li > .icon { position: absolute; top: 3px; right: 3px; background: var(--surface); opacity: 0; }
+.entries li:is(:hover, :focus-within) > .icon { opacity: 1; }
 .entry .what { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .entry small { color: var(--muted); font-size: 11px; }
 .entry.undone .what { color: var(--muted); text-decoration: line-through; }
@@ -316,6 +319,7 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .dialog .hint { padding: 8px; color: var(--muted); font-size: 12px; }
 .dialog .note { color: var(--warning); }
 .answer { display: flex; justify-content: flex-end; gap: 6px; padding: 8px; }
+.dialog > .answer .primary { flex: none; }
 .unclear { overflow-y: auto; }
 .unclear .hint + .hint { padding-top: 0; }
 .found { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0 8px 12px; list-style: none; }
@@ -374,6 +378,11 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .updates .looking { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 10px 8px 4px; border-top: 1px solid var(--border); }
 .updates label { display: flex; align-items: center; gap: 8px; }
 .updates input { margin: 0; accent-color: var(--accent); }
+
+.undo { min-height: 0; overflow-y: auto; }
+.undo .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
+.undo ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.undo .entry small.note { color: var(--warning); }
 
 /* Large view */
 .viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; background: rgb(0 0 0 / 72%); }

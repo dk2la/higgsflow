@@ -253,9 +253,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   anywhere; the tools that read are listed in `tools.ts`. An answer stays below `MOST_BYTES`, and whatever may be longer comes in
   parts. Texts and names on the Board go to Agents only as JSON, never between sentences of the app. Only a refusal, which is the
   sentence the user would see, may quote a name.
-- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
-  is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
-  does not turn a photo the way the camera held it.
+- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds.
+- What Agents see of a Result is drawn in `src/renderer/looks.html`, a page of its own without a window, which `src/main/looks.ts`
+  opens for each look and closes afterwards. So a covered or closed window does not matter, and a large file cannot slow the user
+  down or end their window. It has no preload script and is given only the Result. `Looks` in `src/shared/looks.ts` says what it can
+  do; Agent tests hand in their own with `showing`. The core still asks the window for what an Action saves, see `Pictures` below.
 - The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
   refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
   before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
@@ -286,8 +288,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Files are compared by
   the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
-- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
-  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits, or says what became of them, `undoable: 'stays'`.
+- A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
+  rows it writes; only one that creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits,
+  or says what became of them, `undoable: 'stays'`.
+- Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
+  `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
+  somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
+  in the Activity too, in all entries and not only in those that are undone, because any of them can bring a deleted row back.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.
@@ -320,11 +327,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
   then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
   sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
-- On a busy computer a video says that it has arrived somewhere before its frame is there. `test/app/lateFrames.test.ts` makes the
-  page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
-  `streamed.flac` (4 seconds) does not say how long it is.
+  `streamed.flac` and `streamed.webm` (4 seconds) do not say how long they are. `single.mp4` (1280 × 720, red) has one frame, and
+  `hour.mp4` (blue) lasts an hour with a frame every ten seconds.
+- On a busy computer a video says that it has arrived somewhere before its frame is there. `letVideosBeLate` in `test/app/late.ts`
+  makes a page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
 - `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
