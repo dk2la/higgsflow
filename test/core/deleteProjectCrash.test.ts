@@ -119,7 +119,7 @@ it('shows the Results as missing when a backup from before the deletion is resto
   expect(await restored.folderOf(film.id)).toBeNull()
   // It goes on like any other, without a new file taking the name of the missing one.
   await film.board(restored)
-  await accepted(restored, 'add_picture', { nodeId: anna, path: await pictureFile('b.png') })
+  await accepted(restored, 'add_file', { nodeId: anna, path: await pictureFile('b.png') })
   expect(await readdir(join(files, 'Film'))).toEqual(['Anna 2.png'])
   expect(await restored.missingFiles(film.id)).toHaveLength(1)
   // The export in the Trash still has everything.
