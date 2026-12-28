@@ -2,8 +2,9 @@ import { useNodesStore, useReactFlow } from '@xyflow/react'
 import { Check, CircleHelp, Ellipsis, History, RotateCcw, Square, SquarePen, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/shallow'
-import { nameInChat, type AnswerPart, type ChatMessage, type ListedConversation, type SentNode } from '../../../shared/chat'
+import { CHAT_PROGRAMS, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type ListedConversation, type SentNode } from '../../../shared/chat'
 import { idsIn, nodesOf, wordsOf, type DonePart } from '../../../shared/chatActions'
+import { PROGRAM_NAMES } from '../../../shared/programs'
 import { useApprovals } from '../approvals'
 import { followChat, newConversation, openConversation, openLast, sendAgain, sendDraft, showConversations, useChat, write } from '../chat'
 import { useCopy, useProject } from '../copy'
@@ -12,11 +13,12 @@ import { timeOf } from '../time'
 import { useView } from '../view'
 import { endWork, leadToNodes } from '../watching'
 import { Asked } from './Approvals'
+import { ABOUT } from './chatPrograms'
 import { KindIcon } from './kinds'
 import { Markdown } from './Markdown'
 import { Panel } from './Panel'
 
-/** The user talks to the Agent of a program that is installed on their Mac, and goes on using the Board meanwhile. */
+/** The user talks to the Agent of a program that is installed on their Mac, and goes on using the Board meanwhile. If there are several, they choose one. */
 export function Chat() {
   const { id: projectId } = useProject()
   const choosing = useChat((chat) => chat.choosing)
@@ -39,31 +41,63 @@ function OpenConversation({ projectId }: { projectId: string }) {
   /** `undefined` until they were read. */
   const messages = useChat((chat) => (id === undefined ? undefined : chat.messages[id]))
   useEffect(() => (id === undefined ? undefined : followChat(id)), [id])
-  const place = usePrograms((places) => places.claude)
-  const missing = place?.path === null
-  useEffect(() => {
-    const look = () => void findProgram('claude')
-    look()
-    if (!missing) return
-    // The user may just have installed it.
-    window.addEventListener('focus', look)
-    return () => window.removeEventListener('focus', look)
-  }, [missing])
+  const { program, begun, installed, missing } = useAnswering(id)
   const scroll = useStayAtEnd(id, messages, useApprovals(({ approvals }) => approvals))
   const last = messages?.at(-1)
   return (
     <Panel
       title="Chat" wide action={<Actions projectId={projectId} />} scroll={scroll}
-      foot={missing ? <NotInstalled /> : <Composer projectId={projectId} conversationId={id} last={last} />}
+      foot={missing.length > 0
+        ? <NotInstalled programs={missing} begun={begun} other={installed[0]} projectId={projectId} />
+        : <Composer projectId={projectId} conversationId={id} program={program} last={last} />}
     >
       {messages?.length === 0 && (
-        <p className="hint">
-          Ask for a change on this board, for ideas or for a prompt. The nodes you select go along, so you can say “this one”. What the
-          agent changes you can undo.
-        </p>
+        <>
+          <p className="hint">
+            Ask for a change on this board, for ideas or for a prompt. The nodes you select go along, so you can say “this one”. What the
+            agent changes you can undo.
+          </p>
+          {!begun && installed.length > 1 && <Choice chosen={program} />}
+          {missing.length === 0 && ABOUT[program].more && <p className="hint">{ABOUT[program].more}</p>}
+        </>
       )}
-      {messages?.map((message) => <Message key={message.id} conversationId={id!} message={message} isLast={message === last} />)}
+      {messages?.map((message) => <Message key={message.id} conversationId={id!} program={program} message={message} isLast={message === last} />)}
     </Panel>
+  )
+}
+
+/** Who answers in this conversation: the program it began with, else the one it would begin with. */
+function useAnswering(conversationId: string | undefined) {
+  const begunWith = useChat((chat) => (conversationId === undefined ? undefined : chat.begunWith[conversationId]))
+  const chosen = useChat((chat) => chat.program)
+  const places = usePrograms(useShallow((all) => CHAT_PROGRAMS.map((id) => all[id]?.path)))
+  /** Those that are being looked for are neither here nor there. */
+  const installed = CHAT_PROGRAMS.filter((_, index) => places[index])
+  const absent = CHAT_PROGRAMS.filter((_, index) => places[index] === null)
+  const isAnyAbsent = absent.length > 0
+  useEffect(() => {
+    const look = () => { for (const id of CHAT_PROGRAMS) void findProgram(id) }
+    look()
+    if (!isAnyAbsent) return
+    // The user may just have installed it.
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [isAnyAbsent])
+  // One that is still looked for counts as there, or it would change under the user's hands.
+  const program = begunWith ?? [chosen, ...CHAT_PROGRAMS].find((id) => id && !absent.includes(id)) ?? CHAT_PROGRAMS[0]
+  /** Those of which one is needed to go on. */
+  const missing = begunWith ? absent.filter((id) => id === begunWith) : absent.length === CHAT_PROGRAMS.length ? absent : []
+  return { program, begun: begunWith !== undefined, installed, missing }
+}
+
+/** The program a new conversation begins with. It stays with it, because no other one knows what was said. */
+function Choice({ chosen }: { chosen: ChatProgram }) {
+  return (
+    <div className="tabs" role="group" aria-label="Who answers">
+      {CHAT_PROGRAMS.map((id) => (
+        <button key={id} aria-pressed={id === chosen} onClick={() => useChat.setState({ program: id })}>{PROGRAM_NAMES[id]}</button>
+      ))}
+    </div>
   )
 }
 
@@ -77,14 +111,16 @@ function Earlier({ projectId }: { projectId: string }) {
     // An Agent may be done in one of them.
     return window.higgsflow.onChatChange((_, { state }) => { if (state !== 'working') read() })
   }, [projectId])
+  const areWithSeveral = new Set(listed?.map(({ program }) => program)).size > 1
   return (
     <Panel title="Chat" wide action={<Actions projectId={projectId} />}>
       <h2 className="label">Earlier conversations</h2>
       {listed?.length === 0 && <p className="hint">Nothing was said in this project yet.</p>}
       <div className="conversations">
-        {listed?.map(({ id, title, sentAt, state }) => (
-          <button key={id} className={id === current ? 'row active' : 'row'} aria-current={id === current} onClick={() => openConversation(projectId, id)}>
+        {listed?.map(({ id, program, title, sentAt, state }) => (
+          <button key={id} className={id === current ? 'row active' : 'row'} aria-current={id === current} onClick={() => openConversation(projectId, id, program)}>
             <span className="grow">{title}</span>
+            {areWithSeveral && <span className="count">{PROGRAM_NAMES[program]}</span>}
             <span className="count">{state === 'working' ? 'Working…' : dayOf(sentAt)}</span>
           </button>
         ))}
@@ -179,12 +215,12 @@ function Sent({ nodes }: { nodes: SentNode[] }) {
   )
 }
 
-function Message({ conversationId, message, isLast }: { conversationId: string; message: ChatMessage; isLast: boolean }) {
-  const { id, text, nodes, answer, state, problem, until, startsAnew } = message
+function Message({ conversationId, program, message, isLast }: { conversationId: string; program: ChatProgram; message: ChatMessage; isLast: boolean }) {
+  const { id, text, nodes, answer, state, problem, until, startsAnew, unknownVersion } = message
   const approvals = useApprovals(useShallow((view) => view.approvals.filter((approval) => approval.message === id)))
   return (
     <article className="message">
-      {startsAnew && <p className="hint anew" role="note">Claude Code no longer remembers the messages above. It answers from here on without them.</p>}
+      {startsAnew && <p className="hint anew" role="note">{PROGRAM_NAMES[program]} no longer remembers the messages above. It answers from here on without them.</p>}
       <p className="mine">{text}</p>
       {nodes.length > 0 && <Sent nodes={nodes} />}
       {groupsOf(answer).map((group, index) => (
@@ -194,6 +230,9 @@ function Message({ conversationId, message, isLast }: { conversationId: string; 
       {state === 'stopped' && <p className="hint">You stopped it.</p>}
       {state === 'interrupted' && <p className="hint">HiggsFlow was closed before the answer was complete.</p>}
       {problem && <p className="note" role="alert">{problem}{until !== null && ` That is ${timeOf(until)}.`}</p>}
+      {unknownVersion && isLast && (
+        <button className="secondary" onClick={() => void sendAgain(conversationId, true)}>Use {PROGRAM_NAMES[program]} {unknownVersion} all the same</button>
+      )}
       {(state === 'failed' || state === 'interrupted') && isLast && (
         <button className="secondary" onClick={() => void sendAgain(conversationId)}><RotateCcw />Send again</button>
       )}
@@ -222,11 +261,12 @@ function useSelected() {
   return nodes.filter(({ id }) => ids.includes(id))
 }
 
-function Composer({ projectId, conversationId, last }: { projectId: string; conversationId: string | undefined; last: ChatMessage | undefined }) {
+function Composer({ projectId, conversationId, program, last }: { projectId: string; conversationId: string | undefined; program: ChatProgram; last: ChatMessage | undefined }) {
+  const [name, { plan, company }] = [PROGRAM_NAMES[program], ABOUT[program]]
   const draft = useChat((chat) => chat.drafts[projectId] ?? '')
   const problem = useChat((chat) => chat.problem)
   const selected = useSelected()
-  const send = () => void sendDraft(projectId, selected.map(({ id, name }) => ({ id, name })))
+  const send = () => void sendDraft(projectId, program, selected.map(({ id, name }) => ({ id, name })))
   const working = last?.state === 'working'
   /** The message the user has just stopped. Its program needs a moment to end. */
   const [stopping, setStopping] = useState<string | null>(null)
@@ -241,43 +281,55 @@ function Composer({ projectId, conversationId, last }: { projectId: string; conv
     await window.higgsflow.stopAgent(conversationId!)
     setStopping(null)
     // In another conversation it is back with the next thing it asks for.
-    endWork(nameInChat('claude'))
+    endWork(nameInChat(program))
   }
   return (
     <div className="composer">
       {working && (
         <div className="line">
-          <span role="status">{stopping === last.id ? 'Stopping…' : 'Claude Code is working…'}</span>
+          <span role="status">{stopping === last.id ? 'Stopping…' : `${name} is working…`}</span>
           <button className="secondary" disabled={stopping === last.id} onClick={() => void stop()}><Square />Stop</button>
         </div>
       )}
       {selected.length > 0 && <Selected nodes={selected} />}
       <textarea
-        className="field" aria-label="Message" placeholder={working ? 'Write what comes next' : 'Ask Claude Code'}
+        className="field" aria-label="Message" placeholder={working ? 'Write what comes next' : `Ask ${name}`}
         value={draft} onChange={(event) => write(projectId, event.target.value)} onKeyDown={onKeyDown}
       />
       <button className="primary" disabled={working || !draft.trim()} onClick={send}>Send</button>
       {problem && <p className="note" role="alert">{problem}</p>}
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
-        Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. Your
-        messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, pictures too.
+        Runs {name}, which is installed on your Mac, with your own sign-in. It uses your {plan}, not your credits. Your
+        messages, the names of the nodes you select and what the agent reads on your boards go to {company}, also
+        pictures, frames of videos and views of 3D models.
       </p>
     </div>
   )
 }
 
-const GUIDE = 'https://code.claude.com/docs/en/setup'
-
-function NotInstalled() {
+/** How to get one of these. If the conversation has begun, only that one can go on with it, and `other` could begin another. */
+function NotInstalled({ programs, begun, other, projectId }: { programs: ChatProgram[]; begun: boolean; other: ChatProgram | undefined; projectId: string }) {
+  const names = programs.map((id) => PROGRAM_NAMES[id])
   return (
     <div className="composer">
-      <p>The chat runs Claude Code, which was not found on this Mac. To install it, enter this in Terminal:</p>
-      <pre><code>curl -fsSL https://claude.ai/install.sh | bash</code></pre>
-      <p>Then enter <code>claude</code> and sign in. When you come back, the chat is ready.</p>
+      <p>
+        {begun ? `This conversation is with ${names.join()}, which was not found on this Mac.` : `The chat runs ${names.join(' or ')}, which ${names.length > 1 ? 'were' : 'was'} not found on this Mac.`}
+        {' '}To install {names.length > 1 ? 'one of them, enter its line' : 'it, enter this'} in Terminal:
+      </p>
+      {programs.map((id) => (
+        <div key={id} className="install">
+          <div className="line">{PROGRAM_NAMES[id]}<button className="secondary" onClick={() => window.higgsflow.openLink(ABOUT[id].guide)}>Instructions</button></div>
+          <pre><code>{ABOUT[id].install}</code></pre>
+        </div>
+      ))}
+      <p>
+        Then enter {programs.map((id, index) => <span key={id}>{index > 0 && ' or '}<code>{ABOUT[id].command}</code></span>)} and sign in. When
+        you come back, the chat is ready.
+      </p>
       <div className="line">
-        <button className="secondary" onClick={() => window.higgsflow.openLink(GUIDE)}>Instructions</button>
         <button className="secondary" onClick={() => useView.setState({ dialog: { type: 'programs' } })}>Choose it yourself</button>
+        {begun && other && <button className="secondary" onClick={() => newConversation(projectId)}>New conversation with {PROGRAM_NAMES[other]}</button>}
       </div>
       <p className="hint">Everything else in HiggsFlow works without it.</p>
     </div>

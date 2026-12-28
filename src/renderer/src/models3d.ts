@@ -27,7 +27,7 @@ const degrees = (radians: number) => (radians * 180) / Math.PI
  * The graphics card failed, or the process of Chromium that uses it. It comes back by itself. Whatever fails once a model was read
  * is taken for this, because the model is not to blame any more.
  */
-class CardFailed extends Error {}
+export class CardFailed extends Error {}
 
 /** A model on a canvas. Whoever opens one closes it, because a page can only have a few. */
 export class Stage {
@@ -203,8 +203,11 @@ export interface Controls {
 const MOST_TRIES = 3
 const REST_MS = 500
 
+/** A model as it is drawn, with one picture for each side that was asked for. */
+interface Drawn3d { pictures: Blob[]; faces: number; isIncomplete: boolean }
+
 /** What a model looks like from each of these sides, as files of this type. */
-export async function drawModel(source: Source3d, views: View3d[], size: PictureSize, type: 'image/png' | 'image/webp'): Promise<Blob[]> {
+export async function drawModel(source: Source3d, views: View3d[], size: PictureSize, type: 'image/png' | 'image/webp'): Promise<Drawn3d> {
   for (let tries = 1; ; tries++) {
     try {
       return await drawOnce(source, views, size, type)
@@ -215,7 +218,7 @@ export async function drawModel(source: Source3d, views: View3d[], size: Picture
   }
 }
 
-async function drawOnce(source: Source3d, views: View3d[], size: PictureSize, type: string): Promise<Blob[]> {
+async function drawOnce(source: Source3d, views: View3d[], size: PictureSize, type: string): Promise<Drawn3d> {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const stage = await Stage.open(canvas, source)
   try {
@@ -227,7 +230,7 @@ async function drawOnce(source: Source3d, views: View3d[], size: PictureSize, ty
       if (!await isDrawn(picture)) throw new Error('The picture is empty')
       pictures.push(picture)
     }
-    return pictures
+    return { pictures, faces: stage.faces, isIncomplete: stage.isIncomplete }
   } catch (error) {
     throw new CardFailed('A model was not drawn', { cause: error })
   } finally {
