@@ -44,9 +44,18 @@ export interface ActionDescription {
   description: string
   /** Whether undo can take it back. */
   undoable: boolean
+  /** Whether it is refused together with others. */
+  alone: boolean
+  /** Whether Agents are refused, and get no tool for it. */
+  userOnly: boolean
+  /** What an Agent cannot do by itself. */
+  needsApproval: Action['needsApproval']
   /** JSON Schema. */
   input: Record<string, unknown>
 }
 
 export const listActions = (): ActionDescription[] =>
-  ACTIONS.map(({ name, description, undoable, input }: Action) => ({ name, description, undoable: undoable === undefined, input: z.toJSONSchema(input, { io: 'input' }) }))
+  ACTIONS.map(({ name, description, undoable, alone, userOnly, needsApproval, input }: Action) => ({
+    name, description, undoable: undoable === undefined, alone: alone === true, userOnly: userOnly === true, needsApproval,
+    input: z.toJSONSchema(input, { io: 'input' }),
+  }))

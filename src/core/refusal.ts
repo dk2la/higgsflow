@@ -27,9 +27,12 @@ function notSaved(error: unknown): string {
 /** False if it is only up to the user or an Agent to do something else. */
 const somethingBroke = (error: unknown): boolean => !(error instanceof Refusal) || (error.cause != null && somethingBroke(error.cause))
 
-/** What the caller gets when this was refused or could not be saved. Of several Actions the first is given. */
-export function failedOutcome(error: unknown, action: ActionName | 'undo' | 'redo' | undefined): Extract<Outcome, { ok: false }> {
+/** What the caller gets when this was refused or could not be saved. Of several Actions the one that failed is given, or the first. */
+export function failedOutcome(
+  error: unknown, action: ActionName | 'undo' | 'redo' | undefined, refusedAt?: number,
+): Extract<Outcome, { ok: false }> {
   if (somethingBroke(error)) noteError('An Action was not done', error, { action })
-  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) }
-  return { ok: false, reason: notSaved(error) }
+  const which = refusedAt === undefined ? {} : { refusedAt }
+  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }), ...which }
+  return { ok: false, reason: notSaved(error), ...which }
 }
