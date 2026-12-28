@@ -2,11 +2,12 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
-import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
+import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
+  AGENTS_AT_WORK,
   AGENTS_CONNECT,
   AGENTS_LISTEN,
   AGENTS_REMOVE,
@@ -24,6 +25,7 @@ import {
   CHAT_MESSAGES,
   CHAT_SEND,
   CHAT_STOP,
+  CORE_ACTIVITY,
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
@@ -95,6 +97,8 @@ const api = {
     ipcRenderer.on(CORE_CHANGE, hear)
     return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
   },
+  /** What was done in a Project, or with `null` to the Model groups: the newest entries, or those before one of them. */
+  activity: (projectId: string | null, before?: number): Promise<ShownEntry[]> => ipcRenderer.invoke(CORE_ACTIVITY, projectId, before),
   /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
   pathOf: (file: File): string => {
     const path = webUtils.getPathForFile(file)
@@ -180,6 +184,12 @@ const api = {
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
   removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
+  onAgentAtWork: (listener: (name: string) => void): (() => void) => {
+    const hear = (_event: unknown, name: string) => listener(name)
+    ipcRenderer.on(AGENTS_AT_WORK, hear)
+    return () => ipcRenderer.removeListener(AGENTS_AT_WORK, hear)
+  },
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),

@@ -1,7 +1,7 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
-  Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus, SquareArrowOutUpRight,
-  Trash2, X,
+  Activity, Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
+  SquareArrowOutUpRight, Trash2, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
@@ -48,6 +48,7 @@ function Sidebar() {
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
+      {toggle('activity', <Activity />, 'Activity', null)}
       {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'agents' } })}>
         <Plug /><span className="grow">Connect an agent</span>
