@@ -11,6 +11,7 @@ export const CORE_SNAPSHOT = 'core:snapshot'
 export const CORE_CHANGE = 'core:change'
 export const CORE_ACTIVITY = 'core:activity'
 export const CORE_PRICE = 'core:price'
+export const CORE_LOOK_FOR_JOBS = 'core:look-for-jobs'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
@@ -76,7 +77,7 @@ export type DrawnPicture = Frame | Uint8Array
 /** With a sentence for the user if there are none. */
 export type DrawnPictures = { ok: true; pictures: DrawnPicture[] } | { ok: false; reason: string }
 
-/** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
+/** The app's own protocol, through which the window gets the files of Results, the examples of voices and pictures of found Jobs. */
 export const MEDIA_SCHEME = 'higgsflow-media'
 /**
  * The file of a Result, or with a name one of its files as they call each other (`nameAmongParts`). With the names, addresses
@@ -85,6 +86,8 @@ export const MEDIA_SCHEME = 'higgsflow-media'
 export const mediaUrl = (resultId: string, name?: string): string =>
   `${MEDIA_SCHEME}://result/${[resultId, ...(name?.split('/') ?? [])].map(encodeURIComponent).join('/')}`
 export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
+/** The picture of a `FoundJob`. */
+export const foundUrl = (higgsfieldId: string): string => `${MEDIA_SCHEME}://job/${encodeURIComponent(higgsfieldId)}`
 
 /** `null` if the address does not name a Result. */
 export function resultInUrl(url: string): { id: string; name?: string } | null {
@@ -93,9 +96,11 @@ export function resultInUrl(url: string): { id: string; name?: string } | null {
 }
 /** `null` if the address does not name a voice. */
 export const voiceInUrl = (url: string): string | null => partsOf(url, 'voice')?.[0] ?? null
+/** `null` if the address does not name a found Job. */
+export const jobInUrl = (url: string): string | null => partsOf(url, 'job')?.[0] ?? null
 
-/** What comes after `result` or `voice` in an address. `null` if it is about something else, or cannot be read. */
-function partsOf(url: string, what: 'result' | 'voice'): string[] | null {
+/** What comes after `result`, `voice` or `job` in an address. `null` if it is about something else, or cannot be read. */
+function partsOf(url: string, what: 'result' | 'voice' | 'job'): string[] | null {
   const { host, pathname } = new URL(url)
   if (host !== what) return null
   try {

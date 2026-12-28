@@ -54,7 +54,7 @@ it('takes the user’s word that none is theirs: nothing comes, the Credits coun
   const { core, film, anna, answer, rows, states, used } = await unclear()
   await answer(null)
   expect(await states()).toEqual(['failed', 'failed'])
-  expect((await rows()).jobs).toMatchObject([{ higgsfieldId: null, sentAt: expect.any(Number), reason: 'No Job on Higgsfield was recognised.' }])
+  expect((await rows()).jobs).toMatchObject([{ higgsfieldId: null, sentAt: expect.any(Number), reason: 'Not recognised on Higgsfield.' }])
   expect(await used()).toBe(2)
   expect(newlySent()).toBe(1)
   expect(await core.activityOf(film.id, 1)).toMatchObject([{ summary: 'say that no Job on Higgsfield was for Anna' }])

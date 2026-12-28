@@ -25,7 +25,7 @@ export const answerUnclearJob = defineAction({
     if (higgsfieldId !== null && job.higgsfieldId === higgsfieldId) return { summary }
     if (job.state !== 'unclear' || run.practice) throw new Refusal('It is known by now what became of this result.')
     if (higgsfieldId === null) {
-      await rows.update('jobs', id, { state: 'failed', reason: 'No Job on Higgsfield was recognised.' })
+      await rows.update('jobs', id, { state: 'failed', reason: 'Not recognised on Higgsfield.' })
       return { summary }
     }
     if ((await rows.all('jobs', { higgsfieldId })).length) throw new Refusal('This belongs to another result by now. Look again.')

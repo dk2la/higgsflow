@@ -626,7 +626,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       const { found, reachesBack } = await staging.read((rows) => lookAmong(rows, run, recent))
       for (const { id, picture } of found) if (picture !== null) picturesOfJobs.set(id, picture)
       return {
-        jobs: found.map(({ picture: _, ...job }) => job), reachesBack, ...(recent.workspace !== undefined && { workspace: recent.workspace }),
+        jobs: found.map(({ id, madeAt, state, hasPicture, jobId }) => ({ id, madeAt, state, hasPicture, jobId })),
+        reachesBack, ...(recent.workspace !== undefined && { workspace: recent.workspace }),
       }
     },
     pictureOfJob: (id) => picturesOfJobs.get(id) ?? null,

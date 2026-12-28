@@ -29,6 +29,7 @@ import {
   CORE_ACTIVITY,
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
+  CORE_LOOK_FOR_JOBS,
   CORE_MISSING_FILES,
   CORE_PRICE,
   CORE_REDO,
@@ -76,6 +77,7 @@ import {
   type SnapshotAnswer,
 } from '../shared/connection'
 import type { ErrorNote } from '../shared/errorNotes'
+import type { FoundJobs } from '../shared/foundJobs'
 import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
@@ -114,6 +116,11 @@ const api = {
    * because Higgsfield is asked. What was asked before is remembered for a while.
    */
   price: (nodeId: string): Promise<Price> => ipcRenderer.invoke(CORE_PRICE, nodeId),
+  /**
+   * Looks for the unclear Jobs of a Run among the newest ones on Higgsfield, which can take seconds. Rejects only if the data cannot
+   * be read.
+   */
+  lookForJobs: (runId: string): Promise<FoundJobs> => ipcRenderer.invoke(CORE_LOOK_FOR_JOBS, runId),
   /** The Results of a Project whose files are not there, or not all of them. */
   missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */

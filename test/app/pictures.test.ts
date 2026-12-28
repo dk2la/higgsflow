@@ -108,7 +108,7 @@ it('brings what was sent after quitting, and does not send what had to wait', as
 it('does not send again what may have been sent, and says so', async () => {
   await cli.answer('generate create', noNetwork)
   await generateOn(card('Fox')).click()
-  await note('Fox', 'It is not known whether Higgsfield made 3 of 3 results: No connection to Higgsfield. It may have cost credits').waitFor({ timeout: 20_000 })
+  await note('Fox', 'It is not known whether Higgsfield made 3 of 3 results: No connection to Higgsfield. HiggsFlow does not send it again, because it may have cost credits.').waitFor({ timeout: 20_000 })
   await shot('7-unclear')
   const before = await sent()
   expect(before).toBe(3 + 3 + 3)

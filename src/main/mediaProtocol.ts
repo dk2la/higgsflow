@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { net, protocol } from 'electron'
 import type { Core } from '../core'
-import { MEDIA_SCHEME, resultInUrl, voiceInUrl } from '../shared/connection'
+import { jobInUrl, MEDIA_SCHEME, resultInUrl, voiceInUrl } from '../shared/connection'
 import { mediaType } from '../shared/media'
 
 /** Has to be called before the app is ready. */
@@ -16,26 +16,26 @@ export function allowMediaProtocol(): void {
 
 /**
  * Lets the window show the files of Results, and nothing else on the disk: it names a Result, never a path, and the core
- * says where the file is. The same goes for the example of a voice, which is on the web.
+ * says where the file is. The same goes for the example of a voice and the picture of a found Job, which are on the web.
  */
 export function serveMedia(opening: Promise<Core>): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
-    const voice = voiceInUrl(request.url)
-    if (voice !== null) {
-      const address = await opening.then((core) => core.exampleOf(voice)).catch(() => null)
-      return address === null ? new Response(null, { status: 404 }) : exampleResponse(address).catch(() => new Response(null, { status: 502 }))
-    }
+    const [voice, job] = [voiceInUrl(request.url), jobInUrl(request.url)]
+    if (voice !== null) return fromWeb(opening.then((core) => core.exampleOf(voice)), 'audio/mpeg')
+    if (job !== null) return fromWeb(opening.then((core) => core.pictureOfJob(job)), 'image/webp')
     const asked = resultInUrl(request.url)
     const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
 }
 
-/** Asked for like a file and not by the page, which may not load anything from the web. */
-async function exampleResponse(address: string): Promise<Response> {
-  const answer = await net.fetch(address, { credentials: 'omit' })
-  if (!answer.ok) return new Response(null, { status: 502 })
-  const headers = { 'content-type': answer.headers.get('content-type') ?? 'audio/mpeg', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' }
+/** Asked for like a file and not by the page, which may not load anything from the web. `type` is what it is if the web does not say. */
+async function fromWeb(finding: Promise<string | null>, type: string): Promise<Response> {
+  const address = await finding.catch(() => null)
+  if (address === null) return new Response(null, { status: 404 })
+  const answer = await net.fetch(address, { credentials: 'omit' }).catch(() => null)
+  if (!answer?.ok) return new Response(null, { status: 502 })
+  const headers = { 'content-type': answer.headers.get('content-type') ?? type, 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' }
   return new Response(answer.body, { headers })
 }
 
