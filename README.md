@@ -72,6 +72,8 @@ workspace, or see what to do.
   credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
 - **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
   moving the board ends that.
+- **Stop an agent** with "Stop" next to its name there, or under "Connect an agent". Nothing more of it happens until you press "Let
+  it continue". What it already generates still arrives, because it is paid for.
 - **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
 
 | Keys | |

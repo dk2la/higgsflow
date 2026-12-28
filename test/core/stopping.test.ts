@@ -142,3 +142,24 @@ it('finishes what is being saved at that moment, and has stopped only then', asy
   expect(await projectNames(core)).not.toContain('Film')
   expect(await visible(join(trash, 'Film'))).toEqual(['Film.higgsflow'])
 })
+
+it('says that an export was done if its file was there before the Agent was stopped', async () => {
+  const folder = await emptyFolder()
+  const busy = held(1e12)
+  let renaming: Promise<unknown> | undefined
+  const core = await openTestCore(undefined, { async freeSpace(at) {
+    if (at !== folder) return renaming ? busy.wait() : 1e12
+    // From now on something else is being saved, so the export has to wait after its file was written.
+    renaming = core.run(USER, 'rename_project', { id: film.id, name: 'Clip' })
+    await busy.began
+    return 1e12
+  } })
+  const film = await newProject(core)
+  const exporting = core.run(AGENT, 'export_project', { id: film.id, path: join(folder, 'Film.higgsflow') })
+  await expect.poll(() => readdir(folder)).toEqual(['Film.higgsflow'])
+  const stopping = core.stopAgent(AGENT.name)
+  busy.letGo()
+  await stopping
+  expect(await exporting).toMatchObject({ ok: true })
+  await renaming
+})

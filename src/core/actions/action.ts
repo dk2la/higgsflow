@@ -63,7 +63,7 @@ export interface Ready<Found = unknown> {
   found?: Found
   /** Takes back what `stage` did if the Action is not done after all. May give a sentence to say instead of the usual one. */
   cancel?(): Promise<string | undefined>
-  /** Whether everything is done by now and only has to be written down. Then it is too late to stop the Agent before it. */
+  /** Whether `stage` did already what counts, and it stays. Then it is too late to stop the Agent before it. */
   isDone?: true
 }
 
