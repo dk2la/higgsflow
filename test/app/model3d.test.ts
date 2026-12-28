@@ -287,6 +287,67 @@ it('shows a model of several files, and says when one is missing', async () => {
   await page.keyboard.press('Escape')
 })
 
+it('waits for the files of a model that come late', async () => {
+  // Every file of a Result is asked for here.
+  const answerAfter = (wait: number) => app.evaluate(async (_electron, wait) => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore as Core & { late: number; fileOf: Core['fileOf'] }
+    if (core.late === undefined) {
+      const { fileOf } = core
+      core.fileOf = async (id, name) => {
+        if (name !== undefined) await new Promise((resolve) => setTimeout(resolve, core.late))
+        return fileOf(id, name)
+      }
+    }
+    core.late = wait
+  }, wait)
+  await answerAfter(1500)
+  for (const [path, files, main, colour] of [['cube/scene.gltf', CUBE_IN_FILES, 'scene.gltf', 'blue'], ['square/square.obj', SQUARE_IN_FILES, 'square.obj', 'green']] as const) {
+    const before = (await results()).length
+    await choose('Files', path, files[main as keyof typeof files])
+    await expect.poll(async () => (await results()).length).toBe(before + 1)
+    await still('Files').and(page.locator('[src]')).waitFor()
+    expect(await stillMiddle('Files')).toBe(colour)
+  }
+  await answerAfter(0)
+})
+
+it('draws a still picture again if the graphics card failed, and keeps no empty one', async () => {
+  // When the process of Chromium that draws dies, what it drew is empty, or cannot be read.
+  for (const how of ['empty', 'lost'] as const) {
+    await page.evaluate((how) => {
+      const { convertToBlob } = OffscreenCanvas.prototype
+      OffscreenCanvas.prototype.convertToBlob = function (options) {
+        OffscreenCanvas.prototype.convertToBlob = convertToBlob
+        if (how === 'lost') this.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext()
+        const read = how === 'lost' ? this : new OffscreenCanvas(this.width, this.height)
+        if (how === 'empty') read.getContext('2d')
+        return read.convertToBlob(options)
+      }
+    }, how)
+    await choose('Files', `${how}.glb`, cubeGlb())
+    await card('Files').locator(`img[alt="${how}.glb"][src]`).waitFor()
+    expect(await stillMiddle('Files')).toBe('red')
+  }
+})
+
+it('draws the large view again after the graphics card failed', async () => {
+  await card('Cube').getByTitle('View large').click()
+  await canvas().waitFor()
+  for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowRight')
+  await expect.poll(shown).toBe('green')
+  const middle = async () => middleOf(await canvas().screenshot())
+  const before = await middle()
+  await canvas().evaluate((canvas: HTMLCanvasElement) => new Promise<void>((resolve) => {
+    const card = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+    canvas.addEventListener('webglcontextlost', () => setTimeout(() => card.restoreContext()))
+    canvas.addEventListener('webglcontextrestored', () => resolve())
+    card.loseContext()
+  }))
+  // The same side in the same light, without touching it.
+  await expect.poll(middle).toEqual(before)
+  await page.keyboard.press('Escape')
+})
+
 it('says that it cannot show a format, and shows the file in Finder', async () => {
   const files = { 'robot.fbx': 'Kaydara FBX Binary  \0\x1a\0', 'packed.glb': cubeGlb({ needs: ['KHR_draco_mesh_compression'] }) }
   for (const [name, content] of Object.entries(files)) await choose('Unknown', name, content)
