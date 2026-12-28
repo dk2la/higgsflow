@@ -1,7 +1,7 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
+import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
@@ -115,6 +115,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params, node.voice)
+  const practice = useMemo(() => practiceInPorts(project, node, model), [project, node, model])
   const later = notYet(model.kind)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
@@ -144,6 +145,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       )}
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
+      {practice.map((each) => !errors.includes(each) && <div key={each} className="hint">{each}</div>)}
       {later && !errors.includes(later) && <div className="hint">{later}</div>}
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}

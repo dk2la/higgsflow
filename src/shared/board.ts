@@ -147,6 +147,14 @@ const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[]
     .filter((port) => port.unsupported)
     .map((port) => `${model.name} has no "${port.label}" input. Remove what is in it or choose another model.`)
 
+/** Said when a Result that only stands for a picture, video, sound or 3D model is to be used like one. */
+export const onlyPractice = (name: string): string =>
+  `"${name}" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.`
+
+/** The same for everything that reaches the Ports of the Node. */
+export const practiceInPorts = (board: Board, node: BoardNode, model: Model): string[] =>
+  [...new Set(Object.values(linkedAssets(board, node, model)).flat().flatMap(({ practice, name }) => (practice ? [onlyPractice(name)] : [])))]
+
 /** What speaks against the values of a Run: its Model as a whole, or rules of it. */
 function against(board: Board, node: BoardNode, model: Model): { never: string | null; rules: Misfit[] } {
   const values = runParams(board, node, model)
@@ -166,6 +174,7 @@ export function problems(board: Board, node: BoardNode, model: Model): string[] 
   const found = unsupportedLinks(board, node, model)
   if (never) return [...found, never]
   for (const { from } of waitingLinks(board, node)) found.push(`Keep a result in "${from.name}" first.`)
+  found.push(...practiceInPorts(board, node, model))
   const values = runParams(board, node, model)
   const files = filesInPorts(board, node, model)
   const missing = model.params.filter(({ name, required }) => required && isLinkedParam(name) && isEmpty(values[name]) && !files[name]).map(({ name }) => name)
