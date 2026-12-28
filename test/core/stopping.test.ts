@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Model } from '../../src/shared/types'
 import { ask, filmWithAnna, runs, stands } from './asking'
-import { macWithTrash, projectNames, visible } from './deleting'
+import { macWithTrash, projectNames, visible, whileExporting } from './deleting'
 import { accepted, AGENT, emptyFolder, newProject, openTestCore, USER } from './helper'
 
 const OTHER: typeof AGENT = { kind: 'agent', name: 'Claude Code 2' }
@@ -162,4 +162,18 @@ it('says that an export was done if its file was there before the Agent was stop
   await stopping
   expect(await exporting).toMatchObject({ ok: true })
   await renaming
+})
+
+it('leaves a Project as it was when the Agent is stopped before the deletion the user approved is through', async () => {
+  let stopping: Promise<void> | undefined
+  const { core, files, trash } = await macWithTrash({ freeSpace: whileExporting(async () => { stopping = core.stopAgent(AGENT.name) }) })
+  const film = await newProject(core, 'Film')
+  await film.picture(await film.add('image', 'Anna', 'red coat'), 'portrait.png')
+  const before = await core.snapshot()
+  const approval = await ask(core, [['delete_project', { id: film.id }]])
+  expect(await core.approve(USER, approval.id)).toEqual({ ok: false, reason: 'Claude Code was stopped before it was done, so nothing was changed.' })
+  await stopping
+  expect((await core.snapshot()).rows).toEqual(before.rows)
+  expect([await visible(join(files, 'Film')), await visible(trash)]).toEqual([['Anna.png'], []])
+  expect(core.approvals()).toEqual([])
 })
