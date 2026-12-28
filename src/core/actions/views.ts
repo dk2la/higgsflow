@@ -17,11 +17,12 @@ const view = z.strictObject({
   centre: z.tuple([z.number(), z.number(), z.number()]).default(FIRST_VIEW.centre)
     .describe('What is in the middle of the picture: how far left, up and to the front from the middle of the model, as parts of its size.'),
   colours: z.boolean().default(FIRST_VIEW.colours).describe('False shows only its shape.'),
-}).default(FIRST_VIEW)
+}).default(FIRST_VIEW).describe('From where to look at it, and how. Left out, a little from the side and from above, as on its Node.')
 
 export const saveView = defineAction({
   name: 'save_view',
-  description: 'Saves what a 3D Result looks like from one side as a picture, which becomes an image Asset of the Project. Returns the id of the picture.',
+  description: 'Saves what a 3D Result looks like from one side as a picture, which becomes an image Asset of the Project. '
+    + 'Returns the id of the picture. Refused for a format the app cannot show, for one made for practice, and while the window of the app is closed.',
   input: z.strictObject({ id: newId, resultId: resultId.describe('The id of the 3D Result.'), view }),
   async stage(input, { files, pictures, read }) {
     await read(async (rows, sql) => {
