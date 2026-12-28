@@ -183,7 +183,7 @@ it.each<[string, () => Promise<Content>, string, number]>([
   // Another try may bring a whole one.
   ['is damaged', async () => (await zipOf(CUBE_IN_FILES)).subarray(0, 300), 'The archive Higgsfield handed out is damaged.', 10],
   ['holds something else than it says', async () => { const zip = await zipOf({ 'robot.obj': 'v 0 0 0\n' }); zip.write('v 9', zip.indexOf('v 0')); return zip }, 'The archive Higgsfield handed out is damaged.', 10],
-  ['holds no 3D model', () => zipOf({ 'a.png': PIXEL }), 'What Higgsfield handed out is no 3D model this app knows.', 1],
+  ['holds no 3D model', () => zipOf({ 'a.png': PIXEL }), 'What Higgsfield handed out is no 3D model this app knows.', 10],
 ])('gives up after some tries on an archive that %s, and leaves nothing behind', async (_what, zip, says, fetched) => {
   const web = webWith({ 'robot.zip': await zip() })
   const { fake, film, files, robot, job } = await robotOn(web)
@@ -200,10 +200,22 @@ it('does not take a model for whole that was cut off', async () => {
   const { fake, film, robot, job, arrived } = await robotOn(web)
   await film.generate(robot)
   await fake.finish('Robot', [at('robot.glb')])
-  await expect.poll(async () => (await job()).reason).toBe('What Higgsfield handed out is damaged: its end is missing.')
+  await expect.poll(async () => (await job()).reason).toBe('The 3D model Higgsfield handed out is not whole.')
   web.files['robot.glb'] = cubeGlb()
   await fake.finish('Robot', [at('robot.glb')])
   expect(await arrived()).toMatchObject({ file: 'Robot.glb' })
+})
+
+it('fetches a file again when a page came in its place, and the others only once', async () => {
+  const web = webWith({ 'robot.obj': 'v 0 0 0\n', 'robot.glb': '<!DOCTYPE html>\n<html>Too busy</html>' })
+  const { fake, film, robot, job, arrived } = await robotOn(web)
+  await film.generate(robot)
+  await fake.finish('Robot', [at('robot.obj'), at('robot.glb')])
+  await expect.poll(async () => (await job()).reason).toBe('Higgsfield handed out a page in place of a file.')
+  web.files['robot.glb'] = cubeGlb()
+  await fake.finish('Robot', [at('robot.obj'), at('robot.glb')])
+  expect(await arrived()).toMatchObject({ file: 'Robot/robot.glb', parts: ['Robot/robot.obj'] })
+  expect(web.asked).toEqual(['robot.obj', 'robot.glb', 'robot.glb'])
 })
 
 it('asks for the room that a model with its textures may take, before anything is sent', async () => {

@@ -60,10 +60,16 @@ export async function stageModel(files: Files, list: NamedFile[], fetched: Fetch
   const model = await Promise.all(pieces.map(async ({ path, name }) => {
     const what = await beginningOf(path)
     const right = rightName(name, what, pieces.length === 1)
-    return { path, name: right, place: (await isModel(path, right, what)) ? placeOfModel(right, await isCompressed(path, right)) : Infinity }
+    // Not every format can be told by its content.
+    const isModel = !what || what.kind === '3d'
+    return { path, name: right, place: isModel ? placeOfModel(right, await isCompressed(path, right)) : Infinity }
   }))
   const best = firstModel(model, ({ place }) => place)
-  if (!best || best.place === Infinity) throw new WrongFile('What Higgsfield handed out is no 3D model this app knows.')
+  if (!best || best.place === Infinity) {
+    // The next try begins anew.
+    await discardFetched(files, fetched)
+    throw new WrongFile('What Higgsfield handed out is no 3D model this app knows.')
+  }
 
   const sorted = [best, ...model.filter((each) => each !== best)]
   const inside = namesInside(sorted.map(({ name }) => name))
@@ -91,13 +97,16 @@ function keyed(list: NamedFile[]): Map<string, NamedFile> {
 async function fetchOne(files: Files, name: string, src: string, signal: AbortSignal): Promise<Source> {
   const staged = await files.stageFrom(src, signal)
   const found = await beginningOf(staged.path)
-  if (found?.isCut) {
+  const start = found ? '' : (await startOf(staged.path)).start.toString('latin1')
+  // A server may answer with a page that says what went wrong. Only one format looks like that.
+  const isPage = /^\s*<(!doctype|html|\?xml)/i.test(start) && endingOf(name) !== 'dae'
+  if (isPage || found?.isCut) {
     await files.discard([staged])
-    throw new WrongFile('What Higgsfield handed out is damaged: its end is missing.')
+    throw new WrongFile(isPage ? 'Higgsfield handed out a page in place of a file.' : 'The 3D model Higgsfield handed out is not whole.')
   }
   const source = { staged, pieces: [{ path: staged.path, name }] }
   // Some formats of 3D models are archives themselves.
-  const isArchive = !found && !['usdz', '3mf'].includes(endingOf(name)) && (await startOf(staged.path)).start.toString('latin1').startsWith('PK\x03\x04')
+  const isArchive = start.startsWith('PK\x03\x04') && !['usdz', '3mf'].includes(endingOf(name))
   return isArchive ? { ...source, isArchive } : source
 }
 
@@ -140,12 +149,6 @@ function rightName(name: string, found: Beginning | undefined, isOnly: boolean):
   // The points of a glTF are in a file like that, and may begin like anything.
   if (ending === 'bin' && found.kind !== '3d') return name
   return `${says || ending === 'bin' ? name.slice(0, -ending.length - 1) : name}.${found.extension}`
-}
-
-async function isModel(path: string, name: string, found: Beginning | undefined): Promise<boolean> {
-  if (found || placeOfModel(name, false) === Infinity) return found?.kind === '3d'
-  // A server may hand out a page that says what went wrong. Only one format looks like that.
-  return endingOf(name) === 'dae' || !/^\s*</.test((await startOf(path)).start.toString('latin1'))
 }
 
 /** Whether it is a glTF that is made smaller in a way that the window cannot read. */
