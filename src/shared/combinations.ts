@@ -86,13 +86,19 @@ export function ruleMisfits(model: Model, values: Values, counts: Counts, modeIs
   const misfit = (rules: Rule[], sentence?: string): Misfit => {
     const names = new Set(rules.flatMap((rule) => [...paramsIn(rule)]))
     const about = ports.filter(({ id }) => names.has(id))
-    const said = sentence ?? sentenceOf(model, rules[0]!)
-    if (!about.length) return { message: said, isWrong: false, names }
     const mended = mends(rules)
+    const lacking = unsupportedParams(model).filter(({ name, type }) => names.has(name) && mended({}, { [name]: type.startsWith('array') ? ['any'] : 'any' }))
+    const said = (sentence ?? sentenceOf(model, rules[0]!))
+      + (lacking.length ? ` HiggsFlow does not support ${listed(lacking.map(({ name }) => `"${label(name)}"`), 'and')}.` : '')
+    const setting = () => toSet(settingParams(model).filter(({ name }) => names.has(name) && name !== ownMode?.name), values, mended)
+    if (!about.length) {
+      const tooLong = names.has('prompt') && typeof values.prompt === 'string' && tooLongFor(model, values.prompt, mended)
+      return tooLong ? { message: `${tooLong} ${oneOf(['shorten it', ...setting()].slice(0, MOST_WAYS))}`, isWrong: true, names } : { message: said, isWrong: false, names }
+    }
     const adding = toAdd(about, counts, mended)
     const others = [
       ...toTakeOut(about.filter(({ id }) => counts[id]), counts, mended),
-      ...toSet(settingParams(model).filter(({ name }) => names.has(name) && name !== ownMode?.name), values, mended),
+      ...setting(),
       ...(takesVoice(model) === 'possible' && !isEmpty(values.voice_id) && mended({}, { voice_id: null, voice_type: null }) ? ['choose no voice'] : []),
     ]
     return {
@@ -177,6 +183,30 @@ const toSet = (params: Param[], values: Values, mended: Mended): string[] =>
     if (fitting.length !== 1) return fitting.length ? [`change "${label(name)}"`] : []
     return [`set "${label(name)}" to ${typeof fitting[0] === 'boolean' ? (fitting[0] ? 'on' : 'off') : `"${fitting[0]}"`}`]
   })
+
+/** What to say when the text of a Node has more characters than its Model takes. */
+export function textTooLong(model: Pick<Model, 'name'>, has: number, most: number): string {
+  const [over, all, fit] = [has - most, has, most].map((count) => count.toLocaleString('en-US'))
+  return `The full text is ${over} ${over === '1' ? 'character' : 'characters'} too long: it has ${all}, and ${fit} is the most ${model.name} takes.`
+}
+
+/** As Higgsfield counts them, and the rules: a smiley is one, although it takes the place of two. */
+export const charactersIn = (text: string): number => [...text].length
+
+/** The same if the text only has to be shorter to mend what is broken. How much fits is found by trying: the rule alone knows it. */
+function tooLongFor(model: Model, text: string, mended: Mended): string | null {
+  const fits = (count: number) => mended({}, { prompt: 'x'.repeat(count) })
+  const has = charactersIn(text)
+  // Not if it is empty, or if what it says is wrong and not how much.
+  if (has < 2 || !fits(1) || fits(has)) return null
+  let [most, over] = [1, has]
+  while (over - most > 1) {
+    const middle = Math.floor((most + over) / 2)
+    if (fits(middle)) most = middle
+    else over = middle
+  }
+  return textTooLong(model, has, most)
+}
 
 const upperFirst = (text: string) => text.replace(/^[a-z]+(?!\w)/, (word) => word[0]!.toUpperCase() + word.slice(1))
 const listed = (all: string[], last: 'and' | 'or') =>

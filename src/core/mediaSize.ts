@@ -37,7 +37,7 @@ const READERS: [begins: RegExp, size: (start: Buffer, read: Read) => Found][] = 
   [/^RIFF[^]{4}WEBP/, sizeOfWebp],
   [/^[^]{4}ftypavi[fs]/, async (_start, read) => sizeOfAvif(await read(0, 1 << 16))],
   [/^[^]{4}(ftyp|moov|mdat|wide|free|skip)/, (_start, read) => sizeOfMp4(read)],
-  [/^\x1a\x45\xdf\xa3/, (_start, read) => sizeOfMatroska(read)],
+  [/^[^]E\xdf\xa3/, (_start, read) => sizeOfMatroska(read)],
 ]
 
 async function sizeIn(read: Read): Promise<Measured | null> {

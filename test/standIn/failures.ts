@@ -18,8 +18,15 @@ export const unknownFile = (what: string): Answer => ({ exit: 3, stderr: `Error:
 /** Any other answer of the server that is an error. Seen for 500. */
 export const refusedWith = (status: number, words: string): Answer =>
   ({ exit: 3, stderr: `Error: Higgsfield API error (HTTP ${status}). request failed with status ${status} ${words}\n` })
+/** The CLI checks the rules in the description of a Model itself. */
+export const againstRule: Answer = {
+  exit: 4,
+  stderr: 'Error: prompt exceeds the character limit for the selected engine (elevenlabs/vibe_voice/cozy_voice: 5000, minimax: 10000, seed_speech: 15000)\nHint: Run: higgsfield model get text2speech_v2\n',
+}
 /** The server checks what the CLI does not know. */
 export const outOfRange: Answer = { exit: 3, stderr: 'Error: duration: Input should be less than or equal to 15\n' }
+/** The same for a text, whose length the description of most Models does not limit. `where` is the name of the value. */
+export const longerThan = (most: number, where = 'prompt'): Answer => ({ exit: 3, stderr: `Error: ${where}: String should have at most ${most} characters\n` })
 /** Seen for `topaz_video`, whatever is in it. */
 export const noEstimate: Answer = { exit: 3, stderr: "Error: job_type 'topaz_video' does not support alpha v2 cost estimation\n" }
 /** Seen for `minimax_hailuo`: the CLI reads its value `768` as a number, and lets nobody say otherwise. */

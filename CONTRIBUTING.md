@@ -352,7 +352,7 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   makes a page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
 - `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
-  above, cyan below.
+  above, cyan below. `test/media/zip.ts` puts files into an archive, on request under names that lead elsewhere.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
   real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import { missingFile } from '../shared/board'
 import type { Rows } from '../shared/changes'
+import type { MediaKind } from '../shared/types'
 import { FewAtOnce } from './fewAtOnce'
 import { hashOf, folderOf, type Files } from './files'
 import type { FilesOfOrder, Generator, KnownFile, Order } from './generator'
@@ -24,6 +25,7 @@ interface Needed {
   path: string
   /** What the user finds it under. */
   file: string
+  kind: MediaKind
   content: string
 }
 
@@ -50,7 +52,8 @@ export class KnownFiles {
 
   /**
    * Everything an Order needs, by the ids of the Results. Uploads what Higgsfield does not have, so call this only for a Run that
-   * was started. Before that, `begin` is called; if it gives false, nothing is uploaded and this gives `null`.
+   * was started. Before that, `begin` is called; if it gives false, nothing is uploaded and this gives `null`. A 3D model that it does not
+   * have is refused.
    */
   async bring(order: Order, begin: () => Promise<boolean>): Promise<FilesOfOrder | null> {
     const needed = await this.#needed(order)
@@ -58,6 +61,13 @@ export class KnownFiles {
     const workspace = await this.#workspace()
     const known = await this.#find(workspace, needed)
     const missing = needed.filter(({ resultId }) => !known.has(resultId))
+    const lost = missing.find(({ kind }) => kind === '3d')
+    if (lost) {
+      throw new Refusal(`"${lost.file}" is not on Higgsfield as it is here, and its CLI cannot upload 3D models. Use one that was generated in this workspace.`)
+    }
+    await Promise.all(needed.map(async ({ resultId, file, kind }) => {
+      if (kind === '3d') known.set(resultId, await this.#withAddress(known.get(resultId)!, file))
+    }))
     if (!missing.length) return known
     if (!(await begin())) return null
     await Promise.all(missing.map(async (each) => {
@@ -89,23 +99,37 @@ export class KnownFiles {
     )
   }
 
-  /** For when Higgsfield does not know them any more. They are never sent again, but `sentAs` still finds them. */
+  /**
+   * For when Higgsfield does not know them any more. They are never sent again, but `sentAs` still finds them. Not for 3D models: their
+   * addresses are asked for anew, and they cannot be uploaded.
+   */
   async forget(sql: Transaction, files: FilesOfOrder): Promise<void> {
-    await sql.query('UPDATE known_files SET workspace = $2 WHERE id = ANY($1)', [[...files.values()].map(({ id }) => id), FORGOTTEN])
+    const ids = [...files.values()].flatMap(({ id, address }) => (address === undefined ? id : []))
+    await sql.query('UPDATE known_files SET workspace = $2 WHERE id = ANY($1)', [ids, FORGOTTEN])
   }
 
   /**
    * For each file of an Order that was sent at this time, every id it may have been sent under, whoever paid. None for one that was
-   * changed since or is gone: nobody can tell any more what it was.
+   * changed since or is gone: nobody can tell any more what it was. Nor for a 3D model, which was sent as an address.
    */
   async sentAs({ settings }: Pick<Order, 'settings'>, at: number): Promise<string[][]> {
     return Promise.all((await this.#results(settings)).map(async ({ resultId, result, folder }) => {
+      if (result?.kind === '3d') return []
       const file = await this.#onDisk(resultId, result, folder).catch(() => null)
       const changedAt = file && (await stat(file.path).catch(() => null))?.ctimeMs
       if (!changedAt || changedAt > at) return []
       const { rows } = await this.#around.read((_, sql) => sql.query<{ id: string }>('SELECT id FROM known_files WHERE content = $1', [file.content]))
       return rows.map(({ id }) => id)
     }))
+  }
+
+  async #withAddress(known: KnownFile, file: string): Promise<KnownFile> {
+    const { addressOf } = this.#around.generator
+    if (!addressOf) return known
+    const address = await addressOf(known.id).catch((error: unknown) => {
+      throw new Refusal(`Higgsfield did not say where "${file}" is.${error instanceof Refusal ? ` ${error.message}` : ''}`, { cause: error })
+    })
+    return { ...known, address }
   }
 
   #workspace = async (): Promise<string> => (await this.#around.generator.workspace?.()) ?? ''
@@ -133,7 +157,7 @@ export class KnownFiles {
     const content = await hashOf(path).catch((error: unknown) => {
       throw new Refusal(`"${file}" could not be read.`, { cause: error })
     })
-    return { resultId, path, file, content }
+    return { resultId, path, file, kind: result.kind, content }
   }
 
   async #find(workspace: string, needed: Pick<Needed, 'resultId' | 'content'>[]): Promise<Map<string, KnownFile>> {

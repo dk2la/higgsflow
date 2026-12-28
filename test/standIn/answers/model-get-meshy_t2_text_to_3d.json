@@ -1,0 +1,161 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "meshy_t2_text_to_3d"
+  ],
+  "json": {
+    "display_name": "Meshy T2 Text to 3D",
+    "job_type": "meshy_t2_text_to_3d",
+    "params": [
+      {
+        "name": "animation_action_id",
+        "type": "integer",
+        "default": 92,
+        "required": false
+      },
+      {
+        "name": "enable_animation",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "enable_pbr",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "enable_rigging",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "enable_safety_checker",
+        "type": "boolean",
+        "default": true,
+        "required": false
+      },
+      {
+        "name": "include_fingers",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "default": "full",
+        "required": false,
+        "enum": [
+          "preview",
+          "full"
+        ]
+      },
+      {
+        "name": "pose_mode",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "a-pose",
+          "t-pose"
+        ]
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "rigging_height_meters",
+        "type": "number",
+        "default": 1.7,
+        "required": false
+      },
+      {
+        "name": "skeleton_template",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "meshyrig",
+          "mixamo",
+          "ue5_mannequin",
+          "unity_humanoid",
+          "maya_human_ik",
+          "blender_rigify_basic_human",
+          "max_biped",
+          "cc5_hd_neutral_base",
+          "daz_genesis9"
+        ]
+      },
+      {
+        "name": "target_polycount",
+        "type": "integer",
+        "default": 4000,
+        "required": false
+      },
+      {
+        "name": "texture_image_url",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "texture_model",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "meshy-7",
+          "meshy-n1"
+        ]
+      },
+      {
+        "name": "texture_prompt",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [
+      {
+        "cel": "params.mode == \"full\" || (params.texture_prompt == null && params.texture_image_url == null && !params.enable_pbr && params.texture_model == null)",
+        "message": "texture options require mode=full"
+      },
+      {
+        "cel": "params.texture_prompt == null || params.texture_image_url == null",
+        "message": "texture_prompt and texture_image_url cannot be combined"
+      },
+      {
+        "cel": "params.texture_model != \"meshy-n1\" || params.texture_image_url != null",
+        "message": "texture_model=meshy-n1 requires texture_image_url"
+      },
+      {
+        "cel": "params.texture_model != \"meshy-n1\" || !params.enable_pbr",
+        "message": "enable_pbr is not available with texture_model=meshy-n1"
+      },
+      {
+        "cel": "params.texture_model != \"meshy-n1\" || params.texture_prompt == null",
+        "message": "texture_prompt is not available with texture_model=meshy-n1"
+      },
+      {
+        "cel": "!params.enable_animation || params.enable_rigging",
+        "message": "enable_animation requires enable_rigging=true"
+      },
+      {
+        "cel": "params.skeleton_template == null || params.enable_rigging",
+        "message": "skeleton_template requires enable_rigging=true"
+      },
+      {
+        "cel": "!params.include_fingers || params.enable_rigging",
+        "message": "include_fingers requires enable_rigging=true"
+      }
+    ],
+    "type": "3d"
+  }
+}

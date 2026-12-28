@@ -5,7 +5,9 @@ import type { Order } from '../../src/core'
 import { higgsfieldCli } from '../../src/main/higgsfield'
 import { emptyFolder } from '../core/helper'
 import { standIn, type Answer } from '../standIn'
-import { noEstimate, noNetwork, noNetworkElsewhere, noWorkspace, notPassedOn, outOfRange, serverBroken, signedOut, unknownFile } from '../standIn/failures'
+import {
+  longerThan, noEstimate, noNetwork, noNetworkElsewhere, noWorkspace, notPassedOn, outOfRange, serverBroken, signedOut, unknownFile,
+} from '../standIn/failures'
 
 /** How the app asks Higgsfield for Credits, on a stand-in for the CLI. */
 async function connected(limit?: number) {
@@ -114,6 +116,25 @@ it('says why there is no price: what is wrong with Higgsfield in the words of th
   expect(await reason(notPassedOn, { prompt: 'fox', resolution: '768' })).toEqual({ unknown: 'Higgsfield’s CLI cannot pass on "resolution" to this model, so it cannot be used. Choose another model.' })
   await cli.remove()
   expect(await higgsfield.price(order({ prompt: 'fox' }))).toEqual({ unknown: 'Higgsfield’s CLI is missing.', problem: 'no-cli' })
+})
+
+it('says by how much a text is too long when only the server knows how much fits', async () => {
+  const { cli, higgsfield } = await connected()
+  const reason = async (answer: Answer, settings: Record<string, unknown>) => {
+    await cli.answer('generate cost', answer)
+    return higgsfield.price(order(settings, 'seed_audio'))
+  }
+  // Counted as the server does: a smiley is one character.
+  expect(await reason(longerThan(2048), { prompt: '😀'.repeat(3000) })).toEqual({
+    unknown: 'The full text is 952 characters too long: it has 3,000, and 2,048 is the most Any takes.',
+  })
+  const line = { text: 'x'.repeat(10_001), voice_id: RESULT, voice_type: 'preset' }
+  expect(await reason(longerThan(10_000, 'dialogue.0.text'), { dialogue: [line] })).toEqual({
+    unknown: 'The full text is 1 character too long: it has 10,001, and 10,000 is the most Any takes.',
+  })
+  // Whatever else it says stays in its words.
+  expect(await reason(longerThan(100, 'instruction'), { prompt: 'fox', instruction: 'x'.repeat(101) })).toEqual({ unknown: 'instruction: String should have at most 100 characters' })
+  expect(await reason(longerThan(100), { prompt: 'fox' })).toEqual({ unknown: 'prompt: String should have at most 100 characters' })
 })
 
 it('takes nothing for a price when Higgsfield says so, as for generations a plan has for free', async () => {

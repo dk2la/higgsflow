@@ -110,7 +110,7 @@ export class Approvals {
     if (same) return same.approval
     const { about, project, runs, others } = wanted
     const approval: Approval = {
-      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ madeFrom: _, key: __, ...run }) => run),
+      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, does, count, credits }) => ({ nodeId, name, does, count, credits })),
       results: runs.reduce((sum, { count }) => sum + count, 0), credits: creditsOf(wanted), others, again, askedAt: this.#now(), state: 'waiting',
     }
     this.#all.set(approval.id, { agent, asked, wanted, approval, end: null })

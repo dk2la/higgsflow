@@ -130,6 +130,8 @@ export function testGenerator() {
     send: async (_order: Order, _files: Record<string, string>): Promise<string> => `job-${sent.length}`,
     /** Gives Higgsfield's id for the file. */
     upload: async (_path: string, _signal: AbortSignal): Promise<string> => `upload-${uploaded.length}`,
+    /** Where the 3D model of a Job is now. */
+    address: async (job: string): Promise<string> => `https://example.com/${job}.glb`,
     /** Which one pays. */
     workspace: async (): Promise<string> => 'studio',
     /** The newest Jobs of the user. None, unless a test says otherwise. */
@@ -141,9 +143,10 @@ export function testGenerator() {
     recent: (kind) => answers.recent(kind),
     workspace: () => answers.workspace(),
     async upload(path, signal) { uploaded.push(path); return { id: await answers.upload(path, signal) } },
+    addressOf: (job) => answers.address(job),
     async send(order, files) {
       sent.push(order)
-      const ids = Object.fromEntries([...files].map(([resultId, { id }]) => [resultId, id]))
+      const ids = Object.fromEntries([...files].map(([resultId, { id, address }]) => [resultId, address ?? id]))
       sentFiles.push(ids)
       return { id: await answers.send(order, ids) }
     },
@@ -166,7 +169,7 @@ export function testGenerator() {
     asked,
     /** Every Job that was sent, whatever became of it. */
     sent,
-    /** For each of them Higgsfield's ids of the files it needed, by the Result. */
+    /** For each of them what Higgsfield is told of the files it needed, by the Result: the id, or the address of a 3D model. */
     sentFiles,
     /** The path of every file that was uploaded, as often as it was. */
     uploaded,

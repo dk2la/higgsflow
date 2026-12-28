@@ -1,7 +1,7 @@
 import { Box, FileX, VideoOff, VolumeOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isPlaceholder, isSound, isVideo } from '../../../shared/media'
+import { isPlaceholder, isSound, isUnplayable, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { checkFiles, showInFinder, useMissingFiles } from '../files'
 import { usePreview } from '../previews'
@@ -37,7 +37,7 @@ function Cube({ seed }: { seed: number }) {
 const Unreadable = ({ result, large }: { result: Result; large: boolean }) => (
   <span className="missing">
     {result.kind === '3d' ? <><Box />HiggsFlow cannot show this 3D model</>
-      : isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video{large && ', so it gives no frames'}</>}
+      : result.kind === 'audio' ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video{large && ', so it gives no frames'}</>}
     {/* The large view, which opens at once, has this button for every Result. */}
     {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
   </span>
@@ -66,7 +66,7 @@ export function Media({ result, playing = false }: { result: Result; playing?: b
   const preview = usePreview(result)
   const missing = useMissingFiles(result.id)
   if (missing) return <span className="missing" title={`Not in the folder of the project: ${missing.join(', ')}`}><FileX />{sayMissing(missing)}</span>
-  if (preview === 'unreadable') return <Unreadable result={result} large={playing} />
+  if (preview === 'unreadable' || isUnplayable(result)) return <Unreadable result={result} large={playing} />
   if (isVideo(result)) return <Still result={result}>{playing && <Playing result={result} />}</Still>
   if (isSound(result)) return <Sound result={result} playing={playing} />
   if (isPlaceholder(result)) return <Cube seed={result.seed} />
@@ -83,5 +83,5 @@ export function Thumb({ result }: { result: Result }) {
       ? <Shape peaks={preview.sound.peaks} size="small" name={result.name} />
       : <img src={preview.url} alt={result.name} draggable={false} />
   }
-  return result.kind === '3d' || isVideo(result) || isSound(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
+  return result.kind === '3d' || isVideo(result) || isSound(result) || isUnplayable(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }

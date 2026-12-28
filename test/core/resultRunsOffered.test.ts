@@ -104,3 +104,13 @@ it('says when Higgsfield offers no Model for it any more, and takes the next one
   expect(await refused(without.core, 'upscale_result', { id: portrait.id, times: 2, model: 'gpt_image_2_5', credits: ENOUGH }))
     .toBe('This cannot be done with GPT Image 2.5. Use one of: Topaz (topaz_image).')
 })
+
+it('does not take the Models it knows from its samples for all that Higgsfield offers', async () => {
+  const at = await filmWithAnna({ models: { list: () => Promise.reject(new Error('offline')), get: async (id) => recordedModel(id) } })
+  const { id } = await at.project.act('add_file', { nodeId: at.anna, path: await pictureFile('me.png') })
+  expect(await at.core.offer({ resultId: id, task: 'remove_background' })).toMatchObject({ modelId: 'image_background_remover', price: { credits: 1 } })
+  const offline = await filmWithAnna({ models: { list: () => Promise.reject(new Error('offline')), get: () => Promise.reject(new Error('offline')) } })
+  const own = await offline.project.act('add_file', { nodeId: offline.anna, path: await pictureFile('me.png') })
+  expect((await offline.core.offer({ resultId: own.id, task: 'remove_background' })).price)
+    .toEqual({ unknown: 'What Higgsfield’s models for this take could not be read. Check your connection and try again.' })
+})

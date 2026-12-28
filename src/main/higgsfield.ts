@@ -4,13 +4,16 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { Refusal, Unclear, UnknownFile, type FilesOfOrder, type Following, type ListedVoice, type Made, type Order, type RecentJobs } from '../core'
+import { charactersIn, textTooLong } from '../shared/combinations'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type MediaKind, type Model, type ModelSummary } from '../shared/types'
-import { cliJob, cliListedJob, ENDS, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn } from './higgsfieldJobs'
+import {
+  addressOf3d, cliJob, cliListedJob, ENDS, filesOf3d, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn,
+} from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
 
 /** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
@@ -188,12 +191,29 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
   })
 }
 
-/** For `argumentsOf`: the ids Higgsfield has for these files. */
+/** For `argumentsOf`: the ids Higgsfield has for these files, and the addresses of 3D models. */
 const idIn = (files: FilesOfOrder) => (resultId: string): string => {
   const file = files.get(resultId)
   if (!file) throw new Refusal('A file it is to be made from is not on Higgsfield.')
-  return file.id
+  return file.address ?? file.id
 }
+
+/** What the server says of a text that is too long, and how many characters fit. Not every Model says that in its description. */
+const TOO_LONG = /^(prompt|dialogue\.0\.text): String should have at most (\d+) characters?/
+
+/** What to tell the user then, with how much it is over. `null` for a failure that is about something else. */
+function tooLongIn(error: unknown, { model, settings }: Order): string | null {
+  const [, name, most] = (error instanceof CliFailure && TOO_LONG.exec(error.message)) || []
+  // As it was sent, because that is what the server counted.
+  const text = name === 'prompt' ? asPrompt(String(settings.prompt)) : (settings.dialogue as { text: string }[] | undefined)?.[0]?.text
+  const has = name && text ? charactersIn(text) : 0
+  return has > Number(most) ? textTooLong(model, has, Number(most)) : null
+}
+
+/** What to tell the user about a failed question about a Job. */
+const sentenceAboutJob = (error: unknown): string => (error instanceof CliFailure && error.message.startsWith('Job not found')
+  ? 'Higgsfield does not find it. It may belong to another account or workspace.'
+  : sentenceAbout(error))
 
 /** Whether this can be because the Model looks into a file before it names a price, and `NO_FILE` is none. */
 const looksIntoFiles = (error: unknown): boolean => error instanceof CliFailure && /HTTP 5\d\d|not found/i.test(error.message)
@@ -313,7 +333,8 @@ export function higgsfieldCli(
      * What one Job takes, or why that is not known. Uploads nothing: `NO_FILE` stands in for every file of the user. A few Models
      * look into the files before they name a price. For those `known` gives the ids of the files, if Higgsfield has all of them.
      */
-    async price({ model, settings }: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
+    async price(order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
+      const { model, settings } = order
       let hasFiles = false
       let hasTheirs = false
       const noFile = () => { hasFiles = true; return NO_FILE }
@@ -330,6 +351,8 @@ export function higgsfieldCli(
         if (error instanceof Refusal) return { unknown: error.message }
         const { kind, words } = problemOf(error)
         if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
+        const tooLong = tooLongIn(error, order)
+        if (tooLong) return { unknown: tooLong }
         return { unknown: hasFiles && !hasTheirs && looksIntoFiles(error) ? withoutFiles(words) : sentenceFor(words) }
       }
     },
@@ -365,7 +388,8 @@ export function higgsfieldCli(
      * was made, and in every other case with an `Unclear`: then it must not be sent again. With an `UnknownFile` nothing was made
      * either, because Higgsfield does not know one of the `files`.
      */
-    async send({ model, settings }: Order, files: FilesOfOrder): Promise<{ id: string }> {
+    async send(order: Order, files: FilesOfOrder): Promise<{ id: string }> {
+      const { model, settings } = order
       try {
         if (!isPlainId(model.id)) throw new Refusal(`"${model.name}" is no Model that Higgsfield has.`)
         const values = argumentsOf(settings, idIn(files))
@@ -377,7 +401,7 @@ export function higgsfieldCli(
         // If it named the Job, that was taken, whatever happened afterwards.
         const id = error instanceof CliFailure && error.exit !== 0 ? jobIdIn(String((error.cause as { stdout?: unknown }).stdout ?? '')) : null
         if (id) return { id }
-        const sentence = sentenceAbout(error)
+        const sentence = tooLongIn(error, order) ?? sentenceAbout(error)
         if (!(error instanceof CliFailure)) throw new Refusal(sentence, { cause: error })
         if (files.size && isAboutFile(error)) throw new UnknownFile(sentence, { cause: error })
         if (isRefused(error) || await breaksRule(error, model.id)) throw new Refusal(sentence, { cause: error })
@@ -389,20 +413,20 @@ export function higgsfieldCli(
      * Waits for the end of a Job, however long that takes: only Higgsfield knows it, and the Job is paid for. Tells `held` what is in
      * the way, or `null` when nothing is. Spends nothing.
      */
-    async follow(id: string, _order: Order, { signal, held }: Following): Promise<Made> {
+    async follow(id: string, { model }: Order, { signal, held }: Following): Promise<Made> {
       if (!isPlainId(id)) throw new Error('Not the id of a Job')
       for (let pause = firstPause; ; pause = Math.min(pause * 1.5, longestPause)) {
         try {
-          const { status, result_url: address } = await askUntil(signal, cliJob, 'generate', 'get', id)
+          const job = await askUntil(signal, cliJob, 'generate', 'get', id)
+          const { status } = job
           const end = ENDS.get(status)
           if (end) throw new Refusal(end)
-          if (status === 'completed' && address) return { src: address, seed: 0 }
+          const src = model.kind === '3d' ? filesOf3d(job) : job.result_url
+          if (status === 'completed' && src?.length) return { src, seed: 0 }
           held(status === 'completed' ? 'Higgsfield has finished it, but does not say where it is.' : null)
         } catch (error) {
           if (error instanceof Refusal || signal.aborted) throw error
-          held(error instanceof CliFailure && error.message.startsWith('Job not found')
-            ? 'Higgsfield does not find it. It may belong to another account or workspace.'
-            : sentenceAbout(error))
+          held(sentenceAboutJob(error))
         }
         await wait(pause, undefined, { signal })
       }
@@ -424,6 +448,12 @@ export function higgsfieldCli(
         jobs: listed.value.map((job) => recentJob(job, kind)), isAll: listed.value.length < Number(PAGE),
         ...(chosen && { workspace: chosen.name ?? '' }),
       }
+    },
+
+    /** Where the 3D model is now that a Job made. Whoever has the address can open the file. Rejects with a `Refusal` that does not name it. */
+    async addressOf(id: string): Promise<string> {
+      if (!isPlainId(id)) throw new Error('Not the id of a Job')
+      return addressOf3d(await ask(cliJob, 'generate', 'get', id).catch((error: unknown) => { throw new Refusal(sentenceAboutJob(error), { cause: error }) }))
     },
 
     async listModels(): Promise<ModelSummary[]> {

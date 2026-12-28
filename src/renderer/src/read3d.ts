@@ -4,6 +4,7 @@ import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
+import { compressionOf } from '../../shared/gltf'
 import type { Format3d } from '../../shared/media'
 
 /** Where the content of a model is. */
@@ -20,9 +21,6 @@ export class NotReadable extends Error {}
 
 /** What a model is made of that does not say so. Not white, or the light would hide its shape. */
 export const CLAY = 0xc9c6c1
-
-/** Ways to make files smaller that need programs of their own to read. */
-const COMPRESSED = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_texture_basisu']
 
 /**
  * Reads a model. Rejects if the file is damaged, with `NotReadable` if it may not be.
@@ -79,18 +77,16 @@ async function readGltf(content: ArrayBuffer, { manager, find }: OtherFiles): Pr
     if (found === null) throw new NotReadable(`The model asks for a file it did not come with: ${address}`)
     return found
   })
-  const compressed = neededBy(content).find((name) => COMPRESSED.includes(name))
+  const compressed = compressionOf(jsonOf(content))
   if (compressed) throw new NotReadable(`The model is compressed with ${compressed}`)
   return (await new GLTFLoader(manager).parseAsync(content, '')).scene
 }
 
-/** The extensions without which a glTF file cannot be shown. */
-function neededBy(content: ArrayBuffer): string[] {
+/** What a glTF file says about itself. */
+function jsonOf(content: ArrayBuffer): string {
   const isBinary = new TextDecoder().decode(content.slice(0, 4)) === 'glTF'
   // After a header of 12 bytes comes the length of the JSON text, a word that says what it is, and the text.
-  const json = isBinary ? content.slice(20, 20 + new DataView(content).getUint32(12, true)) : content
-  const { extensionsRequired } = JSON.parse(new TextDecoder().decode(json)) as { extensionsRequired?: unknown }
-  return Array.isArray(extensionsRequired) ? extensionsRequired.map(String) : []
+  return new TextDecoder().decode(isBinary ? content.slice(20, 20 + new DataView(content).getUint32(12, true)) : content)
 }
 
 /** What it is made of is in a file of its own, which names pictures. */

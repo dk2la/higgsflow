@@ -2,10 +2,11 @@ import { parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
 import { keptFrom, modelsFor, settingsFor, TIMES, type Measured, type Offer, type Task, type Times } from '../../shared/resultRuns'
+import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { Model } from '../../shared/types'
+import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import { keyOfRun, type Plan } from '../prices'
-import { orderOf } from '../generator'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction, type Context } from './action'
@@ -25,12 +26,13 @@ interface Way {
   why: string
 }
 
-/** The Models of the list that Higgsfield offers, in its order. As long as its own list was never read, nobody can say that one is not in it. */
+const SAMPLES = new Set(SAMPLE_MODELS.map(({ id }) => id))
+
+/** The Models of the list that Higgsfield offers, in its order. All of them while nobody can say, because the app knows only its samples. */
 async function offered(rows: RowStore, task: Task, kind: Rows['results']['kind']): Promise<string[]> {
   const listed = new Set((await rows.all('models', { listed: true })).map(({ id }) => id))
-  const all = modelsFor(task, kind)
-  const isRead = (await rows.all('models', { listed: true, kind })).length > 0
-  return isRead ? all.filter((id) => listed.has(id)) : all
+  const isRead = [...listed].some((id) => !SAMPLES.has(id))
+  return modelsFor(task, kind).filter((id) => !isRead || listed.has(id))
 }
 
 /**
@@ -55,7 +57,7 @@ async function wayOf(
   const model = await models.describe(modelId)
   if (!model) {
     const name = (await models.find(modelId))?.name ?? modelId
-    return { model: { id: modelId, name }, sizes: [], plan: null, why: `What ${name} takes could not be read from Higgsfield. Check your connection and try again.` }
+    return { model: { id: modelId, name }, sizes: [], plan: null, why: 'What Higgsfield’s models for this take could not be read. Check your connection and try again.' }
   }
   const all = new Map((times === undefined ? [undefined] : TIMES).map((each) => [each, settingsFor(model, result, measured, each)]))
   const sizes = [...all].flatMap(([each, made]) => (each === undefined ? [] : [{ times: each, makes: 'why' in made ? null : made.makes, why: 'why' in made ? made.why : null }]))

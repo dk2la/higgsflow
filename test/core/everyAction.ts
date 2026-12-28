@@ -11,6 +11,9 @@ import { rowsOf, type fullProject } from './undoing'
 
 export type Full = Awaited<ReturnType<typeof fullProject>> & { core: Core; fake: ReturnType<typeof testGenerator> }
 
+/** Reads what these Models take. Remembering it is not part of an Action. */
+const areKnown = (core: Core, ...ids: string[]) => Promise.all(ids.map((id) => core.describeModel(id)))
+
 /** For every Action, what to do with it. A new Action needs a case here. */
 export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] | Promise<ActionInputs[Name]> } = {
   create_project: () => ({ name: 'Another' }),
@@ -56,11 +59,15 @@ export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs
     return { resultId: id, view: { turn: 90 } }
   },
   generate: ({ anna }) => ({ id: anna, credits: 2 }),
-  upscale_result: async ({ film, anna }) => {
+  upscale_result: async ({ core, film, anna }) => {
+    await areKnown(core, 'topaz_image', 'bytedance_image_upscale')
     const { id } = await film.act('add_file', { nodeId: anna, path: await videoFile('fox.png', 'fox.png') })
     return { id, times: 2, credits: 2 }
   },
-  remove_background: ({ portrait }) => ({ id: portrait, credits: 2 }),
+  remove_background: async ({ core, portrait }) => {
+    await areKnown(core, 'image_background_remover')
+    return { id: portrait, credits: 2 }
+  },
   answer_unclear_job: async ({ core, fake, film, anna }) => {
     await generateUnclear(core, fake, film, anna)
     return { id: (await rowsOf(core)).jobs[0]!.id, higgsfieldId: null }
