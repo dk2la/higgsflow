@@ -417,7 +417,8 @@ same again by asking an Agent, while watching it work.
   64 MB free), because the database could stop the whole app there.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
 - The app makes a backup of its database at start, and at most once an hour while something changes. It keeps the last
-  seven, in its own data folder. Work goes on meanwhile.
+  seven, in its own data folder. Work goes on meanwhile. The one from before the last upgrade of the data stays beside them, however
+  many come after it.
 - If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
   before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
   where the data is and leaves it alone. It never starts with an empty database while there are backups.
@@ -468,6 +469,33 @@ same again by asking an Agent, while watching it work.
   from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
 - Finder shows Project files as "HiggsFlow Project" and opens them with the app.
 - The icon is two Nodes with the Link between them.
+
+## Updates
+
+- The app asks GitHub at start and once a day which version is the newest. When there is a newer one, a few words at the end of
+  the sidebar say so. Nothing else happens until the user presses them: they open a dialog with what is new, as the release at GitHub
+  tells it.
+- "Version and updates" is in the command menu, and under Help in the menu of the Mac, so it is there without a Project and when the
+  data does not open. It shows which version runs. There the user looks by hand, and switches off that the app looks by itself. It
+  remembers that on this Mac, outside the database.
+- Without a connection nothing is said, and the app tries again an hour later. Only a user who looks by hand is told that no answer came.
+- A request says nothing but which file it wants: the name "HiggsFlow", without a version, and no word about the user, the Mac or its
+  language. No cookie is kept. GitHub sees the address in the internet, as it does with every download.
+- What is new comes from outside, so it is shown as the chat shows what an Agent wrote: as text with a few formats. HTML stays text,
+  pictures are links, and a link opens in the browser.
+- "Download and install" gets the new version in the background, which the user can cancel. A download that broke off begins anew the
+  next time. Then its size and hash are compared with what the release says, and its signature with the one of the running app. What
+  is damaged, from another developer or older is refused with a sentence, nothing of it is kept, and the present version goes on.
+- The new version takes the place of the old one when the user quits, or at once with "Restart now". Quitting is as always. A restart
+  waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
+  stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
+- If the Mac cannot put the new version in its place, the old one stays there and opens as before. Where only an administrator may
+  change the app, the Mac asks for one. An app that was never moved out of its disk image or the downloads cannot be replaced, and
+  says so before it downloads anything.
+- A copy made from the source, with `npm start` or `npm run pack`, has no certificate that a new version could be compared with. It
+  never asks GitHub, and the dialog says why.
+- The app offers no way back to an earlier version. What the data was like before the upgrade is in the backup that stays.
+- This is not for Agents: they cannot look, install or restart.
 
 ## Undo
 

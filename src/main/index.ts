@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
-import { HIGGSFIELD_SET_UP } from '../shared/connection'
+import { HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
@@ -26,6 +26,7 @@ import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { connectUpdates } from './updatesConnection'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, no sound, and the focus stays where the user is working. */
@@ -113,11 +114,11 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
-/** Shows the place in the window where Higgsfield is set up. */
-function setUpHiggsfield(): void {
+/** Shows a place in the window: where Higgsfield is set up, or which version this is and what is known about newer ones. */
+function showPlace(place: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW): void {
   bringForward()
   const { webContents } = BrowserWindow.getAllWindows()[0]!
-  const show = () => webContents.send(HIGGSFIELD_SET_UP)
+  const show = () => webContents.send(place)
   // A window that was only made now hears nothing before.
   if (webContents.isLoading()) webContents.once('did-finish-load', show)
   else show()
@@ -138,7 +139,11 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(showErrorNotes: () => void): void {
-  setMenu([{ label: 'Set up Higgsfield…', click: setUpHiggsfield }, { label: 'Show error notes in Finder', click: showErrorNotes }])
+  setMenu([
+    { label: 'Version and updates…', click: () => showPlace(UPDATES_SHOW) },
+    { label: 'Set up Higgsfield…', click: () => showPlace(HIGGSFIELD_SET_UP) },
+    { label: 'Show error notes in Finder', click: showErrorNotes },
+  ])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -165,8 +170,10 @@ function start(showErrorNotes: () => void): void {
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
   const approvals = connectApprovals(data.opened, bringForward, unseen)
-  // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
-  closeBeforeQuitting([chat, agents, approvals, data])
+  const updates = connectUpdates({ idle: data.idle, bringBack: bringForward, unseen })
+  // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed. Before that, a
+  // restart for an update waits for what began at the last moment.
+  closeBeforeQuitting([chat, agents, approvals, updates, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

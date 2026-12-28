@@ -514,8 +514,14 @@ it('takes a large video without holding it in memory, lets others go on, and sto
   void exported.then(() => { done = true })
   await film.act('rename_project', { id: film.id, name: 'Rain' })
   expect(done).toBe(false)
+  // Whoever wants to end the app without breaking it off waits for this.
+  const left = core.idle().then(() => readdir(folder))
   await exported
-  await importFrom(core, path)
+  expect(await left).toEqual(['Film.higgsflow'])
+  const imported = importFrom(core, path)
+  const there = core.idle().then(() => core.snapshot())
+  await imported
+  expect((await there).rows.projects).toHaveLength(3)
   clearInterval(watch)
   expect(most - before).toBeLessThan(SIZE / 2)
 
