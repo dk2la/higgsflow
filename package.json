@@ -1,5 +1,6 @@
 {
   "name": "higgsflow",
+  "productName": "HiggsFlow",
   "version": "0.2.0",
   "private": true,
   "description": "A calm node board for generating with Higgsfield",
@@ -13,24 +14,21 @@
     "test:crash": "vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:crash:long": "HIGGSFLOW_CRASH_FOLDERS=30 vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:app": "electron-vite build && vitest run test/app",
+    "pack": "electron-vite build && node build/pack.mjs",
+    "test:packed": "npm run pack && HIGGSFLOW_APP=dist/HiggsFlow-darwin-arm64/HiggsFlow.app vitest run test/app test/packed",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src test"
+    "lint": "oxlint --deny-warnings src test build"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@marcbachmann/cel-js": "^8.0.1",
     "@modelcontextprotocol/server": "^2.6.0",
-    "@xyflow/react": "^13.1.0",
-    "lucide-react": "^1.96.0",
-    "marked": "^18.4.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.1"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
@@ -39,13 +37,19 @@
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
     "@vitejs/plugin-react": "^6.4.0",
+    "@xyflow/react": "^13.1.0",
     "electron": "^45.8.2",
     "electron-vite": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "marked": "^18.4.4",
     "oxlint": "^1.99.0",
     "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.1"
   }
 }
