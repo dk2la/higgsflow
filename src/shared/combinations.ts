@@ -28,14 +28,15 @@ export function modeOfPorts(model: Model): Param | undefined {
   return mode?.enum && rulesOfPorts(model).some(({ names }) => names.has('mode')) ? mode : undefined
 }
 
-/** The first mode that fits what is in the Ports, or the one that comes closest. The default goes before others. */
+/**
+ * The first mode that fits what is in the Ports, or the one that comes closest. The default goes before others. A rule that also names
+ * a setting has no say: another mode can cost more, and the setting can be changed.
+ */
 export function fittingMode(model: Model, values: Values): unknown {
   const mode = modeOfPorts(model)
   if (!mode) return values.mode
-  const about = rulesOfPorts(model)
-  // A setting can be changed to fit the mode, so it counts less than what is in the Ports.
-  const inTheWay = (each: unknown) => brokenRules(model, { ...values, mode: each }, about.map(({ rule }) => rule))
-    .reduce((sum, broken) => sum + (about.find(({ rule }) => rule === broken)!.withSettings ? 1 : about.length + 1), 0)
+  const about = rulesOfPorts(model).flatMap(({ rule, withSettings }) => (withSettings ? [] : [rule]))
+  const inTheWay = (each: unknown) => brokenRules(model, { ...values, mode: each }, about).length
   let best: unknown = mode.default ?? mode.enum![0]
   let least = inTheWay(best)
   for (const each of mode.enum!) {
