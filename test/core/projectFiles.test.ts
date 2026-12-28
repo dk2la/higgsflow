@@ -351,18 +351,19 @@ it('still opens a file of version 1, in which everything generated was practice'
   expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
 })
 
-it('still opens files of versions 2 to 4, from before Results could have several files or be made out of others', async () => {
+it('still opens files of versions 2 to 5, from before Results could have several files or be made out of others, and Nodes a voice', async () => {
   const { core, film, path } = await exportedFilm()
   // Importing ends what was still running.
   const now = { ...await contentOf(core, film.id), runs: [], jobs: [] }
   const { core: other } = await anotherMac()
-  for (const version of [2, 3, 4]) {
+  for (const version of [2, 3, 4, 5]) {
     const old = await rebuilt(path, (all) => {
       all.version = version
       for (const result of all.results) {
         delete result.cameFrom
         if (version < 4) delete result.parts
       }
+      if (version < 5) for (const node of all.nodes) delete node.voice
     })
     expect({ ...await contentOf(other, await importFrom(other, old)), runs: [], jobs: [] }, `${version}`).toEqual(now)
   }

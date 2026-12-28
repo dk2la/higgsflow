@@ -39,6 +39,7 @@ workspace, or see what to do.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
+- **Choose a voice** by its name on a node whose model speaks. Voices you cloned on Higgsfield are in the same list.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
 - **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
 - **Save a frame** of a video in the large view: the one you see, or the last one with a single press. The picture is an asset
@@ -61,8 +62,8 @@ workspace, or see what to do.
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models and prices, and look
-  at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
+  look at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
 
 | Keys | |
 |---|---|

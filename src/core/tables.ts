@@ -11,7 +11,7 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     name: 'nodes',
     columns: {
       id: 'id', projectId: 'project_id', kind: 'kind', name: 'name', text: 'text', modelId: 'model_id', settings: 'settings',
-      variants: 'variants', x: 'x', y: 'y', position: 'position',
+      voice: 'voice', variants: 'variants', x: 'x', y: 'y', position: 'position',
     },
   },
   links: {
@@ -50,6 +50,12 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     name: 'models',
     columns: {
       id: 'id', name: 'name', kind: 'kind', listed: 'listed', params: 'params', rules: 'rules', position: 'position',
+    },
+  },
+  voices: {
+    name: 'voices',
+    columns: {
+      id: 'id', name: 'name', type: 'type', example: 'example', listed: 'listed', usedAt: 'used_at', position: 'position',
     },
   },
   modelGroups: {

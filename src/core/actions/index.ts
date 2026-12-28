@@ -6,7 +6,7 @@ import { generate } from './generate'
 import { link, unlink } from './links'
 import { changeModelGroup, createModelGroup, deleteModelGroup } from './modelGroups'
 import {
-  addNode, changeSetting, changeVariants, chooseModel, deleteNodes, duplicateNode, moveNodes, renameNode, writeText,
+  addNode, changeSetting, changeVariants, chooseModel, chooseVoice, deleteNodes, duplicateNode, moveNodes, renameNode, writeText,
 } from './nodes'
 import { putInPort, takeOutOfPort } from './ports'
 import { exportProjectAction, importProject } from './projectFiles'
@@ -17,7 +17,7 @@ import { saveView } from './views'
 /** Every Action there is. The interface, shortcuts and Agents use these and nothing else. */
 const ACTIONS = [
   createProject, renameProject, deleteProject, exportProjectAction, importProject,
-  addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, changeVariants,
+  addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, chooseVoice, changeVariants,
   link, unlink, putInPort, takeOutOfPort,
   addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveFrame, saveView, generate,
   createModelGroup, changeModelGroup, deleteModelGroup,

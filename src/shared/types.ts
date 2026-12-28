@@ -32,6 +32,14 @@ export interface Model extends ModelSummary {
 
 export type Setting = string | number | boolean
 
+/** Somebody who can speak a text: built into Higgsfield, or cloned by the user there. */
+export interface Voice {
+  id: string
+  name: string
+  /** What Higgsfield calls its kind: `preset` for a built-in one, `element` for a cloned one. Models ask for it beside the id. */
+  type: string
+}
+
 export interface BoardNode {
   id: string
   kind: Kind
@@ -41,6 +49,8 @@ export interface BoardNode {
   modelId: string | null
   /** Only what the user changed; everything else follows the Model's defaults. */
   settings: Record<string, Setting>
+  /** Who speaks its text. It stays when the Model changes, also to one that takes none. */
+  voice: Voice | null
   variants: number
   /** Assets put straight into a Port, without a Link: Result ids by Port. */
   attached?: Record<string, string[]>

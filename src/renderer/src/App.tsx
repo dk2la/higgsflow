@@ -22,7 +22,7 @@ import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
-import { useCopy, useOpenRow, useProject } from './copy'
+import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { useCanPlay, useCanTurn } from './previews'
@@ -66,13 +66,16 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 /** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
   const { cameFrom } = result
-  const { results } = useProject()
+  const { nodes, results } = useProject()
   const source = results.find(({ id }) => id === cameFrom?.resultId)?.name
+  const voices = useVoices()
+  // One of another account is known only from the Node it is chosen on.
+  const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
     ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
     ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
-    ...shownSettings(result.settings),
+    ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (

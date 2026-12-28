@@ -1,4 +1,4 @@
-import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule } from './types'
+import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
 
 /** Who did an Action. */
@@ -88,6 +88,15 @@ export interface Rows {
     /** `null` until its description was read. */
     params: Param[] | null
     rules: Rule[] | null
+  }
+  /** Not part of the Activity. */
+  voices: Row & Voice & {
+    /** The address of an example to listen to, if Higgsfield has one. */
+    example: string | null
+    /** Whether it was in Higgsfield's list when that was last read. The others are only known because they were there before. */
+    listed: boolean
+    /** When it was last chosen or generated with, in any Project. Undo does not change it. */
+    usedAt: number | null
   }
   modelGroups: Row & ModelGroup
 }

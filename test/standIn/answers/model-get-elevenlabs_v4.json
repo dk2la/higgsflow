@@ -1,0 +1,39 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "elevenlabs_v4"
+  ],
+  "json": {
+    "display_name": "Eleven v4",
+    "job_type": "elevenlabs_v4",
+    "params": [
+      {
+        "name": "batch_size",
+        "type": "integer",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "dialogue",
+        "type": "array",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "similarity_boost",
+        "type": "number|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "stability",
+        "type": "number|null",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [],
+    "type": "audio"
+  }
+}
