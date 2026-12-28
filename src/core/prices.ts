@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Rows } from '../shared/changes'
 import { creditsFor, sumOfCredits, type Price } from '../shared/credits'
+import { noteError } from '../shared/errorNotes'
 import { FewAtOnce } from './fewAtOnce'
 import { orderOf, type Generator, type Order } from './generator'
 import { Refusal } from './refusal'
@@ -18,7 +19,7 @@ async function askPrice(generator: Generator, order: Order): Promise<Price> {
     return price
   } catch (error) {
     if (error instanceof Refusal) return { unknown: error.message }
-    console.error('A price could not be read', error)
+    noteError('A price could not be read', error)
     return { unknown: 'The price could not be read from Higgsfield. Check your connection and try again.' }
   }
 }

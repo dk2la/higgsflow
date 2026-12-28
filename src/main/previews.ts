@@ -5,6 +5,7 @@ import { ipcMain } from 'electron'
 import type { Core } from '../core'
 import { freeSpaceOf, isAlmostFull } from '../core/diskSpace'
 import { PREVIEW_KEEP, PREVIEW_READ } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
 
 /** Raise it when the window makes them differently, so that the older ones are made again. */
 const FORM = 1
@@ -64,7 +65,7 @@ class Previews {
 /** Lets the window keep previews and get them back. It names a Result, never a path. */
 export function connectPreviews(opening: Promise<Core>, folder: string): void {
   const previews = new Previews(folder)
-  const failed = (error: unknown) => { console.error('A preview was not kept', error) }
+  const failed = (error: unknown) => { noteError('A preview was not kept', error) }
   previews.removeUnused().catch(failed)
   const fileOf = async (id: unknown) => (await opening).fileOf(String(id))
   ipcMain.handle(PREVIEW_READ, async (_event, id: unknown) => {

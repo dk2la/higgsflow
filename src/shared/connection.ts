@@ -31,6 +31,10 @@ export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+/** Hands over a note about an error in the window. */
+export const ERRORS_KEEP = 'errors:keep'
+/** Shows the file with the notes about errors in Finder. */
+export const ERRORS_SHOW = 'errors:show'
 export const CHAT_MESSAGES = 'chat:messages'
 export const CHAT_SEND = 'chat:send'
 /** Sends the newest message once more, after it failed. */
