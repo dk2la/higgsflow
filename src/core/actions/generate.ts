@@ -3,6 +3,7 @@ import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams }
 import { creditsFor, inCredits, inCreditsLeft } from '../../shared/credits'
 import { voiceIn } from '../../shared/runs'
 import { missingVoiceOf } from '../../shared/voices'
+import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import type { Plan } from '../prices'
 import { Refusal } from '../refusal'
@@ -12,28 +13,30 @@ import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
 
 /** What a Run of this Node would be for now, and everything that keeps the Node from generating. */
 export async function draftRun(
-  rows: RowStore, models: KnownModels, filesMissing: Context<unknown>['missing'], id: string,
-): Promise<{ plan: Plan; missing: string[] }> {
+  rows: RowStore, models: KnownModels, missing: Context<unknown>['missing'], id: string,
+): Promise<{ plan: Plan; hindrances: string[] }> {
   const { node, board } = await nodeOnBoard(rows, id)
   if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
   const model = await modelOf(models, node)
-  const missing = problems(board, node, model)
+  const hindrances = problems(board, node, model)
   const needed = new Set(Object.values(linkedAssets(board, node, model)).flat().map((asset) => asset.id))
   for (const asset of board.results.filter((result) => needed.has(result.id))) {
-    missing.push(...(await filesMissing(asset)).map(missingFile))
+    hindrances.push(...(await missing(asset)).map(missingFile))
   }
   const noVoice = missingVoiceOf(node, model, await rows.all('voices'))
-  if (noVoice) missing.push(noVoice)
+  if (noVoice) hindrances.push(noVoice)
   const plan = {
     projectId: node.projectId, nodeId: node.id, kind: model.kind, name: node.name, prompt: fullText(board, node), modelId: model.id,
     modelName: model.name, settings: runParams(board, node, model), madeFrom: fingerprint(board, node, model), count: node.variants,
   }
-  return { plan, missing }
+  return { plan, hindrances }
 }
 
-async function planRun(...from: Parameters<typeof draftRun>): Promise<Plan> {
-  const { plan, missing } = await draftRun(...from)
-  if (missing.length) throw new Refusal(missing)
+async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>, id: string): Promise<Plan> {
+  const { plan, hindrances } = await draftRun(rows, models, missing, id)
+  const later = notYet(orderOf(plan))
+  if (later) hindrances.push(later)
+  if (hindrances.length) throw new Refusal(hindrances)
   return plan
 }
 
@@ -46,12 +49,13 @@ export const generate = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  async run({ input, rows, models, runs, practice, missing, now }) {
+  async run({ input, ...context }) {
+    const { rows, runs, practice, now } = context
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const { plan, price, left } = await runs.priced(node.id, () => planRun(rows, models, missing, node.id))
+    const { plan, price, left } = await runs.priced(node.id, () => planRun(context, node.id))
     if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`, { problem: price.problem })
     const total = creditsFor(price.credits, plan.count)
     if (!runs.approved && total > creditsFor(input.credits, 1)) {

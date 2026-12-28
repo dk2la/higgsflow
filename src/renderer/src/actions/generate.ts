@@ -1,10 +1,11 @@
-import { waitingResults } from '../../../shared/runs'
+import type { Rows } from '../../../shared/changes'
+import { jobsGoingOn } from '../../../shared/runs'
 import { currentProject, type OpenProject } from '../copy'
 import { agreedCredits, lookAgain } from '../prices'
 import { act } from './act'
 
-/** How many Results a Node is still waiting for. `null` when it is not generating. */
-export const waitingFor = (project: OpenProject, nodeId: string): number | null => waitingResults(project.runs, project.jobs, nodeId)
+/** The Jobs whose Results a Node is still waiting for. `null` when it is not generating. */
+export const waitingFor = (project: OpenProject, nodeId: string): Rows['jobs'][] | null => jobsGoingOn(project.runs, project.jobs, nodeId)
 
 /** Nodes for which Generate was pressed and the core has not answered. */
 const asking = new Set<string>()

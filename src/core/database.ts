@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { noteError } from '../shared/errorNotes'
@@ -48,6 +48,28 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
       await backups.remove(backup).catch((problem: unknown) => noteError('A backup was not removed', problem))
     }
     throw error
+  }
+}
+
+/**
+ * Makes sure that everything saved so far is on the disk itself. PGlite leaves that to the system, which may take half a minute: a
+ * crash of the app takes nothing back, but a power cut could. Everything saved is in the log first, so the log is enough.
+ */
+export async function flushToDisk(folder: string): Promise<void> {
+  const log = join(databaseIn(folder), 'pg_wal')
+  const files = (await readdir(log, { withFileTypes: true })).filter((entry) => entry.isFile()).map(({ name }) => join(log, name))
+  // The folder comes last. It knows the names of the files.
+  for (const path of [...files, log]) {
+    const file = await open(path).catch((error: NodeJS.ErrnoException) => {
+      // The database removes and renames files of its log at any time.
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    try {
+      await file?.sync()
+    } finally {
+      await file?.close()
+    }
   }
 }
 

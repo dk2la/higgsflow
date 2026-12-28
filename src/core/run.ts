@@ -104,6 +104,7 @@ export async function runActions(
         let made = 0
         const done = await action.run({
           input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
+          notYet: (order) => surroundings.generator.notYet?.(order) ?? null,
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
           newId: () => (ids[made++] ??= crypto.randomUUID()),

@@ -43,7 +43,10 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
         <Media result={result} />
       )}
       {canPlay && <CardControls card={card} result={result} />}
-      {kept && <span className="badge" title="Asset"><Check /></span>}
+      <div className="marks">
+        {kept && <span className="badge" title="Asset"><Check /></span>}
+        {result.practice && <span className="practice" title="A placeholder that was made without Higgsfield. It took no credits.">Practice</span>}
+      </div>
       <div className="tools">
         {children}
         {!opens && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}

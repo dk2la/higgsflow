@@ -15,7 +15,7 @@ const standInInstaller: Installer = { check: async () => {}, prepare: async () =
  * Lets the user see which version runs, and get a newer one. This is no Action: it changes no Project, and Agents cannot do it.
  * `idle` resolves when ending the app would break nothing off, and `bringBack` shows the window again when the app was to end and did not.
  */
-export function connectUpdates({ idle, bringBack, unseen }: { idle(): Promise<void>; bringBack(): void; unseen: boolean }): { close(): Promise<void> } {
+export function connectUpdates({ idle, bringBack, unseen }: { idle(calledOff: AbortSignal): Promise<void>; bringBack(): void; unseen: boolean }): { close(): Promise<void> } {
   /** Another place to look at, for tests and for trying a release before it is published. A test without one never looks. */
   const elsewhere = process.env.HIGGSFLOW_UPDATES
   const installer = async (): Promise<Installer | null> => {

@@ -7,7 +7,7 @@ export interface Data {
   /** Stays unanswered while the data cannot be opened: the user may still restore a backup. */
   opened: Promise<Core>
   /** As the core says it. Data that is not open has nothing under way. */
-  idle(): Promise<void>
+  idle(calledOff: AbortSignal): Promise<void>
   /** Finishes opening or restoring first. */
   close(): Promise<void>
 }
@@ -49,7 +49,7 @@ export function openData(folder: string, options: CoreOptions): Data {
 
   return {
     opened,
-    idle: async () => core?.idle(),
+    idle: async (calledOff) => core?.idle(calledOff),
     async close() {
       await attempt
       await core?.close()

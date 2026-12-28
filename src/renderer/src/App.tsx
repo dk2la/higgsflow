@@ -194,7 +194,6 @@ function Work() {
             <button className="icon" title="Delete project" onClick={() => askToDelete(project.id)}><Trash2 /></button>
             <div className="status">
               <Working />
-              <span className="demo">Results are placeholders, nothing is spent</span>
               <HiggsfieldStatus />
               <CreditsLeft />
               <span title="In this project">{inCredits(spent)} used</span>
