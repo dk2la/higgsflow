@@ -41,6 +41,8 @@ jobs:
         with:
           name: packed-app
           path: app.tar
+          # When the job is started again.
+          overwrite: true
           retention-days: 7
 
   sign:
@@ -77,6 +79,7 @@ jobs:
           name: files
           path: files
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   test:
@@ -113,6 +116,7 @@ jobs:
         with:
           name: screenshots
           path: ${{ runner.temp }}/screenshots
+          overwrite: true
           retention-days: 7
 
   draft:
