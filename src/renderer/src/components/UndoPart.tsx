@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Part, PartEntry, PartToUndo, ShownEntry } from '../../../shared/changes'
-import { lookAtPart, undoPart } from '../actions/undo'
+import { lookAtPart, placeOf, undoPart } from '../actions/undo'
 import { timeOf } from '../time'
 import { lineOf } from './Activity'
 import { close, Modal } from './Modal'
@@ -18,12 +18,16 @@ export function UndoPart({ entry }: { entry: ShownEntry }) {
           <button aria-pressed={isAll} onClick={() => setIsAll(true)}>Everything {entry.actor.name} did from here on</button>
         </div>
       )}
-      <WhatWouldHappen key={String(isAll)} part={isAll ? { from: entry.id } : { entries: [entry.id] }} />
+      <WhatWouldHappen
+        key={String(isAll)} part={isAll ? { from: entry.id } : { entries: [entry.id] }} hereId={entry.projectId}
+        rest="Everything else stays as it is, and generated results are never removed."
+      />
     </Modal>
   )
 }
 
-function WhatWouldHappen({ part }: { part: Part }) {
+/** Of what is not in the Project `hereId`, it says where. `rest` tells what becomes of everything else. */
+export function WhatWouldHappen({ part, hereId, rest }: { part: Part; hereId: string | null; rest: string }) {
   const [toUndo, setToUndo] = useState<PartToUndo | null>(null)
   /** Why nothing was undone, or cannot be. */
   const [problem, setProblem] = useState<string | null>(null)
@@ -54,10 +58,10 @@ function WhatWouldHappen({ part }: { part: Part }) {
       {problem && <p className="hint note" role="alert">{problem}</p>}
       <div className="undo">
         {/* First, because it is what the user has to know before they go on. */}
-        <Entries title="Cannot be undone" entries={stays} />
-        <Entries title="Will be undone" entries={undone} />
+        <Entries title="Cannot be undone" entries={stays} hereId={hereId} />
+        <Entries title="Will be undone" entries={undone} hereId={hereId} />
       </div>
-      {undone.length > 0 && <p className="hint">Everything else stays as it is, and generated results are never removed. ⌘Z takes this back.</p>}
+      {undone.length > 0 && <p className="hint">{rest} ⌘Z takes this back.</p>}
       <div className="answer">
         <button className="secondary" autoFocus onClick={close}>{(toUndo || problem) && !undone.length ? 'Close' : 'Cancel'}</button>
         {undone.length > 0 && (
@@ -68,18 +72,22 @@ function WhatWouldHappen({ part }: { part: Part }) {
   )
 }
 
-function Entries({ title, entries }: { title: string; entries: (PartEntry & { why?: string[] })[] }) {
+function Entries({ title, entries, hereId }: { title: string; entries: (PartEntry & { why?: string[] })[]; hereId: string | null }) {
   if (!entries.length) return null
   return (
     <section aria-label={title}>
       <div className="label">{title}</div>
       <ul>
-        {entries.map((entry) => (
-          <li key={entry.id} className="entry">
-            <span className="what">{lineOf(entry)}</span>
-            {entry.why?.map((sentence) => <small key={sentence} className="note">{sentence}</small>) ?? <small>Done {timeOf(entry.at)}</small>}
-          </li>
-        ))}
+        {entries.map((entry) => {
+          const place = entry.projectId === hereId ? '' : ` in ${placeOf(entry.projectId)}`
+          return (
+            <li key={entry.id} className="entry">
+              <span className="what">{lineOf(entry)}</span>
+              {entry.why?.map((sentence) => <small key={sentence} className="note">{sentence}</small>)}
+              {(!entry.why || place) && <small>Done {timeOf(entry.at)}{place}</small>}
+            </li>
+          )
+        })}
       </ul>
     </section>
   )

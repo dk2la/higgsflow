@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { checkInput, Refusal, type ActionDescription } from '../core'
-import { madeStep, type Actor, type Outcome } from '../shared/changes'
+import { madeStep, type Actor, type Outcome, type Turned } from '../shared/changes'
 import { askedUser } from './approvals'
 import { budgetOf } from './projects'
 import { listed, shorten } from './size'
@@ -90,14 +90,15 @@ function turn(name: 'undo' | 'redo', description: string, which: string, go: (co
     input: z.toJSONSchema(input, { io: 'input' }),
     async run(given, { core, actor }) {
       const { result } = accepted(await go(core, actor, checkInput({ input }, given).step))
-      return inJson({ done: true, ...listed('changedNodes', (result as { nodeIds: string[] }).nodeIds, 8000, (id) => id) })
+      const { nodeIds, staysIn } = result as Turned
+      return inJson({ done: true, ...listed('changedNodes', nodeIds, 8000, (id) => id), ...(staysIn && { staysIn }) })
     },
   }
 }
 
 const undo = turn(
   'undo',
-  'Takes back one step: an Action, or several sent as one. Only the newest step of a Project, or of the Model groups, can be taken back, whoever made it. If another one came after the step you name, nothing is undone and you are told which it is: do not take back what the user did unless they want that. Runs and their Results stay.',
+  'Takes back one step: an Action, or several sent as one. Only the newest step of a Project, or of the Model groups, can be taken back, whoever made it. If another one came after the step you name, nothing is undone and you are told which it is: do not take back what the user did unless they want that. A step that reached several Projects is taken back in all of them, but not in those that staysIn names, where something else came after it. Runs and their Results stay.',
   'The id of the step, as the tool that made it answered. read_activity has it too.',
   (core, actor, step) => core.undoStep(actor, step),
 )

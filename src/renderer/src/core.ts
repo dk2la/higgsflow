@@ -49,13 +49,15 @@ export const send = async (asked: AskedAction[], at?: string): Promise<boolean> 
 export const answerTo = <Answer>(asking: Promise<Answer>): Promise<Answer | { ok: false; reason: string }> =>
   asking.catch((error: unknown) => ({ ok: false, reason: wordsOf(error) }))
 
-/** Takes over a change now that the core will tell of soon. */
-export const takeOver = (change: Change): void => follower?.take(change)
+/** Takes over the changes now that the core will tell of soon. */
+export function takeOver({ change, others = [] }: { change: Change; others?: Change[] }): void {
+  for (const each of [change, ...others]) follower?.take(each)
+}
 
 /** Waits for the core's answer, takes over the change or shows why there is none, and gives the answer. */
 export async function answered(asking: Promise<Outcome>, at?: string): Promise<Outcome> {
   const outcome: Outcome = await answerTo(asking)
-  if (outcome.ok) takeOver(outcome.change)
+  if (outcome.ok) takeOver(outcome)
   tell(outcome.ok ? null : (outcome.reasons ?? [outcome.reason]), at)
   // Where the user can put it right. It may be what they skipped at the first start.
   if (!outcome.ok && outcome.problem) useView.setState({ dialog: { type: 'higgsfield' } })
