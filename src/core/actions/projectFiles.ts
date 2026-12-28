@@ -27,7 +27,7 @@ export const exportProjectAction = defineAction({
       throw new Refusal(`"${basename(input.path)}" already exists. Choose another name.`)
     }
     await exportProject(input.id, input.path, staging)
-    return { staged: [] }
+    return { staged: [], isDone: true }
   },
   run: async ({ input, rows }) => ({ summary: `export ${projectName((await existing(rows, 'projects', input.id)).name)}` }),
 })

@@ -76,6 +76,8 @@ workspace, or see what to do.
   an agent. What is left stands at the top, where you can change or end it at any time.
 - **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
   moving the board ends that.
+- **Stop an agent** with "Stop" next to its name there, or under "Connect an agent". Nothing more of it happens until you press "Let
+  it continue". What it already generates still arrives, because it is paid for.
 - **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
 
 | Keys | |
