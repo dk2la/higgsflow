@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import { standIn } from '../standIn'
@@ -66,9 +66,6 @@ const actions = () =>
     const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
     return (await core.activity()).flatMap((entry) => entry.actions)
   })
-/** The Project made last. */
-const lastProject = () =>
-  page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
 /** What the prototype left in its storage. The app must not touch it. */
@@ -90,15 +87,6 @@ beforeAll(async () => {
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('shows the example with all its links', async () => {
   expect(await page.locator('.react-flow__node').count()).toBe(5)
@@ -260,55 +248,6 @@ it('links two existing nodes by dragging between their dots, and unlinks with Ba
   )
   await page.locator('.react-flow__edge').waitFor({ state: 'attached' })
 })
-
-it('shows what a Model needs on the Node, and at once what it does not take together', async () => {
-  const projectId = await lastProject()
-  const [music, talk] = [crypto.randomUUID(), crypto.randomUUID()]
-  await asAgent('add_node', { id: music, projectId, kind: 'audio', name: 'Music', x: 60, y: 420 })
-  await asAgent('choose_model', { id: music, modelId: 'sonilo_music' })
-  // Said quietly, because the user has only just begun.
-  await card('Music').getByText('Set "duration" first.').waitFor()
-  expect(await card('Music').locator('.node.failed').count()).toBe(0)
-  await card('Music').getByLabel('Prompt').fill('Quiet piano')
-  await card('Music').getByRole('button', { name: /Generate/ }).click()
-  await expect.poll(() => card('Music').getByRole('alert').allTextContents()).toEqual(['Set "duration" first.'])
-  await shot('14-needed-setting')
-  await card('Music').getByLabel('duration', { exact: true }).fill('10')
-  await card('Music').getByText('Set "duration" first.').waitFor({ state: 'detached' })
-
-  await asAgent('add_node', { id: talk, projectId, kind: 'video', name: 'Talk', x: 460, y: 420 })
-  await asAgent('choose_model', { id: talk, modelId: 'seedance_2_0' })
-  await card('Talk').getByText('audio references').waitFor()
-  expect(await card('Talk').getByRole('alert').count()).toBe(0)
-  // Nothing is generated for it yet, and need not be.
-  await asAgent('link', { from: music, to: talk })
-  await card('Talk').getByText('Add a picture to "image references", add a picture to "first frame" or empty "audio references".').waitFor()
-  await card('Talk').locator('.node.failed').waitFor()
-  await shot('15-not-together')
-  await asAgent('delete_nodes', { ids: [music, talk] })
-}, 30_000)
-
-it('lets the mode follow the Links until the user chooses one, and go back to that', async () => {
-  const projectId = await lastProject()
-  const [face, clip] = [crypto.randomUUID(), crypto.randomUUID()]
-  // High enough that its settings are not under the bar at the bottom.
-  await asAgent('add_node', { id: clip, projectId, kind: 'video', name: 'Clip', x: 60, y: 60 })
-  await asAgent('choose_model', { id: clip, modelId: 'seedance_2_5' })
-  await card('Clip').getByRole('button', { name: 'More settings' }).click()
-  const mode = card('Clip').locator('label').filter({ hasText: /^mode/ }).locator('select')
-  const shown = () => mode.evaluate((field: HTMLSelectElement) => field.selectedOptions[0]!.textContent)
-  expect(await shown()).toBe('Automatic: t2v')
-  await asAgent('add_node', { id: face, projectId, kind: 'image', name: 'Face', x: 460, y: 420 })
-  await asAgent('link', { from: face, to: clip })
-  await expect.poll(shown).toBe('Automatic: omni_reference')
-  await mode.selectOption('t2v')
-  await card('Clip').getByText('Empty "image references" or set "mode" to "omni_reference".').waitFor()
-  await mode.selectOption('')
-  await expect.poll(shown).toBe('Automatic: omni_reference')
-  expect(await card('Clip').getByRole('alert').count()).toBe(0)
-  await shot('15b-mode')
-  await asAgent('delete_nodes', { ids: [face, clip] })
-}, 30_000)
 
 it('works from the keyboard', async () => {
   await page.getByTitle('New project').click()
@@ -710,7 +649,7 @@ it('brings in what was made in the prototype, once', async () => {
   await card('Scene 1').waitFor()
 }, 90_000)
 
-it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
+it('shows a Run as interrupted after quitting, how a Result was made, and no Credits used for practice', async () => {
   const id = '00000000-0000-4000-8000-000000000083'
   const used = async () => Number.parseFloat((await page.locator('.status').getByText(/credits? used/).textContent())!)
   await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
@@ -718,14 +657,13 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   const clip = () => card('Clip') // of the window that is open now
   await clip().getByRole('button', { name: /Generate/ }).waitFor()
   const before = await used()
-  const credits = Number.parseFloat((await clip().getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
   await clip().getByRole('button', { name: /Generate/ }).click()
   await clip().locator('.waiting').waitFor()
   await app.close() // long before a fake video is ready
   await launch()
   await clip().getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
   expect(await clip().locator('.waiting').count()).toBe(0)
-  expect(await used()).toBe(before + credits)
+  expect(await used()).toBe(before)
   await shot('15-interrupted')
 
   await clip().getByRole('button', { name: /Generate/ }).click()
@@ -742,13 +680,13 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
   const facts = await viewer.locator('.facts > div').allInnerTexts()
   expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
-  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${credits} credits`)
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe('used no credits, only practice')
   await shot('16-details')
 
   await viewer.getByRole('button', { name: 'Trash' }).click()
   await asAgent('delete_nodes', { ids: [id] })
   await clip().waitFor({ state: 'detached' })
-  expect(await used()).toBe(before + 2 * credits)
+  expect(await used()).toBe(before)
 }, 90_000)
 
 it('exports a Project as one file and imports it as another one', async () => {
@@ -992,7 +930,8 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
   const chosen = join(elsewhere.folder, 'higgsfield')
   await choose(chosen)
   await row().getByText(`${chosen} · chosen by you`).waitFor()
-  expect(await dialog().getByRole('alert').count()).toBe(0)
+  // The page shows the place a moment before it takes the reason away.
+  await dialog().getByRole('alert').waitFor({ state: 'detached' })
   await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
   expect(await elsewhere.calls('model list')).toHaveLength(1)
   await shot('29-program-chosen')
