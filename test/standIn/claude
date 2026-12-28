@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 // HiggsFlow's stand-in for Claude Code: it plays recorded streams, reaches nobody and uses nobody's plan.
 // The app looks for the line above before it starts for a test (src/main/index.ts).
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { setTimeout as pause } from 'node:timers/promises'
+import { readFileSync } from 'node:fs'
+import { printError, printLine, standInFor } from './playing.mjs'
 
-/** A test links this program into a folder of its own. What the test told it is there, and so is how it was started. */
-const folder = dirname(process.argv[1])
+const { told, recorded, noteStart, play } = standInFor('claude')
 const args = process.argv.slice(2)
 // The real one waits for its standard input to end, too.
 const message = JSON.parse(readFileSync(0, 'utf8')).message.content
@@ -15,99 +13,35 @@ const valueOf = (option) => (args.includes(option) ? args[args.indexOf(option) +
 const given = valueOf('--mcp-config')
 const { mcpServers } = JSON.parse(given?.startsWith('{') ? given : given ? readFileSync(given, 'utf8') : '{"mcpServers":{}}')
 const expanded = (text) => text.replace(/\$\{(\w+)\}/g, (all, name) => process.env[name] ?? all)
-appendFileSync(join(folder, 'claude-starts.jsonl'), `${JSON.stringify({
-  args, message, servers: mcpServers, secret: process.env.HIGGSFLOW_SECRET, pid: process.pid, folder: process.cwd(), files: readdirSync('.'),
-  variables: Object.keys(process.env),
-})}\n`)
-
-const recorded = (name) =>
-  readFileSync(join(import.meta.dirname, 'claude-streams', `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
-
-function stepsToPlay() {
-  // As the real one does, whatever it is asked: a word after a slash is a command, and Claude never sees the message.
-  if (message.trim().startsWith('/')) return recorded('command')
-  const told = join(folder, 'claude-steps.json')
-  return existsSync(told) ? JSON.parse(readFileSync(told, 'utf8')) : recorded('answer')
-}
-
-/** In two halves, because the real one does not write whole lines, or even whole letters, either. */
-async function print(text) {
-  const bytes = Buffer.from(text)
-  const half = Math.ceil(bytes.length / 2)
-  writeSync(1, bytes.subarray(0, half))
-  await pause(1)
-  writeSync(1, bytes.subarray(half))
-}
-
 const resumed = valueOf('--resume')
-// The exit code of the real one when it is asked to end.
-process.on('SIGTERM', () => process.exit(143))
-// So that no test leaves it behind.
-setTimeout(() => process.exit(70), 60_000).unref()
+noteStart({ message, resumed, servers: mcpServers })
 
 /**
  * As the real one does with `--resume` when it no longer has that session. Its words are known, but not whether they come with the
  * result or as an error, so a test says which.
  */
-const forgotten = join(folder, 'claude-forgotten.json')
-if (resumed && existsSync(forgotten)) {
-  const { session, saysSo } = JSON.parse(readFileSync(forgotten, 'utf8'))
-  if (session === resumed) {
-    const words = `No conversation found with session ID: ${resumed}`
-    if (saysSo === 'as an error') writeSync(2, `${words}\n`)
-    else await print(`${JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, session_id: resumed, errors: [words] })}\n`)
-    process.exit(1)
-  }
+const forgotten = told('forgotten')
+if (resumed && forgotten?.session === resumed) {
+  const words = `No conversation found with session ID: ${resumed}`
+  if (forgotten.saysSo === 'as an error') printError(`${words}\n`)
+  else await printLine({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, session_id: resumed, errors: [words] })
+  process.exit(1)
 }
 
-let client
-/** Connects like the real one: with what the configuration says, and nothing a test knows beside it. */
-async function connected() {
-  if (client) return client
-  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
-  const [{ url, headers }] = Object.values(mcpServers)
-  client = new Client({ name: 'claude-code', version: '2.1.358' })
-  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
-    requestInit: { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, expanded(value)])) },
-  }))
-  return client
-}
-
-let used = 0
-/** What the last tool answered, for a step that needs something of it: "$approval.id" stands for that id. */
-let answered = {}
-const filledIn = (value) => {
-  if (typeof value === 'string' && value.startsWith('$')) return value.slice(1).split('.').reduce((inside, name) => inside[name], answered)
-  if (Array.isArray(value)) return value.map(filledIn)
-  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, each]) => [name, filledIn(each)])) : value
-}
-/** Really uses a tool of HiggsFlow, and prints the two lines the real one does. */
-async function use(tool, input) {
-  const id = `toolu_${process.pid}_${++used}`
-  const line = (type, content) => print(`${JSON.stringify({ type, message: { role: type, content: [content] } })}\n`)
-  await line('assistant', { type: 'tool_use', id, name: `mcp__higgsflow__${tool}`, input })
-  const { content, isError } = await (await connected()).callTool({ name: tool, arguments: input })
-  if (!isError && content[0]?.type === 'text') answered = JSON.parse(content[0].text)
-  await line('user', { type: 'tool_result', tool_use_id: id, content, ...(isError && { is_error: true }) })
-}
-
-/** The real one goes on with the session it was asked for, and names the servers it was given. */
-const asStarted = (line) => ({
-  ...line, ...(resumed && line.session_id && { session_id: resumed }),
-  ...(line.mcp_servers?.length === 0 && { mcp_servers: Object.keys(mcpServers).map((name) => ({ name, status: 'connected' })) }),
+// As the real one does, whatever it is asked: a word after a slash is a command, and Claude never sees the message.
+await play(message.trim().startsWith('/') ? recorded('command') : told('steps') ?? recorded('answer'), {
+  // The real one goes on with the session it was asked for, and names the servers it was given.
+  lineOf: (line) => ({
+    ...line, ...(resumed && line.session_id && { session_id: resumed }),
+    ...(line.mcp_servers?.length === 0 && { mcp_servers: Object.keys(mcpServers).map((name) => ({ name, status: 'connected' })) }),
+  }),
+  connection() {
+    const [{ url, headers }] = Object.values(mcpServers)
+    return { url, headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, expanded(value)])), version: '2.1.358' }
+  },
+  begins: (number, tool, input) =>
+    ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${process.pid}_${number}`, name: `mcp__higgsflow__${tool}`, input }] } }),
+  ends: (number, _tool, _input, { content, isError }) => ({
+    type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `toolu_${process.pid}_${number}`, content, ...(isError && { is_error: true }) }] },
+  }),
 })
-
-for (const step of stepsToPlay()) {
-  if (step.type) await print(`${JSON.stringify(asStarted(step))}\n`)
-  else if ('uses' in step) await use(step.uses, filledIn(step.input))
-  else if ('print' in step) await print(step.print)
-  else if ('error' in step) writeSync(2, step.error)
-  else if ('waitFor' in step) while (!existsSync(join(folder, `claude-may-${step.waitFor}`))) await pause(10)
-  else if ('exit' in step) process.exit(step.exit)
-  else if ('hangs' in step) {
-    // Nor does it end when it is asked to.
-    process.removeAllListeners('SIGTERM').on('SIGTERM', () => {})
-    await pause(60_000)
-  }
-}
-await client?.close()

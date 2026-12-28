@@ -3,7 +3,7 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Part, PartAnswer, PartOutcome, ShownEntry, Snapshot } from '../shared/changes'
-import type { ChatMessage, ListedConversation, SentNode } from '../shared/chat'
+import type { ChatMessage, ChatProgram, ListedConversation, SentNode } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
@@ -183,11 +183,14 @@ const api = {
   conversations: (projectId: string): Promise<ListedConversation[]> => ipcRenderer.invoke(CHAT_CONVERSATIONS, projectId),
   /** What was said in a conversation, oldest first. */
   chatMessages: (conversationId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, conversationId),
-  /** With a new id for the conversation, the message begins one. The Nodes go along. Returns why it was not sent, or `null`. */
-  sendMessage: (projectId: string, conversationId: string, text: string, nodes: SentNode[]): Promise<string | null> =>
-    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text, nodes),
-  /** Sends the newest message once more, if it got no whole answer. Returns why it was not sent, or `null`. */
-  sendAgain: (conversationId: string): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId),
+  /** With a new id for the conversation, the message begins one with this program. The Nodes go along. Returns why it was not sent, or `null`. */
+  sendMessage: (to: { projectId: string; conversationId: string; program: ChatProgram }, text: string, nodes: SentNode[]): Promise<string | null> =>
+    ipcRenderer.invoke(CHAT_SEND, to, text, nodes),
+  /**
+   * Sends the newest message once more, if it got no whole answer. `allow` lets the version of the program answer that HiggsFlow
+   * does not know. Returns why it was not sent, or `null`.
+   */
+  sendAgain: (conversationId: string, allow = false): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId, allow),
   /** Answers when the Agent's program is gone. */
   stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
   /** Hears of each message that is new or different. Returns a function that stops listening. */

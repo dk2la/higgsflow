@@ -7,7 +7,7 @@ videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliate
 press it. A picture is made from its text and from other pictures, which are uploaded to Higgsfield only once you press it. Videos,
 sounds and 3D models follow, and until then the app refuses to generate them. It needs Higgsfield's CLI, installed and signed in;
 without it a few sample models are shown. Projects and Model groups are saved in a database on this Mac, with automatic backups,
-and their pictures and other media are normal files in `~/HiggsFlow`. The chat is real: it uses your Claude plan.
+and their pictures and other media are normal files in `~/HiggsFlow`. The chat is real: it uses your Claude or ChatGPT plan.
 
 ## Install it
 
@@ -72,7 +72,8 @@ The top of the window says when you are signed out or something else is wrong wi
 - **Choose favourite models** under Model groups → Choose models.
 - **Ask an agent** in the chat beside the board, for a change on the board, for ideas or for a prompt. Select nodes first and say
   "this one". You are asked before it generates, and you can undo what it did. It runs the
-  [Claude Code](https://code.claude.com/docs/en/setup) on your Mac with your own sign-in, and uses your Claude plan. What you
+  [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex/cli) on your Mac with your own
+  sign-in, and uses your Claude or ChatGPT plan. If you have both, choose one when you start a conversation. What you
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
