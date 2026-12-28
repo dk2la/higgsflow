@@ -1,4 +1,6 @@
 import type { Outcome } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
+import type { ActionName } from './actions'
 
 /** Thrown when an Action may not be done. Its message is a sentence the user understands. */
 export class Refusal extends Error {
@@ -22,9 +24,15 @@ function notSaved(error: unknown): string {
   return 'The change was not saved because something went wrong. Try again, and restart HiggsFlow if it keeps happening.'
 }
 
-/** What the caller gets when `what` was refused or could not be saved. */
-export function failedOutcome(error: unknown, what: string): Extract<Outcome, { ok: false }> {
-  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) }
-  console.error(`Not saved: ${what}`, error)
-  return { ok: false, reason: notSaved(error) }
+/** False if it is only up to the user or an Agent to do something else. */
+const somethingBroke = (error: unknown): boolean => !(error instanceof Refusal) || (error.cause != null && somethingBroke(error.cause))
+
+/** What the caller gets when this was refused or could not be saved. Of several Actions the one that failed is given, or the first. */
+export function failedOutcome(
+  error: unknown, action: ActionName | 'undo' | 'redo' | undefined, refusedAt?: number,
+): Extract<Outcome, { ok: false }> {
+  if (somethingBroke(error)) noteError('An Action was not done', error, { action })
+  const which = refusedAt === undefined ? {} : { refusedAt }
+  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }), ...which }
+  return { ok: false, reason: notSaved(error), ...which }
 }

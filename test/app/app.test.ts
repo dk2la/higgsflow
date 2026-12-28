@@ -436,11 +436,13 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user, or without a stand-in for the CLI', async () => {
+it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code', async () => {
   // Never started: the app only looks at it.
   const real = join(profile, 'real programs')
   await mkdir(real)
   await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realClaude } = await standIn(join(profile, 'real Claude Code'))
+  await writeFile(join(realClaude, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
   const empty = join(profile, 'no programs')
@@ -451,6 +453,7 @@ it('does not start unseen with the folder of the user, or without a stand-in for
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
     const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
     const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
@@ -879,6 +882,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
+  expect(await readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8')).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
   await app.close()
   await launch()
 }, 90_000)

@@ -55,7 +55,7 @@ const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MED
  * not get into the user's folders. Every ending the app gives to a file has to be here.
  */
 const MEDIA_EXTENSIONS = new Set([
-  ...Object.values(EXTENSIONS), 'bin', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'fbx', 'usdz',
+  ...Object.values(EXTENSIONS), 'bin', 'fbx', 'usdz',
   // What 3D models consist of.
   'mtl', 'usd', 'usda', 'usdc', 'dae', '3mf', 'vrm', 'jpeg', 'tga', 'tif', 'tiff', 'exr', 'hdr', 'ktx2', 'dds', 'json', 'txt',
 ])
@@ -412,6 +412,7 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^GIF8[79]a/, 'gif', 'image'],
   [/^RIFF[^]{4}WEBP/, 'webp', 'image'],
   [/^[^]{4}ftypavi[fs]/, 'avif', 'image'],
+  [/^[^]{4}ftypM4[AB]/, 'm4a', 'audio'],
   // The same container also holds other pictures and sounds, which are told apart by the four letters after "ftyp".
   [/^[^]{4}(ftypqt {2}|moov|mdat|wide)/, 'mov', 'video'],
   [/^[^]{4}ftyp(iso[\dm]|mp4[12]|avc1|M4V|MSNV|XAVC|dash|3g[p2])/, 'mp4', 'video'],
@@ -425,6 +426,13 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^PK[^]{28}[ -\xff]{0,250}\.usd[ac]?/, 'usdz', '3d'],
   // It does not say what it is, but its points come before anything that is not a name or a remark.
   [/^(\s*(#|(mtllib|usemtl|o|g|s)\b).*\r?\n)*\s*v([ \t]+-?[\d.]+(e[+-]?\d+)?){3}/, 'obj', '3d'],
+  [/^RIFF[^]{4}WAVE/, 'wav', 'audio'],
+  [/^fLaC/, 'flac', 'audio'],
+  // What the first page holds: there are videos of this kind too, which the app cannot play.
+  [/^OggS[^]{24}([^]vorbis|OpusHead|[^]FLAC)/, 'ogg', 'audio'],
+  // Both begin with the same eleven bits. The two after the next two tell them apart.
+  [/^\xff[\xf0\xf1\xf8\xf9]/, 'aac', 'audio'],
+  [/^(ID3|\xff[\xe2\xe3\xf2\xf3\xfa\xfb])/, 'mp3', 'audio'],
   [/^BM/, 'bmp', 'image'],
   [/<svg[\s>]/, 'svg', 'image'],
 ]
@@ -439,8 +447,10 @@ async function contentOf(path: string): Promise<{ extension: string; kind: Media
   if (start.length >= 84 && size === 84 + 50 * start.readUInt32LE(80)) return { extension: 'stl', kind: '3d' }
   const text = start.toString('latin1')
   const found = BEGINNINGS.find(([begins]) => begins.test(text))
-  if (!found) throw new Refusal(`"${name}" is not a picture, video or 3D model this app can open.`)
+  if (!found) throw new Refusal(`"${name}" is not a picture, video, sound or 3D model this app can open.`)
   const [, extension, kind] = found
+  // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
+  if (extension === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
   if (extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8))) throw new Refusal(`"${name}" is damaged: its end is missing.`)
   return { extension, kind }
 }

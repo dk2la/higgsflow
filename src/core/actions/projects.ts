@@ -7,7 +7,7 @@ import { existing, idFor, newId } from './board'
 export const createProject = defineAction({
   name: 'create_project',
   description: 'Creates an empty Project. Returns its id.',
-  input: z.strictObject({ id: newId, name: z.string().default('Untitled project') }),
+  input: z.strictObject({ id: newId, name: z.string().default('Untitled project').describe('Its name.') }),
   undoable: false,
   async run({ input, rows }) {
     const id = await idFor(rows, 'projects', input.id)
@@ -19,7 +19,7 @@ export const createProject = defineAction({
 export const renameProject = defineAction({
   name: 'rename_project',
   description: 'Renames a Project.',
-  input: z.strictObject({ id: z.string().describe('The id of the Project.'), name: z.string() }),
+  input: z.strictObject({ id: z.string().describe('The id of the Project.'), name: z.string().describe('The new name.') }),
   async run({ input, rows }) {
     const project = await existing(rows, 'projects', input.id)
     await rows.update('projects', project.id, { name: input.name })
@@ -33,6 +33,7 @@ export const deleteProject = defineAction({
   input: z.strictObject({ id: z.string().describe('The id of the Project.') }),
   alone: true,
   undoable: false,
+  needsApproval: 'deletion',
   async stage({ id }, staging) {
     const { deletion, cancel } = await prepareDeletion(id, staging)
     return { staged: [], found: deletion, cancel }

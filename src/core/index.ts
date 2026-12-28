@@ -3,6 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
+import { noteError } from '../shared/errorNotes'
 import { StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
 import { readActivity, type ActivityEntry } from './activity'
@@ -22,9 +23,9 @@ import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
-import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
+import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
 
-export { listActions } from './actions'
+export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
@@ -79,6 +80,14 @@ export interface Core {
   undo(actor: Actor, projectId: string | null, seen?: number): Promise<Outcome>
   /** Brings back what was undone last, unless something else was done since. */
   redo(actor: Actor, projectId: string | null): Promise<Outcome>
+  /**
+   * Takes back this step and never another one: `step` is the `entry` of an `Outcome`, or the id of one in the Activity. Refused
+   * with the name of the step that comes first, if there is a newer one, whoever made it. For Agents, which have not seen on the
+   * screen what they would undo. Otherwise like `undo`.
+   */
+  undoStep(actor: Actor, step: number): Promise<Outcome>
+  /** Brings back this step and never another one, if it is the one that was undone last. */
+  redoStep(actor: Actor, step: number): Promise<Outcome>
   snapshot(): Promise<Snapshot>
   /**
    * Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project.
@@ -125,7 +134,7 @@ async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => P
     backup = await newestThatOpens(folder, backups)
   } catch (problem) {
     if (problem instanceof NoRoom) return new Refusal(NO_ROOM, { cause: error })
-    console.error('The backups could not be read', problem)
+    noteError('The backups could not be read', problem)
     backup = null
   }
   const reason = backup !== null
@@ -165,7 +174,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const halfDeleted = new Map<string, string>()
   // Before anybody can change the Project again, and before the backup at start.
   await finishDeletions({ database, now, freeSpace, files, halfDeleted })
-    .catch((error: unknown) => console.error('A Project was not deleted completely. The next start tries again', error))
+    .catch((error: unknown) => noteError('A Project was not deleted completely. The next start tries again', error))
   try {
     await files.tidy()
     needSpace(await freeSpace())
@@ -173,7 +182,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     await movePictures(database, files)
   } catch (error) {
     // The Board works without them, and the next start tries again.
-    console.error('Not all pictures were moved into files', error)
+    noteError('Not all pictures were moved into files', error)
   }
   const surroundings = { database, now, freeSpace, generator, files, halfDeleted }
   const listeners = new Set<(change: Change) => void>()
@@ -194,7 +203,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   function backUp(work: (at: number) => Promise<unknown>): void {
     const at = (lastBackup = now())
     backingUp = backingUp.then(() => work(at)).then(() => backups.removeOld())
-      .catch((error: unknown) => console.error('No backup was made', error))
+      .catch((error: unknown) => noteError('No backup was made', error))
   }
   const backUpDuringWork = () => backUp(async (at) => {
     await backups.prepare()
@@ -209,7 +218,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         listener(change)
       } catch (error) {
         // The change is saved whatever a listener makes of it.
-        console.error('A listener failed', error)
+        noteError('A listener failed', error)
       }
     }
   }
@@ -252,7 +261,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       try {
         return void (await saveNews(actor, work))
       } catch (error) {
-        if (!closed && !isSaid) console.error('What became of a Job was not saved. It is tried again', error)
+        if (!closed && !isSaid) noteError('What became of a Job was not saved. It is tried again', error)
         isSaid = true
         await wait(SAVE_AGAIN_MS, undefined, { signal: closing.signal }).catch(() => {})
       }
@@ -295,7 +304,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         if (outcome.ok) return outcome
       } catch (error) {
         if (!(error instanceof StageAgain)) throw error
-        if (closed || tries === TRIES) outcome = failedOutcome(error, asked.map(({ action }) => action).join(', '))
+        if (closed || tries === TRIES) outcome = failedOutcome(error, prepared[0]?.action.name)
       } finally {
         await files.discard(prepared.flatMap(({ staged }) => staged))
       }
@@ -350,7 +359,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return { ok: true, change, result }
       } catch (error) {
         if (error instanceof DoesNotFit) {
-          await passOver(surroundings, actor, error).then(tell, (problem: unknown) => console.error('A step was not passed over', problem))
+          await passOver(surroundings, actor, error).then(tell, (problem: unknown) => noteError('A step was not passed over', problem))
         }
         return failedOutcome(error, what)
       }
@@ -364,6 +373,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     runTogether,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
+    undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
+    redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     async fileOf(resultId, name) {
       const found = await inTurn(() => database.query<{ folder: string | null } & Pick<Rows['results'], 'file' | 'parts'>>(
@@ -414,10 +425,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         if (await isImported(database)) return null
         tell((await save(surroundings, null, (rows, sql) => importPrototype(rows, sql, stored))).change)
         // The rest is saved already, so this may fail: the next start goes on with it.
-        await movePictures(database, files).catch((error: unknown) => console.error('Not all pictures were moved into files', error))
+        await movePictures(database, files).catch((error: unknown) => noteError('Not all pictures were moved into files', error))
         return null
       } catch (error) {
-        if (!(error instanceof Refusal)) console.error('The prototype was not imported', error)
+        if (!(error instanceof Refusal)) noteError('The prototype was not imported', error)
         return notImported(isAlmostFull(await freeSpace().catch(() => Infinity)))
       }
     }),

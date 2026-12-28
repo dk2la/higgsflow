@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+// HiggsFlow's stand-in for Claude Code: it plays recorded streams, reaches nobody and uses nobody's plan.
+// The app looks for the line above before it starts for a test (src/main/index.ts).
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+
+/** A test links this program into a folder of its own. What the test told it is there, and so is how it was started. */
+const folder = dirname(process.argv[1])
+const args = process.argv.slice(2)
+// The real one waits for its standard input to end, too.
+const message = JSON.parse(readFileSync(0, 'utf8')).message.content
+appendFileSync(join(folder, 'claude-starts.jsonl'), `${JSON.stringify({
+  args, message, pid: process.pid, folder: process.cwd(), files: readdirSync('.'), variables: Object.keys(process.env),
+})}\n`)
+
+const recorded = (name) =>
+  readFileSync(join(import.meta.dirname, 'claude-streams', `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+
+function stepsToPlay() {
+  // As the real one does, whatever it is asked: a word after a slash is a command, and Claude never sees the message.
+  if (message.trim().startsWith('/')) return recorded('command')
+  const told = join(folder, 'claude-steps.json')
+  return existsSync(told) ? JSON.parse(readFileSync(told, 'utf8')) : recorded('answer')
+}
+
+/** In two halves, because the real one does not write whole lines, or even whole letters, either. */
+async function print(text) {
+  const bytes = Buffer.from(text)
+  const half = Math.ceil(bytes.length / 2)
+  writeSync(1, bytes.subarray(0, half))
+  await pause(1)
+  writeSync(1, bytes.subarray(half))
+}
+
+const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null
+// The exit code of the real one when it is asked to end.
+process.on('SIGTERM', () => process.exit(143))
+// So that no test leaves it behind.
+setTimeout(() => process.exit(70), 60_000).unref()
+
+for (const step of stepsToPlay()) {
+  if (step.type) await print(`${JSON.stringify(resumed && step.session_id ? { ...step, session_id: resumed } : step)}\n`)
+  else if ('print' in step) await print(step.print)
+  else if ('error' in step) writeSync(2, step.error)
+  else if ('waitFor' in step) while (!existsSync(join(folder, `claude-may-${step.waitFor}`))) await pause(10)
+  else if ('exit' in step) process.exit(step.exit)
+  else if ('hangs' in step) {
+    // Nor does it end when it is asked to.
+    process.removeAllListeners('SIGTERM').on('SIGTERM', () => {})
+    await pause(60_000)
+  }
+}

@@ -11,6 +11,7 @@ import * as yazl from 'yazl'
 import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
 import { alike } from '../shared/parts'
 import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
@@ -31,7 +32,11 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-const VERSION = 3
+/**
+ * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
+ * `location_image`. 4: a Result can have several files.
+ */
+const VERSION = 4
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -97,8 +102,8 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
-/** From before a Result could have several files. */
-const dataOfVersion2 = projectData.extend({ version: z.literal(2), results: z.array(result.omit({ parts: true })) })
+/** From before a Result could have several files. Version 2 looks the same as 3, only with fewer Ports. */
+const dataOfVersion3 = projectData.extend({ version: z.int().min(2).max(3), results: z.array(result.omit({ parts: true })) })
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = projectData.omit({ jobs: true }).extend({
   version: z.literal(1),
@@ -145,7 +150,7 @@ export async function exportProject(projectId: string, path: string, { files, re
     return data
   } catch (error) {
     await rm(unfinished, { force: true }).catch(() => {})
-    if (error instanceof NotAProjectFile) console.error('An exported Project could not be read again', error.cause)
+    if (error instanceof NotAProjectFile) noteError('An exported Project could not be read again', error)
     else if (error instanceof Refusal) throw error
     throw new Refusal(diskIsFull(error)
       ? 'The Project was not exported because the disk is full. Free some space and try again.'
@@ -343,7 +348,7 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === VERSION ? projectData.parse(json) : fromVersion2(version === 1 ? fromVersion1(json) : dataOfVersion2.parse(json))
+  const data = version === VERSION ? projectData.parse(json) : fromVersion3(version === 1 ? fromVersion1(json) : dataOfVersion3.parse(json))
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
@@ -372,13 +377,13 @@ function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
   return folders.size === 1 && folders.has('') === !parts.length
 }
 
-const fromVersion2 = (data: z.infer<typeof dataOfVersion2>): ProjectData =>
+const fromVersion3 = (data: z.infer<typeof dataOfVersion3>): ProjectData =>
   ({ ...data, version: VERSION, results: data.results.map((result) => ({ ...result, parts: [] })) })
 
-function fromVersion1(json: unknown): z.infer<typeof dataOfVersion2> {
+function fromVersion1(json: unknown): z.infer<typeof dataOfVersion3> {
   const { runs, results, ...data } = dataOfVersion1.parse(json)
   return {
-    ...data, version: 2, jobs: [],
+    ...data, version: 3, jobs: [],
     runs: runs.map((run) => ({ ...run, practice: true })),
     results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result) })),
   }

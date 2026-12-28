@@ -54,7 +54,7 @@ it('refuses 3D files that are cut short, and what only looks a little like one',
   const add = async (name: string, content: Buffer | string) =>
     refused(core, 'add_file', { nodeId: node, path: await pictureFile(name, Buffer.from(content as string)) })
   expect(await add('dragon.glb', glb().subarray(0, 40))).toBe('"dragon.glb" is damaged: its end is missing.')
-  const unknown = (name: string) => `"${name}" is not a picture, video or 3D model this app can open.`
+  const unknown = (name: string) => `"${name}" is not a picture, video, sound or 3D model this app can open.`
   expect(await add('part.stl', stl(3, 2))).toBe(unknown('part.stl'))
   expect(await add('data.gltf', '{ "name": "a list of things" }')).toBe(unknown('data.gltf'))
   expect(await add('notes.obj', 'o brother\nwhere are you\n')).toBe(unknown('notes.obj'))

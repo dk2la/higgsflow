@@ -1,29 +1,15 @@
 import { useReactFlow } from '@xyflow/react'
 import { Plus, SquarePlus, Trash2, X } from 'lucide-react'
-import type { ReactNode } from 'react'
 import type { ModelGroup } from '../../../shared/types'
 import { changeGroup, createGroup, deleteGroup } from '../actions/modelGroups'
 import { assetToBoard } from '../actions/results'
 import { useModelGroups, useModels, useProject } from '../copy'
 import { useView } from '../view'
+import { Chat } from './Chat'
 import { KindIcon } from './kinds'
+import { Panel } from './Panel'
 import { ResultCard } from './ResultCard'
 import { GroupName } from './TextFields'
-
-function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <aside className="panel" aria-label={title}>
-      <header>
-        {title}
-        <span>
-          {action}
-          <button className="icon" title="Close" onClick={() => useView.setState({ panel: null })}><X /></button>
-        </span>
-      </header>
-      <div className="scroll">{children}</div>
-    </aside>
-  )
-}
 
 function Results({ title, status, hint }: { title: string; status: 'kept' | 'trashed'; hint: string }) {
   const results = useProject().results.filter((result) => result.status === status)
@@ -88,5 +74,5 @@ export function OpenPanel() {
       </Panel>
     )
   }
-  return null
+  return panel === 'chat' ? <Chat /> : null
 }

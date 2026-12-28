@@ -14,7 +14,7 @@ The names of folders that went to the Trash are kept in a file in the HiggsFlow 
 
 The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder. A Result of several files has a folder of its own there. The window asks for one of them by the name the others call it, so that a 3D viewer finds them by itself, and gets only files that the Result lists.
 
-What the window works out from such a file to show it, for example the still picture of a video, belongs neither in the database nor in the Project's folder. It is kept in the app's own folder under a hash of the file's path, size and date, so it is made again by itself when the file changes or the cache is deleted, and never has to be saved, exported or restored.
+What the window works out from such a file to show it, for example the still picture of a video or the shape of a sound, belongs neither in the database nor in the Project's folder. It is kept in the app's own folder under a hash of the file's path, size and date, so it is made again by itself when the file changes or the cache is deleted, and never has to be saved, exported or restored.
 
 A Project file, the export this makes necessary, is a ZIP archive with `project.json` and the media, so its content can be reached without the app. Nothing in it is compressed: media would not get smaller, and an archive that cannot expand cannot fill the disk of whoever opens it. It has a version of its own, apart from that of the database. The Models are not in it, because they are the same for everybody and are read again on the other Mac.
 

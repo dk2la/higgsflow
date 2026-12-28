@@ -39,7 +39,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       ) : (
         <Media result={result} />
       )}
-      {canPlay && <CardControls card={card} />}
+      {canPlay && <CardControls card={card} result={result} />}
       {kept && <span className="badge" title="Asset"><Check /></span>}
       <div className="tools">
         {children}

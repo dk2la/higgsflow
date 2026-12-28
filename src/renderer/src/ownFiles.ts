@@ -1,25 +1,29 @@
 import { format3d } from '../../shared/media'
-import type { Kind } from '../../shared/types'
+import type { Kind, MediaKind } from '../../shared/types'
 import { tell } from './core'
 import { library } from './pictures3d'
+import { isWholeSound } from './sounds'
 import { closeVideo, openVideo, playsToTheEnd } from './videos'
 
 /** The files the user can add from this Mac, by kind: what they are called, and which ones the dialog of the Mac offers. */
 export const OWN_FILES: Partial<Record<Kind, { called: string; accept: string }>> = {
   image: { called: 'picture', accept: 'image/*' },
   video: { called: 'video', accept: 'video/*' },
+  audio: { called: 'sound', accept: 'audio/*' },
   '3d': { called: '3D model', accept: '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' },
 }
 
-/** What a file from this Mac is. The core looks at the content, and refuses one that does not fit. */
-export function kindOf({ type }: { type: string }): 'image' | 'video' | '3d' {
+/** What a file from this Mac is, by its type. The core looks at the content, and refuses one that does not fit. */
+export function kindOf({ type }: { type: string }): MediaKind {
   if (type.startsWith('video/')) return 'video'
+  if (type.startsWith('audio/')) return 'audio'
   // The Mac has no type for most 3D files, and while one is dragged its name is not told.
   return type.startsWith('image/') ? 'image' : '3d'
 }
 
-const PROBLEM = {
-  image: 'damaged or not a picture this app can show', video: 'damaged or not a video', '3d': 'damaged or not a 3D model this app knows',
+const PROBLEM: Record<MediaKind, string> = {
+  image: 'damaged or not a picture this app can show', video: 'damaged or not a video', audio: 'damaged or not a sound this app can play',
+  '3d': 'damaged or not a 3D model this app knows',
 }
 
 /**
@@ -32,6 +36,7 @@ export async function isWhole(file: File, at?: string): Promise<boolean> {
   try {
     if (kind === '3d') await modelOpens(file)
     else if (kind === 'video') await videoPlays(file)
+    else if (kind === 'audio') await soundPlays(file)
     // Unlike an `img` element, `createImageBitmap` also refuses a picture that is cut short. But it takes no SVG at all.
     else if (await isDrawing(file)) await drawingLoads(file)
     else (await createImageBitmap(file)).close()
@@ -51,6 +56,10 @@ async function modelOpens(file: File): Promise<void> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+async function soundPlays(file: File): Promise<void> {
+  if (!await isWholeSound(file)) throw new Error('Damaged')
 }
 
 async function videoPlays(file: File): Promise<void> {

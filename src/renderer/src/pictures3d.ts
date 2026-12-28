@@ -1,4 +1,5 @@
 import { mediaUrl, resultInUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
+import { noteError } from '../../shared/errorNotes'
 import { format3d } from '../../shared/media'
 import { alike, nameAmongParts } from '../../shared/parts'
 import type { Result } from '../../shared/types'
@@ -41,12 +42,13 @@ export async function stillOf3d(result: Result): Promise<Blob | null> {
 export async function drawPictures({ resultId, views, size }: PicturesToDraw): Promise<DrawnPictures> {
   const result = useCopy.getState().rows?.results.find(({ id }) => id === resultId)
   const source = result && sourceOf(result)
+  const notShown = { ok: false, reason: `HiggsFlow cannot show ${result ? `"${result.name}"` : 'this 3D model'}, so there is no picture of it.` } as const
+  if (!source) return notShown
   try {
-    if (!source) throw new Error('This format cannot be shown')
     const drawn = await (await library()).drawModel(source, views, size, 'image/png')
     return { ok: true, pictures: await Promise.all(drawn.map(async (picture) => new Uint8Array(await picture.arrayBuffer()))) }
   } catch (error) {
-    console.warn('A 3D model was not drawn', error)
-    return { ok: false, reason: `HiggsFlow cannot show ${result ? `"${result.name}"` : 'this 3D model'}, so there is no picture of it.` }
+    noteError('A 3D model was not drawn', error)
+    return notShown
   }
 }

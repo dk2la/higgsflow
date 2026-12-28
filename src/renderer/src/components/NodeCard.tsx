@@ -1,11 +1,13 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
-import { ChevronRight, FileBox, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
+import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
+import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCredits } from '../../../shared/credits'
+import { label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
-import type { BoardNode, Model, Param } from '../../../shared/types'
+import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { generate, shownCredits, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
@@ -19,26 +21,33 @@ import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
 
-/** Shown on the Node itself, in this order; the rest waits under "More settings". */
+/** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
 const VARIANTS = [1, 2, 3, 4]
+const OWN_FILE_ICON: Partial<Record<Kind, ReactNode>> = { image: <ImagePlus />, video: <FilePlay />, audio: <FileMusic />, '3d': <FileBox /> }
 
-function SettingField({ node, param, value }: { node: BoardNode; param: Param; value: unknown }) {
-  const change = (next: string | number | boolean) => void changeSetting(node.id, param.name, next)
+/** With `follows`, the value fits what is in the Ports until the user chooses one, and can do so again. */
+function SettingField({ node, param, value, follows }: { node: BoardNode; param: Param; value: unknown; follows: boolean }) {
+  const change = (next: string | number | boolean | null) => void changeSetting(node.id, param.name, next)
+  const isUnset = value === null || value === undefined
   if (param.enum) {
+    const automatic = follows && node.settings[param.name] === undefined
     return (
-      <select className="field" value={String(value ?? '')} onChange={(event) => {
+      <select className="field" value={automatic ? '' : String(value ?? '')} onChange={(event) => {
         const chosen = param.enum!.find((option) => String(option) === event.target.value)
         if (chosen !== undefined) change(chosen)
+        else if (follows) change(null)
       }}>
-        {(value === null || value === undefined) && <option value="">Not set</option>}
+        {follows && <option value="">{automatic ? `Automatic: ${String(value)}` : 'Automatic'}</option>}
+        {isUnset && !follows && <option value="">Not set</option>}
         {param.enum.map((option) => <option key={option} value={String(option)}>{option}</option>)}
       </select>
     )
   }
   if (param.type.startsWith('boolean')) {
     return (
-      <select className="field" value={String(value ?? false)} onChange={(event) => change(event.target.value === 'true')}>
+      <select className="field" value={String(value ?? '')} onChange={(event) => { if (event.target.value) change(event.target.value === 'true') }}>
+        {isUnset && <option value="">Not set</option>}
         <option value="true">On</option>
         <option value="false">Off</option>
       </select>
@@ -51,7 +60,8 @@ function SettingField({ node, param, value }: { node: BoardNode; param: Param; v
 const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
   reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
-function Generator({ node, model }: { node: BoardNode; model: Model }) {
+/** `wrong` is what the Model does not take, whether or not Generate was pressed. */
+function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
   const waiting = waitingFor(project, node.id)
   const running = waiting !== null
@@ -62,16 +72,19 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
-  const errors = reported?.length ? reported : unsupportedLinks(project, node, model)
+  const errors = reported?.length ? reported : wrong
   const settings = settingParams(model)
-  const main = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
+  const usual = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
+  const main = [...new Set([...usual, ...neededSettings(model)])]
   const rest = settings.filter((param) => !main.includes(param))
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
+  const following = modeOfPorts(model)
+  const toSet = missingSettings(model, params)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>
       {label(param.name)}
-      <SettingField node={node} param={param} value={params[param.name]} />
+      <SettingField node={node} param={param} value={param === following ? plannedMode(project, node, model) : params[param.name]} follows={param === following} />
     </label>
   )
   return (
@@ -93,6 +106,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
         </button>
       )}
       <Problems reasons={errors} />
+      {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       <div className="actions">
@@ -102,7 +116,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
         {own && (
           <>
             <button className="secondary" title={`Use my own ${own.called}`} onClick={() => ownFile.current?.click()}>
-              {node.kind === 'image' ? <ImagePlus /> : node.kind === '3d' ? <FileBox /> : <FilePlay />}
+              {OWN_FILE_ICON[node.kind]}
             </button>
             <input ref={ownFile} type="file" accept={own.accept} hidden onChange={(event) => {
               const file = event.target.files?.[0]
@@ -157,6 +171,7 @@ export function NodeCard({ id }: NodeProps) {
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
+  const wrong = useMemo(() => (node && model ? misfits(project, node, model) : []), [project, node, model])
   useEffect(() => refreshHandles(id), [id, portIds, refreshHandles])
   if (!node) return null
 
@@ -164,7 +179,7 @@ export function NodeCard({ id }: NodeProps) {
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
   return (
     <div
-      className={`node kind-${node.kind} ${problems?.length || ports.some((port) => port.unsupported) ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
+      className={`node kind-${node.kind} ${problems?.length || wrong.length ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
       onDragOver={(event) => {
         if (dropTarget(id, event).port) event.preventDefault()
       }}
@@ -193,7 +208,7 @@ export function NodeCard({ id }: NodeProps) {
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}
         {!model && <Problems reasons={problems} />}
-        {node.kind !== 'text' && (model ? <Generator node={node} model={model} /> : <div className="note">Reading this model’s settings…</div>)}
+        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <div className="note">Reading this model’s settings…</div>)}
       </div>
     </div>
   )

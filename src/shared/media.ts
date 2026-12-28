@@ -5,12 +5,17 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
   mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
   glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'model/obj', stl: 'model/stl', ply: 'model/ply',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg',
 }
 
 export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.slice(file.lastIndexOf('.') + 1).toLowerCase()]
 
+const isOf = (type: 'video' | 'audio', file: string | null): boolean => file !== null && Boolean(mediaType(file)?.startsWith(`${type}/`))
+
 /** Whether there is a video to play. The fake generator gives Video Nodes moving drawings instead, which are shown like pictures. */
-export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => file !== null && Boolean(mediaType(file)?.startsWith('video/'))
+export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
+/** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
+export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
 
 const FORMATS_3D = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const
 /** A format of 3D models that the window can show. The user can add others too, which programs such as Blender open. */

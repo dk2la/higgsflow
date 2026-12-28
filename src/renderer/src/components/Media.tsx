@@ -1,12 +1,13 @@
-import { Box, FileX, VideoOff } from 'lucide-react'
+import { Box, FileX, VideoOff, VolumeOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isPlaceholder, isVideo } from '../../../shared/media'
+import { isPlaceholder, isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { checkFiles, showInFinder, useMissingFiles } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
+import { Shape, Sound } from './Sound'
 import { Turning } from './Viewer3d'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
@@ -32,22 +33,23 @@ function Cube({ seed }: { seed: number }) {
   )
 }
 
-/** What stands for a Result that has to be opened: a still picture, and the Result itself over it once it is. So nothing moves while it opens. */
-function Still({ result, large, cannot, children }: { result: Result; large: boolean; cannot: ReactNode; children: ReactNode }) {
+/** In place of a file of a kind that cannot be shown or played. */
+const Unreadable = ({ result, large }: { result: Result; large: boolean }) => (
+  <span className="missing">
+    {result.kind === '3d' ? <><Box />HiggsFlow cannot show this 3D model</>
+      : isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video</>}
+    {/* The large view, which opens at once, has this button for every Result. */}
+    {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
+  </span>
+)
+
+/** A still picture, and the video or 3D model over it once it is opened. So nothing moves while it opens. */
+function Still({ result, children }: { result: Result; children: ReactNode }) {
   const preview = usePreview(result)
-  if (preview === 'unreadable') {
-    return (
-      <span className="missing">
-        {cannot}
-        {/* The large view, which opens at once, has this button for every Result. */}
-        {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
-      </span>
-    )
-  }
   return (
     <span className={`still kind-${result.kind}`}>
       {/* Without an address until it is made, which the Board waits for before it shows itself whole. */}
-      <img src={preview?.url} alt={result.name} draggable={false} />
+      <img src={typeof preview === 'object' ? preview.url : undefined} alt={result.name} draggable={false} />
       {children}
     </span>
   )
@@ -61,14 +63,14 @@ const sayMissing = ({ length }: string[]) => (length === 1 ? 'File is missing' :
 
 /** What a Result looks like. `playing` opens one that can be played or turned, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
+  const preview = usePreview(result)
   const missing = useMissingFiles(result.id)
   if (missing) return <span className="missing" title={`Not in the folder of the project: ${missing.join(', ')}`}><FileX />{sayMissing(missing)}</span>
-  if (isVideo(result)) {
-    return <Still result={result} large={playing} cannot={<><VideoOff />This Mac cannot play this video</>}>{playing && <Playing result={result} />}</Still>
-  }
+  if (preview === 'unreadable') return <Unreadable result={result} large={playing} />
+  if (isVideo(result)) return <Still result={result}>{playing && <Playing result={result} />}</Still>
+  if (isSound(result)) return <Sound result={result} playing={playing} />
   if (isPlaceholder(result)) return <Cube seed={result.seed} />
-  if (result.kind !== '3d') return <Picture result={result} />
-  return <Still result={result} large={playing} cannot={<><Box />HiggsFlow cannot show this 3D model</>}>{playing && <Turning result={result} />}</Still>
+  return result.kind === '3d' ? <Still result={result}>{playing && <Turning result={result} />}</Still> : <Picture result={result} />
 }
 
 /** The same, small. */
@@ -76,6 +78,10 @@ export function Thumb({ result }: { result: Result }) {
   const preview = usePreview(result)
   const missing = useMissingFiles(result.id)
   if (missing) return <span className="missing" role="img" aria-label={sayMissing(missing)}><FileX /></span>
-  if (typeof preview === 'object') return <img src={preview.url} alt={result.name} draggable={false} />
-  return result.kind === '3d' || isVideo(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
+  if (typeof preview === 'object') {
+    return preview.sound
+      ? <Shape peaks={preview.sound.peaks} size="small" name={result.name} />
+      : <img src={preview.url} alt={result.name} draggable={false} />
+  }
+  return result.kind === '3d' || isVideo(result) || isSound(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }

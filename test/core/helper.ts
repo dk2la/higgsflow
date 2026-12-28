@@ -47,6 +47,9 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
   return path
 }
 
+/** The same for a sound. */
+export const soundFile = (name: string): Promise<string> => videoFile(name, 'steps.m4a')
+
 /** A 3D file that is nothing but its beginning, which says that this is all of it. */
 export const GLB = Buffer.concat([Buffer.from('glTF'), Buffer.from(new Uint32Array([2, 12]).buffer)])
 

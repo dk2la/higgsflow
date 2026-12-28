@@ -5,7 +5,7 @@ import type { Rows } from '../../shared/changes'
 export type Dialog =
   | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'programs' }
   | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
-export type Panel = 'assets' | 'trash' | 'models' | null
+export type Panel = 'assets' | 'trash' | 'models' | 'chat' | null
 
 /** What is only about looking. Nothing here is saved or known to the core. */
 interface View {
