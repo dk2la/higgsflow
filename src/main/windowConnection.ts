@@ -1,10 +1,10 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
-import { ACTIVITY_PAGE, type Actor, type Outcome, type ShownEntry } from '../shared/changes'
+import { ACTIVITY_PAGE, type Actor, type Outcome, type Part, type ShownEntry } from '../shared/changes'
 import {
-  CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES,
-  CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
+  CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PART_TO_UNDO, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS,
+  CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_UNDO_PART, CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -19,11 +19,11 @@ const WITH_PATH = new Set<string>(['add_file', 'export_project', 'import_project
  * `chosen` are the files the user gave it.
  */
 export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void {
-  const asUser = (work: (core: Core, user: Actor) => Promise<Outcome>): Promise<Outcome> =>
+  const asUser = <Answer>(work: (core: Core, user: Actor) => Promise<Answer>): Promise<Answer | ReturnType<typeof failure>> =>
     opening.then((core) => work(core, { kind: 'user' })).catch(failure)
   // What is added can be read through the media protocol, so the page may only name files the user gave it.
   ipcMain.on(FILES_CHOSEN, (_event, path: string) => { chosen.add(path) })
-  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]) => asUser(async (core, user) => {
+  ipcMain.handle(CORE_RUN, async (_event, asked: AskedAction[]) => asUser(async (core, user): Promise<Outcome> => {
     for (const { action, input } of asked) {
       if (WITH_PATH.has(action) && !('path' in input && chosen.has(input.path))) return { ok: false, reason: 'Choose the file yourself, or drag it here.' }
     }
@@ -31,6 +31,8 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   }))
   ipcMain.handle(CORE_UNDO, (_event, projectId: string | null, seen: number) => asUser((core, user) => core.undo(user, projectId, seen)))
   ipcMain.handle(CORE_REDO, (_event, projectId: string | null) => asUser((core, user) => core.redo(user, projectId)))
+  ipcMain.handle(CORE_PART_TO_UNDO, (_event, part: Part) => asUser((core, user) => core.partToUndo(user, part)))
+  ipcMain.handle(CORE_UNDO_PART, (_event, part: Part, seen: string) => asUser((core, user) => core.undoPart(user, part, seen)))
   ipcMain.handle(CORE_SNAPSHOT, async (): Promise<SnapshotAnswer> => {
     try {
       return { ok: true, snapshot: await (await opening).snapshot() }

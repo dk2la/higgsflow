@@ -4,7 +4,7 @@ import type { RowChange } from './rows'
 
 /**
  * One entry of the Activity: what was done, by whom, and the affected rows before and after. Actions sent as one make
- * one entry, and so does typing in one field. Undo and redo work from these entries and make none of their own.
+ * one entry, and so does typing in one field. Undo and redo work from these entries and make none of their own. Only undoing a part does.
  */
 export interface ActivityEntry {
   id: number
@@ -12,7 +12,7 @@ export interface ActivityEntry {
   projectId: string | null
   at: number
   actor: Actor
-  /** The names of the Actions, or `RECEIVE_RESULT`. */
+  /** The names of the Actions, or `RECEIVE_RESULT` or `UNDO_PART`. */
   actions: string[]
   /** What undo would name, such as "delete Anna". */
   summary: string
@@ -51,11 +51,14 @@ export function nodesOf(changes: RowChange[]): string[] {
 }
 
 /** An entry for the user to read. */
-export const shownEntry = ({ id, at, actor, summary, state, turns, changes }: ActivityEntry): ShownEntry =>
-  ({ id, at, actor, summary, state, turns, nodeIds: nodesOf(state === 'done' ? changes : reversed(changes)) })
+export const shownEntry = ({ id, at, actor, summary, state, turns, changes, undoable }: ActivityEntry): ShownEntry =>
+  ({ id, at, actor, summary, state, turns, undoable: undoable && state === 'done', nodeIds: nodesOf(state === 'done' ? changes : reversed(changes)) })
 
 /** Stands in the Activity for a Result that arrived, or for the end of a Job without one. Nobody can ask for it as an Action. */
 export const RECEIVE_RESULT = 'receive_result'
+/** Stands in the Activity for undoing a part. What it undid has a turn that names it. */
+export const UNDO_PART = 'undo_part'
+export const undidPart = ({ actions }: Pick<ActivityEntry, 'actions'>): boolean => actions[0] === UNDO_PART
 
 const COLUMNS = 'id, project_id AS "projectId", at, actor, actions, summary, changes, undoable, state, field, turns'
 
@@ -91,6 +94,18 @@ export async function newestEntry(sql: Transaction, projectId: string | null): P
   return entry ?? null
 }
 
+export const findEntries = (sql: Transaction, ids: number[]): Promise<ActivityEntry[]> => find(sql, 'WHERE id = ANY($1) ORDER BY id DESC', [ids])
+
+/** All that holds now of what was done since this entry, itself included, newest first. */
+export const readSince = (sql: Transaction, projectId: string | null, id: number): Promise<ActivityEntry[]> =>
+  find(sql, `WHERE ${within(projectId)} AND id >= $2 AND state = 'done' ORDER BY id DESC`, [projectId, id])
+
+/** The ids of the Results that arrived after this entry. */
+export async function arrivedSince(sql: Transaction, { projectId, id }: ActivityEntry): Promise<Set<string>> {
+  const entries = await find(sql, `WHERE ${within(projectId)} AND id > $2 AND actions = $3`, [projectId, id, [RECEIVE_RESULT]])
+  return new Set(entries.flatMap(({ changes }) => changes.flatMap((change) => (change.table === 'results' ? [change.id] : []))))
+}
+
 /** The next entry to undo. */
 export async function toUndo(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
   return (await find(sql, `WHERE ${within(projectId)} AND undoable AND state = 'done' ORDER BY id DESC LIMIT 1`, [projectId]))[0] ?? null
@@ -118,6 +133,22 @@ export async function markRedone(sql: Transaction, id: number, changes: RowChang
     `UPDATE activity SET state = 'done', undone_at = NULL, changes = $2, turns = turns || $3::jsonb WHERE id = $1`,
     [id, changes, [{ what: 'redone', ...turn }]],
   )
+}
+
+/** Entries that were undone by the `part`, or are there again without it. Of a part among them, what that had undone turns the other way. */
+export async function turnEntries(sql: Transaction, entries: Pick<ActivityEntry, 'id' | 'actions' | 'projectId'>[], part: number, turn: Turn): Promise<void> {
+  await sql.query(
+    'UPDATE activity SET state = $2, turns = turns || $3::jsonb WHERE id = ANY($1)',
+    [entries.map(({ id }) => id), turn.what === 'undone' ? 'replaced' : 'done', [{ ...turn, part }]],
+  )
+  for (const each of entries) if (undidPart(each)) await turnUndoneBy(sql, each, { ...turn, what: turn.what === 'undone' ? 'redone' : 'undone' })
+}
+
+/** The same for all that this entry had undone, if it is one that undid a part. */
+export async function turnUndoneBy(sql: Transaction, part: Pick<ActivityEntry, 'id' | 'actions' | 'projectId'>, turn: Turn): Promise<void> {
+  if (!undidPart(part)) return
+  const undone = await find(sql, `WHERE ${within(part.projectId)} AND turns @> $2::jsonb`, [part.projectId, [{ what: 'undone', part: part.id }]])
+  await turnEntries(sql, undone, part.id, turn)
 }
 
 /** Undo passes over the entry from now on, or redo if it was undone. */
