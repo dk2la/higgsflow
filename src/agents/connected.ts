@@ -28,6 +28,9 @@ export interface ChatAccess {
   end(): void
 }
 
+/** Which one it is, and for what it is started. */
+export type AgentInChat = Omit<ActingAgent, 'kind'>
+
 const newSecret = (): string => randomBytes(32).toString('base64url')
 /** A secret has 256 random bits, so nobody can find it from its fingerprint by trying. */
 const fingerprintOf = (secret: string): string => createHash('sha256').update(secret).digest('hex')
@@ -96,10 +99,10 @@ export class ConnectedAgents {
   remove = (id: string): Promise<void> => this.#change((agents) => agents.filter((agent) => agent.id !== id))
 
   /** Lets in the Agent of the chat, for this message. Its secret is written down nowhere. `stop` is what ends it. */
-  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess {
+  letIn(agent: AgentInChat, stop: () => Promise<void>): ChatAccess {
     const secret = newSecret()
     const fingerprint = fingerprintOf(secret)
-    this.#inChat.set(fingerprint, { actor: { kind: 'agent', name, message }, stop })
+    this.#inChat.set(fingerprint, { actor: { kind: 'agent', ...agent }, stop })
     return { secret, end: () => { this.#inChat.delete(fingerprint) } }
   }
 

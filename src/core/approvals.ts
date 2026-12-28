@@ -75,6 +75,9 @@ const overlap = (one: Wanted, other: Wanted): boolean =>
     ? one.about === other.about && one.project.id === other.project.id
     : one.runs.some(({ nodeId }) => other.runs.some((run) => run.nodeId === nodeId))
 
+/** All conversations with one program have the same name, but each is asked about and stopped for itself. */
+const isSameAsker = (one: ActingAgent, other: ActingAgent): boolean => one.name === other.name && one.conversation === other.conversation
+
 /** Something an Agent asked for, and how it stands. */
 export interface Request {
   agent: ActingAgent
@@ -108,7 +111,8 @@ export class Approvals {
   }
 
   /**
-   * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node: what it asked for before on one
+   * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node, and in the
+   * chat one in each conversation: what it asked for before on one
    * of them gives way to this.
    */
   ask(agent: ActingAgent, asked: Kept[], wanted: Wanted): Approval {
@@ -117,7 +121,7 @@ export class Approvals {
 
   /** `instead` is what the user approved, if they are asked `again` about that. */
   #ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null, instead?: Request): Approval {
-    const own = [...this.#all.values()].filter((each) => each !== instead && !each.end && !each.next && each.agent.name === agent.name)
+    const own = [...this.#all.values()].filter((each) => each !== instead && !each.end && !each.next && isSameAsker(each.agent, agent))
     const same = own.find((each) => plain(each) === plain({ asked, wanted }))
     if (same) return same.approval
     const { about, project, runs, others } = wanted
@@ -146,7 +150,7 @@ export class Approvals {
   waitAgain(request: Request, again: string): Approval {
     const { agent, wanted } = request
     const newer = [...this.#all.values()].find((each) =>
-      each !== request && each.agent.name === agent.name && this.#waiting(each.approval.id) && overlap(each.wanted, wanted))
+      each !== request && isSameAsker(each.agent, agent) && this.#waiting(each.approval.id) && overlap(each.wanted, wanted))
     if (newer) request.next = newer
     else request.approval = { ...request.approval, state: 'waiting', again }
     this.#tell()
@@ -159,7 +163,7 @@ export class Approvals {
    */
   find(agent: ActingAgent, id: string): ApprovalState | null {
     let request = this.#all.get(id)
-    if (request?.agent.name !== agent.name) return null
+    if (!request || !isSameAsker(request.agent, agent)) return null
     while (request.next) request = request.next
     return { approval: request.approval, end: request.end }
   }
@@ -185,8 +189,8 @@ export class Approvals {
    * would start another Run. Whoever still asks for it is told of the `end` of these.
    */
   settle(agent: ActingAgent, nodeIds: string[], end: ApprovalEnd): void {
-    const old = [...this.#all.values()].filter(({ agent: { name }, approval: { id }, wanted }) =>
-      name === agent.name && this.#waiting(id) && wanted.runs.some(({ nodeId }) => nodeIds.includes(nodeId)))
+    const old = [...this.#all.values()].filter(({ agent: other, approval: { id }, wanted }) =>
+      isSameAsker(other, agent) && this.#waiting(id) && wanted.runs.some(({ nodeId }) => nodeIds.includes(nodeId)))
     for (const each of old) this.finish(each, end)
   }
 

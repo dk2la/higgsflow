@@ -210,7 +210,7 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     if (isOff(conversation)) return { state: 'stopped' }
     const { problem } = server.state()
     if (problem) return failed(`The Agent cannot reach the board. ${problem} You can do that under “Connect an agent”. Then send your message again.`)
-    const access = server.letIn(nameInChat(conversation.program), message.id, () => stop(conversation))
+    const access = server.letIn({ name: nameInChat(conversation.program), message: message.id, conversation: conversation.id }, () => stop(conversation))
     const { program } = conversation
     let { session } = conversation
     conversation.running = ask(AGENT_PROGRAMS[program], programs, folder, { text, session, access, allowed: allowed[program] }, (event) => {

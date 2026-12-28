@@ -198,7 +198,7 @@ it('understands what the real Claude Code printed when it did something', async 
 const actionsOf = (message: ChatMessage | undefined) => message?.answer.flatMap((part) => (part.kind === 'action' ? [part] : []))
 
 both('lets the Agent work on the Board, and tells what it did with the Nodes it was about', async (agent) => {
-  const { core, program, last, send, state } = await newChat(agent)
+  const { core, program, idOf, last, send, state } = await newChat(agent)
   const film = await newProject(core, 'Worked on')
   const anna = await film.add('image', 'Anna')
   await program.plays(
@@ -215,7 +215,7 @@ both('lets the Agent work on the Board, and tells what it did with the Nodes it 
   ])
   expect((await film.node(anna)).name).toBe('Fox')
   // The user finds it in the Activity as the Agent of the chat, with the message it was done for.
-  const actor = { kind: 'agent', name: `${agent.name} (chat)`, message: (await last())!.id }
+  const actor = { kind: 'agent', name: `${agent.name} (chat)`, message: (await last())!.id, conversation: idOf('film') }
   expect((await core.activityOf(film.id, 2)).map((entry) => entry.actor)).toEqual([actor, actor])
   expect((await last())?.notes).toEqual([])
 })
@@ -310,6 +310,19 @@ both('declines what the Agent asked the user for when it is stopped, but not bef
   answer({ credits: 2 })
   await core.snapshot()
   expect(waiting()).toEqual([ofSong])
+})
+
+both('asks the user in each conversation for itself, so that stopping one declines nothing of the other', async (agent) => {
+  const { core, film, anna } = await filmWithAnna()
+  const { program, last, send, stop } = await newChat(agent, undefined, { core })
+  await program.plays(agent.begins(), { uses: 'generate', input: { id: anna, credits: ENOUGH } }, { waitFor: 'never' })
+  await send('film', 'Generate Anna', film.id)
+  await send('song', 'Generate Anna, please', film.id)
+  await expect.poll(() => core.approvals()).toHaveLength(2)
+  const [ofFilm, ofSong] = [(await last('film'))!.id, (await last('song'))!.id]
+  expect(new Set(core.approvals().map(({ message }) => message))).toEqual(new Set([ofFilm, ofSong]))
+  await stop('film')
+  expect(core.approvals().map(({ message }) => message)).toEqual([ofSong])
 })
 
 both('ends every conversation when the user stops the Agent where it stands on the Board', async (agent) => {

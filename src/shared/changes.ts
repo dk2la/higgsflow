@@ -8,8 +8,9 @@ import type { View3d } from './view3d'
 export interface ActingAgent {
   kind: 'agent'
   name: string
-  /** The message of the chat it does this for. Missing for an Agent the user connected. */
+  /** The message of the chat it does this for, and the conversation that is in. Missing for an Agent the user connected. */
   message?: string
+  conversation?: string
 }
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | ActingAgent

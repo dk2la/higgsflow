@@ -232,7 +232,8 @@ same again by asking an Agent, while watching it work.
     a missing CLI or no connection, the place that says how things stand with Higgsfield opens, as after Generate. The Approval goes on
     waiting and says why, so that one more press is enough once it is solved.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
-    takes the place of what waited.
+    takes the place of what waited. In the chat each conversation asks for itself: two of them can wait for the same Node, and
+    stopping one declines nothing of the other.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
 - **A Budget** for the Project lets Agents generate without Approval until it is used up. Without one, each Run needs Approval.
   Deleting a Project always does.

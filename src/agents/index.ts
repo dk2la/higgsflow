@@ -5,7 +5,7 @@ import type { Core } from '../core'
 import type { AgentAccess, ConnectedAgent } from '../shared/agents'
 import { noteError } from '../shared/errorNotes'
 import type { Looks } from '../shared/looks'
-import { ConnectedAgents, type ChatAccess } from './connected'
+import { ConnectedAgents, type AgentInChat, type ChatAccess } from './connected'
 import { refusal, send, toRequest } from './http'
 import { speakProtocol } from './protocol'
 
@@ -42,7 +42,7 @@ export interface AgentServer {
    * Lets in the Agent of the chat for one start of its program, and says where. It does what it does for this message. Its secret
    * is not saved, and has to be ended with the program. `stop` ends the program, for a user who stops the Agent somewhere else.
    */
-  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess & { address: string }
+  letIn(agent: AgentInChat, stop: () => Promise<void>): ChatAccess & { address: string }
   /** Takes the access of an Agent away, and declines what it waits for. The others notice nothing. */
   remove(id: string): Promise<void>
   /**
@@ -122,7 +122,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
       core.letAgentContinue(given.agent.name)
       return given
     },
-    letIn: (name, message, stop) => ({ address: address(), ...connected.letIn(name, message, stop) }),
+    letIn: (agent, stop) => ({ address: address(), ...connected.letIn(agent, stop) }),
     async remove(id) {
       const agent = connected.list.find((each) => each.id === id)
       await connected.remove(id)

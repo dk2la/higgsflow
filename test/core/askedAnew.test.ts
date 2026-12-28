@@ -163,3 +163,22 @@ it('has the same wait again when Higgsfield has a problem, unless the Agent aske
   expect(stands(core, first)).toMatchObject({ end: { state: 'declined' } })
   expect([await runs(core), fake.sent]).toEqual([[], []])
 })
+
+it('keeps what two conversations of the chat ask for apart, also about the same Node', async () => {
+  const { core, anna } = await filmWithAnna()
+  const chat = (conversation: string, message: string) => ({ ...AGENT, name: 'Claude Code (chat)', conversation, message })
+  const [film, song] = [chat('film', 'message-1'), chat('song', 'message-2')]
+  const generate: [string, unknown][] = [['generate', { id: anna, credits: 2 }]]
+  const [first, second] = [await ask(core, generate, film), await ask(core, generate, song)]
+  expect([first.message, second.message]).toEqual(['message-1', 'message-2'])
+  // Asked for once more in the same conversation it is still the same, whatever message that is for.
+  expect(await ask(core, generate, chat('film', 'message-3'))).toEqual(first)
+  const other = await ask(core, [['change_variants', { id: anna, variants: 2 }], ['generate', { id: anna, credits: 4 }]], chat('song', 'message-4'))
+  expect(core.approvals()).toEqual([first, other])
+  expect(stands(core, second, song)).toEqual({ approval: other, end: null })
+
+  await core.stopAgent(song.name, 'message-4')
+  expect(core.approvals()).toEqual([first])
+  expect(stands(core, first, film)).toEqual({ approval: first, end: null })
+  expect(stands(core, first, song)).toBeNull()
+})
