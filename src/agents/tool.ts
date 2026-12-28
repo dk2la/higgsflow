@@ -1,0 +1,42 @@
+import type { ContentBlock } from '@modelcontextprotocol/server'
+import { z } from 'zod'
+import { checkInput, type Core } from '../core'
+import type { Actor } from '../shared/changes'
+
+/** Who calls a tool, and what it works on. */
+export interface Call {
+  core: Core
+  /** Named by the secret, not by what the program says about itself. */
+  actor: Actor
+}
+
+export interface Tool {
+  /** Lower case letters and underscores. */
+  name: string
+  /** Tells an Agent what the tool does. */
+  description: string
+  /** JSON Schema. */
+  input: Record<string, unknown>
+  /** Whether it changes nothing, so that a program need not ask its user first. */
+  readOnly: boolean
+  /** Gets the input unchecked. Throw a `Refusal` to tell the Agent why not. */
+  run(input: unknown, call: Call): Promise<ContentBlock[]>
+}
+
+interface Reading<Input extends z.ZodType> {
+  name: string
+  description: string
+  /** An object that refuses unknown fields. Its messages are sentences, its descriptions are for Agents. */
+  input: Input
+  read(input: z.output<Input>, core: Core): Promise<unknown>
+}
+
+/** A tool that only reads. It answers in JSON, so that a text on the Board cannot be taken for something the app says. */
+export const defineReading = <Input extends z.ZodType>({ name, description, input, read }: Reading<Input>): Tool => ({
+  name, description, readOnly: true,
+  input: z.toJSONSchema(input, { io: 'input' }),
+  run: async (given, { core }) => [{ type: 'text', text: JSON.stringify(await read(checkInput({ input }, given), core)) }],
+})
+
+/** An input for lists that come in parts. */
+export const goOnFrom = z.int('Give a whole number to go on from.').min(0, 'There is nothing before 0.').describe('Where to go on, as the answer before said.')

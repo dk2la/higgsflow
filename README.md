@@ -49,6 +49,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
   what failed and where, without your prompts, names or secrets. HiggsFlow sends nothing by itself.
 - **Choose favourite models** under Model groups → Choose models.
+- **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
+  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
 
 | Keys | |
 |---|---|

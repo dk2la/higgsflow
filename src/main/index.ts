@@ -3,7 +3,8 @@ import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { noteError } from '../shared/errorNotes'
-import { openData, type Data } from './data'
+import { connectAgents } from './agents'
+import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
@@ -95,12 +96,13 @@ function bringForward(): void {
  * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
  * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
  * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ * One is closed after the other, whether or not that works.
  */
-function closeBeforeQuitting(data: Data): void {
-  app.on('will-quit', (event) => {
+function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
+  app.on('will-quit', async (event) => {
     event.preventDefault()
-    void data.close().catch((error: unknown) => noteError('The data was not closed', error))
-      .then(() => process.kill(process.pid, 'SIGKILL'))
+    for (const each of all) await each.close().catch((error: unknown) => noteError('Something was not closed', error))
+    process.kill(process.pid, 'SIGKILL')
   })
 }
 
@@ -108,7 +110,8 @@ function start(showErrorNotes: () => void): void {
   setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
-  const data = openData(join(app.getPath('userData'), 'data'), {
+  const folder = join(app.getPath('userData'), 'data')
+  const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
     generator: fakeGenerator,
     filesFolder,
@@ -121,7 +124,9 @@ function start(showErrorNotes: () => void): void {
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
-  closeBeforeQuitting(data)
+  const agents = connectAgents(data.opened, folder, unseen)
+  // No Agent may ask for anything once the data is closed.
+  closeBeforeQuitting([agents, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()
