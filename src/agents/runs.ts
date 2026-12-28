@@ -1,0 +1,77 @@
+import { z } from 'zod'
+import { Refusal } from '../core'
+import type { JobState, Rows } from '../shared/changes'
+import { creditsUsed } from '../shared/runs'
+import { listed, named, nameOf, shorten } from './size'
+import { defineReading, type CoreForAgents } from './tool'
+import { secondsToWait, waitFor } from './waiting'
+
+export const readPrice = defineReading({
+  name: 'read_price',
+  description: 'Says how many Credits generating on a Node would take now, for all its Results together. "credits" is null when that is not known, and "reason" says why, for example what the Node still needs. Nothing is generated and nothing is spent.',
+  input: z.strictObject({ nodeId: z.string().describe('The id of the Node.') }),
+  async read({ nodeId }, core) {
+    const node = (await core.snapshot()).rows.nodes.find(({ id }) => id === nodeId)
+    if (!node) throw new Refusal('This Node no longer exists.')
+    const price = await core.price(nodeId)
+    return {
+      node: named(node), ...(node.kind !== 'text' && { results: node.variants }),
+      ...('unknown' in price ? { credits: null, reason: shorten(price.unknown, 1500) } : price),
+    }
+  },
+})
+
+/** Why a Result will not come, for Jobs that do not say so themselves. */
+const WHY: Record<Exclude<JobState, 'arrived'>, string> = {
+  waiting: 'It was never sent, because HiggsFlow closed before. It took no Credits.',
+  sending: 'It is not known yet whether Higgsfield took it.',
+  accepted: 'Higgsfield took it, but HiggsFlow closed before it arrived.',
+  failed: 'Why is not known.',
+  unclear: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.',
+}
+
+interface Look {
+  run: Rows['runs']
+  jobs: Rows['jobs'][]
+  results: Rows['results'][]
+  isOnBoard: boolean
+}
+
+async function lookAt(core: CoreForAgents, id: string): Promise<Look> {
+  const { rows } = await core.snapshot()
+  const run = rows.runs.find((each) => each.id === id)
+  if (!run) throw new Refusal('There is no such Run.')
+  return {
+    run, jobs: rows.jobs.filter(({ runId }) => runId === id), results: rows.results.filter(({ runId }) => runId === id),
+    isOnBoard: rows.nodes.some((node) => node.id === run.nodeId),
+  }
+}
+
+const isOver = ({ run }: Look) => run.state !== 'running'
+
+/** How a Run stands. Of what it asked for, each Result is there, awaited, or not to come. */
+function describe(look: Look) {
+  const { run, jobs, results, isOnBoard } = look
+  const over = isOver(look)
+  const open = jobs.filter(({ state }) => state !== 'arrived')
+  const awaited = over ? [] : open.filter(({ state }) => state !== 'failed' && state !== 'unclear')
+  const notArrived = open.filter((job) => !awaited.includes(job))
+  return {
+    id: run.id, node: { id: run.nodeId, name: nameOf(run), ...(!isOnBoard && { deleted: true }) }, state: run.state, asked: run.count,
+    ...listed('results', results, 5000, (result) => ({ ...named(result), status: result.status })),
+    ...(awaited.length && { awaited: awaited.length }),
+    ...listed('notArrived', notArrived, 5000, ({ state, reason }) => ({ state, reason: reason === null ? WHY[state as keyof typeof WHY] : shorten(reason, 600) })),
+    ...(run.practice ? { practice: true } : over && { creditsUsed: creditsUsed([run], jobs) }),
+    ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),
+  }
+}
+
+export const waitForRun = defineReading({
+  name: 'wait_for_run',
+  description: 'Waits until a Run is over, and says which Results it brought and why others did not arrive. When the time is up before, it says how the Run stands: then ask again. read_node gives the id of the Run of a Node as "run". A Run with "practice" was made without Higgsfield and took no Credits.',
+  input: z.strictObject({ id: z.string().describe('The id of the Run.'), seconds: secondsToWait }),
+  read: async ({ id, seconds }, core, { signal }) => describe(await waitFor({
+    look: () => lookAt(core, id), isOver, seconds, signal,
+    listen: (changed) => core.onChange(({ written }) => { if (written.some((row) => row.table === 'runs' && row.id === id)) changed() }),
+  })),
+})
