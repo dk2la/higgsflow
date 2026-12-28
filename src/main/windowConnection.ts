@@ -3,8 +3,8 @@ import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import { ACTIVITY_PAGE, type Actor, type Outcome, type Part, type ShownEntry } from '../shared/changes'
 import {
-  CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_LOOK_FOR_JOBS, CORE_MISSING_FILES, CORE_PART_TO_UNDO, CORE_PRICE, CORE_REDO,
-  CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_UNDO_PART, CORE_USE_PROJECT, FILES_CHOSEN,
+  CHAT_UNDOABLE, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_LOOK_FOR_JOBS, CORE_MISSING_FILES, CORE_PART_TO_UNDO, CORE_PRICE,
+  CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_UNDO_PART, CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -33,6 +33,7 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   ipcMain.handle(CORE_REDO, (_event, projectId: string | null) => asUser((core, user) => core.redo(user, projectId)))
   ipcMain.handle(CORE_PART_TO_UNDO, (_event, part: Part) => asUser((core, user) => core.partToUndo(user, part)))
   ipcMain.handle(CORE_UNDO_PART, (_event, part: Part, seen: string) => asUser((core, user) => core.undoPart(user, part, seen)))
+  ipcMain.handle(CHAT_UNDOABLE, async (_event, conversationId: unknown) => (await opening).conversations.undoable(String(conversationId)))
   ipcMain.handle(CORE_SNAPSHOT, async (): Promise<SnapshotAnswer> => {
     try {
       return { ok: true, snapshot: await (await opening).snapshot() }

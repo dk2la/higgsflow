@@ -60,6 +60,8 @@ export const CHAT_SEND = 'chat:send'
 /** Sends the newest message once more, if it got no whole answer. */
 export const CHAT_AGAIN = 'chat:again'
 export const CHAT_STOP = 'chat:stop'
+/** Asks from which messages of a conversation something can be undone. */
+export const CHAT_UNDOABLE = 'chat:undoable'
 /** Tells the window a message that is new or different. */
 export const CHAT_CHANGE = 'chat:change'
 /** Opens a page in the user's browser. */

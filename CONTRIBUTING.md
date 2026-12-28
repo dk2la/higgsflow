@@ -298,6 +298,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
   somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
   in the Activity too, in all entries and not only in those that are undone, because any of them can bring a deleted row back.
+- Only undoing a part changes several Projects at once, with `transactAll` in `src/core/save.ts`: one transaction, but a change, a
+  revision and an entry of its own for each Project. The entries know each other by the same `field`, so that undo takes them
+  together. What an Agent does for a message of the chat has the id of the message in `actor.message`, and that is all undoing the
+  message needs to find it.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.

@@ -27,6 +27,7 @@ import {
   CHAT_MESSAGES,
   CHAT_SEND,
   CHAT_STOP,
+  CHAT_UNDOABLE,
   CORE_ACTIVITY,
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
@@ -193,6 +194,8 @@ const api = {
   sendAgain: (conversationId: string, allow = false): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId, allow),
   /** Answers when the Agent's program is gone. */
   stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
+  /** The ids of the messages of a conversation from which something came that can be undone. */
+  undoableMessages: (conversationId: string): Promise<string[]> => ipcRenderer.invoke(CHAT_UNDOABLE, conversationId),
   /** Hears of each message that is new or different. Returns a function that stops listening. */
   onChatChange: (listener: (conversationId: string, message: ChatMessage) => void): (() => void) => {
     const hear = (_event: unknown, conversationId: string, message: ChatMessage) => listener(conversationId, message)
