@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Answered, Approval, ApprovalState } from '../shared/approvals'
-import { madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Rows, type Snapshot } from '../shared/changes'
+import type { Answered, Approval, ApprovalEnd, ApprovalState } from '../shared/approvals'
+import {
+  madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Part, type PartAnswer, type PartOutcome, type Rows, type Snapshot,
+} from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { Model } from '../shared/types'
@@ -33,10 +35,12 @@ import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, ty
 import { save, type Entry } from './save'
 import { BEFORE_IT_WAS_DONE, refusedByStop, Stops, type Stop } from './stopping'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
+import { lookAtPart, needUser, NotWhatWasSeen, undoPart } from './undoPart'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
+export { view3d } from './actions/views'
 export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
@@ -143,6 +147,17 @@ export interface Core {
   undoStep(actor: Actor, step: number): Promise<Outcome>
   /** Brings back this step and never another one, if it is the one that was undone last. */
   redoStep(actor: Actor, step: number): Promise<Outcome>
+  /**
+   * What `undoPart` would do now, and what cannot be undone because something was built on it, with the reasons. Changes nothing.
+   * Only for the user.
+   */
+  partToUndo(actor: Actor, part: Part): Promise<PartAnswer>
+  /**
+   * Undoes single entries of the Activity, or all that an Agent did from one on, although other things were done since. Those stay
+   * as they are. Give in `seen` what `partToUndo` gave: if something else would be undone by now, nothing is done, and the answer
+   * says what. Unlike `undo` it makes an entry of its own, which undo takes back. Its result is the same. Only for the user.
+   */
+  undoPart(actor: Actor, part: Part, seen: string): Promise<PartOutcome>
   snapshot(): Promise<Snapshot>
   /** What was said in the chat. Not for Agents. */
   conversations: Conversations
@@ -206,6 +221,12 @@ export interface Core {
    */
   close(): Promise<void>
 }
+
+/** The Runs that Actions just started. */
+const runsBegunBy = ({ written }: Change): Rows['runs'][] => written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [row] : []))
+
+const doneBy = (outcome: Extract<Outcome, { ok: true }>): Extract<ApprovalEnd, { state: 'done' }> =>
+  ({ state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) })
 
 /** Finds out what to tell and offer the user when the data did not open. Changes nothing. */
 async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => Promise<number>, error: unknown): Promise<Refusal> {
@@ -433,7 +454,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     const stop = stops.of(actor)
     if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null, stop))
     try {
-      return await finishing(runUntilDone(actor, kept, { approved: null }, stop))
+      const outcome = await finishing(runUntilDone(actor, kept, { approved: null }, stop))
+      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(({ nodeId }) => nodeId), { ...doneBy(outcome), withinBudget: true })
+      return outcome
     } catch (error) {
       if (!(error instanceof ApprovalNeeded)) throw error
       if (stop.signal.aborted) return refusedByStop(stop)
@@ -460,9 +483,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       approvals.finish(request, { state: 'declined', why: BEFORE_IT_WAS_DONE })
       return { ok: false, reason: `${request.agent.name} was stopped before it was done, so nothing was changed.` }
     }
-    approvals.finish(request, outcome.ok
-      ? { state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) }
-      : { state: 'refused', reason: outcome.reason })
+    approvals.finish(request, outcome.ok ? doneBy(outcome) : { state: 'refused', reason: outcome.reason })
     return outcome.ok ? { ok: true } : outcome
   }
 
@@ -515,9 +536,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   /** Only those of Runs that just began. An import also writes Jobs, which are nobody's to send. */
-  function sendJobs(actor: Actor, { written }: Change): void {
-    const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
-    for (const { table, row } of written) {
+  function sendJobs(actor: Actor, change: Change): void {
+    const begun = new Map(runsBegunBy(change).map((run) => [run.id, run]))
+    for (const { table, row } of change.written) {
       const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
       if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
     }
@@ -574,6 +595,24 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
     redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
+    partToUndo: (actor, part) => inTurn(async () => {
+      try {
+        needUser(actor)
+        return { ok: true, part: await database.transaction((sql) => lookAtPart(new RowStore(sql), sql, part)) }
+      } catch (error) {
+        return failedOutcome(error, 'undo')
+      }
+    }),
+    undoPart: (actor, part, seen) => inTurn(async () => {
+      try {
+        needUser(actor)
+        const { change, result, entry } = await undoPart(surroundings, actor, part, seen)
+        tell(change)
+        return { ok: true, change, result, entry }
+      } catch (error) {
+        return { ...failedOutcome(error, 'undo'), ...(error instanceof NotWhatWasSeen && { part: error.part }) }
+      }
+    }),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     conversations: conversationsIn(staging),
     async fileOf(resultId, name) {

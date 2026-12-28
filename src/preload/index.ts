@@ -2,8 +2,8 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
-import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
-import type { ChatMessage, ListedConversation, SentNode } from '../shared/chat'
+import type { Change, MissingFiles, Outcome, Part, PartAnswer, PartOutcome, ShownEntry, Snapshot } from '../shared/changes'
+import type { ChatMessage, ChatProgram, ListedConversation, SentNode } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
@@ -31,6 +31,7 @@ import {
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
+  CORE_PART_TO_UNDO,
   CORE_PRICE,
   CORE_REDO,
   CORE_REFRESH_MODELS,
@@ -38,6 +39,7 @@ import {
   CORE_RUN,
   CORE_SNAPSHOT,
   CORE_UNDO,
+  CORE_UNDO_PART,
   CORE_USE_PROJECT,
   DATA_PROBLEM,
   DATA_RESTORE,
@@ -100,6 +102,10 @@ const api = {
   /** `seen` is the id of the step that was named to the user. */
   undo: (projectId: string | null, seen: number): Promise<Outcome> => ipcRenderer.invoke(CORE_UNDO, projectId, seen),
   redo: (projectId: string | null): Promise<Outcome> => ipcRenderer.invoke(CORE_REDO, projectId),
+  /** What undoing a part would do now. Changes nothing. */
+  partToUndo: (part: Part): Promise<PartAnswer> => ipcRenderer.invoke(CORE_PART_TO_UNDO, part),
+  /** Undoes it, if that is still what the user has `seen`. */
+  undoPart: (part: Part, seen: string): Promise<PartOutcome> => ipcRenderer.invoke(CORE_UNDO_PART, part, seen),
   snapshot: async (): Promise<Snapshot> => {
     const answer: SnapshotAnswer = await ipcRenderer.invoke(CORE_SNAPSHOT)
     if (!answer.ok) throw new Error(answer.reason)
@@ -170,11 +176,14 @@ const api = {
   conversations: (projectId: string): Promise<ListedConversation[]> => ipcRenderer.invoke(CHAT_CONVERSATIONS, projectId),
   /** What was said in a conversation, oldest first. */
   chatMessages: (conversationId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, conversationId),
-  /** With a new id for the conversation, the message begins one. The Nodes go along. Returns why it was not sent, or `null`. */
-  sendMessage: (projectId: string, conversationId: string, text: string, nodes: SentNode[]): Promise<string | null> =>
-    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text, nodes),
-  /** Sends the newest message once more, if it got no whole answer. Returns why it was not sent, or `null`. */
-  sendAgain: (conversationId: string): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId),
+  /** With a new id for the conversation, the message begins one with this program. The Nodes go along. Returns why it was not sent, or `null`. */
+  sendMessage: (to: { projectId: string; conversationId: string; program: ChatProgram }, text: string, nodes: SentNode[]): Promise<string | null> =>
+    ipcRenderer.invoke(CHAT_SEND, to, text, nodes),
+  /**
+   * Sends the newest message once more, if it got no whole answer. `allow` lets the version of the program answer that HiggsFlow
+   * does not know. Returns why it was not sent, or `null`.
+   */
+  sendAgain: (conversationId: string, allow = false): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId, allow),
   /** Answers when the Agent's program is gone. */
   stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
   /** Hears of each message that is new or different. Returns a function that stops listening. */

@@ -38,8 +38,8 @@ function covers(video: HTMLVideoElement, { begins, ends }: Shown): boolean {
 }
 
 /**
- * Goes through a video frame by frame. The page is not told how long a frame lasts, but when the one that is shown begins. A step
- * back is therefore exact, and the first step on looks for the next frame in small steps.
+ * Goes through a video frame by frame. How long a frame lasts is not always told right, but when the one that is shown begins is. A
+ * step back is therefore exact, and the first step on looks for the next frame in small steps.
  *
  * That a video has arrived somewhere (`seeked`) does not mean that its frame is there. The page hears the one from one thread of
  * the browser and gets the other from a second one, which on a busy computer is later. Until then the video gives the frame from
@@ -48,7 +48,7 @@ function covers(video: HTMLVideoElement, { begins, ends }: Shown): boolean {
 export class Frames {
   readonly #video: HTMLVideoElement
   readonly #changed: () => void
-  /** Where the last jump went. `NaN` once the video played after it. */
+  /** Where the last jump went. `NaN` if the video played after it. */
   #place = NaN
   #jumpedAt = 0
   /** When the frame begins that the browser last said it showed. `null` until it did so after a jump. */
@@ -169,9 +169,9 @@ export class Frames {
 
   /** Forgets what was shown before. Not for a jump to the same place, after which the browser shows nothing new. */
   #jumped(at: number): void {
-    const { currentTime } = this.#video
+    const { currentTime, paused } = this.#video
     if (Math.abs(currentTime - this.#place) < SAME) return
-    this.#place = currentTime
+    this.#place = paused ? currentTime : NaN
     this.#jumpedAt = at
     this.#told = null
   }

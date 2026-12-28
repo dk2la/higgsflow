@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
@@ -25,5 +26,9 @@ export default defineConfig({
   main: {},
   // A sandboxed preload script has to be CommonJS.
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
-  renderer: { plugins: [react(), contentSecurityPolicy] },
+  renderer: {
+    plugins: [react(), contentSecurityPolicy],
+    // The window, and the page in which Agents see the files of Results.
+    build: { rollupOptions: { input: ['index', 'looks'].map((page) => join(import.meta.dirname, `src/renderer/${page}.html`)) } },
+  },
 })

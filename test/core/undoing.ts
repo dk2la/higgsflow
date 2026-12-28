@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import type { Core } from '../../src/core'
-import { stepsOf } from '../../src/shared/changes'
-import { newProject, USER } from './helper'
+import { stepsOf, type Actor, type Part } from '../../src/shared/changes'
+import { AGENT, newProject, USER } from './helper'
 
 /** What the tests of undo share. */
 
@@ -21,6 +21,37 @@ export async function redo(core: Core, projectId: string | null, actor = USER) {
   const outcome = await core.redo(actor, projectId)
   if (!outcome.ok) throw new Error(outcome.reason)
   return outcome.result as { nodeIds: string[] }
+}
+
+/** Undoes step by step until this one comes next. */
+export async function undoUntil(core: Core, projectId: string | null, step: number | undefined): Promise<void> {
+  while (stepsOf((await core.snapshot()).steps, projectId).undo?.id !== step) await undo(core, projectId)
+}
+
+export const CODEX: Actor = { kind: 'agent', name: 'Codex' }
+/** Does an Action and gives the id of its entry in the Activity. */
+export async function entryOf(core: Core, action: string, input: unknown, actor: Actor = AGENT): Promise<number> {
+  const outcome = await core.run(actor, action, input)
+  if (!outcome.ok) throw new Error(outcome.reason)
+  return outcome.entry!
+}
+
+/** What the user is shown before they undo a part. */
+export async function look(core: Core, part: Part) {
+  const answer = await core.partToUndo(USER, part)
+  if (!answer.ok) throw new Error(answer.reason)
+  return answer.part
+}
+/** The same in short: what would be undone, and why the rest would not. */
+export async function planned(core: Core, part: Part) {
+  const { undone, stays } = await look(core, part)
+  return { undone: undone.map(({ summary }) => summary), stays: Object.fromEntries(stays.map(({ summary, why }) => [summary, why])) }
+}
+/** Looks and confirms. */
+export async function undoPart(core: Core, part: Part) {
+  const outcome = await core.undoPart(USER, part, (await look(core, part)).seen)
+  if (!outcome.ok) throw new Error(outcome.reason)
+  return outcome
 }
 
 /** Changes the data while no core has it open, for what an older version left or damage. */

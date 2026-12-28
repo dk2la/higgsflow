@@ -1,33 +1,21 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { json } from 'node:stream/consumers'
 import { Client, StreamableHTTPClientTransport, type ClientOptions } from '@modelcontextprotocol/client'
-import { afterAll, beforeAll, inject, onTestFinished } from 'vitest'
+import { onTestFinished } from 'vitest'
 import { openAgentServer, type AgentServer, type AgentServerOptions } from '../../src/agents'
-import { openCore, type Core, type CoreOptions } from '../../src/core'
+import type { Core } from '../../src/core'
+import type { Looks } from '../../src/shared/looks'
 import { emptyFolder, newProject } from '../core/helper'
 
-/** One core for all tests of a file, because opening one is slow. For tests that change nothing in it, or only Projects of their own. */
-export function sharedCore(options: CoreOptions = {}): () => Core {
-  let core: Core
-  let folder: string
-  beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'higgsflow-agents-'))
-    await cp(inject('template'), folder, { recursive: true })
-    core = await openCore(folder, options)
-  })
-  afterAll(async () => {
-    await core?.close()
-    await rm(folder, { recursive: true, force: true })
-  })
-  return () => core
-}
+export { sharedCore } from '../core/helper'
+
+const nothing = () => Promise.reject(new Error('This test shows nothing'))
+/** What the app shows to Agents, here only what the test gives. */
+export const showing = (looks: Partial<Looks>) => () => ({ picture: nothing, video: nothing, model3d: nothing, sound: nothing, ...looks })
 
 /** Opens the Agent server on a free port. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestServer(core: Core, options: Partial<AgentServerOptions> = {}): Promise<AgentServer> {
-  const server = await openAgentServer(core, { folder: await emptyFolder(), port: 0, drawPicture: () => Promise.reject(new Error('This test shows no pictures')), ...options })
+  const server = await openAgentServer(core, { folder: await emptyFolder(), port: 0, looks: showing({}), ...options })
   onTestFinished(() => server.close())
   return server
 }
@@ -73,10 +61,10 @@ export async function enterAt(address: string, secret: string, form: keyof typeo
 }
 
 /** An Agent that was let in, and a Project of its own that the user has open. */
-export async function startIn(core: Core, name: string) {
+export async function startIn(core: Core, name: string, options?: Partial<AgentServerOptions>) {
   const film = await newProject(core, name)
   await core.useProject(film.id)
-  const server = await openTestServer(core)
+  const server = await openTestServer(core, options)
   return { core, film, agent: await enter(server, (await server.connect('Codex')).secret) }
 }
 

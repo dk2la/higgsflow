@@ -128,7 +128,8 @@ same again by asking an Agent, while watching it work.
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
 - Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, the voices,
-  prices, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
+  prices, what is left of the Budget, what the Results look like, the Activity, and how a Run stands. What was only practice is marked,
+  in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
   Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
@@ -137,8 +138,20 @@ same again by asking an Agent, while watching it work.
   Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
 - What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
   needs.
-- An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
-  than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
+- An Agent looks at one Result at a time and gets what it can judge:
+  - A picture as an image, drawn as the user sees it on the Board. One with a side of more than 1568 pixels is made smaller.
+  - A video as its length, whether there is sound with it, and up to six small frames spread evenly from its first to its last, each
+    with the moment at which it begins. A video with fewer frames gives each of them once. The Agent can also ask for frames of one
+    part, or for one moment, which it gets as large as a picture. A moment after the end shows the last frame.
+  - A 3D model as its number of faces and four pictures: from its front, left, back and right, a little from above. The Agent can
+    ask for any other view, as for [saving one](#looking-at-3d-models), and gets that larger. It is told if files are missing that
+    the model names.
+  - A sound as its length and, if it was generated, the text it was made from and the voice that speaks it.
+- This changes nothing in the Project and does not appear in the Activity. Nothing is shown of a Result whose file is missing,
+  damaged or of a kind the app cannot show, or that only stands for a 3D model. The Agent then gets the reason, never the place of a
+  file. If a frame does not come although the video may be fine, the Agent is told to try again, and never gets another frame instead.
+- It needs no window and does not slow the one of the user down: the app opens each Result in a page of its own that nobody sees,
+  one at a time for all Agents together. What has not come after 45 seconds is given up, and so is what an Agent no longer waits for.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
   and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
@@ -182,17 +195,37 @@ same again by asking an Agent, while watching it work.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
-- A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
-  a Project always waits for the user.
-- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" there, so that the Activity
-  tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that ending.
+- **A Budget** for the Project lets Agents generate without Approval until it is used up. Without one, each Run needs Approval.
+  Deleting a Project always does.
+  - It belongs to the Project, not to one Agent: all share it, the one of the chat too. So it holds for every message and conversation,
+    and after a restart.
+  - Only the user can set, change or end it, at any time: at the top of the window, from an Approval or in the menu of commands. It is
+    an Action with an entry in the Activity, but cannot be undone, and there is no tool for it. Agents can read what is left.
+  - What is left stands at the top of the window. A number the user sets counts from then on: Runs from before do not lower it. It
+    never fills up by itself.
+  - Whether a Run fits is decided at the moment it starts, for one Run after the other, so two Agents can never spend the same Credits.
+    Runs that start together have to fit into it together.
+  - A Run that does not fit needs Approval for all of its Credits and then does not lower the Budget. Nor does anything else the user
+    approves. Once the Budget is used up, a free Run needs Approval as well.
+  - A Run takes the Credits that were agreed for it, also for Jobs that still wait for their turn. Those of a Job go back once it is
+    certain that Higgsfield did not take it: it was never sent, for whatever reason, or it was refused. Those of one that was taken,
+    or may have been, do not, whatever became of it. Practice counts like the rest, so that Agents can try a Budget out.
+  - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
+    Budget, the older question is gone, so that nobody approves the same Run twice. The Agent is told that this was not the user.
+  - Stopping an Agent changes nothing about it. A Run that began goes on and counts, and nothing is taken for one that did not begin.
+- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" or "Codex (chat)" there, so
+  that the Activity tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that
+  ending.
 
 ## Chat
 
-- A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
-  unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
+- A panel beside the Board in which the user talks to an Agent. It runs the Claude Code or the Codex that is installed on the
+  user's Mac, unmodified and with the sign-in it has. HiggsFlow never handles that account.
+- If both are installed, the user chooses which one answers in a new conversation, and the one used last is suggested. The
+  conversation stays with it, because no other program knows what was said. If that program is gone later, the messages stay
+  readable, and the chat says how to install it again or begins a new conversation with the other one.
 - The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
-  need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
+  need Approval or a Budget. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
   user does that by hand.
 - It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
   saved nor among the arguments of the program, which every other program on the Mac can see.
@@ -202,11 +235,14 @@ same again by asking an Agent, while watching it work.
 - What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
   the Agent is told that it was deleted.
 - What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
-- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
-- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
-  the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
-- The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the
-  text it is, a picture becomes a link, and a link opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
+- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it. What it
+  generates without asking says "within the budget" in its line.
+- The panel always says that the chat uses the user's Claude or ChatGPT plan and not their Credits, and what goes to Anthropic or
+  OpenAI: their messages, the names of the selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos
+  and views of 3D models.
+- The answer appears while it is written, as formatted text. Claude Code writes it word by word, Codex sends each part when it is
+  complete. An Agent may repeat what others wrote, so HTML in it is shown as the text it is, a picture becomes a link, and a link
+  opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
 - Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
@@ -218,15 +254,23 @@ same again by asking an Agent, while watching it work.
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
   A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
-  It also ignores what the user has set up for it in a terminal, such as other servers. If a version has tools or servers all the
-  same, the app stops it. The options were tried with one version, and with any other the panel says so.
-- If the program does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time.
-- If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
+  It also ignores what the user has set up for it in a terminal, such as other servers.
+  - Claude Code says at every start which tools and servers it has. If there is one nobody allowed, the app stops it before it does
+    anything. The options were tried with one version, and with any other the panel says so.
+  - Codex does not say which tools it has. So the app starts only the version whose tools it knows, with all of them switched off that
+    have a switch, read-only and without a computer to work on. The one for changing files has no switch, but finds nothing to
+    change. An older one has to be updated. A newer one is started only after the user allowed it, which holds until the app is
+    closed. If Codex uses anything but the tools of HiggsFlow all the same, the app stops it.
+  - What cannot be switched off in Codex stands beside the choice: its own tools are noticed only when they are used, and it always
+    reads the user's instructions for it (`AGENTS.md` in its own folder). Rules an administrator has set for Codex hold here too.
+- If Claude Code does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time. Codex would not say
+  so, so it does not answer then.
+- If an API key for the program is set on the Mac, it uses that and not the plan. The panel then says that this costs money.
 - Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
   find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
 - One conversation does one message at a time, but the user can go on in another one meanwhile. The list says where an Agent
   still works.
-- A conversation goes on in the program's own session. A program keeps those for a while only: Claude Code usually for 30 days.
+- A conversation goes on in the program's own session. A program may keep those for a while only: Claude Code usually for 30 days.
   If it no longer knows one, it begins a new session with the message, and the chat says there that it no longer remembers the
   messages above. They stay readable, but are not sent to it again.
 - A message is saved before it is sent. If that is not possible, it is not sent and the chat says why. The answer is saved about
@@ -351,12 +395,12 @@ same again by asking an Agent, while watching it work.
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
-  media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
-  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs and its files are in it without
-  Higgsfield's ids for them.
+  media. It does not hold the Activity, the conversations of the chat, the Model groups, the Budget, or anything about the user's
+  account or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs and its files are in it
+  without Higgsfield's ids for them.
 - Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
   there. Several are imported one after the other, the last one stays open, and the app says which were refused.
-- Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
+- Importing always adds a new Project, also when the same file is imported twice, and opens it. It has no Budget. A Run that was still going on
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
   version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
@@ -487,6 +531,7 @@ same again by asking an Agent, while watching it work.
 - A backup holds the database only: Projects with their Boards, Results, settings and conversations, and Model groups. It does not
   hold the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
+- Restoring a backup ends all Budgets, because it does not know what Agents spent since. The user sets them again.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
 - One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
@@ -518,6 +563,7 @@ same again by asking an Agent, while watching it work.
 - Changes to Model groups belong to no Project, so the panel shows them apart.
 - Pressing an entry selects the Nodes it changed and brings them into view. When only a Link, a Port or a Result was changed,
   these are the Nodes it is on. An entry whose Nodes are all gone leads nowhere.
+- The button on an entry undoes it although others came later (see [Undoing a part](#undoing-a-part)).
 - The list follows what happens while it is open, also when an entry changes: by undo, by redo, or by more typing in the same field.
 
 ## The app on the Mac
@@ -567,7 +613,7 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
+- Generating, what becomes of Jobs, arriving Results, setting a Budget, and creating, importing or deleting a Project are passed over. Of Actions
   sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
   generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
@@ -585,6 +631,24 @@ same again by asking an Agent, while watching it work.
 - An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
   goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
   one it is.
+
+### Undoing a part
+
+- From the Activity the user undoes one entry although others came later, or everything one Agent did from that entry on. What the
+  user and other Agents did stays.
+- A dialog first shows what will be undone and what cannot be, because something was built on it, with the reason: who did what
+  later, by the names of the Nodes. Nothing is undone before the user agrees.
+- What stays is never overwritten. So an entry cannot be undone if a later change that stays wrote the same value again, needs what
+  the entry added, or leaves no room for what would come back: a Port that is taken by now, a Link that would make a loop, a text
+  that would be too long. Settings and a voice go with the Model they were chosen for. Otherwise each field and each setting is a
+  value of its own, so a new text of a Node does not keep its old name from coming back. An entry is undone completely or not at all.
+- A generated Result stays, and so does the Node it is on. Generating is not undone either, because its Credits are spent.
+- When something else would be undone by the time the user agrees, because an Agent went on working, nothing is, and the dialog
+  shows what would happen now.
+- It is one change with an entry of its own, such as "Take back 5 changes by Codex". So `⌘Z` takes it back, and it can be undone from
+  the Activity as well. What it undid counts as undone: it is crossed out, and `⌘Z` passes over it.
+- Creating a Project cannot be undone in this way either: it is deleted instead.
+- Only the user can do this, because it goes past what others did since. An Agent takes back its steps one after the other.
 
 ## Error notes
 

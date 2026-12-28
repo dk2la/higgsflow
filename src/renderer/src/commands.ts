@@ -7,7 +7,7 @@ import { addLinkedNode } from './actions/links'
 import { addNode, duplicateNode, removeNodes } from './actions/nodes'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
-import { addProject } from './actions/projects'
+import { addProject, showBudget } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
 import { letAgentContinue, stopAgent, useAgents } from './agents'
@@ -168,6 +168,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
       ? { name: `Let ${name} continue`, group: 'Go to', run: () => void letAgentContinue(name) }
       : { name: `Stop ${name}`, group: 'Go to', run: () => void stopAgent(name) })),
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
+    { name: 'Budget for agents', group: 'Go to', run: () => showBudget(currentProject().id) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },

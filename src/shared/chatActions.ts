@@ -65,11 +65,13 @@ const objectIn = (text: string | null): Record<string, unknown> => {
 }
 
 /** What became of it, by the answer of our tool. A program may shorten a long one, and then nothing more is known than that it answered. */
-export function outcomeOf(tool: string, answer: string | null, failed: boolean): Pick<DonePart, 'state' | 'did' | 'made'> {
+export function outcomeOf(tool: string, answer: string | null, failed: boolean): Pick<DonePart, 'state' | 'did' | 'made' | 'withinBudget'> {
   if (failed) return { state: 'failed' }
-  const { done, state, step, result, results, changedNodes } = objectIn(answer)
+  const { done, state, step, result, results, changedNodes, withinBudget } = objectIn(answer)
   if (done === false) return { state: 'asked' }
-  const summary = tool === 'wait_for_approval' ? DECIDED[String(state)] : (step as { summary?: unknown } | undefined)?.summary
+  const decided = tool === 'wait_for_approval'
+  const onBudget = withinBudget === true
+  const summary = !decided ? (step as { summary?: unknown } | undefined)?.summary : onBudget ? 'the budget allowed it meanwhile' : DECIDED[String(state)]
   const made = done === true || state === 'done' ? idsIn({ result, results, changedNodes }) : []
-  return { state: 'done', ...(typeof summary === 'string' && { did: summary }), ...(made.length > 0 && { made }) }
+  return { state: 'done', ...(typeof summary === 'string' && { did: summary }), ...(made.length > 0 && { made }), ...(onBudget && !decided && { withinBudget: true }) }
 }
