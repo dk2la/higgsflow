@@ -32,7 +32,7 @@ export function openViewer(canvas: HTMLCanvasElement, result: Result): () => voi
     if (isClosed) return stage.close()
     const size = () => ({ width: Math.round(canvas.clientWidth * devicePixelRatio), height: Math.round(canvas.clientHeight * devicePixelRatio) })
     stage.resize(size())
-    const controls = stage.control(canvas, () => { if (useViewer3d.getState().view === 'saved') useViewer3d.setState({ view: 'new' }) })
+    const controls = stage.control(canvas, () => { if (useViewer3d.getState().view !== 'new') useViewer3d.setState({ view: 'new' }) })
     controls.go({ ...FIRST_VIEW, colours: useViewer3d.getState().colours })
     const resized = new ResizeObserver(() => {
       if (!canvas.clientWidth) return
@@ -77,7 +77,8 @@ export async function saveShown(): Promise<void> {
   const { resultId, controls } = open
   useViewer3d.setState({ view: 'saving' })
   const isSaved = await act('save_view', { resultId, view: controls.view() })
-  if (open?.controls === controls) useViewer3d.setState({ view: isSaved ? 'saved' : 'new' })
+  // Turned meanwhile, it is a new view already.
+  if (open?.controls === controls && useViewer3d.getState().view === 'saving') useViewer3d.setState({ view: isSaved ? 'saved' : 'new' })
 }
 
 const KEYS: Record<string, (held: boolean) => void> = {

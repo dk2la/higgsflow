@@ -79,9 +79,10 @@ inside the app.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
-- The user's own pictures and videos are copied unchanged, so the originals are not needed any more. One that is damaged is
-  refused when the user adds it: the app first draws the whole picture, or opens the video and plays its end.
-- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
+- The user's own pictures, videos and 3D models are copied unchanged, so the originals are not needed any more. One that is
+  damaged is refused when the user adds it: the app first draws the whole picture or model, or opens the video and plays its end.
+- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it. The same
+  goes for a 3D model the app cannot show.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
@@ -99,6 +100,22 @@ inside the app.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
+
+## Looking at 3D models
+
+- A Node shows a still picture of a 3D model, always from the same side. It is made once and kept in the same cache as those of
+  videos. A placeholder of the prototype, which has no file, stays a cube.
+- In the large view the user turns, moves and zooms the model with the mouse or the keys, and sees how many faces it has. It can
+  be shown without its colours, to judge the shape alone.
+- How the model is turned is only about looking. It is neither saved nor an Action, and opening it again starts from the same side.
+- **Save view** saves what is seen as a picture of 1920 × 1080, without the controls. It is an Asset of the Project right away, can
+  be put into a Port as a frame or reference, and belongs to no Node. This is an Action, so it can be undone, and an Agent can do
+  it from any side without the user looking at the model. The window draws the picture, so the app has to be open.
+- The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
+  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
+- Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
+  shown without it, and the large view says that some of its files are missing.
+- Animations are not played: a model stands as it is saved.
 
 ## Project files
 
@@ -162,7 +179,7 @@ inside the app.
   README has them too.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
-- In the large view the keys are those of a video player, and only `K`, `X` and Esc mean the same as on the Board.
+- In the large view the keys are those of a video player, or turn a 3D model, and only `K`, `X` and Esc mean the same as on the Board.
 
 ## Saving
 

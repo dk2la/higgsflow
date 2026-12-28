@@ -37,6 +37,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
+- **Turn a 3D model** in the large view: drag to turn, `⇧` drag to move, scroll to zoom. **Save view** makes a picture of what
+  you see, to use as a frame or reference.
 - **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
   file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
@@ -64,6 +66,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
 | `L`, `M` | loop, sound |
 | `↑` `↓` | previous or next variant |
+| `←` `→`, `+` `-` | turn a 3D model, zoom |
+| `Home`, `C`, `S` | the whole 3D model, its colours, save the view |
 
 ## Documents
 
