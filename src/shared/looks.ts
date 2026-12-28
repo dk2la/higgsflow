@@ -1,3 +1,4 @@
+import type { MediaFailure } from './media'
 import type { Result } from './types'
 import type { PictureSize, View3d } from './view3d'
 
@@ -46,5 +47,8 @@ export interface Looks {
 }
 export type Seen<What extends keyof Looks> = Awaited<ReturnType<Looks[What]>>
 
-/** What the page that looks answers the main process: with a sentence for the Agent if there is nothing to see. */
-export type SeenInPage<What extends keyof Looks> = { ok: true; seen: Seen<What> } | { ok: false; reason: string }
+/** What the page that looks answers the main process. */
+export type SeenInPage<What extends keyof Looks> =
+  | { ok: true; seen: Seen<What> }
+  /** A sentence for the Agent. `notNow` if the file may be fine, with what is known about it for the error notes. */
+  | { ok: false; reason: string; notNow?: { code?: number; reason?: MediaFailure } }

@@ -114,7 +114,8 @@ same again by asking an Agent, while watching it work.
     the model names.
   - A sound as its length and, if it was generated, the text it was made from and the voice that speaks it.
 - This changes nothing in the Project and does not appear in the Activity. Nothing is shown of a Result whose file is missing,
-  damaged or of a kind the app cannot show, or that only stands for a 3D model. The Agent then gets the reason, never the place of a file.
+  damaged or of a kind the app cannot show, or that only stands for a 3D model. The Agent then gets the reason, never the place of a
+  file. If a frame does not come although the video may be fine, the Agent is told to try again, and never gets another frame instead.
 - It needs no window and does not slow the one of the user down: the app opens each Result in a page of its own that nobody sees,
   one at a time for all Agents together. What has not come after 45 seconds is given up, and so is what an Agent no longer waits for.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
@@ -259,12 +260,15 @@ same again by asking an Agent, while watching it work.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
-  that it gives no frames.
+  that it gives no frames. If it did not open for another reason, such as a graphics card that failed, the app tries three times,
+  says the same, and looks again when the user opens it later.
 
 ### Saving a frame
 
 - The large view saves the frame that is shown as a picture, and the last frame with one press, wherever the user is. While the
   video plays, it stops at the frame that is saved.
+- It is always the frame that was asked for. When the app cannot be certain, it says that the frame could not be read and saves
+  nothing.
 - The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
   put into a Port or on the Board like any other. It costs no Credits and can be undone.
 - It remembers its video and the moment, which its large view shows. It stays when the video is gone.
@@ -298,10 +302,25 @@ same again by asking an Agent, while watching it work.
   it from any side without the user looking at the model. The window draws the picture, so it has to be open, but may be covered
   or minimised. The picture remembers its 3D model and the side, as a saved frame remembers its video.
 - The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
-  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
+  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder" and, where it helps, [Blender](#going-on-in-blender).
 - Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
   shown without it, and the large view says that some of its files are missing.
 - Animations are not played: a model stands as it is saved.
+
+## Going on in Blender
+
+- "Open in Blender" is on every 3D Result that Blender can import: GLB and glTF, OBJ, STL, PLY, FBX and USD, also those the app itself
+  cannot show. What was generated for practice is no 3D model, so it is not offered there.
+- One press starts Blender with an empty scene, set up as the user has it, and imports the model into it. The file of the Result stays
+  as it is. Pictures beside the model are taken into the scene, because Blender would otherwise save what is painted on them over the
+  originals. To bring the changed model back, the user saves it as a file and adds that.
+- Every press starts a Blender of its own, so nothing happens to one that is open already. It stays open when HiggsFlow is closed.
+- Without Blender the app says so, and the user can get it or show where it is. The model is then opened. "Show in Finder" works
+  without it.
+- When Blender cannot import a model, because the file is damaged or Blender is older than version 3.6, Blender closes again and the
+  app says so.
+- Like "Show in Finder" it is not an Action, because it changes nothing in the Project. So it is not in the Activity, and Agents
+  cannot do it.
 
 ## Project files
 

@@ -6,6 +6,7 @@ import { HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
+import { connectBlender } from './blenderConnection'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
@@ -88,12 +89,12 @@ if (unseen && isIn(usersFiles, filesFolder)) {
 /** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
 const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
 /** One that is missing cannot do harm either: a user may not have it. */
-const holdsOnlyStandIns = (folder: string): boolean =>
-  ['higgsfield', 'claude'].map((name) => join(folder, name)).every((program) => !existsSync(program) || isStandIn(program))
+const holdsOnlyStandIns = (folder: string): boolean => ['higgsfield', 'claude', 'Blender.app/Contents/MacOS/Blender']
+  .map((name) => join(folder, name)).every((program) => !existsSync(program) || isStandIn(program))
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
 if (unseen && !(standIns && holdsOnlyStandIns(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder without Higgsfield's real CLI and the real Claude Code, so that a test never spends the Credits of the user or uses their plan")
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder without Higgsfield's real CLI, the real Claude Code and the real Blender, so that a test never spends the Credits of the user, uses their plan or opens a window")
 }
 
 allowMediaProtocol()
@@ -114,11 +115,11 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
-/** Shows a place in the window: where Higgsfield is set up, or which version this is and what is known about newer ones. */
-function showPlace(place: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW): void {
+/** Opens one of the places in the window that the menu of the Mac leads to. */
+function showPlace(channel: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW): void {
   bringForward()
   const { webContents } = BrowserWindow.getAllWindows()[0]!
-  const show = () => webContents.send(place)
+  const show = () => webContents.send(channel)
   // A window that was only made now hears nothing before.
   if (webContents.isLoading()) webContents.once('did-finish-load', show)
   else show()
@@ -162,6 +163,7 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectBlender(data.opened, programs)
   connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
   connectFirstStart()
   serveMedia(data.opened)

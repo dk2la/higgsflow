@@ -3,7 +3,7 @@ import type { Looks, Picture, Seen, SeenInPage } from '../../shared/looks'
 import type { SoundShape } from '../../shared/sounds'
 import { library, sourceOf } from './pictures3d'
 import { shapeOf } from './sounds'
-import { sizeWithin, videoFrames } from './videos'
+import { Damaged, NotNow, sizeWithin, videoFrames } from './videos'
 
 /**
  * The page in which Agents see the files of Results. It is no window and nobody sees it: `src/main/looks.ts` opens one for each look
@@ -14,6 +14,7 @@ import { sizeWithin, videoFrames } from './videos'
 class CannotSee extends Error {}
 
 const DAMAGED = 'The file of this Result cannot be read. It may be damaged.'
+const NOT_NOW = 'This file could not be read just now, although it may be fine. Try again, or another moment if it is a video.'
 
 const asPicture = async (content: Blob): Promise<Picture> => ({ content: new Uint8Array(await content.arrayBuffer()), mimeType: content.type })
 
@@ -38,9 +39,8 @@ const looks: Looks = {
 
   async video({ id }, wanted, longest) {
     const seen = await videoFrames(mediaUrl(id), wanted, longest)
-    if (seen === 'damaged') throw new CannotSee(DAMAGED)
+    if (seen === 'damaged') throw new Damaged()
     if (seen === 'unplayable') throw new CannotSee('This Mac cannot play this video, so it gives no frames.')
-    if (seen === 'unreadable') throw new CannotSee('This Mac cannot read all of these frames of the video. Try another moment.')
     const frames = await Promise.all(seen.frames.map(async ({ moment, content }) => ({ moment, ...(await asPicture(content)) })))
     return { ...seen, frames }
   },
@@ -60,7 +60,7 @@ const looks: Looks = {
 
   async sound({ id }) {
     const shape = await shapeOf(mediaUrl(id))
-    if (!shape) throw new CannotSee('This Mac cannot play this sound, or its file is damaged, so its length is not known.')
+    if (!shape) throw new CannotSee('This Mac cannot play this sound, so its length is not known.')
     return (JSON.parse(await shape.text()) as SoundShape).length
   },
 }
@@ -72,6 +72,8 @@ async function look<What extends keyof Looks>(what: What, asked: Parameters<Look
     return { ok: true, seen: await see(...asked) }
   } catch (error) {
     if (error instanceof CannotSee) return { ok: false, reason: error.message }
+    if (error instanceof Damaged) return { ok: false, reason: DAMAGED }
+    if (error instanceof NotNow) return { ok: false, reason: NOT_NOW, notNow: { code: error.code, reason: error.reason } }
     throw error
   }
 }

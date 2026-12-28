@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebContentsView } from 'electron'
 import { Refusal } from '../core'
+import { noteError } from '../shared/errorNotes'
 import type { Looks, Seen, SeenInPage } from '../shared/looks'
 
 /** In milliseconds, from the moment it is asked for. The programs of the Agents expect an answer to begin within a minute. */
@@ -58,7 +59,11 @@ async function lookInPage<What extends keyof Looks>(what: What, asked: Parameter
       throw error
     })
     const answer = await Promise.race([gone, work])
-    if (!answer.ok) throw new Refusal(answer.reason)
+    if (!answer.ok) {
+      // The page itself has no way to write it down.
+      if (answer.notNow) noteError('The file of a Result could not be read for an Agent', null, answer.notNow)
+      throw new Refusal(answer.reason)
+    }
     return answer.seen
   } finally {
     enough.removeEventListener('abort', close)

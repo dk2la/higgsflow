@@ -12,6 +12,12 @@ export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.
 
 const isOf = (type: 'video' | 'audio', file: string | null): boolean => file !== null && Boolean(mediaType(file)?.startsWith(`${type}/`))
 
+/** What Chromium names as the reason why a video or sound failed, without what it adds from the file. */
+export const MEDIA_FAILURES = [
+  'HARDWARE_CONTEXT_RESET', 'INITIALIZATION_FAILED', 'COULD_NOT_RENDER', 'COULD_NOT_PARSE', 'DECODE', 'NETWORK', 'READ', 'ABORT', 'Format',
+] as const
+export type MediaFailure = (typeof MEDIA_FAILURES)[number]
+
 /** What a video shows from one moment on, until its next frame. */
 export interface Frame {
   /** When it begins, in seconds. */
@@ -35,3 +41,8 @@ export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3
 
 /** Whether it only stands for a 3D model. Those made without Higgsfield are all the same cube, or have no file at all. */
 export const isPlaceholder = ({ kind, practice }: Pick<Result, 'kind' | 'practice'>): boolean => kind === '3d' && practice
+
+/** What Blender can import, in each version since 3.6. `importIntoBlender.py` says how. */
+export const FORMATS_OF_BLENDER = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', 'usd', 'usda', 'usdc', 'usdz'] as const
+export const opensInBlender = (result: Pick<Result, 'kind' | 'file' | 'practice'>): boolean =>
+  result.kind === '3d' && !isPlaceholder(result) && FORMATS_OF_BLENDER.some((format) => result.file?.toLowerCase().endsWith(`.${format}`))

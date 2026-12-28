@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { enterAt } from '../agents/helper'
 import { cubeGlb } from '../media/models3d'
+import { letVideosBeLate } from './late'
 import { boardShown, newProfile, openApp } from './open'
 
 /** An Agent looks at real videos, 3D models and sounds. What it gets of pictures is in `agentPictures.test.ts`. */
@@ -111,6 +112,12 @@ it('makes sense of a video of one frame, of one that lasts an hour, and of one t
   const streamed = await look({ id: await add('video', 'streamed.webm') })
   expect(streamed.facts.length).toBeCloseTo(4, 0)
   expect(streamed.pictures).toHaveLength(6)
+  // One is longer than it says, and of the other the sound is longer than the picture.
+  for (const [name, length, last] of [['beginsLater.mp4', 2.5, 2.46], ['soundLonger.mp4', 2, 0.96]] as const) {
+    const { facts, pictures } = await look({ id: await add('video', name) })
+    expect(facts.length).toBeCloseTo(length, 1)
+    expect(pictures.at(-1)?.moment).toBe(last)
+  }
 })
 
 it('shows an Agent a 3D model from its sides, and closer from the one it asks for', async () => {
@@ -129,7 +136,7 @@ it('tells the length of a sound, and why something cannot be looked at', async (
   expect((await look({ id: await add('audio', 'steps.m4a') })).facts.length).toBeCloseTo(6, 1)
   const refused = async (id: string) => agent.refused('look_at_result', { id })
   expect(await refused(await add('video', 'unplayable.mov'))).toBe('This Mac cannot play this video, so it gives no frames.')
-  expect(await refused(await add('audio', 'unplayable.wav'))).toBe('This Mac cannot play this sound, or its file is damaged, so its length is not known.')
+  expect(await refused(await add('audio', 'unplayable.wav'))).toBe('This Mac cannot play this sound, so its length is not known.')
   const compressed = await add('3d', 'compressed.glb', cubeGlb({ needs: ['KHR_draco_mesh_compression'] }))
   expect(await refused(compressed)).toMatch(/^HiggsFlow cannot show this 3D model\./)
   expect(await refused(await add('3d', 'robot.fbx', Buffer.from('Kaydara FBX Binary  \0\x1a\0')))).toMatch(/^HiggsFlow cannot show 3D models in this format/)
@@ -150,6 +157,23 @@ it('holds on to what it looks at, and says so when a file is too much for it', a
   })
   expect(await agent.refused('look_at_result', { id: cube })).toBe('This Result is too large for HiggsFlow to look at, or its file is damaged. The user can try to open it.')
   expect((await look({ id: cube })).pictures).toHaveLength(4)
+})
+
+it('waits for frames that come late, and says so when one does not come', async () => {
+  /** Has this happen in the pages in which Agents see, from now on. */
+  const comeLate = (first: number, others: number) => app.evaluate(({ app }, script) => {
+    const test = globalThis as unknown as { change?: (event: unknown, contents: Electron.WebContents) => void }
+    if (test.change) app.off('web-contents-created', test.change)
+    test.change = (_event, contents) => contents.once('did-finish-load', () => void contents.executeJavaScript(script))
+    app.on('web-contents-created', test.change)
+  }, `(${letVideosBeLate})(); Object.assign(window, { late: { first: ${first}, others: ${others} } })`)
+
+  await comeLate(300, 300)
+  expect((await look({ id: clip })).pictures.map(({ moment, frame }) => [moment, frame])).toEqual([[0, 0], [1.2, 30], [2.4, 60], [3.6, 90], [4.8, 120], [5.96, 149]])
+  await comeLate(0, 60_000)
+  expect(await agent.refused('look_at_result', { id: clip, moment: 3 })).toBe('This file could not be read just now, although it may be fine. Try again, or another moment if it is a video.')
+  await comeLate(0, 0)
+  expect((await look({ id: clip, moment: 3 })).pictures).toMatchObject([{ frame: 75 }])
 })
 
 it('looks at one Result at a time, whoever asks, and stops when an Agent has gone', async () => {
