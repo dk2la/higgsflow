@@ -17,6 +17,9 @@ npm install
 npm start
 ```
 
+To have it as an app of its own, run `npm run pack` and move `dist/HiggsFlow-darwin-arm64/HiggsFlow.app` to Applications. It needs a
+Mac with Apple silicon and shows the same projects as `npm start`.
+
 For the real models, also install Higgsfield's CLI:
 
 ```sh
@@ -44,7 +47,7 @@ workspace, or see what to do.
   open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
 - **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
-  beside the list of projects adds the project from such a file.
+  beside the list of projects adds the project from such a file. With the app, a double-click on the file in Finder does the same.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied.
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says

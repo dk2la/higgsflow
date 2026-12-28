@@ -3,7 +3,6 @@ import { once } from 'node:events'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import electron from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
@@ -11,7 +10,7 @@ import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core
 import { standIn } from '../standIn'
 import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, cardOf, newProfile, openApp, screenshot, unseenEnv, type StandIn } from './open'
+import { boardShown, cardOf, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -443,11 +442,14 @@ it('does not start unseen with the folder of the user, without a stand-in for th
   await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
   const { folder: realClaude } = await standIn(join(profile, 'real Claude Code'))
   await writeFile(join(realClaude, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+  const DATA = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA'
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
   const empty = join(profile, 'no programs')
   await mkdir(empty)
   await Promise.all([
+    // Beside the data of the user, in case the app does start.
+    [{ HIGGSFLOW_USER_DATA: join(homedir(), 'Library', 'HiggsFlow test') }, DATA],
     [{ HIGGSFLOW_FILES: undefined }, FILES],
     [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
@@ -456,7 +458,7 @@ it('does not start unseen with the folder of the user, without a stand-in for th
     [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
     const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
-    const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
+    const start = spawn(PROGRAM.file, PROGRAM.args, { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
     let said = ''
     start.stderr.setEncoding('utf8').on('data', (text: string) => { said += text })
@@ -891,8 +893,7 @@ it('brings the open window forward when started again, and leaves the database t
   // Opening the database writes its lock file anew.
   const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs
   const before = await opened()
-  // In Node the package is the path of the program, unlike what its types say.
-  const second = spawn(electron as unknown as string, ['.'], { env: unseenEnv(profile), stdio: 'ignore' })
+  const second = spawn(PROGRAM.file, PROGRAM.args, { env: unseenEnv(profile), stdio: 'ignore' })
   const stop = setTimeout(() => second.kill('SIGKILL'), 20_000)
   const [code] = await once(second, 'exit')
   clearTimeout(stop)

@@ -16,6 +16,9 @@ export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
+/** Tells the window that the user opened Project files in Finder. It then takes them, which it also tries by itself at its start. */
+export const FILES_OPENED = 'files:opened'
+export const FILES_TAKE_OPENED = 'files:take-opened'
 /** What the window made of the file of a Result to show it, such as the still picture of a video. Kept apart from the user's data. */
 export const PREVIEW_READ = 'preview:read'
 export const PREVIEW_KEEP = 'preview:keep'
