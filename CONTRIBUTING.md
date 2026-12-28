@@ -90,7 +90,8 @@ data folder it kept.
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
 - The 3D library (three.js) is only used in `src/renderer/src/read3d.ts` and `models3d.ts`, which are loaded when a model is to be
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
-  security policy of the page forbids scripts made from text, workers and WebAssembly, so no part of the library that needs them.
+  security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
+  the decoders for compressed models.
 - Only the window can draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
   `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,

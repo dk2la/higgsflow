@@ -99,8 +99,8 @@ async function readObj(content: ArrayBuffer, { manager, find }: OtherFiles): Pro
   const loader = new OBJLoader(manager)
   // Names are written as they are, some by programs for Windows.
   const findNamed = (name: string) => find(name.startsWith('data:') ? name : name.split(/[\\/]/).map(encodeURIComponent).join('/'))
-  // An address without a picture, so that the rest of the model is shown.
-  manager.setURLModifier((name) => findNamed(name) ?? 'data:,')
+  // An address where nothing is, so that the rest of the model is shown.
+  manager.setURLModifier((name) => findNamed(name) ?? 'blob:nothing')
   const [, name] = /^\s*mtllib\s+(.*\S)/m.exec(text) ?? []
   const url = name === undefined ? null : findNamed(name)
   const known = url === null ? null : new MTLLoader(manager).parse(await (await fetch(url)).text(), name!.slice(0, name!.search(/[^\\/]*$/)))
