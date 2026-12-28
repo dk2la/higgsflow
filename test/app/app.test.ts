@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import { standIn } from '../standIn'
@@ -87,15 +87,6 @@ beforeAll(async () => {
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('shows the example with all its links', async () => {
   expect(await page.locator('.react-flow__node').count()).toBe(5)
@@ -940,7 +931,8 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
   const chosen = join(elsewhere.folder, 'higgsfield')
   await choose(chosen)
   await row().getByText(`${chosen} · chosen by you`).waitFor()
-  expect(await dialog().getByRole('alert').count()).toBe(0)
+  // The page shows the place a moment before it takes the reason away.
+  await dialog().getByRole('alert').waitFor({ state: 'detached' })
   await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
   expect(await elsewhere.calls('model list')).toHaveLength(1)
   await shot('29-program-chosen')
