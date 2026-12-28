@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
@@ -11,6 +11,7 @@ import { boardShown, newProfile, openApp } from './open'
 /** An Agent looks at real videos, 3D models and sounds. What it gets of pictures is in `agentPictures.test.ts`. */
 let app: ElectronApplication
 let page: Page
+let profile: string
 let folder: string
 let projectId: string
 let agent: Awaited<ReturnType<typeof enterAt>>
@@ -68,7 +69,7 @@ async function look(input: { id: string } & Record<string, unknown>) {
 let clip: string
 let cube: string
 beforeAll(async () => {
-  const { profile } = await newProfile()
+  ;({ profile } = await newProfile())
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
   folder = join(profile, 'files')
@@ -172,6 +173,7 @@ it('waits for frames that come late, and says so when one does not come', async 
   expect((await look({ id: clip })).pictures.map(({ moment, frame }) => [moment, frame])).toEqual([[0, 0], [1.2, 30], [2.4, 60], [3.6, 90], [4.8, 120], [5.96, 149]])
   await comeLate(0, 60_000)
   expect(await agent.refused('look_at_result', { id: clip, moment: 3 })).toBe('This file could not be read just now, although it may be fine. Try again, or another moment if it is a video.')
+  await expect.poll(() => readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8').catch(() => '')).toContain('The file of a Result could not be read for an Agent')
   await comeLate(0, 0)
   expect((await look({ id: clip, moment: 3 })).pictures).toMatchObject([{ frame: 75 }])
 })
