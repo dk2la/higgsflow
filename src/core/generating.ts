@@ -193,7 +193,7 @@ async function receive(
           status: (await rows.get('nodes', run.nodeId)) ? 'new' : 'trashed',
           origin: 'generated', name: run.name, ...(staged ? await files.place(sql, staged, run.projectId, run) : { file: null, parts: [] }),
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
-          madeFrom: run.madeFrom, createdAt: now(), practice: run.practice, position: await rows.nextPosition(),
+          madeFrom: run.madeFrom, createdAt: now(), practice: run.practice, cameFrom: null, position: await rows.nextPosition(),
         })
         await endJob(rows, job, { state: 'arrived', reason: null })
       }

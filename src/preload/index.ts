@@ -1,22 +1,32 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
-import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
+import type { Answered, Approval } from '../shared/approvals'
+import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
+  AGENTS_AT_WORK,
   AGENTS_CONNECT,
+  AGENTS_LET_CONTINUE,
   AGENTS_LISTEN,
   AGENTS_REMOVE,
+  AGENTS_STOP,
   AGENTS_USE_ANOTHER_PORT,
   APP_QUIT,
+  APPROVALS_APPROVE,
+  APPROVALS_CHANGE,
+  APPROVALS_DECLINE,
+  APPROVALS_FOLLOW,
+  APPROVALS_SHOW,
   CHAT_AGAIN,
   CHAT_CHANGE,
   CHAT_CONVERSATIONS,
   CHAT_MESSAGES,
   CHAT_SEND,
   CHAT_STOP,
+  CORE_ACTIVITY,
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
@@ -37,7 +47,10 @@ import {
   FILES_OPENED,
   FILES_SHOW,
   FILES_TAKE_OPENED,
+  FIRST_START_END,
+  FIRST_START_IS_DUE,
   HIGGSFIELD_CHOOSE_WORKSPACE,
+  HIGGSFIELD_SET_UP,
   HIGGSFIELD_SIGN_IN,
   HIGGSFIELD_STATE,
   HIGGSFIELD_STOP_SIGNING_IN,
@@ -88,6 +101,8 @@ const api = {
     ipcRenderer.on(CORE_CHANGE, hear)
     return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
   },
+  /** What was done in a Project, or with `null` to the Model groups: the newest entries, or those before one of them. */
+  activity: (projectId: string | null, before?: number): Promise<ShownEntry[]> => ipcRenderer.invoke(CORE_ACTIVITY, projectId, before),
   /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
   pathOf: (file: File): string => {
     const path = webUtils.getPathForFile(file)
@@ -130,6 +145,11 @@ const api = {
   stopSigningIn: (): Promise<void> => ipcRenderer.invoke(HIGGSFIELD_STOP_SIGNING_IN),
   /** Returns why that did not work, or `null`. */
   chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
+  /** Hears when the user asks for it in the menu of the Mac. */
+  onSetUpHiggsfield: (listener: () => void): void => { ipcRenderer.on(HIGGSFIELD_SET_UP, listener) },
+  /** Whether the user was neither led through the first start yet nor skipped it. */
+  isFirstStartDue: (): Promise<boolean> => ipcRenderer.invoke(FIRST_START_IS_DUE),
+  endFirstStart: (): void => ipcRenderer.send(FIRST_START_END),
   /** Only for `noteError`, which makes such notes. */
   keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
   /** Shows the file with the notes about errors in Finder. */
@@ -164,16 +184,42 @@ const api = {
   /** Draws pictures when the core needs some that only the window can make. */
   onDraw: (draw: (wanted: PicturesToDraw) => Promise<DrawnPictures>): void => {
     ipcRenderer.on(PICTURES_DRAW, ({ ports: [port] }, wanted: PicturesToDraw) => {
-      void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
+      // Closing it says that there is no answer. The error itself is noted in the window.
+      draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
     })
   },
   /** Which Agents are connected, and whether they can reach the app. */
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
   removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Answers when nothing of what this Agent asked for is being saved any more. It stays stopped, also after a restart. */
+  stopConnectedAgent: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_STOP, name),
+  letAgentContinue: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LET_CONTINUE, name),
+  /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
+  onAgentAtWork: (listener: (name: string) => void): (() => void) => {
+    const hear = (_event: unknown, name: string) => listener(name)
+    ipcRenderer.on(AGENTS_AT_WORK, hear)
+    return () => ipcRenderer.removeListener(AGENTS_AT_WORK, hear)
+  },
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. Returns a function that stops listening. */
+  onApprovals: (listener: (approvals: Approval[]) => void): (() => void) => {
+    const hear = (_event: unknown, approvals: Approval[]) => listener(approvals)
+    ipcRenderer.on(APPROVALS_CHANGE, hear)
+    ipcRenderer.send(APPROVALS_FOLLOW)
+    return () => ipcRenderer.removeListener(APPROVALS_CHANGE, hear)
+  },
+  /** Has it done. Answers when that is finished, or the user is asked anew. */
+  approve: (id: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_APPROVE, id),
+  decline: (id: string, why: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_DECLINE, id, why),
+  /** Hears the id of an Approval whose notification the user clicked. Returns a function that stops listening. */
+  onShowApproval: (listener: (id: string) => void): (() => void) => {
+    const hear = (_event: unknown, id: string) => listener(id)
+    ipcRenderer.on(APPROVALS_SHOW, hear)
+    return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
+  },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {

@@ -1,9 +1,8 @@
 import { cp } from 'node:fs/promises'
-import { join } from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
 import { expect, it, vi } from 'vitest'
 import { Refusal, Unclear, type Core } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
+import { ask } from './asking'
 import { AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
 
 const jobsOf = async (core: Core) => (await core.snapshot()).rows.jobs
@@ -86,10 +85,6 @@ it('goes on with what was accepted after a crash, calls a Job that may have been
   await expect.poll(async () => (await statesOf(core)).toSorted()).toEqual(['accepted', 'accepted', 'sending', 'sending', 'waiting'])
   const left = await emptyFolder()
   await cp(folder, left, { recursive: true })
-  // As if an Agent had asked for it.
-  const database = await PGlite.create(join(left, 'database'))
-  await database.query(`UPDATE activity SET actor = $1 WHERE actions = '["generate"]'`, [AGENT])
-  await database.close()
 
   const next = testGenerator()
   const again = await openTestCore(left, { generator: next.generator })
@@ -104,10 +99,36 @@ it('goes on with what was accepted after a crash, calls a Job that may have been
   await next.finish('Anna')
   await expect.poll(async () => (await again.snapshot()).rows.runs[0]!.state).toBe('failed')
   expect(await film.results(again)).toEqual(['Anna: new', 'Anna: new'])
-  // Whoever asked for it is named, as if the app had never been closed.
-  expect((await again.activity(20)).filter(({ actions }) => actions.includes('receive_result')).map(({ actor }) => actor)).toEqual([AGENT, AGENT])
   await expect.poll(() => next.followed.map(({ job }) => job).toSorted()).toEqual(['job-1', 'one', 'two'])
   expect(next.sent.map(({ name }) => name)).toEqual(['Max'])
+})
+
+it('sends what an Agent asked for only after the user approved, once for each Result, and goes on with it after a crash', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const { film, id } = await anna(core, 2)
+  const approval = await ask(core, [['generate', { id, credits: 4 }]])
+  expect([fake.sent, await jobsOf(core)]).toEqual([[], []])
+  // Pressed again before the first answer came.
+  const answers = await Promise.all([core.approve(USER, approval.id), core.approve(USER, approval.id)])
+  expect(answers.map(({ ok }) => ok)).toEqual([true, false])
+  await expect.poll(() => statesOf(core)).toEqual(['accepted', 'accepted'])
+  expect(fake.sent).toMatchObject([1, 2].map(() => ({ name: 'Anna', settings: { prompt: 'red coat' } })))
+
+  const left = await emptyFolder()
+  await cp(folder, left, { recursive: true })
+  const next = testGenerator()
+  const again = await openTestCore(left, { generator: next.generator })
+  expect(await again.approve(USER, approval.id)).toMatchObject({ ok: false })
+  expect(Object.values((await again.snapshot()).startedBy)).toEqual([AGENT.name])
+  await next.finish('Anna')
+  await next.finish('Anna')
+  await expect.poll(async () => (await again.snapshot()).rows.runs.map(({ state }) => state)).toEqual(['done'])
+  expect(await film.results(again)).toEqual(['Anna: new', 'Anna: new'])
+  expect([fake.sent.length, next.sent.length]).toEqual([2, 0])
+  // Whoever asked for it is named, as if the app had never been closed.
+  expect((await again.activity(20)).filter(({ actions }) => actions.includes('receive_result')).map(({ actor }) => actor)).toEqual([AGENT, AGENT])
 })
 
 it('ends a Run of which nothing was accepted when the app opens again', async () => {

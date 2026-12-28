@@ -13,8 +13,8 @@ export function useShortcuts(): void {
   useEffect(() => {
     let first = { key: '', at: 0 }
     const onKey = (event: KeyboardEvent) => {
-      const { dialog, viewing } = useView.getState()
-      if (event.defaultPrevented || event.repeat || event.isComposing || dialog || viewing) return
+      const { dialog, firstStart, viewing } = useView.getState()
+      if (event.defaultPrevented || event.repeat || event.isComposing || dialog || firstStart || viewing) return
       const target = event.target as HTMLElement
       const typing = target.matches('input, textarea, select')
       const choosing = target.matches('select')

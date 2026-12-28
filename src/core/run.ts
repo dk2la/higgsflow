@@ -1,12 +1,17 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction, type KnownAction } from './actions'
 import { checkInput, needAllowed, StageAgain, type Ready, type Staging } from './actions/action'
+import { existing } from './actions/board'
+import { ApprovalNeeded, needApproved, wantedRuns, type Wanted } from './approvals'
+import { projectName } from './deleting'
 import { missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
 import { PriceNeeded, type PlannedRuns } from './prices'
 import { failedOutcome, Refusal } from './refusal'
-import { save, type Surroundings } from './save'
+import type { RowStore } from './rows'
+import { projectOf, save, type Surroundings } from './save'
+import { refusedByStop, type Stop } from './stopping'
 
 /** An Action somebody asks for, with its input not checked yet. */
 export interface Asked {
@@ -14,32 +19,50 @@ export interface Asked {
   input: unknown
 }
 
+/** With the ids it gave to what it made, so that it gives the same ones when it is tried again. */
+export interface Kept extends Asked {
+  ids: string[]
+}
+
+/** Holds back an Agent until the user has decided. */
+export interface Gate {
+  /** What the user approved. `null` before they were asked. */
+  approved: Wanted | null
+}
+
 /** An Action that may be tried: its input was checked, and the files it adds are staged. */
 export interface Prepared extends Ready {
   action: KnownAction
   input: unknown
+  ids: string[]
 }
 
-/** Everything that has to be done before the transaction, or why the Actions are refused. */
-export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
+/**
+ * Everything that has to be done before the transaction, or why the Actions are refused. Nothing for a deletion that still has to be
+ * `approved`, and nothing more after a `stop`.
+ */
+export async function prepare(staging: Staging, asked: Kept[], approved: boolean, stop: Stop): Promise<Prepared[] | { refused: Outcome }> {
   const prepared: Prepared[] = []
   let at: number | undefined
   try {
+    stop.signal.throwIfAborted()
     if (!asked.length) throw new Refusal('Give at least one Action.')
-    for (const [index, { action: name, input }] of asked.entries()) {
+    for (const [index, { action: name, input, ids }] of asked.entries()) {
       at = index
       const action = findAction(name)
       needAllowed(staging.actor, action)
       if (action.alone && asked.length > 1) throw new Refusal(`"${name}" cannot be sent together with other Actions.`)
-      prepared.push({ action, input: checkInput(action, input), staged: [] })
+      prepared.push({ action, input: checkInput(action, input), staged: [], ids })
     }
     for (const [index, each] of prepared.entries()) {
       at = index
-      if (each.action.stage) Object.assign(each, await each.action.stage(each.input, staging))
+      stop.signal.throwIfAborted()
+      if (each.action.stage && (approved || each.action.needsApproval !== 'deletion')) Object.assign(each, await each.action.stage(each.input, staging))
     }
     return prepared
   } catch (error) {
     await staging.files.discard(prepared.flatMap(({ staged }) => staged))
+    if (stop.signal.aborted) return { refused: refusedByStop(stop) }
     return { refused: failedOutcome(error, prepared[at ?? 0]?.action.name, asked.length > 1 ? at : undefined) }
   }
 }
@@ -53,11 +76,12 @@ export interface Attempt {
 /**
  * Does Actions completely, with one Activity entry and a new revision, or not at all. Each sees what those before it did.
  * Throws `StageAgain` if they have to be prepared anew, `ModelNeeded` if one needs a description that is neither known nor among
- * the `unavailable` ones, and `PriceNeeded` if they are about to start `runs` whose prices have to be asked for first.
+ * the `unavailable` ones, and `PriceNeeded` if they are about to start `runs` whose prices have to be asked for first. With a
+ * `gate`, throws `ApprovalNeeded` in place of doing what the user has to decide about.
  */
 export async function runActions(
   surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], runs: PlannedRuns,
-  unavailable: ReadonlySet<string>,
+  unavailable: ReadonlySet<string>, gate: Gate | null,
 ): Promise<Attempt> {
   const { files } = surroundings
   let at: number | undefined
@@ -69,13 +93,19 @@ export async function runActions(
       const results: unknown[] = []
       let field: string | undefined
       let unpriced: PriceNeeded | undefined
-      for (const [index, { action, input, staged, found }] of asked.entries()) {
+      for (const [index, { action, input, staged, found, ids }] of asked.entries()) {
         at = index
+        if (gate && !gate.approved && action.needsApproval === 'deletion') {
+          const { id, name } = await existing(rows, 'projects', (input as { id: string }).id)
+          needApproved({ about: 'deletion', project: { id, name: projectName(name) }, runs: [], others: 0, files: [] }, null)
+        }
+        let made = 0
         const done = await action.run({
           input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
           notYet: (order) => surroundings.generator.notYet?.(order) ?? null,
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
+          newId: () => (ids[made++] ??= crypto.randomUUID()),
           missing: missingIn(files, sql),
         }).catch((error: unknown) => {
           // The others go on, so that the prices of all are asked for at once, or none if one of them is refused.
@@ -91,6 +121,8 @@ export async function runActions(
       }
       at = undefined
       if (unpriced) throw unpriced
+      // By what is about to happen, not by what the Actions say about themselves.
+      if (gate && runs.begun.length) needApproved(await wantedBy(rows, asked, runs, files), gate.approved)
       return {
         actions: asked.map(({ action }) => action.name), summary: together([...summaries, ...last]),
         undoable: asked.every(({ action }) => action.undoable !== false) && asked.some(({ action }) => action.undoable === undefined), ...(asked.length === 1 && { field }),
@@ -100,8 +132,19 @@ export async function runActions(
     return { outcome: { ok: true, change, result: result.results, ...(entry !== undefined && { entry }) }, wanted: result.wanted }
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
-    if (error instanceof ModelNeeded || error instanceof PriceNeeded || error instanceof StageAgain) throw error
+    if ([ModelNeeded, PriceNeeded, StageAgain, ApprovalNeeded].some((each) => error instanceof each)) throw error
     return { outcome: failedOutcome(error, asked[at ?? 0]?.action.name, asked.length > 1 ? at : undefined), wanted: [] }
+  }
+}
+
+async function wantedBy(rows: RowStore, asked: Prepared[], runs: PlannedRuns, files: Files): Promise<Wanted> {
+  // Refuses what does not belong together before the user is asked about it.
+  projectOf(rows.changes)
+  const project = await existing(rows, 'projects', runs.begun[0]!.plan.projectId)
+  return {
+    about: 'credits', project: { id: project.id, name: projectName(project.name) }, runs: wantedRuns(runs),
+    others: asked.length - runs.begun.length,
+    files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.contentOf(each))),
   }
 }
 

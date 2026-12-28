@@ -8,7 +8,7 @@ const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
 })
 const result = (id: string, runId: string | null, credits: number): Rows['results'] => ({
   id, projectId: 'film', nodeId: 'anna', runId, jobId: null, practice: false, kind: 'image', status: 'trashed', origin: 'generated', name: id, file: null, parts: [], seed: 1,
-  prompt: '', modelId: null, modelName: 'M', settings: null, credits, madeFrom: null, createdAt: 0, position: 0,
+  prompt: '', modelId: null, modelName: 'M', settings: null, credits, madeFrom: null, cameFrom: null, createdAt: 0, position: 0,
 })
 
 const job = (runId: string, state: JobState, sentAt: number | null = 5, reason: string | null = null): Rows['jobs'] => ({

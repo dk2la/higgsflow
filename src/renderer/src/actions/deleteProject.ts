@@ -7,15 +7,17 @@ import { openProject } from './projects'
 /** Asks the user, who confirms in a dialog. */
 export const askToDelete = (projectId: string): void => useView.setState({ dialog: { type: 'delete', projectId } })
 
-/** Deletes a Project after the user confirmed. Until it is gone, it is shown without its Board. */
-export async function deleteProject(id: string): Promise<void> {
+/** Deletes a Project after the user confirmed. */
+export const deleteProject = (id: string): Promise<void> => whileDeleting(id, () => act('delete_project', { id }))
+
+/** Until the Project is gone, it is shown without its Board. `remove` sends what was typed first, while the fields are still there. */
+export async function whileDeleting(id: string, remove: () => Promise<boolean>): Promise<void> {
   const { deleting } = useView.getState()
   const project = useCopy.getState().rows?.projects.find((each) => each.id === id)
   if (!project || deleting.includes(id)) return
   const name = project.name || 'Untitled project'
-  // Sends what was typed first, while the fields are still there.
-  const deleted = act('delete_project', { id })
-  useView.setState({ deleting: [...deleting, id], viewing: null, added: null, changed: null })
+  const deleted = remove()
+  useView.setState({ deleting: [...deleting, id], ...(findProject()?.id === id && { viewing: null, added: null, changed: null }) })
   const done = await whileShowing(`Deleting ${name}…`, deleted)
   useView.setState((view) => ({ deleting: view.deleting.filter((each) => each !== id) }))
   if (!done) return

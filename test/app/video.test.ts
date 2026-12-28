@@ -4,6 +4,7 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
+import { frameOf as frameOn } from './clip'
 import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
 
 /**
@@ -29,14 +30,7 @@ async function stills(): Promise<Record<string, number>> {
   const names = await readdir(folder).catch(() => [])
   return Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await stat(join(folder, name))).mtimeMs] as const)))
 }
-/** Which frame of `clip.mp4` a picture or video on the page shows. */
-const frameOf = (selector: string) => page.locator(selector).evaluate((element) => {
-  const shown = element as HTMLVideoElement & HTMLImageElement
-  const canvas = new OffscreenCanvas(160, 90)
-  const context = canvas.getContext('2d')!
-  context.drawImage(shown, 0, 0, 160, 90)
-  return Array.from({ length: 8 }, (_, bit) => (context.getImageData(bit * 20 + 10, 20, 1, 1).data[0]! > 128 ? 2 ** bit : 0)).reduce((sum, value) => sum + value, 0)
-})
+const frameOf = (selector: string) => frameOn(page, selector)
 
 const sizeOf = async (element: Locator) => { const box = (await element.boundingBox())!; return [box.width, box.height].map(Math.round) }
 

@@ -35,15 +35,15 @@ export const saveView = defineAction({
     const [picture] = await pictures.of3d(input.resultId, [input.view], VIEW_SIZE)
     return { staged: [await files.stagePng(picture!)] }
   },
-  async run({ input, rows, staged, place, now }) {
+  async run({ input, rows, staged, place, newId, now }) {
     const model = await existing(rows, 'results', input.resultId)
     // Like a picture put straight into a Port, it belongs to no Node.
     const named = { kind: 'image', name: `${parse(model.name).name} view` } as const
-    const id = await idFor(rows, 'results', input.id)
+    const id = await idFor(rows, 'results', input.id ?? newId())
     await rows.insert('results', {
       ...named, id, projectId: model.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
-      ...(await place(staged[0]!, model.projectId, named)), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
-      credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
+      ...(await place(staged[0]!, model.projectId, named)), cameFrom: { resultId: model.id, view: input.view }, seed: 0, prompt: '',
+      modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
     })
     return { summary: `save a view of ${model.name}`, result: { id } }
   },

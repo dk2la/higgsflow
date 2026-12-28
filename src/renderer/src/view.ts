@@ -5,7 +5,7 @@ import type { Rows } from '../../shared/changes'
 export type Dialog =
   | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'higgsfield' } | { type: 'programs' }
   | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
-export type Panel = 'assets' | 'trash' | 'models' | 'chat' | null
+export type Panel = 'assets' | 'trash' | 'models' | 'activity' | 'chat' | null
 
 /** What is only about looking. Nothing here is saved or known to the core. */
 interface View {
@@ -15,13 +15,15 @@ interface View {
   /** The Result shown large. */
   viewing: string | null
   dialog: Dialog
+  /** A new user is being led through what HiggsFlow needs. A dialog that is opened meanwhile lies over it. */
+  firstStart: boolean
   /** The Node whose Model list is open. */
   choosingModel: string | null
   /** The Node whose list of voices is open. */
   choosingVoice: string | null
   /** The Node the Board should select and show next; `edit` also puts the cursor in its text. */
   added: { id: string; edit: boolean } | null
-  /** Nodes changed by undo or redo, which the Board should select and show next. */
+  /** Nodes changed by undo, redo or an entry of the Activity, which the Board should select and show next. */
   changed: string[] | null
   /** The Result being dragged, so that Nodes can show whether they take it. */
   dragging: Rows['results'] | null
@@ -38,5 +40,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, choosingVoice: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, firstStart: false, choosingModel: null, choosingVoice: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))

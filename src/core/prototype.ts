@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import type { PGlite, Transaction } from '@electric-sql/pglite'
 import { z } from 'zod'
 import type { Rows, Table } from '../shared/changes'
+import { EXAMPLE_ID } from '../shared/example'
 import { isPortName } from '../shared/ports'
 import { KINDS, type Model, type ModelGroup, type Setting } from '../shared/types'
-import { EXAMPLE_ID } from './example'
 import { GROUPS } from './firstStart'
 import { rememberModel } from './models'
 import { addToMove } from './oldPictures'
@@ -119,7 +119,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
     const id = resultIds.of(result.id)
     await rows.insert('results', {
       ...result, ...howItWasMade(madeFrom, resultIds), id, projectId, nodeId: nodeIds.of(result.nodeId), runId: null,
-      jobId: null, practice: wasPractice(result), file: null, parts: [], position: await rows.nextPosition(),
+      jobId: null, practice: wasPractice(result), cameFrom: null, file: null, parts: [], position: await rows.nextPosition(),
     })
     if (src !== null) await addToMove(sql, id, src)
   }
