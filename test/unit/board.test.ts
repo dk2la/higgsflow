@@ -10,7 +10,7 @@ const node = (id: string, kind: Kind, more: Partial<BoardNode> = {}): BoardNode 
 })
 const link = (from: string, to: string, port: string): Link => ({ id: `${from}-${to}-${port}`, from, to, port })
 const result = (id: string, nodeId: string, more: Partial<Result> = {}): Result => ({
-  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, seed: 1, prompt: '',
+  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, parts: [], seed: 1, prompt: '',
   modelName: null, credits: 0, madeFrom: null, createdAt: 0, ...more,
 })
 const board = (more: Partial<Board>): Board => ({ nodes: [], links: [], results: [], ...more })

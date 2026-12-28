@@ -8,6 +8,7 @@ import { prototype } from '../../src/core/migrations/4-prototype'
 import { undo as undoable } from '../../src/core/migrations/5-undo'
 import { deletions } from '../../src/core/migrations/6-deletions'
 import { turns } from '../../src/core/migrations/7-turns'
+import { jobs } from '../../src/core/migrations/8-jobs'
 import { creditsUsed } from '../../src/shared/runs'
 import { emptyFolder, openTestCore, USER } from './helper'
 import { next, redo, rowsOf, undo } from './undoing'
@@ -109,4 +110,21 @@ it('marks everything generated before there were Jobs as practice, which no long
   expect((await rowsOf(core)).results.flatMap(({ id, practice, jobId }) => (id.endsWith('-2') ? [[id, practice, jobId]] : []))).toEqual([
     ['own-2', false, null], ['copy-2', true, null],
   ])
+})
+
+it('brings back a Result that was undone before Results could have several files', async () => {
+  const folder = await emptyFolder()
+  const old = await PGlite.create(join(folder, 'database'))
+  for (const step of [modelGroups, board, files, prototype, undoable, deletions, turns, jobs]) await old.exec(step)
+  const own = result('own', { nodeId: '', jobId: null, practice: false })
+  await old.exec(`
+    UPDATE app_state SET schema_version = 8, revision = 3;
+    INSERT INTO projects VALUES ('film', 'Film', 1);
+    INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state, undone_at) VALUES ('film', now(), '{"kind": "user"}',
+      '["add_file"]', 'add own', '${JSON.stringify([{ table: 'results', id: 'own', before: null, after: own }])}', true, 'undone', 3);
+  `)
+  await old.close()
+  const core = await openTestCore(folder)
+  await redo(core, 'film')
+  expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [] }])
 })

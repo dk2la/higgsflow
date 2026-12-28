@@ -10,26 +10,26 @@ import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
 
 /** What a Run of this Node would be for now, and everything that keeps the Node from generating. */
 export async function draftRun(
-  rows: RowStore, models: KnownModels, isMissing: Context<unknown>['isMissing'], id: string,
-): Promise<{ plan: Plan; missing: string[] }> {
+  rows: RowStore, models: KnownModels, missing: Context<unknown>['missing'], id: string,
+): Promise<{ plan: Plan; hindrances: string[] }> {
   const { node, board } = await nodeOnBoard(rows, id)
   if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
   const model = await modelOf(models, node)
-  const missing = problems(board, node, model)
+  const hindrances = problems(board, node, model)
   const needed = new Set(Object.values(linkedAssets(board, node, model)).flat().map((asset) => asset.id))
   for (const asset of board.results.filter((result) => needed.has(result.id))) {
-    if (await isMissing(asset)) missing.push(missingFile(asset))
+    hindrances.push(...(await missing(asset)).map(missingFile))
   }
   const plan = {
     projectId: node.projectId, nodeId: node.id, kind: model.kind, name: node.name, prompt: fullText(board, node), modelId: model.id,
     modelName: model.name, settings: runParams(board, node, model), madeFrom: fingerprint(board, node, model), count: node.variants,
   }
-  return { plan, missing }
+  return { plan, hindrances }
 }
 
 async function planRun(...from: Parameters<typeof draftRun>): Promise<Plan> {
-  const { plan, missing } = await draftRun(...from)
-  if (missing.length) throw new Refusal(missing)
+  const { plan, hindrances } = await draftRun(...from)
+  if (hindrances.length) throw new Refusal(hindrances)
   return plan
 }
 
@@ -42,12 +42,12 @@ export const generate = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  async run({ input, rows, models, runs, practice, isMissing, now }) {
+  async run({ input, rows, models, runs, practice, missing, now }) {
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const { plan, price, left } = await runs.priced(node.id, () => planRun(rows, models, isMissing, node.id))
+    const { plan, price, left } = await runs.priced(node.id, () => planRun(rows, models, missing, node.id))
     if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`)
     const total = creditsFor(price.credits, plan.count)
     if (total > creditsFor(input.credits, 1)) {

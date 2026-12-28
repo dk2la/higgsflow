@@ -152,6 +152,10 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
+  own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
+  with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
+  changed. No file is left out.
 - The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
   is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
   also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
@@ -159,7 +163,8 @@ same again by asking an Agent, while watching it work.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
-  says so. It is found again when it is put back.
+  says so. It is found again when it is put back. The same goes for one of several files of a Result: which one is missing is
+  named, and nothing else of the Result is shown until it is back.
 
 ## Watching videos
 
@@ -195,8 +200,9 @@ same again by asking an Agent, while watching it work.
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
   version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
-  long. A Project that an older version let get so can still be exported and deleted.
+  long. A Project that an older version let get so can still be exported and deleted. Files from older versions still open.
 - A file that is missing from the Project's folder does not stop the export. It is shown as missing after the import too.
+- A Result of several files is exported with all of them, in a folder of their own as in the Project's folder.
 - Exporting and importing are Actions, but cannot be undone. Exporting changes nothing in the Project, so it leaves no entry
   in the Activity. The user can go on working meanwhile. Quitting stops an export or import, and leaves nothing half done.
 
