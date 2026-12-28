@@ -268,8 +268,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
-  by itself, and one that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`.
+- An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
+  Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
+  the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
+  ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
@@ -277,8 +280,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
   `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the
-  user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
-  also saves the screenshot of a failure and cleans up.
+  user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts the
+  app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go

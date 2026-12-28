@@ -70,8 +70,8 @@ export function agreedCredits(id: string): number {
 }
 
 /** When Generate was refused, the core had asked again. So it may know another price, and Credits may be missing. */
-export function lookAgain(id: string): void {
-  askAgain([id])
+export function lookAgain(...ids: string[]): void {
+  askAgain(ids)
   void checkHiggsfield()
 }
 

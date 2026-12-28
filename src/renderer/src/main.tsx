@@ -5,6 +5,7 @@ import { noteError } from '../../shared/errorNotes'
 import { followOpenedFiles } from './actions/projectFiles'
 import { tellIfNoAgentCanConnect } from './agents'
 import { App } from './App'
+import { followApprovals } from './approvals'
 import { OpenedData } from './components/OpenedData'
 import { Updates } from './components/Updates'
 import { followCore } from './core'
@@ -21,6 +22,7 @@ keepErrors()
 followPrices()
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
+followApprovals()
 followOpenedFiles()
 followUpdates()
 window.higgsflow.onClosing(saveNow)
