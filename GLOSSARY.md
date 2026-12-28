@@ -80,7 +80,7 @@ Higgsfield's record of one generation it was asked for; a Run creates one Job pe
 _Avoid_: request, task
 
 **Practice**:
-Said of Runs and Results made without Higgsfield: placeholders with made-up Credits, which do not count as used.
+Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent.
 _Avoid_: demo, trial
 
 **Result**:

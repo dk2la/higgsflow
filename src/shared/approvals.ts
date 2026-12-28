@@ -1,5 +1,5 @@
 import type { Step } from './changes'
-import { inCredits } from './credits'
+import { inCreditsOrFree } from './credits'
 
 /** A Run an Agent wants to start. */
 export interface AskedRun {
@@ -62,6 +62,6 @@ export const inResults = (count: number): string => `${count} ${count === 1 ? 'r
 export const questionOf = ({ agent, about, project, results }: Approval): string =>
   about === 'deletion' ? `${agent} wants to delete “${project.name}”` : `${agent} wants to generate ${inResults(results)}`
 
-/** What it takes, in a few words. */
+/** What it takes, in a few words: "Anna (3), Max · 8 credits". */
 export const pricesOf = ({ runs, credits }: Approval): string =>
-  `${inCredits(credits)} for ${runs.map(({ name, count }) => (count > 1 ? `${name} (${count})` : name)).join(', ')}`
+  `${runs.map(({ name, count }) => (count > 1 ? `${name} (${count})` : name)).join(', ')} · ${inCreditsOrFree(credits)}`

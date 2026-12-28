@@ -3,6 +3,7 @@ import type { Answered, Approval } from '../../shared/approvals'
 import { whileDeleting } from './actions/deleteProject'
 import { useCopy } from './copy'
 import { tell } from './core'
+import { lookAgain } from './prices'
 import { saveNow } from './unsaved'
 import { leadToNodes } from './watching'
 
@@ -53,13 +54,14 @@ function answer(approval: Approval, work: () => Promise<void>): void {
 export const approve = (approval: Approval): void => answer(approval, () => doApprove(approval))
 export const decline = (approval: Approval): void => answer(approval, () => doDecline(approval))
 
-async function doApprove({ id, about, project }: Approval): Promise<void> {
+async function doApprove({ id, about, project, runs }: Approval): Promise<void> {
   const doIt = async () => {
     // What the user typed a moment ago goes into it.
     await saveNow()
     const answer = await answered(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
     tell(answer.ok || answer.approval ? null : [answer.reason])
+    if (!answer.ok && about === 'credits') lookAgain(...runs.map(({ nodeId }) => nodeId))
     return answer.ok
   }
   const isThere = useCopy.getState().rows?.projects.some((each) => each.id === project.id)

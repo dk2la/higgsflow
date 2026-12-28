@@ -1,6 +1,6 @@
 import { Bot } from 'lucide-react'
 import { inResults, questionOf, type Approval } from '../../../shared/approvals'
-import { inCredits } from '../../../shared/credits'
+import { inCreditsOrFree } from '../../../shared/credits'
 import { approve, decline, isOff, leadTo, useApprovals, writeWhy } from '../approvals'
 import { useCopy, useOpenRow } from '../copy'
 import { BeforeDeleting } from './Dialogs'
@@ -24,7 +24,7 @@ function Runs({ approval }: { approval: Approval }) {
         <li key={nodeId}>
           <button className="row" disabled={!nodes?.some((node) => node.id === nodeId)} onClick={() => leadTo(approval, nodeId)}>
             <span className="grow">{name}</span>
-            <span className="count">{inResults(count)} · {inCredits(credits)}</span>
+            <span className="count">{inResults(count)} · {inCreditsOrFree(credits)}</span>
           </button>
         </li>
       ))}
@@ -57,7 +57,7 @@ export function Asked({ approval }: { approval: Approval }) {
         <input className="field" aria-label="Why not" placeholder="If not, why?" value={why} onChange={(event) => writeWhy(approval, event.target.value)} />
         <button className="secondary" aria-disabled={off}>Decline</button>
         <button type="button" className={deletes ? 'secondary danger' : 'primary'} aria-disabled={off} onClick={() => approve(approval)}>
-          {state === 'waiting' ? (deletes ? 'Delete project' : `Approve · ${inCredits(credits)}`) : doing}
+          {state === 'waiting' ? (deletes ? 'Delete project' : `Approve · ${inCreditsOrFree(credits)}`) : doing}
         </button>
       </div>
     </form>

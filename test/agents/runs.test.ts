@@ -23,6 +23,7 @@ it('says what generating on a Node would take, or why that is not known', async 
   const node = { id: anna, name: 'Anna' }
   expect(await agent.read('read_price', { nodeId: anna })).toEqual({ node, results: 3, credits: 0.45 })
   answers.price = async () => ({ unknown: 'Sign in to Higgsfield first.' })
+  shared().forgetPrices() // It would still know the one from before.
   expect(await agent.read('read_price', { nodeId: anna })).toEqual({ node, results: 3, credits: null, reason: 'Sign in to Higgsfield first.' })
   answers.price = async () => ({ credits: 2 })
 

@@ -35,8 +35,20 @@ same again by asking an Agent, while watching it work.
 
 - Nothing is generated until the user presses Generate. The button shows the credits; there is no
   further confirmation.
+- The credits on the button are what Higgsfield asks for all variants, also while something is still missing on the Node. They follow
+  the Model, the settings, the variants and the text. Text counts once it is saved, half a second after the last letter, and nobody
+  waits for a price to go on typing. Zero, as for what a plan has for free, is shown as "free".
+- While the credits are asked for, the button says "… credits" and not the old number. If Higgsfield names none, it says "? credits",
+  and the Node says why. It asks again by itself when the reason may be gone.
+- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. The few
+  Models that look into a file before they name a price have none for now. A setting that names a file on the Mac is refused.
+- Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
+  are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
-  sent and the Node says so, with the new number or the reason. Credits can be fractions.
+  sent and the Node says so, with the new number or the reason. While a new price is asked for, the number shown before it is the
+  most a Run may take. Credits can be fractions.
+- If more credits are asked than are left, the Node says so before Generate is pressed, and Generate is refused. The app asks for what
+  is left at that moment. Runs started together have to fit into it together. If Higgsfield does not say what is left, it decides.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
@@ -57,8 +69,8 @@ same again by asking an Agent, while watching it work.
   generate again.
 - The Credits a Project used are those of its Jobs. A Job counts from when it began to be sent, whatever becomes of it, because
   Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
-- What was generated without Higgsfield is practice: placeholders with made-up Credits. It stays in its Project, is marked as
-  practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
+- What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, is marked
+  as practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
   Higgsfield makes until pictures are real.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
@@ -105,6 +117,8 @@ same again by asking an Agent, while watching it work.
   else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
   - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes
     carries the name of the Agent. A press on a Node leads to it, also in another Project.
+  - The Credits are what Higgsfield asks for these Runs at that moment. If it names none, or not enough Credits are left for all of
+    them together, the Agent is refused with the reason and the user is not asked.
   - One press approves or declines. The user can write why not, and the Agent is told.
   - It never takes the focus, and no shortcut answers it. For a moment after one appears or goes, no press counts, because it was
     meant for what was there before.
@@ -112,6 +126,7 @@ same again by asking an Agent, while watching it work.
   - The Agent gets the id of the Approval at once and waits for the answer as long as it wants, 45 seconds at a time.
   - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
     nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
+    If too few Credits are left by then, nothing is sent and both are told.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
@@ -318,6 +333,8 @@ same again by asking an Agent, while watching it work.
   signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
 - A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every
   ten seconds while something is wrong. The Models are then read by themselves. Without a problem it looks at most once a minute.
+- Beside it are the Credits left in the chosen workspace, and the place shows those of each workspace. They are as Higgsfield said
+  when the app looked last, which it also does after each Job. While they are not known, no number is shown.
 - Signing in starts the CLI's own sign-in, which opens the browser. The app never sees the password or the token, and drops what the
   CLI prints. It waits ten minutes at most, and the user can cancel.
 - Higgsfield takes the Credits from the workspace the user chose. The CLI remembers it, so it also applies in the terminal, and one

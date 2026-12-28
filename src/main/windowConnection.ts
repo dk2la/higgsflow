@@ -3,8 +3,8 @@ import type { Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import type { Actor, Outcome } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
-  CORE_USE_PROJECT, FILES_CHOSEN,
+  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN,
+  CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -38,6 +38,8 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
       return failure(error)
     }
   })
+  // The button shows it while the user is still working on the Node.
+  ipcMain.handle(CORE_PRICE, async (_event, nodeId: unknown) => (await opening).price(String(nodeId), { unfinished: true }))
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
   ipcMain.handle(CORE_REFRESH_VOICES, () => opening.then((core) => core.refreshVoices(), () => false))
