@@ -104,7 +104,7 @@ same again by asking an Agent, while watching it work.
   another MCP client. Only the user can connect and remove Agents, so that is no Action.
 - Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
   that restoring a backup does not bring back access that was taken away. The screen says when each Agent was last active, and
-  removing one does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
+  removing one declines what it waits for and does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
 - Agents reach the app at `http://127.0.0.1:43569/mcp`, only from this computer and only while it is open. It refuses a missing or
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
@@ -135,7 +135,18 @@ same again by asking an Agent, while watching it work.
   which one press opens. Following an Agent does not open another Project by itself, because `⌘Z` would then mean something else
   from one moment to the next.
 - Which Agent is at work, its name on a Node, and following are neither saved nor Actions.
-- The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
+- **The user can stop an Agent** with one press: at the top of the Board where it stands while it works, in the list on the "Connect
+  an agent" screen, or with `⌘K`. What it did can be undone (see [Undo](#undo)).
+  - Everything it asks for is refused from then on, reading included, and what waits for an Approval is declined. If it is waiting
+    for something, that ends at once. It is told that the user stopped it, and to wait until they say that it may go on.
+  - An Action that is being saved at that moment is done completely, and any other is not done at all. Runs that began go on, because
+    their Credits are spent. Other Agents notice nothing, not even another one of the same program.
+  - It stays stopped until the user lets it continue, also after a restart. It then stands at the top of the Board for as long as it
+    is stopped. This is kept with its access, beside the database, so that restoring a backup does not let it continue. If it
+    cannot be saved, the Agent is stopped all the same and the user is told.
+  - Letting it continue brings nothing back that was declined or given up. The Agent does not hear of it by itself, so HiggsFlow
+    asks the user to tell it.
+  - Stopping changes nothing in a Project, so it is no Action. No Agent can stop another one or let itself continue.
 - **Credits need Approval**, and so does deleting a Project. What the user would be refused as well is refused at once. Everything
   else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
   - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes

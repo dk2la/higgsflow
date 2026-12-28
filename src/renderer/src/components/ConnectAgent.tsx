@@ -1,8 +1,9 @@
 import { X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { lastSeen, PROGRAMS, toPaste, type AgentAccess, type Program } from '../../../shared/agents'
+import { lastSeen, PROGRAMS, toPaste, type AgentAccess, type ConnectedAgent, type Program } from '../../../shared/agents'
 import type { AgentsAnswer } from '../../../shared/connection'
-import { useAgentAccess } from '../agents'
+import { answeredAbout, letAgentContinue, stopAgent, useAgentAccess } from '../agents'
+import { endWork } from '../watching'
 import { close, Modal } from './Modal'
 import { Piece } from './Piece'
 
@@ -53,43 +54,50 @@ function Choose({ connect }: { connect: (program: Program, name: string) => void
   )
 }
 
-function Agents({ agents, remove }: { agents: AgentAccess['agents']; remove: (id: string) => void }) {
+function Agents({ agents, remove }: { agents: AgentAccess['agents']; remove: (agent: ConnectedAgent) => void }) {
   if (!agents.length) return null
   return (
     <>
       <div className="label">Connected agents</div>
       <ul>
-        {agents.map(({ id, name, lastActive }) => (
-          <li key={id} className="model-line">
-            <span className="grow">{name}</span>
-            <span>{lastSeen(lastActive, Date.now())}</span>
-            <button className="icon" title={`Remove ${name}`} onClick={() => remove(id)}><X /></button>
-          </li>
-        ))}
+        {agents.map((agent) => {
+          const { id, name, lastActive, stopped } = agent
+          return (
+            <li key={id} className="model-line">
+              <span className="grow">{name}</span>
+              <span>{stopped ? 'stopped' : lastSeen(lastActive, Date.now())}</span>
+              {stopped
+                ? <button className="secondary" onClick={() => void letAgentContinue(name)}>Let it continue</button>
+                : <button className="secondary" onClick={() => void stopAgent(name)}>Stop</button>}
+              <button className="icon" title={`Remove ${name}`} onClick={() => remove(agent)}><X /></button>
+            </li>
+          )
+        })}
       </ul>
     </>
   )
 }
 
 export function ConnectAgent() {
-  const [access, setAccess] = useAgentAccess()
+  const access = useAgentAccess()
   const [given, setGiven] = useState<Given | null>(null)
   /** Why the last thing was not done. */
   const [refused, setRefused] = useState<string | null>(null)
 
   async function ask<Answer extends AgentsAnswer>(asking: Promise<Answer>): Promise<Extract<Answer, { ok: true }> | null> {
-    const answer = await asking
+    const answer = await answeredAbout(asking)
     setRefused(answer.ok ? null : answer.reason)
     if (!answer.ok) return null
-    setAccess(answer.access)
     return answer as Extract<Answer, { ok: true }>
   }
   async function connect(program: Program, name: string) {
     const answer = await ask(window.higgsflow.connectAgent(name))
     if (answer) setGiven({ program, agentId: answer.agent.id, name: answer.agent.name, address: answer.access.address, secret: answer.secret })
   }
-  async function remove(id: string) {
-    if ((await ask(window.higgsflow.removeAgent(id))) && given?.agentId === id) setGiven(null)
+  async function remove({ id, name }: ConnectedAgent) {
+    if (!(await ask(window.higgsflow.removeAgent(id)))) return
+    endWork(name)
+    if (given?.agentId === id) setGiven(null)
   }
 
   const problem = access?.problem
@@ -109,7 +117,7 @@ export function ConnectAgent() {
         {refused && <p className="hint note" role="alert">{refused}</p>}
         {given && <ToPaste given={given} done={() => setGiven(null)} />}
         {!given && !problem && access && <Choose connect={(program, name) => void connect(program, name)} />}
-        {access && <Agents agents={access.agents} remove={(id) => void remove(id)} />}
+        {access && <Agents agents={access.agents} remove={(agent) => void remove(agent)} />}
       </div>
     </Modal>
   )

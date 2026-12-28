@@ -166,8 +166,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 
 - A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
   `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
-  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
-  Mac whether it accepts them, which it never does without a certificate.
+  that reads the secrets. It has to put that keychain on the Mac's list, which belongs to the home folder in `HOME`. So it runs only at
+  GitHub and in the made-up home folder of a test, and refuses yours. `build/downloads.mjs <app> <folder>` makes the files of a
+  release, and `build/check.mjs <folder>` asks the Mac whether it accepts them, which it never does without a certificate.
 - The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
   fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
@@ -210,6 +211,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
   is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
   does not turn a photo the way the camera held it.
+- The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
+  refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
+  before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
+  writes the file, it has to say `isDone`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file

@@ -11,6 +11,7 @@ import { PriceNeeded, type PlannedRuns } from './prices'
 import { failedOutcome, Refusal } from './refusal'
 import type { RowStore } from './rows'
 import { projectOf, save, type Surroundings } from './save'
+import { refusedByStop, type Stop } from './stopping'
 
 /** An Action somebody asks for, with its input not checked yet. */
 export interface Asked {
@@ -36,11 +37,15 @@ export interface Prepared extends Ready {
   ids: string[]
 }
 
-/** Everything that has to be done before the transaction, or why the Actions are refused. Nothing for a deletion that still has to be `approved`. */
-export async function prepare(staging: Staging, asked: Kept[], approved: boolean): Promise<Prepared[] | { refused: Outcome }> {
+/**
+ * Everything that has to be done before the transaction, or why the Actions are refused. Nothing for a deletion that still has to be
+ * `approved`, and nothing more after a `stop`.
+ */
+export async function prepare(staging: Staging, asked: Kept[], approved: boolean, stop: Stop): Promise<Prepared[] | { refused: Outcome }> {
   const prepared: Prepared[] = []
   let at: number | undefined
   try {
+    stop.signal.throwIfAborted()
     if (!asked.length) throw new Refusal('Give at least one Action.')
     for (const [index, { action: name, input, ids }] of asked.entries()) {
       at = index
@@ -51,11 +56,13 @@ export async function prepare(staging: Staging, asked: Kept[], approved: boolean
     }
     for (const [index, each] of prepared.entries()) {
       at = index
+      stop.signal.throwIfAborted()
       if (each.action.stage && (approved || each.action.needsApproval !== 'deletion')) Object.assign(each, await each.action.stage(each.input, staging))
     }
     return prepared
   } catch (error) {
     await staging.files.discard(prepared.flatMap(({ staged }) => staged))
+    if (stop.signal.aborted) return { refused: refusedByStop(stop) }
     return { refused: failedOutcome(error, prepared[at ?? 0]?.action.name, asked.length > 1 ? at : undefined) }
   }
 }

@@ -3,7 +3,7 @@ import { openAgentServer, type AgentServer } from '../agents'
 import type { Core } from '../core'
 import type { AgentAccess } from '../shared/agents'
 import {
-  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, TEXT_COPY,
+  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LET_CONTINUE, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_STOP, AGENTS_USE_ANOTHER_PORT, TEXT_COPY,
   type AgentsAnswer, type ConnectAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -39,6 +39,8 @@ export function connectAgents(opening: Promise<Core>, folder: string, unseen: bo
   ipcMain.handle(AGENTS_CONNECT, (_event, name: unknown): Promise<ConnectAnswer> =>
     answer((server) => server.connect(String(name))))
   ipcMain.handle(AGENTS_REMOVE, (_event, id: unknown): Promise<AgentsAnswer> => answer((server) => server.remove(String(id))))
+  ipcMain.handle(AGENTS_STOP, (_event, name: unknown): Promise<AgentsAnswer> => answer((server) => server.stop(String(name))))
+  ipcMain.handle(AGENTS_LET_CONTINUE, (_event, name: unknown): Promise<AgentsAnswer> => answer((server) => server.letContinue(String(name))))
   ipcMain.handle(AGENTS_LISTEN, (): Promise<AgentsAnswer> => answer((server) => server.listen()))
   ipcMain.handle(AGENTS_USE_ANOTHER_PORT, (): Promise<AgentsAnswer> => answer((server) => server.useAnotherPort()))
   ipcMain.handle(TEXT_COPY, (_event, text: unknown) => {
