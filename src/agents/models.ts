@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { Refusal } from '../core'
-import { settingParams } from '../shared/board'
 import type { Rows, Snapshot } from '../shared/changes'
-import { inputPorts } from '../shared/ports'
+import { modeOfPorts, unsupportedNeed } from '../shared/combinations'
+import { settingParams } from '../shared/params'
+import { modelPorts } from '../shared/ports'
 import { KINDS, type MediaKind, type Param } from '../shared/types'
 import { portsOf } from './board'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, Room, shorten } from './size'
@@ -45,15 +46,16 @@ export const searchModels = defineReading({
   },
 })
 
-const settingOf = ({ name, type, default: usual, required, enum: values = [] }: Param) => ({
+/** `isAutomatic` is for a mode that HiggsFlow chooses. Higgsfield may require it, but an Agent need not set it. */
+const settingOf = ({ name, type, default: usual, required, enum: values = [] }: Param, isAutomatic: boolean) => ({
   name: shorten(name, 120), type: shorten(type, 120), default: typeof usual === 'string' ? shorten(usual, 200) : usual,
   ...listed('values', values, 2000, (value) => (typeof value === 'string' ? shorten(value, 200) : value)),
-  ...(required && { required: true }),
+  ...(isAutomatic ? { automatic: 'Unless it is set, HiggsFlow picks the one that fits what is in the Ports.' } : required && { required: true }),
 })
 
 export const readModel = defineReading({
   name: 'read_model',
-  description: 'Tells what one Model takes: the Ports it gives a Node, its settings with their defaults and the values they may have, and the rules they have to follow together.',
+  description: 'Tells what one Model takes: the Ports it gives a Node, its settings with their defaults and the values they may have, and the rules they have to follow together. "cannotGenerate" is there if it needs something HiggsFlow does not support.',
   input: z.strictObject({ id: z.string().describe('The id of the Model.'), from: goOnFrom.optional() }),
   async read({ id, from }, core) {
     const model = await core.describeModel(id)
@@ -61,13 +63,16 @@ export const readModel = defineReading({
     const known = rows.models.find((each) => each.id === id)
     if (!known) throw new Refusal('HiggsFlow knows no Model with this id. search_models gives the ids.')
     if (!model) throw new Refusal('What this Model takes could not be read from Higgsfield. Try again later.')
+    const never = unsupportedNeed(model, Object.fromEntries(model.params.map((param) => [param.name, param.default])))
     const head = {
       ...headOf(known, rows.modelGroups),
-      ports: portsOf(inputPorts({ id: '', kind: model.kind, name: '', text: '', modelId: id, settings: {}, variants: 1, x: 0, y: 0 }, model, [])),
+      ports: portsOf(modelPorts(model)),
+      ...(never && { cannotGenerate: shorten(never, 600) }),
     }
+    const automatic = modeOfPorts(model)?.name
     const things = [...settingParams(model).map((setting) => ({ setting, rule: null })), ...model.rules.map((rule) => ({ setting: null, rule }))]
     const { shown, next } = new Room(MOST_BYTES - bytesOf(head) - 500)
-      .fill(things, ({ setting, rule }) => (setting ? { setting: settingOf(setting) } : { rule: shorten(rule!.message, 600) }), from)
+      .fill(things, ({ setting, rule }) => (setting ? { setting: settingOf(setting, setting.name === automatic) } : { rule: shorten(rule!.message, 600) }), from)
     const settings = shown.flatMap((each) => ('setting' in each ? [each.setting] : []))
     const rules = shown.flatMap((each) => ('rule' in each ? [each.rule] : []))
     return {

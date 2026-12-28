@@ -86,7 +86,8 @@ same again by asking an Agent, while watching it work.
   pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
-  Ports, settings and rules, which are read from Higgsfield first if that was never done.
+  Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
+  itself, and what a Model needs that the app does not support.
 - What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
   needs.
 - An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more

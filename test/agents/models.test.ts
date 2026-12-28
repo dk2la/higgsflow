@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Model, ModelSummary } from '../../src/shared/types'
 import { USER } from '../core/helper'
+import { recordedModel } from '../standIn'
 import { sharedCore, startIn } from './helper'
 
 /** Higgsfield's list as the CLI gave it, in part, and one Model whose description cannot be read. */
@@ -33,6 +34,8 @@ const HUGE: Model = {
   params: Array.from({ length: 40 }, (_, index) => ({ name: `${index} ${wild}`, type: wild, default: wild, required: true, enum: Array.from({ length: 15 }, () => wild) })),
   rules: Array.from({ length: 60 }, (_, index) => ({ cel: 'true', message: `${index} ${wild}` })),
 }
+/** As Higgsfield describes them. */
+const RECORDED = ['intone', 'gemini_omni_flash_1_1', 'meshy_multi_animation', 'nano_banana_2_ai_stylist', 'kling3_0']
 const asked: string[] = []
 const shared = sharedCore({ models: {
   list: async () => list,
@@ -40,6 +43,7 @@ const shared = sharedCore({ models: {
     asked.push(id)
     if (id === 'veo3_1') return VEO
     if (id === 'huge') return HUGE
+    if (RECORDED.includes(id)) return recordedModel(id)
     throw new Error('No connection')
   },
 } })
@@ -94,6 +98,33 @@ it('gives the Ports, settings and rules of a Model, and reads them from Higgsfie
 
   expect(await agent.refused('read_model', { id: 'soul_cast' })).toBe('What this Model takes could not be read from Higgsfield. Try again later.')
   expect(await agent.refused('read_model', { id: 'made_up' })).toBe('HiggsFlow knows no Model with this id. search_models gives the ids.')
+})
+
+it('gives every Port a Model has, and says which mode follows them and what HiggsFlow cannot give it', async () => {
+  const { agent } = await start('Recorded')
+  interface Read { ports: Record<string, string>; settings: { name: string }[]; cannotGenerate?: string }
+  const read = (id: string) => agent.read<Read>('read_model', { id })
+  const setting = ({ settings }: Read, wanted: string) => settings.find(({ name }) => name === wanted)
+  const intone = await read('intone')
+  expect(intone.ports).toEqual({
+    prompt: 'prompt, several texts', character_images: 'character images, several images', location_image: 'location image, one image',
+    video: 'video, one video', audio_references: 'audio references, several sounds',
+  })
+  expect(intone).not.toHaveProperty('cannotGenerate')
+
+  // Higgsfield requires this mode, but nobody has to set it.
+  expect(setting(await read('gemini_omni_flash_1_1'), 'mode')).toEqual({
+    name: 'mode', type: 'string', default: null, values: ['text-to-video', 'image-to-video', 'reference-to-video', 'edit'],
+    automatic: 'Unless it is set, HiggsFlow picks the one that fits what is in the Ports.',
+  })
+  // This one costs more or less, so it is chosen by somebody.
+  expect(setting(await read('kling3_0'), 'mode')).not.toHaveProperty('automatic')
+
+  const animation = await read('meshy_multi_animation')
+  expect(animation.ports).toEqual({ model_url: '3D model, one 3D file' })
+  expect(animation.cannotGenerate).toBe('Meshy Multi Animation needs "animation action ids", which HiggsFlow does not support. Choose another model.')
+  // Only a rule says it.
+  expect((await read('nano_banana_2_ai_stylist')).cannotGenerate).toMatch(/HiggsFlow does not support that\. Choose another model\.$/)
 })
 
 it('gives the Model groups of the user with every Model in them, also one that Higgsfield offers no more', async () => {

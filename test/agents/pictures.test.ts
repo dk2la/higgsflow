@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { Refusal } from '../../src/core'
-import { videoFile } from '../core/helper'
+import { soundFile, videoFile } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn, type FORMS } from './helper'
 
 const shared = sharedCore()
@@ -35,5 +35,7 @@ it('says why it cannot show a Result', async () => {
   expect(await refused(portrait)).toBe('The file of this Result is missing from the folder of its Project. Ask the user to put it back.')
   const { id: video } = await film.act('add_file', { nodeId: take, path: await videoFile('clip.mp4') })
   expect(await refused(video)).toBe('This Result is a video, and HiggsFlow can show Agents only pictures so far.')
+  const { id: sound } = await film.act('add_file', { nodeId: await film.add('audio', 'Steps'), path: await soundFile('steps.m4a') })
+  expect(await refused(sound)).toBe('This Result is a sound, and HiggsFlow can show Agents only pictures so far.')
   expect(await refused('gone')).toBe('This Result no longer exists.')
 })
