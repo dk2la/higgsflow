@@ -1,6 +1,6 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction } from './actions'
-import { checkInput, StageAgain, type Action, type Ready, type Staging } from './actions/action'
+import { checkInput, needAllowed, StageAgain, type Action, type Ready, type Staging } from './actions/action'
 import { missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
@@ -23,18 +23,24 @@ export interface Prepared extends Ready {
 /** Everything that has to be done before the transaction, or why the Actions are refused. */
 export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepared[] | { refused: Outcome }> {
   const prepared: Prepared[] = []
+  let at: number | undefined
   try {
     if (!asked.length) throw new Refusal('Give at least one Action.')
-    for (const { action: name, input } of asked) {
+    for (const [index, { action: name, input }] of asked.entries()) {
+      at = index
       const action = findAction(name)
+      needAllowed(staging.actor, action)
       if (action.alone && asked.length > 1) throw new Refusal(`"${name}" cannot be sent together with other Actions.`)
       prepared.push({ action, input: checkInput(action, input), staged: [] })
     }
-    for (const each of prepared) if (each.action.stage) Object.assign(each, await each.action.stage(each.input, staging))
+    for (const [index, each] of prepared.entries()) {
+      at = index
+      if (each.action.stage) Object.assign(each, await each.action.stage(each.input, staging))
+    }
     return prepared
   } catch (error) {
     await staging.files.discard(prepared.flatMap(({ staged }) => staged))
-    return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', ')) }
+    return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', '), asked.length > 1 ? at : undefined) }
   }
 }
 
@@ -54,15 +60,17 @@ export async function runActions(
   unavailable: ReadonlySet<string>,
 ): Promise<Attempt> {
   const { files } = surroundings
+  let at: number | undefined
   try {
-    const { change, result } = await save(surroundings, actor, async (rows, sql) => {
+    const { change, result, entry } = await save(surroundings, actor, async (rows, sql) => {
       const models = new KnownModels(rows, unavailable)
       const summaries: string[] = []
       const last: string[] = []
       const results: unknown[] = []
       let field: string | undefined
       let unpriced: PriceNeeded | undefined
-      for (const { action, input, staged, found } of asked) {
+      for (const [index, { action, input, staged, found }] of asked.entries()) {
+        at = index
         const done = await action.run({
           input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
@@ -80,6 +88,7 @@ export async function runActions(
         results.push(done.result)
         field = done.field
       }
+      at = undefined
       if (unpriced) throw unpriced
       return {
         actions: asked.map(({ action }) => action.name), summary: together([...summaries, ...last]),
@@ -87,11 +96,11 @@ export async function runActions(
         result: { results, wanted: models.wanted },
       }
     })
-    return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
+    return { outcome: { ok: true, change, result: result.results, ...(entry !== undefined && { entry }) }, wanted: result.wanted }
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
     if (error instanceof ModelNeeded || error instanceof PriceNeeded || error instanceof StageAgain) throw error
-    return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', ')), wanted: [] }
+    return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', '), asked.length > 1 ? at : undefined), wanted: [] }
   }
 }
 
