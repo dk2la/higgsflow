@@ -33,7 +33,7 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
   })
 }
 
-/** Everything Higgsfield took before the app quit and whose Result is still to come, with who asked for it. */
+/** Everything Higgsfield took and whose Result is still to come, with who asked for it. For when nobody waits for it: after a start. */
 export async function acceptedJobs(sql: Transaction): Promise<{ run: Rows['runs']; job: Rows['jobs'] & { higgsfieldId: string }; actor: Actor }[]> {
   const rows = new RowStore(sql)
   const found = []

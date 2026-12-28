@@ -1,0 +1,44 @@
+import { expect, vi } from 'vitest'
+import { Unclear, type Core } from '../../src/core'
+import { creditsUsed } from '../../src/shared/runs'
+import { recordedModel } from '../standIn'
+import { newProject, type testGenerator } from './helper'
+
+type Fake = ReturnType<typeof testGenerator>
+type Settings = { variants?: number; settings?: Record<string, string | number>; modelId?: string }
+
+/** Every Job of the Project was sent, or will not be. */
+export const settled = (core: Core, projectId: string) => expect.poll(async () => (await core.snapshot()).rows.jobs
+  .some((job) => job.projectId === projectId && ['waiting', 'sending'].includes(job.state))).toBe(false)
+
+/** Presses Generate on a Node, and no answer comes for any of its Jobs. Gives the id of the Run. */
+export async function generateUnclear(core: Core, fake: Fake, film: Awaited<ReturnType<typeof newProject>>, nodeId: string): Promise<string> {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const take = fake.answers.send
+  fake.answers.send = () => Promise.reject(new Unclear('The connection was lost.'))
+  const { id } = await film.generate(nodeId)
+  await settled(core, film.id)
+  fake.answers.send = take
+  return id
+}
+
+/** A Project of its own with a Node "Anna", "red coat", and one Run of which nobody knows what became. */
+export async function unclearNode(core: Core, fake: Fake, { variants = 1, settings = {}, modelId = 'gpt_image_2_5' }: Settings = {}) {
+  const film = await newProject(core)
+  const anna = await film.add(recordedModel(modelId).kind, 'Anna', 'red coat', modelId)
+  for (const [name, value] of Object.entries(settings)) await film.act('change_setting', { id: anna, name, value })
+  await film.act('change_variants', { id: anna, variants })
+  const run = await generateUnclear(core, fake, film, anna)
+  const rows = async (from = core) => {
+    const all = (await from.snapshot()).rows
+    return { runs: all.runs.filter(({ projectId }) => projectId === film.id), jobs: all.jobs.filter(({ projectId }) => projectId === film.id) }
+  }
+  const jobs = (await rows()).jobs.map(({ id }) => id)
+  return {
+    film, anna, run, jobs, rows,
+    answer: (higgsfieldId: string | null, id = jobs[0]!) => film.act('answer_unclear_job', { id, higgsfieldId }),
+    /** How the Runs and then the Jobs of the Project stand. */
+    states: async (from = core) => { const { runs, jobs } = await rows(from); return [...runs, ...jobs].map(({ state }) => state) },
+    used: async () => { const { runs, jobs } = await rows(); return creditsUsed(runs, jobs) },
+  }
+}

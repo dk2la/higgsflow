@@ -2,12 +2,12 @@ import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures, type RecentJobs } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
 import type { Price } from '../../src/shared/credits'
-import type { Kind } from '../../src/shared/types'
+import type { Kind, MediaKind } from '../../src/shared/types'
 import type { PictureSize, View3d } from '../../src/shared/view3d'
 
 /** A real database takes seconds to create when the computer is busy. */
@@ -103,10 +103,13 @@ export function testGenerator() {
     left: async (): Promise<number | null> => 1_000_000,
     /** Gives Higgsfield's id for the Job. */
     send: async (_order: Order): Promise<string> => `job-${sent.length}`,
+    /** The newest Jobs of the user. None, unless a test says otherwise. */
+    recent: async (_kind: MediaKind): Promise<RecentJobs> => ({ jobs: [], isAll: true }),
   }
   const generator: Generator = {
     price: (order) => { asked.push(order); return answers.price(order) },
     creditsLeft: () => answers.left(),
+    recent: (kind) => answers.recent(kind),
     async send(order) { sent.push(order); return { id: await answers.send(order) } },
     follow: (job, order) => new Promise((resolve, reject) => {
       followed.push({ job, name: order.name })

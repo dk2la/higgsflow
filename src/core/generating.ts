@@ -96,7 +96,8 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
     if (signal.aborted) return null
     try {
       const isSaved = await save(null, async (rows) => {
-        const wanted = await isWanted(rows, job)
+        // Whatever led here, one that is not waiting was sent before.
+        const wanted = (await isWanted(rows, job)) && (await rows.get('jobs', job.id))!.state === 'waiting'
         if (wanted) await rows.update('jobs', job.id, { state: 'sending', sentAt: now() })
         return { ...NOT_IN_ACTIVITY, result: wanted }
       })

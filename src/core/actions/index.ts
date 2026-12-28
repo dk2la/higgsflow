@@ -11,6 +11,7 @@ import { putInPort, takeOutOfPort } from './ports'
 import { exportProjectAction, importProject } from './projectFiles'
 import { createProject, deleteProject, renameProject } from './projects'
 import { addFile, keepResult, putResultOnBoard, restoreResult, trashResult } from './results'
+import { answerUnclearJob } from './unclearJobs'
 import { saveView } from './views'
 
 /** Every Action there is. The interface, shortcuts and Agents use these and nothing else. */
@@ -18,7 +19,7 @@ const ACTIONS = [
   createProject, renameProject, deleteProject, exportProjectAction, importProject,
   addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, chooseVoice, changeVariants,
   link, unlink, putInPort, takeOutOfPort,
-  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveView, generate,
+  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveView, generate, answerUnclearJob,
   createModelGroup, changeModelGroup, deleteModelGroup,
 ]
 

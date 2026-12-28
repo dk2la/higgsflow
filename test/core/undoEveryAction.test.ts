@@ -1,12 +1,14 @@
 import { join } from 'node:path'
 import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
-import { listActions } from '../../src/core'
+import { listActions, type Core } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
 import { accepted, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures } from './helper'
 import { recordedModel } from '../standIn'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
-type Full = Awaited<ReturnType<typeof fullProject>>
+import { generateUnclear } from './unclearNode'
+
+type Full = Awaited<ReturnType<typeof fullProject>> & { core: Core; fake: ReturnType<typeof testGenerator> }
 
 /** For every Action, what to do with it. A new Action needs a case here. */
 const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] | Promise<ActionInputs[Name]> } = {
@@ -48,6 +50,10 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
     return { resultId: id, view: { turn: 90 } }
   },
   generate: ({ anna }) => ({ id: anna, credits: 2 }),
+  answer_unclear_job: async ({ core, fake, film, anna }) => {
+    await generateUnclear(core, fake, film, anna)
+    return { id: (await rowsOf(core)).jobs[0]!.id, higgsfieldId: null }
+  },
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   delete_model_group: () => ({ id: 'videos' }),
@@ -57,8 +63,9 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const prepare = CASES[name as keyof typeof CASES]
   expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
   const folder = await newDataFolder()
+  const fake = testGenerator()
   const options = {
-    generator: testGenerator().generator,
+    generator: fake.generator,
     pictures: testPictures().pictures,
     models: { list: () => Promise.reject(new Error('offline')), get: async (id: string) => recordedModel(id) },
     voices: async () => ['alder', 'birch'].map((id) => ({ id, name: id, type: 'preset', example: null })),
@@ -66,7 +73,7 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   }
   let core = await openTestCore(folder, options)
   await core.refreshVoices()
-  const full = await fullProject(core)
+  const full = { ...(await fullProject(core)), core, fake }
   const input = await prepare(full)
   const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]
   await accepted(core, name, input)
