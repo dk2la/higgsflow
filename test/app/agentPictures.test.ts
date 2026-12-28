@@ -109,7 +109,7 @@ it('says when a file is no picture, and several can be looked at at once', async
   expect(refused).toBe('The file of this Result cannot be read as a picture. It may be damaged.')
   expect(seen).toMatchObject([{ width: 40, height: 20 }, { width: 40, height: 20 }])
   // It leaves nothing behind but the window of the user.
-  expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().length)).toBe(1)
+  await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().length)).toBe(1)
 }, 60_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))
