@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Refusal, type Core } from '../core'
-import { isOutdated, linkedAssets, missingFile, passedDown, problems, runParams } from '../shared/board'
+import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problems, runParams } from '../shared/board'
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
 import { shownProject, type Rows, type Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
@@ -206,7 +206,7 @@ export const readNode = defineReading({
     if (textFrom !== undefined) return { ...named(node), ...text }
 
     const { model, results, problems, state } = basics(look, node)
-    const values = model && runParams(board, node, model)
+    const values: Record<string, unknown> | null = model && { ...runParams(board, node, model), mode: plannedMode(board, node, model) }
     const answer = {
       project, ...headOf(look, node, model), ...text,
       ...listed('passedDown', passedDown(board, node), 3000, (each) => ({ from: named(each.from), text: shorten(each.text, 600) })),
