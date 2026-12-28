@@ -179,7 +179,8 @@ same again by asking an Agent, while watching it work.
 - Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
   what is not saved yet is not done. What it had written and done stays, and the conversation goes on with the next message, without
   letting the Agent continue first. An Agent in another conversation goes on. Stopping the Agent at the top of the Board ends all of
-  its conversations. An answer that ends by itself leaves its Approvals waiting. Quitting ends the program as well, and nothing goes on by itself afterwards: the message says that it was interrupted.
+  its conversations. An answer that ends by itself leaves its Approvals waiting. Quitting ends the program as well, and nothing goes
+  on by itself afterwards: the message says that it was interrupted.
 - When it fails, the message says why and what to do, and "Send again" repeats it in its place. That covers a program that is
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
   A message that was interrupted can be sent again too.
