@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { nameInChat, type ChatProgram } from '../../src/shared/chat'
 import { left, waits } from './asking'
 import { AGENT, newDataFolder, newProject, openTestCore, testGenerator } from './helper'
@@ -48,7 +48,7 @@ it('takes nothing from the Budget for what was stopped before it began, and give
   fake.answers.price = () => price.promise
   const asked = fake.asked.length
   const [stopped, other] = [generate('message-1', 'Max'), generate('message-2', 'Tram')]
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(asked + 2))
+  await expect.poll(() => fake.asked).toHaveLength(asked + 2)
   await core.stopAgent('Claude Code (chat)', 'message-1')
   expect(await stopped).toMatchObject({ ok: false, reason: expect.stringContaining('The user stopped you') })
   expect(await left(core, film.id)).toBe(8)

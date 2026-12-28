@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { Refusal } from '../../src/core'
 import type { Price } from '../../src/shared/credits'
 import { newProject, NOON, openTestCore, refused, testGenerator, USER } from './helper'
@@ -83,7 +83,7 @@ it('has a few prices asked for at once, the same one only once, and first the on
   const waiting: { prompt: unknown; answer: (price: Price) => void }[] = []
   fake.answers.price = ({ settings: { prompt } }) => new Promise((answer) => { waiting.push({ prompt, answer }) })
   const answerNext = async () => {
-    await vi.waitFor(() => expect(waiting).not.toEqual([]))
+    await expect.poll(() => waiting).not.toEqual([])
     waiting.shift()!.answer({ credits: 2 })
   }
   const core = await openTestCore(undefined, { generator: fake.generator })
@@ -93,13 +93,13 @@ it('has a few prices asked for at once, the same one only once, and first the on
   // One after the other, so that the order is known.
   const prices: Promise<Price>[] = []
   for (const id of ids) prices.push(core.price(id), core.price(id))
-  await vi.waitFor(() => expect(waiting).toHaveLength(4))
+  await expect.poll(() => waiting).toHaveLength(4)
   const pressed = film.generate(ids[5]!)
   // Pressing waits for its turn in the database, and what was asked before is still waiting.
   await film.act('rename_node', { id: ids[0]!, name: 'Anna' })
   expect(waiting.map(({ prompt }) => prompt)).toEqual(['a', 'b', 'c', 'd'])
   await answerNext()
-  await vi.waitFor(() => expect(waiting.map(({ prompt }) => prompt)).toEqual(['b', 'c', 'd', 'f']))
+  await expect.poll(() => waiting.map(({ prompt }) => prompt)).toEqual(['b', 'c', 'd', 'f'])
   for (let left = 5; left > 0; left--) await answerNext()
   await pressed
   expect(await Promise.all(prices)).toEqual(Array(12).fill({ credits: 2 }))

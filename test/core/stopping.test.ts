@@ -69,7 +69,7 @@ it('gives up at once what waits for a price, also when the user has approved it,
   fake.answers.price = price.wait
   const before = await core.snapshot()
   const [asking, approving] = [core.run(AGENT, 'generate', { id: max, credits: 2 }), core.approve(USER, approval.id)]
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(3))
+  await expect.poll(() => fake.asked).toHaveLength(3)
   await core.stopAgent(AGENT.name)
 
   expect(await asking).toEqual(refused)

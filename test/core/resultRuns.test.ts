@@ -34,7 +34,7 @@ it('upscales a video and removes its background, and keeps how many pictures it 
   const { id } = await at.project.act('add_file', { nodeId: take, path: await videoFile('rain.mp4') })
   await at.project.act('upscale_result', { id, times: 4, credits: 2 })
   await at.project.act('remove_background', { id, credits: 1 })
-  await vi.waitFor(() => expect(at.fake.sent).toHaveLength(2))
+  await expect.poll(() => at.fake.sent).toHaveLength(2)
   const sent = Object.fromEntries(at.fake.sent.map(({ model, settings }) => [model.id, settings]))
   expect(sent).toMatchObject({
     bytedance_video_upscale: { video_references: [id], resolution: '1080p', fps: 25, model_version: 'standard' },
@@ -74,11 +74,11 @@ it('uploads a file of the user only once somebody pressed, and does not send wit
   await at.core.offer({ resultId: id, action: 'remove_background' })
   expect(at.fake.uploaded).toEqual([])
   await at.project.act('remove_background', { id, credits: 1 })
-  await vi.waitFor(async () => expect((await jobsOf(at.core)).map(({ state }) => state)).toEqual(['uploading']))
+  await expect.poll(async () => (await jobsOf(at.core)).map(({ state }) => state)).toEqual(['uploading'])
   expect(at.fake.sent).toEqual([])
-  await vi.waitFor(() => expect(ends).toHaveLength(1))
+  await expect.poll(() => ends).toHaveLength(1)
   ends[0]!('upload-1')
-  await vi.waitFor(() => expect(at.fake.sentFiles).toEqual([{ [id]: 'upload-1' }]))
+  await expect.poll(() => at.fake.sentFiles).toEqual([{ [id]: 'upload-1' }])
 })
 
 it('goes on after a restart, without sending or paying twice', async () => {
@@ -86,12 +86,12 @@ it('goes on after a restart, without sending or paying twice', async () => {
   const first = await filmWithAnna({ folder })
   const portrait = await first.portrait()
   await first.project.act('remove_background', { id: portrait.id, credits: 1 })
-  await vi.waitFor(async () => expect((await jobsOf(first.core)).at(-1)).toMatchObject({ state: 'accepted', higgsfieldId: 'job-2' }))
+  await expect.poll(async () => (await jobsOf(first.core)).at(-1)).toMatchObject({ state: 'accepted', higgsfieldId: 'job-2' })
   await first.core.close()
   const again = testGenerator()
   const core = await openTestCore(folder, { generator: again.generator })
   await again.finish('Anna', 'without its background')
-  await vi.waitFor(async () => expect((await core.snapshot()).rows.results.at(-1)).toMatchObject({ cameFrom: { resultId: portrait.id }, madeFrom: portrait.madeFrom, credits: 1 }))
+  await expect.poll(async () => (await core.snapshot()).rows.results.at(-1)).toMatchObject({ cameFrom: { resultId: portrait.id }, madeFrom: portrait.madeFrom, credits: 1 })
   expect(again.sent).toEqual([])
   expect(again.followed).toEqual([{ job: 'job-2', name: 'Anna' }])
 })
@@ -121,7 +121,7 @@ it('keeps undo from taking away the original, which alone can say what became of
   vi.spyOn(console, 'error').mockImplementation(() => {})
   at.fake.answers.send = () => Promise.reject(new Unclear('The connection was lost.'))
   await at.project.act('remove_background', { id, credits: 1 })
-  await vi.waitFor(async () => expect((await jobsOf(at.core)).map(({ state }) => state)).toEqual(['unclear']))
+  await expect.poll(async () => (await jobsOf(at.core)).map(({ state }) => state)).toEqual(['unclear'])
   expect(await at.core.undo(USER, at.project.id)).toMatchObject({ ok: false, reason: expect.stringMatching(/later change/) })
   expect((await at.results()).map(({ name }) => name)).toEqual(['me.png'])
   // Without such a Run it is undone, as ever.

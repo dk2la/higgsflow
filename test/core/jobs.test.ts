@@ -251,7 +251,7 @@ it('sends nothing that could not be saved as sending before', async () => {
   const { film, id } = await anna(core, 1)
   core.onChange(({ written }) => { if (written.some(({ table }) => table === 'runs')) free = 0 })
   await film.generate(id)
-  await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(2))
+  await expect.poll(() => logged).toHaveBeenCalledTimes(2)
   expect(await statesOf(core)).toEqual(['waiting'])
   free = 1e12
   await expect.poll(async () => (await core.snapshot()).rows, { timeout: 20_000 }).toMatchObject({ runs: [{ state: 'failed' }], jobs: [{ state: 'failed', sentAt: null }] })

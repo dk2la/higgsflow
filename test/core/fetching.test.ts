@@ -180,7 +180,7 @@ it('fetches it after the next start when the app quits in between', async () => 
     : Promise.resolve(new Response(picture))))
   await film.generate(anna)
   await fake.finishAt('Anna', FOX)
-  await vi.waitFor(() => expect(fake.followed).toHaveLength(1))
+  await expect.poll(() => fake.followed).toHaveLength(1)
   await core.close()
   hangs = false
   const again = await open()

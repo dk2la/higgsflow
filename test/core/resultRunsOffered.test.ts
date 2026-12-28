@@ -1,5 +1,5 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { recordedModel } from '../standIn'
 import { ENOUGH, GLB, pictureFile, refused } from './helper'
 import { filmWithAnna, FOX, OFFERED } from './portrait'
@@ -23,7 +23,7 @@ it('upscales with the first Model that names a price, to the smallest size that 
   })
   // Now that it names one, it comes first.
   await at.project.act('upscale_result', { id: portrait.id, times: 2, credits: 3 })
-  await vi.waitFor(() => expect(at.fake.sent.at(-1)).toMatchObject({ model: { id: 'topaz_image' }, settings: { output_width: 320, output_height: 200 } }))
+  await expect.poll(() => at.fake.sent.at(-1)).toMatchObject({ model: { id: 'topaz_image' }, settings: { output_width: 320, output_height: 200 } })
 })
 
 it('says the Credits before it sends anything, and takes no more than was agreed', async () => {

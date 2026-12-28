@@ -80,7 +80,7 @@ it('goes on with other Actions while a price is awaited, and generates what was 
   const price = later<Price>()
   fake.answers.price = () => price.promise
   const pressed = film.generate(anna)
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(1))
+  await expect.poll(() => fake.asked).toHaveLength(1)
   await film.act('write_text', { id: anna, text: 'blue co' })
   await film.act('change_variants', { id: anna, variants: 4 })
   price.answer({ credits: 2 })
@@ -103,7 +103,7 @@ it('starts one Run when Generate is pressed twice, and none when the Node is del
   const price = later<Price>()
   fake.answers.price = () => price.promise
   const pressed = refused(core, 'generate', { id: max, credits: 2 })
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(3))
+  await expect.poll(() => fake.asked).toHaveLength(3)
   await film.act('delete_nodes', { ids: [max] })
   price.answer({ credits: 2 })
   expect(await pressed).toBe('This Node no longer exists.')
@@ -122,7 +122,7 @@ it('asks at once for the prices of all Runs that are started together, and start
   const both = later<Price>()
   fake.answers.price = () => both.promise
   const asked = together(1)
-  await vi.waitFor(() => expect(fake.asked.map(({ settings }) => settings.prompt)).toEqual(['red coat', 'b']))
+  await expect.poll(() => fake.asked.map(({ settings }) => settings.prompt)).toEqual(['red coat', 'b'])
   both.answer({ credits: 2 })
   expect(await asked).toMatchObject({ ok: false, reason: '"Max" takes 2 credits now, not 1. Nothing was sent.' })
   expect(await film.node(anna)).toMatchObject({ text: 'a' })
@@ -139,7 +139,7 @@ it('does not wait for a price when the app quits, and sends nothing', async () =
   const film = await newProject(core)
   const anna = await film.add('image', 'Anna', 'a')
   const pressed = core.run(USER, 'generate', { id: anna, credits: 2 })
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(1))
+  await expect.poll(() => fake.asked).toHaveLength(1)
   await core.close()
   expect(await pressed).toMatchObject({ ok: false, reason: 'It is not known how many credits "Anna" takes, so nothing was sent. HiggsFlow is closing.' })
   expect(fake.sent).toEqual([])

@@ -76,11 +76,11 @@ it('looks by itself at start and once a day, until the user switches that off', 
   const { github, start, updates } = await installed({ byItself: true })
   github.publish('1.2.0')
   const looked = () => github.requests.length
-  await vi.waitFor(() => expect(updates.state().lookedAt).not.toBeNull())
+  await expect.poll(() => updates.state().lookedAt).not.toBeNull()
   vi.advanceTimersByTime(23 * HOUR)
   expect(looked()).toBe(1)
   vi.advanceTimersByTime(HOUR)
-  await vi.waitFor(() => expect(looked()).toBe(2))
+  await expect.poll(() => looked()).toBe(2)
 
   await updates.lookByItself(false)
   vi.advanceTimersByTime(72 * HOUR)
@@ -101,13 +101,13 @@ it('says nothing without a connection, unless the user looks, and tries again af
   updates.onChange(({ problem }) => seen.push(problem))
   const NO_ANSWER = 'HiggsFlow did not get an answer from GitHub, where its versions are. Look again later.'
   github.answer('/latest', (response) => response.destroy())
-  await vi.waitFor(() => expect(github.requests).toHaveLength(1))
-  await vi.waitFor(() => expect(updates.state().step).toBe('none'))
+  await expect.poll(() => github.requests).toHaveLength(1)
+  await expect.poll(() => updates.state().step).toBe('none')
   expect(seen).not.toContain(NO_ANSWER)
   // Too many requests from this address, for example.
   github.answer('/latest', (response) => response.writeHead(403).end('{}'))
   vi.advanceTimersByTime(HOUR)
-  await vi.waitFor(() => expect(github.requests).toHaveLength(2))
+  await expect.poll(() => github.requests).toHaveLength(2)
   await updates.look()
   expect(updates.state()).toMatchObject({ problem: NO_ANSWER, step: 'none', lookedAt: null })
   // What is usual is not noted as an error.
@@ -115,7 +115,7 @@ it('says nothing without a connection, unless the user looks, and tries again af
 
   github.publish('1.3.0')
   vi.advanceTimersByTime(HOUR)
-  await vi.waitFor(() => expect(updates.state()).toMatchObject({ release: { version: '1.3.0' }, problem: null }))
+  await expect.poll(() => updates.state()).toMatchObject({ release: { version: '1.3.0' }, problem: null })
   // What is known stays known.
   github.answer('/latest', (response) => response.end('<html>'))
   await updates.look()
@@ -163,7 +163,7 @@ it('downloads the new version when the user agrees, shows how far it is, and has
     response.end('Flow 1.3.0')
   })
   const done = updates.install()
-  await vi.waitFor(() => expect(updates.state()).toMatchObject({ step: 'downloading', downloaded: 1 / 3 }))
+  await expect.poll(() => updates.state()).toMatchObject({ step: 'downloading', downloaded: 1 / 3 })
   // Nothing else is looked for meanwhile, and nothing is downloaded twice.
   await updates.look()
   await updates.install()
@@ -272,7 +272,7 @@ it('stops a download when the user wants, and leaves nothing of it', async () =>
   const { github, archivePath, installer, updates, leftOver } = await found()
   github.answer(archivePath, (response) => response.write('Higgs'))
   const done = updates.install()
-  await vi.waitFor(() => expect(updates.state().downloaded).toBeGreaterThan(0))
+  await expect.poll(() => updates.state().downloaded).toBeGreaterThan(0)
   expect(await leftOver()).toEqual(['update'])
   updates.stop()
   await done
@@ -302,7 +302,7 @@ it('restarts once nothing would be broken off, unless the user thinks otherwise'
   expect(updates.state().step).toBe('waiting')
   expect(installer.restarts).toBe(0)
   exporting.resolve()
-  await vi.waitFor(() => expect(installer.restarts).toBe(1))
+  await expect.poll(() => installer.restarts).toBe(1)
   // It is too late to stop it now. What began at the last moment is waited for while the app closes.
   updates.stop()
   expect(updates.state().step).toBe('waiting')
