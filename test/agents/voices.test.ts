@@ -20,7 +20,7 @@ it('tells an Agent which voice a Node speaks with, and that it is missing', asyn
   list = list.slice(0, 1)
   await core.refreshVoices()
   // The sentence with which Generate is refused.
-  const { reason } = await core.run({ kind: 'user' }, 'generate', { id: line }) as { reason: string }
+  const { reason } = await core.run({ kind: 'user' }, 'generate', { id: line, credits: 100 }) as { reason: string }
   expect(reason).toContain('"Anna, whispering" is gone')
   expect(await node()).toMatchObject({ voice: { name: 'Anna, whispering' }, problems: [reason] })
 })

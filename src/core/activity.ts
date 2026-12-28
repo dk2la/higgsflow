@@ -33,13 +33,13 @@ export interface Turn {
   at: number
 }
 
-/** Undo and redo leave Runs alone, because their Credits are spent. Their Results come with an entry of their own. */
-export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs'
+/** Undo and redo leave Runs and their Jobs alone, because their Credits are spent. Their Results come with an entry of their own. */
+export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs' || table === 'jobs'
 
 /** What Higgsfield says about its Models and voices, and when a voice was used, is nobody's work: undo leaves it alone too. */
 export const isInActivity = ({ table }: RowChange): boolean => table !== 'models' && table !== 'voices'
 
-/** Stands in the Activity for a Result that arrived, or for the end of its Run. Nobody can ask for it as an Action. */
+/** Stands in the Activity for a Result that arrived, or for the end of a Job without one. Nobody can ask for it as an Action. */
 export const RECEIVE_RESULT = 'receive_result'
 
 const COLUMNS = 'id, project_id AS "projectId", at, actor, actions, summary, changes, undoable, state, field, turns'

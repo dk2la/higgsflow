@@ -20,7 +20,7 @@ export const importedFrom = async (core: Core, path: string) => {
   const { id } = await accepted<{ id: string }>(core, 'import_project', { path })
   const { rows } = await core.snapshot()
   const own = <Row extends { projectId: string }>(all: Row[]) => all.filter(({ projectId }) => projectId === id)
-  return { id, nodes: own(rows.nodes), links: own(rows.links), results: own(rows.results), runs: own(rows.runs) }
+  return { id, nodes: own(rows.nodes), links: own(rows.links), results: own(rows.results), runs: own(rows.runs), jobs: own(rows.jobs) }
 }
 
 /** Calls `during` each time an export has read the Project and is about to be written. */

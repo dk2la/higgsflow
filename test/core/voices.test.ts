@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import type { CoreOptions, ListedVoice } from '../../src/core'
 import { isMissing, voicesToChoose } from '../../src/shared/voices'
 import { recordedModel } from '../standIn'
-import { accepted, emptyFolder, newDataFolder, newProject, NOON, openTestCore, refused, testGenerator } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, refused, testGenerator } from './helper'
 import { next, redo, rowsOf, undo } from './undoing'
 
 const ALDER: ListedVoice = { id: 'v-alder', name: 'Alder', type: 'preset', example: null }
@@ -58,7 +58,7 @@ it('sets both values with one Action and one undo, which leaves alone what was u
   await core.refreshVoices()
   const film = await newProject(core)
   const anna = await film.add('audio', 'Anna', 'Hello', 'qwen_audio_tts')
-  expect(await refused(core, 'generate', { id: anna })).toBe('Set "voice" first.')
+  expect(await refused(core, 'generate', { id: anna, credits: ENOUGH })).toBe('Set "voice" first.')
   await film.act('choose_voice', { id: anna, voiceId: GRANDMA.id })
   expect((await core.activity(1))[0]).toMatchObject({ actions: ['choose_voice'], summary: 'change the voice of Anna', changes: [{ table: 'nodes', id: anna }] })
   const voice = async () => (await film.node(anna)).voice
@@ -70,8 +70,8 @@ it('sets both values with one Action and one undo, which leaves alone what was u
   expect(await next(core, film.id)).toEqual(['change the Model of Anna', 'change the voice of Anna'])
   expect(await shown()).toEqual([['Grandma'], ['Alder', 'Birch']])
   await redo(core, film.id)
-  await film.act('generate', { id: anna })
-  expect(fake.orders()[0]!.settings).toMatchObject({ prompt: 'Hello', voice_id: 'v-grandma', voice_type: 'element' })
+  await film.generate(anna)
+  expect(fake.asked[0]!.settings).toMatchObject({ prompt: 'Hello', voice_id: 'v-grandma', voice_type: 'element' })
   fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   await film.act('choose_voice', { id: anna, voiceId: null })
@@ -87,8 +87,8 @@ it('keeps the voice of a character when its Model changes or its Node is copied,
   await film.act('choose_voice', { id: anna, voiceId: ALDER.id })
   await film.act('choose_voice', { id: max, voiceId: BIRCH.id })
   await film.act('choose_model', { id: anna, modelId: 'elevenlabs_v4' })
-  await film.act('generate', { id: anna })
-  expect(fake.orders()[0]!.settings).toMatchObject({ dialogue: [{ text: 'Hello', voice_id: 'v-alder', voice_type: 'preset' }] })
+  await film.generate(anna)
+  expect(fake.asked[0]!.settings).toMatchObject({ dialogue: [{ text: 'Hello', voice_id: 'v-alder', voice_type: 'preset' }] })
   expect(await shown()).toEqual([['Alder', 'Birch'], ['Grandma']])
   const { id: copy } = await film.act('duplicate_node', { id: anna })
   expect((await film.node(copy)).voice).toMatchObject({ name: 'Alder' })
@@ -120,13 +120,13 @@ it('says so when a voice is gone, with its last name, until it is back', async (
   await core.refreshVoices()
   expect(await shown()).toEqual([[], ['Alder']])
   const GONE = 'The voice "Grandma, older" is gone or belongs to another account. Choose another one.'
-  expect(await refused(core, 'generate', { id: anna })).toBe(GONE)
+  expect(await refused(core, 'generate', { id: anna, credits: ENOUGH })).toBe(GONE)
   expect(await refused(core, 'choose_voice', { id: anna, voiceId: GRANDMA.id })).toBe(GONE)
   // Nobody did that.
   expect((await core.activity(1))[0]!.actions).toEqual(['choose_voice'])
   higgsfield.voices = [GRANDMA]
   await core.refreshVoices()
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
 })
 
 it('takes the name of a voice along in a Project file, and shows it as missing on another account', async () => {
@@ -147,5 +147,5 @@ it('takes the name of a voice along in a Project file, and shows it as missing o
   // While nobody knows the voices there, nothing is said against it.
   expect(isMissing(voice!, (await rowsOf(other.core)).voices)).toBe(false)
   await other.core.refreshVoices()
-  expect(await refused(other.core, 'generate', { id })).toBe('The voice "Grandma" is gone or belongs to another account. Choose another one.')
+  expect(await refused(other.core, 'generate', { id, credits: ENOUGH })).toBe('The voice "Grandma" is gone or belongs to another account. Choose another one.')
 })

@@ -3,6 +3,13 @@ import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Resul
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
 
+/**
+ * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
+ * its Result is awaited. The others are ends: `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether
+ * Higgsfield took it. No Job is ever sent twice.
+ */
+export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
 interface Row {
   id: string
@@ -26,6 +33,8 @@ export interface Rows {
     nodeId: string
     /** `interrupted`: the app quit or crashed before all its Results arrived. `failed`: some did not arrive. */
     state: 'running' | 'done' | 'failed' | 'interrupted'
+    /** Whether it only pretended, as every Run did before Higgsfield generated. It has no Credits that count. */
+    practice: boolean
     /** What it makes, and what the Node was called when Generate was pressed. */
     kind: MediaKind
     name: string
@@ -41,10 +50,25 @@ export interface Rows {
     count: number
     startedAt: number
   }
+  /** One for each Result a Run asked for. Runs from before there were Jobs have none. */
+  jobs: InProject & {
+    runId: string
+    state: JobState
+    /** When it began to be sent. `null` for one that never was, which takes no Credits. */
+    sentAt: number | null
+    /** Higgsfield's id for it, once it was accepted. */
+    higgsfieldId: string | null
+    /** Why there is no Result, as a sentence for the user, if that is known. */
+    reason: string | null
+  }
   /** `nodeId` is empty for a picture put straight into a Port, and may name a Node that was deleted. */
   results: InProject & Result & {
     /** `null` when it was not generated in this Project. */
     runId: string | null
+    /** The Job that brought it. A copy of the Result has the same. */
+    jobId: string | null
+    /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
+    practice: boolean
     modelId: string | null
     settings: Record<string, unknown> | null
   }
