@@ -2,9 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import { enterAt } from '../agents/helper'
 import { boardShown, newProfile, openApp } from './open'
+import { doInCore, letAgentIn } from './steps'
 
 /** An Agent looks at pictures, which only the built app can draw. */
 let app: ElectronApplication
@@ -20,24 +20,14 @@ beforeAll(async () => {
   await boardShown(page)
   folder = join(profile, 'pictures')
   await mkdir(folder)
-  access = await page.evaluate(async () => {
-    const answer = await window.higgsflow.connectAgent('Codex')
-    if (!answer.ok) throw new Error(answer.reason)
-    return { address: answer.access.address, secret: answer.secret }
-  })
+  access = await letAgentIn(page, 'Codex')
   ;({ id: node } = await act('add_node', { projectId: (await act('create_project', { name: 'Pictures' })).id, kind: 'image', x: 0, y: 0 }))
 }, 60_000)
 
 const enter = () => enterAt(access.address, access.secret)
 type Agent = Awaited<ReturnType<typeof enter>>
 
-/** Does an Action as the user. */
-const act = (action: string, input: Record<string, unknown>) => app.evaluate(async (_electron, [name, given]) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.run({ kind: 'user' }, name, given)
-  if (!outcome.ok) throw new Error(outcome.reason)
-  return outcome.result as { id: string }
-}, [action, input] as const)
+const act = (action: string, input: unknown) => doInCore(app, action, input)
 
 /** Adds a file of the user's to the Node. Gives the id of the Result. */
 async function add(name: string, content: Uint8Array): Promise<string> {

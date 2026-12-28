@@ -343,6 +343,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
+- A test waits for what it means, never for a time: with `expect.poll`, which looks for ten seconds, Playwright's `waitFor`, or `boardStill`.
+  Where nothing should happen, it waits for something that comes after that. What many walks do, such as making a Project, showing the
+  whole Board or doing Actions past the window, is in `test/app/steps.ts`.
 - A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
   shows nothing. One that begins with something missing meets "Welcome to HiggsFlow" and skips it, as a user would.
 - What is missing or wrong with Higgsfield, and what the user can do about it, is one part in `components/Higgsfield.tsx`. The first

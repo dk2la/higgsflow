@@ -2,10 +2,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
+import type { AskedAction } from '../../src/core/actions'
 import { jobIs } from '../standIn'
 import { noNetwork, noNetworkElsewhere } from '../standIn/failures'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { doTogether, fitBoard } from './steps'
 
 /** Makes pictures with the stand-in for Higgsfield's CLI, and quits in between. The steps depend on each other. */
 let app: ElectronApplication
@@ -24,18 +25,8 @@ async function launch() {
   await boardShown(page)
 }
 
-/** Does Actions in the core, past the window. */
-const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(async (_, asked) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.runTogether({ kind: 'user' }, asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, asked)
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const act = (...asked: AskedAction[]) => doTogether(app, asked)
+const fit = () => fitBoard(page)
 /** An Image Node with a text, out of the way of the others. */
 async function add(name: string, y: number, variants: number) {
   const id = crypto.randomUUID()

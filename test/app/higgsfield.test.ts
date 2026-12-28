@@ -1,8 +1,8 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import { noNetworkElsewhere, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
+import { comeBack, coreOf } from './steps'
 
 /** Puts right, like a user, what can be wrong with Higgsfield. The steps share one window and depend on each other. */
 let app: ElectronApplication
@@ -14,8 +14,6 @@ const shot = (name: string) => screenshot(page, `higgsfield ${name}`)
 /** Says how things stand, and opens the place where they are put right. */
 const status = (text: string | RegExp) => page.locator('.status').getByRole('button', { name: text })
 const place = () => page.getByRole('dialog', { name: 'Higgsfield', exact: true })
-/** What the Mac tells the window when the user comes back from the browser or the terminal. */
-const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 const FRESH = /^\d+ models from Higgsfield$/
 /** One more Node, to see that the Board works. */
 async function addText() {
@@ -25,10 +23,7 @@ async function addText() {
 }
 /** Waits until the CLI is there for the nth sign-in. The window says so before: until then, leaving it ends a program that did nothing yet. */
 const signInStarted = (nth: number) => expect.poll(() => cli.calls('auth login')).toHaveLength(nth)
-const activity = () => app.evaluate(async () => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  return (await core.activity()).length
-})
+const activity = async () => (await coreOf(app)).evaluate(async (core) => (await core.activity()).length)
 const workspaces = (chosen: string | null) => ({
   json: [['a1', 'Studio Fox', 'team'], ['a2', null, 'free']].map(([id, name, plan]) => (
     { id: `00000000-0000-4000-8000-0000000000${id}`, name, plan_type: plan, credits: 10, is_selected: id === chosen, user_role: 'owner' }
@@ -122,12 +117,18 @@ it('says how to install the CLI, goes on working without it, and notices when it
   await place().getByText('With Homebrew or npm').click()
   await place().getByText('brew install higgsfield-ai/tap/higgsfield').waitFor()
   await shot('6-no-cli')
+  // It says "Looking…" for a moment only, so the page itself has to notice.
+  await page.evaluate(() => {
+    new MutationObserver(() => { if (document.body.textContent.includes('Looking…')) Object.assign(window, { looked: true }) })
+      .observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
   await place().getByRole('button', { name: 'Look again' }).click()
+  await expect.poll(() => page.evaluate(() => 'looked' in window)).toBe(true)
   await place().getByRole('button', { name: 'Look again' }).waitFor()
   await page.keyboard.press('Escape')
   await addText()
   await cli.install()
-  await comeBack()
+  await comeBack(page)
   await status(FRESH).waitFor()
 })
 
@@ -163,10 +164,10 @@ it('warns of a version of the CLI that was not tested, and works with it', async
   expect(await place().getByRole('radio', { checked: true }).count()).toBe(1)
   await shot('8-untested')
   await cli.answer('version', { stdout: 'higgsfield 1.0.0 (0000000) built 2025-01-01T00:00:00Z\n' })
-  await comeBack()
+  await comeBack(page)
   await place().getByText('brew upgrade higgsfield').waitFor()
   await cli.answer('version', null)
-  await comeBack()
+  await comeBack(page)
   await status(FRESH).waitFor()
   expect(await place().getByText('not tested').count()).toBe(0)
 })

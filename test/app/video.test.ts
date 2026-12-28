@@ -1,11 +1,11 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { AskedAction } from '../../src/core/actions'
+import { beforeAll, expect, it } from 'vitest'
 import type { HiggsflowApi } from '../../src/preload'
 import { frameOf as frameOn } from './clip'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { comeBack, doInWindow, fitBoard, newProject, playSlowly } from './steps'
 
 /**
  * Adds and plays small real videos like a user. The steps share one window and depend on each other. `clip.mp4` has 150
@@ -14,10 +14,9 @@ import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from 
 let app: ElectronApplication
 let page: Page
 let profile: string
+const [take, other] = [crypto.randomUUID(), crypto.randomUUID()]
 const errors: string[] = []
 
-// Several real videos are played in a step, and the computer may be busy.
-vi.setConfig({ testTimeout: 40_000 })
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `video ${name}`)
@@ -32,26 +31,14 @@ async function stills(): Promise<Record<string, number>> {
 }
 const frameOf = (selector: string) => frameOn(page, selector)
 
-const sizeOf = async (element: Locator) => { const box = (await element.boundingBox())!; return [box.width, box.height].map(Math.round) }
+/** On the Board. That on the screen also changes with how near it is. */
+const sizeOf = (element: Locator) => element.evaluate((element: HTMLElement) => [element.offsetWidth, element.offsetHeight])
 
-/** Does Actions as the user, for what these steps do not test. */
-async function run(ask: (projectId: string, nodeId: (name: string) => string) => AskedAction[]) {
-  const [projectId, nodes] = await page.evaluate(async () => {
-    const { rows } = await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()
-    return [rows.projects.at(-1)!.id, rows.nodes.map(({ id, name }) => [name, id] as const)]
-  })
-  const outcome = await page.evaluate((asked) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(asked), ask(projectId, (name) => new Map(nodes).get(name)!))
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 
 async function launch() {
   ;({ app, page } = await openApp(profile, errors))
+  await playSlowly(page)
   await boardShown(page)
 }
 
@@ -62,14 +49,13 @@ beforeAll(async () => {
   await writeFile(join(profile, 'previews', 'old'), '')
   await utimes(join(profile, 'previews', 'old'), new Date(), new Date(Date.now() - 31 * 24 * 60 * 60 * 1000))
   await launch()
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await run((projectId) => [
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Take', x: 0, y: 0 } },
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Other', x: 340, y: 0 } },
+  const projectId = await newProject(page, 'Film')
+  await doInWindow(page, [
+    { action: 'add_node', input: { id: take, projectId, kind: 'video', name: 'Take', x: 0, y: 0 } },
+    { action: 'add_node', input: { id: other, projectId, kind: 'video', name: 'Other', x: 340, y: 0 } },
+    ...[take, other].map((id) => ({ action: 'choose_model', input: { id, modelId: 'seedance_2_0' } }) as const),
   ])
   await card('Other').waitFor()
-  for (const name of ['Take', 'Other']) await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId(name), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
 
@@ -146,7 +132,7 @@ it('puts a video straight into a Port that takes videos', async () => {
     return !element.querySelector('.node')!.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }))
   }, type)
   expect(await Promise.all([takes('Other', 'video/mp4'), takes('Other', 'image/png')])).toEqual([true, true])
-  await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Other'), modelId: 'kling3_0' } }])
+  await doInWindow(page, [{ action: 'choose_model', input: { id: other, modelId: 'kling3_0' } }])
   await expect.poll(() => takes('Other', 'video/mp4')).toBe(false)
 })
 
@@ -160,9 +146,8 @@ it('plays a video on its Node, and only one at a time', async () => {
   await expect.poll(() => frameOf('video')).toBeGreaterThan(3)
   await shot('4 playing')
   await rain.getByTitle('Pause').click()
-  const stopped = await frameOf('video')
-  await page.waitForTimeout(150)
-  expect(await frameOf('video')).toBe(stopped)
+  await rain.getByTitle('Play').waitFor()
+  expect(await page.locator('video').evaluate((video) => (video as HTMLVideoElement).paused)).toBe(true)
   expect(await sizeOf(rain)).toEqual(size)
 
   await rain.getByTitle('Play').click()
@@ -291,7 +276,7 @@ it('shows a file anew that was changed in another program, and plays it if it ca
   await strange.waitFor()
   await copyFile(media('single.mp4'), join(folder, 'Take.mp4'))
   await copyFile(media('clip.mp4'), join(folder, 'Other.mov'))
-  await page.evaluate(() => { window.dispatchEvent(new Event('focus')) }) // the user comes back
+  await comeBack(page)
   await expect.poll(() => card('Take').locator('img[alt="rain.mp4"]').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(640)
   await card('Other').locator('img[alt="unplayable.mov"][src]').waitFor()
   expect(await strange.count()).toBe(0)

@@ -1,11 +1,11 @@
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import type { Core } from '../../src/core'
+import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { frameOf, savedFrame } from './clip'
 import { letVideosBeLate } from './late'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { doInCore, fitBoard, newProject } from './steps'
 
 /**
  * Videos on a computer that has too much to do. A video then says that it is open, or has arrived somewhere, before its frame is there,
@@ -22,11 +22,7 @@ const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const viewer = (name: string) => page.getByRole('dialog', { name })
 
-const act = <Result = { id: string }>(action: string, input: unknown) => app.evaluate(async (_, [action, input]) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.run({ kind: 'user' }, action, input)
-  return outcome.ok ? outcome.result : outcome.reason
-}, [action, input] as const) as Promise<Result>
+const act = <Result = { id: string }>(action: string, input: unknown) => doInCore<Result>(app, action, input)
 
 async function addVideo(node: string, file: string, name: string, x: number): Promise<string> {
   const { id } = await act('add_node', { projectId, kind: 'video', name: node, x, y: 0 })
@@ -43,14 +39,7 @@ beforeAll(async () => {
   ;({ profile } = await newProfile())
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await page.keyboard.press('Enter')
-  await vi.waitFor(async () => {
-    const project = await page.evaluate(async () => (await window.higgsflow.snapshot()).rows.projects.at(-1)!)
-    expect(project.name).toBe('Film')
-    projectId = project.id
-  }, { timeout: 10_000 })
+  projectId = await newProject(page, 'Film')
   await page.evaluate(letVideosBeLate)
 }, 90_000)
 beforeEach(() => comeLate(300, 300))
@@ -59,9 +48,7 @@ it('shows the still picture of a video whose first frame comes late', async () =
   rain = await addVideo('Take', 'clip.mp4', 'rain.mp4', 0)
   await card('Take').locator('img[alt="rain.mp4"][src]').waitFor()
   expect(await card('Take').getByText('cannot play').count()).toBe(0)
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
+  await fitBoard(page)
 })
 
 it('saves the frame that was asked for, never the one from before', async () => {
@@ -77,19 +64,22 @@ it('saves the frame that was asked for, never the one from before', async () => 
 
 it('goes frame by frame and saves what is on the screen', async () => {
   await card('Take').getByTitle('View large').click()
-  const save = viewer('rain.mp4').getByTitle('Save frame as a picture')
-  const says = () => expect.poll(() => save.textContent())
-  await page.keyboard.press('End')
-  for (const key of [',', ',', '.']) await page.keyboard.press(key)
-  await page.keyboard.press('s')
-  await says().toBe('Saved to Assets')
-  await expect.poll(() => frameOf(page, '.viewer video')).toBe(148)
-  for (const key of ['Home', '.']) await page.keyboard.press(key)
-  await says().toMatch(/^Save frame/)
-  await page.keyboard.press('s')
-  await says().toBe('Saved to Assets')
+  const button = (title: string) => viewer('rain.mp4').getByTitle(title)
   const moments = () => page.evaluate(async () => (await window.higgsflow.snapshot()).rows.results.flatMap(({ cameFrom }) => cameFrom?.moment ?? []))
-  expect((await moments()).slice(-2)).toEqual([5.92, 0.04])
+  /** Saves the frame after all these keys. The button also says "Saved" of a frame on the way that was saved before, so it proves nothing alone. */
+  const save = async (...keys: string[]) => {
+    const before = (await moments()).length
+    for (const key of [...keys, 's']) await page.keyboard.press(key)
+    await expect.poll(async () => (await moments()).length).toBe(before + 1)
+    // Until it is done, pressing S again does nothing.
+    await expect.poll(() => button('Save last frame as a picture').isEnabled()).toBe(true)
+    await expect.poll(() => button('Save frame as a picture').textContent()).toBe('Saved to Assets')
+    return (await moments()).at(-1)
+  }
+  expect(await save('End', ',', ',', '.')).toBe(5.92)
+  expect(await frameOf(page, '.viewer video')).toBe(148)
+  expect(await save('Home', '.')).toBe(0.04)
+  expect(await frameOf(page, '.viewer video')).toBe(1)
   await page.keyboard.press('Escape')
   expect(errors).toEqual([])
 })
@@ -98,7 +88,7 @@ it('saves nothing when the frame does not come', async () => {
   const results = () => page.evaluate(async () => (await window.higgsflow.snapshot()).rows.results.length)
   const before = await results()
   await comeLate(0, 60_000)
-  expect(await act('save_frame', { resultId: rain })).toBe('This frame of "rain.mp4" could not be read. Try again, or take another one.')
+  await expect(act('save_frame', { resultId: rain })).rejects.toThrow(/^This frame of "rain\.mp4" could not be read\. Try again, or take another one\.$/)
   expect(await results()).toBe(before)
   expect(errors.splice(0)).toEqual([expect.stringMatching(/^A frame of a video could not be read/)])
 })
@@ -112,7 +102,8 @@ it('looks again at a video that did not open for a reason that is not its own', 
   await screenshot(page, 'late frames 1 did not open')
   expect(errors.splice(0)).toContainEqual(expect.stringMatching(/^A video or sound could not be shown/))
   await openNone(false)
-  await page.waitForTimeout(2000)
+  // The app looks again after as long. In the page, so that this ends after what began before it, however busy the computer is.
+  await page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 2000) }))
   await snow.getByTitle('View large').click()
   await expect.poll(() => frameOf(page, '.viewer video')).toBe(0)
   await page.keyboard.press('Escape')

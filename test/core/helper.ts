@@ -20,7 +20,8 @@ export const NOON = Date.UTC(2026, 11, 26, 12)
 /** It is removed when the test ends. */
 export async function emptyFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
-  onTestFinished(() => rm(folder, { recursive: true, force: true }))
+  // A stand-in that is just being ended may still write something there.
+  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
   return folder
 }
 

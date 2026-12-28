@@ -2,6 +2,7 @@ import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { letAgentIn } from './steps'
 
 /** The user stops an Agent that works, and lets it continue. The steps share one window and depend on each other. */
 let page: Page
@@ -40,12 +41,7 @@ async function launch() {
 beforeAll(async () => {
   ;({ profile } = await newProfile())
   await launch()
-  for (const name of ['Claude Code', 'Codex']) {
-    const answer = await page.evaluate((each) => window.higgsflow.connectAgent(each), name)
-    if (!answer.ok) throw new Error(answer.reason)
-    secrets[name] = answer.secret
-    ;({ address } = answer.access)
-  }
+  for (const name of ['Claude Code', 'Codex']) ({ address, secret: secrets[name] } = await letAgentIn(page, name))
 })
 
 it('stops an Agent with one press where the user sees it at work, and leaves the other one alone', async () => {
@@ -85,6 +81,9 @@ it('keeps it stopped after a restart, until the user lets it continue', async ()
   await line('Claude Code').getByText('Claude Code is stopped').waitFor()
   expect(await claude.refused('list_projects')).toMatch(STOPPED)
   await codex.read('list_projects')
+  // This text also goes by itself after some seconds. They do not pass until it is gone because of the user.
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 10_000)
   await press('Claude Code', 'Let it continue')
   const askedToTell = page.getByRole('status').filter({ hasText: 'Tell Claude Code to go on.' })
   await askedToTell.waitFor()
@@ -95,7 +94,8 @@ it('keeps it stopped after a restart, until the user lets it continue', async ()
   await shot('3 goes on')
   // Stopped again right away, that is no longer true.
   await press('Claude Code', 'Stop')
-  await askedToTell.waitFor({ state: 'detached', timeout: 3000 })
+  await askedToTell.waitFor({ state: 'detached' })
+  await page.clock.resume()
   await press('Claude Code', 'Let it continue')
   await line('Claude Code').waitFor({ state: 'detached' })
 })

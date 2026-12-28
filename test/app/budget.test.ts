@@ -2,6 +2,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
+import { letAgentIn } from './steps'
 
 /** The user lets Agents spend some Credits without asking. The steps share one window and depend on each other. */
 let app: ElectronApplication
@@ -33,9 +34,7 @@ beforeAll(async () => {
   cli = made.cli
   ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
-  const answer = await page.evaluate(() => window.higgsflow.connectAgent('Claude Code'))
-  if (!answer.ok) throw new Error(answer.reason)
-  access = { address: answer.access.address, secret: answer.secret }
+  access = await letAgentIn(page, 'Claude Code')
 })
 
 // Each step has a connection of its own, because one ends with its test.

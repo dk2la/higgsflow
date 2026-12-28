@@ -1,7 +1,8 @@
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import { BEGINS, claudeStandIn, ENDS, writes } from '../standIn/claudeCode'
 import { boardShown, newProfile, openApp, screenshot } from './open'
+import { coreOf, newProject } from './steps'
 
 /** Comes back to what was said to a stand-in for Claude Code. The steps share one app, which is started several times, and depend on each other. */
 let app: ElectronApplication
@@ -10,8 +11,6 @@ let profile: string
 let claude: Awaited<ReturnType<typeof claudeStandIn>>
 const errors: string[] = []
 
-// A step starts several programs, and the computer may be busy.
-vi.setConfig({ testTimeout: 60_000 })
 const shot = (name: string) => screenshot(page, `conversations ${name}`)
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
@@ -152,13 +151,11 @@ it('shows what quitting interrupted, and sends it again only when asked', async 
 })
 
 it('keeps the conversations of each Project apart, and deletes them with it', async () => {
-  const kept = () => app.evaluate(async () => {
-    const { higgsflowCore } = globalThis as unknown as { higgsflowCore: Promise<import('../../src/core').Core> }
-    const core = await higgsflowCore
+  const kept = async () => (await coreOf(app)).evaluate(async (core) => {
     const { projects } = (await core.snapshot()).rows
     return Promise.all(projects.map(async ({ id }) => (await core.conversations.list(id)).map(({ title }) => title)))
   })
-  await page.getByRole('button', { name: 'New project' }).click()
+  await newProject(page)
   await chat().getByText('Ask for a change on this board').waitFor()
   await press('Earlier conversations')
   await chat().getByText('Nothing was said in this project yet.').waitFor()

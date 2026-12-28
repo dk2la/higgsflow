@@ -309,7 +309,7 @@ it('restarts once nothing would be broken off, unless the user thinks otherwise'
   exporting = Promise.withResolvers()
   let closed = false
   const closing = updates.close().then(() => { closed = true })
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await expect.poll(() => signals).toHaveLength(3)
   expect(closed).toBe(false)
   exporting.resolve()
   await closing

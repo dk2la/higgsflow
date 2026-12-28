@@ -2,10 +2,12 @@ import { copyFile, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
+import type { AskedAction } from '../../src/core/actions'
+import { AGENT } from '../core/helper'
 import { jobIs } from '../standIn'
 import { noEstimate, noNetwork, refusedWith } from '../standIn/failures'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
+import { comeBack, coreOf, doInCore, doTogether, fitBoard } from './steps'
 
 /** Upscales a Result and removes its background with the stand-in for Higgsfield's CLI, and quits in between. The steps depend on each other. */
 let app: ElectronApplication
@@ -33,12 +35,7 @@ async function launch() {
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
 }
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 /** Opens what can be done with a Result, from its card. */
 async function workOn(name: string, at = 0) {
   await results(name).nth(at).hover()
@@ -46,12 +43,10 @@ async function workOn(name: string, at = 0) {
   await dialog().waitFor()
 }
 const closeDialog = async () => { await dialog().getByTitle('Close').click(); await dialog().waitFor({ state: 'detached' }) }
-/** Does Actions in the core, past the window. */
-const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(async (_, asked) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.runTogether({ kind: 'user' }, asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, asked)
+const act = (...asked: AskedAction[]) => doTogether(app, asked)
+const allResults = async () => (await coreOf(app)).evaluate(async (core) => (await core.snapshot()).rows.results)
+/** The files of these Results in the folder of their Project. */
+const filesOf = async (which: (result: Awaited<ReturnType<typeof allResults>>[number]) => boolean) => (await allResults()).filter(which).flatMap(({ file }) => file ?? [])
 /** What is on the screen at a place of the first element that fits, from 0 to 1 across and down. */
 async function colourAt(selector: string, across: number, down: number): Promise<string> {
   const box = (await page.locator(selector).first().boundingBox())!
@@ -159,10 +154,7 @@ it('shows on the Board and among what can go into a Port what is transparent, an
   const cut = '.react-flow__node .result img[alt="Fox"]'
   await isCutOut(cut)
   await shot('6-on-the-board')
-  const names = await app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    return (await core.snapshot()).rows.results.flatMap((result) => (result.modelId === 'image_background_remover' ? result.file ?? [] : []))
-  })
+  const names = await filesOf(({ modelId }) => modelId === 'image_background_remover')
   expect(await readFile(file(names[0]!))).toEqual(await readFile(media('cutout.png')))
   await card('Fox').getByTitle(/^Choose for/).first().click()
   const picker = page.getByRole('dialog', { name: /^Choose for/ })
@@ -201,18 +193,15 @@ it('says why there is nothing to press for a placeholder and for a file that is 
   expect(await dialog().locator('.primary').count()).toBe(0)
   await shot('10-practice')
   await closeDialog()
-  const names = await app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    return (await core.snapshot()).rows.results.flatMap((result) => (result.name === 'Fox' && result.modelId === 'gpt_image_2_5' ? result.file ?? [] : []))
-  })
+  const names = await filesOf(({ name, modelId }) => name === 'Fox' && modelId === 'gpt_image_2_5')
   await rename(file(names[0]!), join(profile, 'elsewhere.png'))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await comeBack(page)
   await results('Fox').nth(3).getByText('File is missing').waitFor()
   await workOn('Fox', 3)
   await expect.poll(() => dialog().locator('.hint').filter({ hasText: names[0]! }).count()).toBe(2)
   await closeDialog()
   await rename(join(profile, 'elsewhere.png'), file(names[0]!))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await comeBack(page)
   await results('Fox').nth(3).locator('img').waitFor()
 })
 
@@ -250,12 +239,8 @@ it('removes the background of a video, and plays it over what shows that there i
 }, 90_000)
 
 it('asks the user before an Agent upscales, and says for what', async () => {
-  const resultId = await app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const result = (await core.snapshot()).rows.results.find(({ name, modelId }) => name === 'Fox' && modelId === 'gpt_image_2_5')!
-    await core.run({ kind: 'agent', name: 'Claude Code' }, 'upscale_result', { id: result.id, times: 2, credits: 2 })
-    return result.id
-  })
+  const { id: resultId } = (await allResults()).find(({ name, modelId }) => name === 'Fox' && modelId === 'gpt_image_2_5')!
+  await expect(doInCore(app, 'upscale_result', { id: resultId, times: 2, credits: 2 }, AGENT)).rejects.toThrow('The user was asked for their Approval.')
   const asked = page.locator('.approval')
   await asked.waitFor()
   expect(await asked.locator('header').innerText()).toBe('Claude Code wants to upscale “Fox”')

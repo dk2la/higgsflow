@@ -1,10 +1,12 @@
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { AGENT } from '../core/helper'
 import { CUBE_IN_FILES, cubeGlb, cubeGltf, onePixel, SQUARE_IN_FILES, TRIANGLES } from '../media/models3d'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { comeBack, coreOf, doInCore, fitBoard, newProject } from './steps'
 
 /**
  * Adds, turns and saves views of small 3D models like a user. The steps share one window and depend on each other. The cube
@@ -61,11 +63,8 @@ async function dragBy(right: number, down: number, key?: 'Shift') {
   if (key) await page.keyboard.up(key)
 }
 
-const run = (action: string, input: unknown) => app.evaluate(async (_electron, [action, input]) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  return core.run({ kind: 'agent', name: 'Claude Code' }, action, input)
-}, [action, input] as const)
-const rows = () => app.evaluate(async () => (await (await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore).snapshot()).rows)
+const run = (action: string, input: unknown) => doInCore(app, action, input, AGENT)
+const rows = async () => (await coreOf(app)).evaluate(async (core) => (await core.snapshot()).rows)
 const results = async () => (await rows()).results.filter(({ projectId }) => projectId !== 'example')
 
 async function launch() {
@@ -77,26 +76,13 @@ async function launch() {
 beforeAll(async () => {
   ;({ profile } = await newProfile())
   await launch()
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await page.getByLabel('Project name').blur()
-  const { projects } = await rows()
+  const projectId = await newProject(page, 'Film')
   for (const [index, name] of ['Cube', 'Other', 'Formats', 'Unknown', 'Files'].entries()) {
-    await run('add_node', { projectId: projects.at(-1)!.id, kind: '3d', name, x: index * 340, y: 0 })
+    await run('add_node', { projectId, kind: '3d', name, x: index * 340, y: 0 })
     await card(name).waitFor()
   }
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
+  await fitBoard(page)
 }, 90_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('shows a still picture of a model on its Node, which is made once', async () => {
   await choose('Cube', 'cube.glb', cubeGlb())
@@ -207,9 +193,8 @@ it('draws the view an Agent asks for', async () => {
     [{ turn: 0, tilt: 0 }, 'red'], [{ turn: 90, tilt: 0 }, 'green'], [{ turn: 180, tilt: 0 }, 'yellow'], [{ turn: 270, tilt: 0 }, 'magenta'],
     [{ tilt: 90 }, 'blue'], [{ tilt: -90 }, 'cyan'], [{ turn: 0, colours: false }, 'grey'],
   ] as const) {
-    const outcome = await run('save_view', { resultId: model.id, view })
-    if (!outcome.ok) throw new Error(outcome.reason)
-    const { file } = (await results()).find(({ id }) => id === (outcome.result as { id: string }).id)!
+    const saved = await run('save_view', { resultId: model.id, view })
+    const { file } = (await results()).find(({ id }) => id === saved.id)!
     expect(nameOf(await middleOf(await readFile(join(profile, 'HiggsFlow', 'Film', file!))))).toBe(colour)
   }
 })
@@ -275,10 +260,10 @@ it('shows a model of several files, and says when one is missing', async () => {
 
   const folder = join(profile, 'HiggsFlow', 'Film', 'Files')
   await rename(join(folder, 'points.bin'), join(profile, 'points.bin'))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await comeBack(page)
   await card('Files').getByText('File is missing').waitFor()
   await rename(join(profile, 'points.bin'), join(folder, 'points.bin'))
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await comeBack(page)
   await card('Files').getByText('File is missing').waitFor({ state: 'detached' })
 
   // A picture that was not there when the model was added is only left out.
@@ -292,8 +277,7 @@ it('shows a model of several files, and says when one is missing', async () => {
 
 it('waits for the files of a model that come late', async () => {
   // Every file of a Result is asked for here.
-  const answerAfter = (wait: number) => app.evaluate(async (_electron, wait) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore as Core & { late: number; fileOf: Core['fileOf'] }
+  const answerAfter = async (wait: number) => (await coreOf(app)).evaluate((core: Core & { late?: number; fileOf: Core['fileOf'] }, wait) => {
     if (core.late === undefined) {
       const { fileOf } = core
       core.fileOf = async (id, name) => {
@@ -305,11 +289,13 @@ it('waits for the files of a model that come late', async () => {
   }, wait)
   await answerAfter(1500)
   for (const [path, files, main, colour] of [['cube/scene.gltf', CUBE_IN_FILES, 'scene.gltf', 'blue'], ['square/square.obj', SQUARE_IN_FILES, 'square.obj', 'green']] as const) {
-    const before = (await results()).length
+    const cards = card('Files').locator('.result')
+    const before = await cards.count()
     await choose('Files', path, files[main as keyof typeof files])
-    await expect.poll(async () => (await results()).length).toBe(before + 1)
+    // The newest comes first, once the window knows of it.
+    await expect.poll(() => cards.count()).toBe(before + 1)
     await still('Files').and(page.locator('[src]')).waitFor()
-    expect(await stillMiddle('Files')).toBe(colour)
+    await expect.poll(() => stillMiddle('Files')).toBe(colour)
   }
   await answerAfter(0)
 })
@@ -329,7 +315,7 @@ it('draws a still picture again if the graphics card failed, and keeps no empty 
     }, how)
     await choose('Files', `${how}.glb`, cubeGlb())
     await card('Files').locator(`img[alt="${how}.glb"][src]`).waitFor()
-    expect(await stillMiddle('Files')).toBe('red')
+    await expect.poll(() => stillMiddle('Files')).toBe('red')
   }
 })
 
@@ -374,7 +360,7 @@ it('says that it cannot show a format, and shows the file in Finder', async () =
   await expect.poll(async () => (await inFinder()).length).toBe(2)
   await page.keyboard.press('Escape')
   const model = (await results()).find(({ name }) => name === 'robot.fbx')!
-  expect(await run('save_view', { resultId: model.id })).toMatchObject({ ok: false, reason: 'HiggsFlow cannot show "robot.fbx", so there is no picture of it.' })
+  await expect(run('save_view', { resultId: model.id })).rejects.toThrow(/^HiggsFlow cannot show "robot\.fbx", so there is no picture of it\.$/)
 })
 
 it('refuses a damaged file on the Node', async () => {

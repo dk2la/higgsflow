@@ -2,12 +2,12 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import { emptyFolder } from '../core/helper'
 import { rebuilt } from '../core/projectFileParts'
 import { cubeGlb, SQUARE_IN_FILES } from '../media/models3d'
 import { blenderStandIn } from '../standIn/blenderApp'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { coreOf, doInCore, doTogether, fitBoard, newProject } from './steps'
 
 /** Opens 3D models in a stand-in for Blender, like a user who has to show first where it is. The steps share one window. */
 let app: ElectronApplication
@@ -39,8 +39,7 @@ async function choose(path: string) {
   await notFound().getByRole('button', { name: 'Choose…' }).click()
 }
 /** What an Action would change. */
-const inCore = () => app.evaluate(async () => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+const inCore = async () => (await coreOf(app)).evaluate(async (core) => {
   const { rows: { projects, nodes, results, runs }, steps } = await core.snapshot()
   return { projects, nodes, results, runs, steps, activity: await core.activity() }
 })
@@ -51,20 +50,11 @@ beforeAll(async () => {
   blender = await blenderStandIn(join(profile, "Anna's programs"))
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await page.getByLabel('Project name').blur()
-  await app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const projectId = (await core.snapshot()).rows.projects.at(-1)!.id
-    const nodes = [['3d', "Anna's 1st -- robot"], ['3d', 'Square'], ['image', 'Picture']] as const
-    for (const [index, [kind, name]] of nodes.entries()) {
-      await core.run({ kind: 'user' }, 'add_node', { projectId, kind, name, x: index * 340, y: 0 })
-    }
-  })
+  const projectId = await newProject(page, 'Film')
+  const nodes = [['3d', "Anna's 1st -- robot"], ['3d', 'Square'], ['image', 'Picture']] as const
+  await doTogether(app, nodes.map(([kind, name], index) => ({ action: 'add_node', input: { projectId, kind, name, x: index * 340, y: 0 } })))
   await card('Picture').waitFor()
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
+  await fitBoard(page)
   await add("Anna's 1st -- robot", 'robot.glb', cubeGlb())
 }, 90_000)
 
@@ -102,13 +92,8 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
 it('is not offered for what was generated for practice, which is no 3D model', async () => {
   // Nothing is any more, so it comes with a Project from before: the example with one such Result.
   const path = join(await emptyFolder(), 'Example.higgsflow')
-  const run = (action: string, input: unknown) => app.evaluate(async (_, [action, input]) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const outcome = await core.run({ kind: 'user' }, action, input)
-    if (!outcome.ok) throw new Error(outcome.reason)
-  }, [action, input] as const)
-  await run('export_project', { id: 'example', path })
-  await run('import_project', { path: await rebuilt(path, (all) => {
+  await doInCore(app, 'export_project', { id: 'example', path })
+  await doInCore(app, 'import_project', { path: await rebuilt(path, (all) => {
     const node = all.nodes.find(({ name }: { name: string }) => name === 'Anna')
     all.name = 'From before'
     all.nodes = [{ ...node, kind: '3d', name: 'Practice', modelId: 'tripo_3d' }]

@@ -2,7 +2,8 @@ import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
 import { jobIs } from '../standIn'
-import { boardShown, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
+import { fitBoard, isInView } from './steps'
 
 /** The user watches a real MCP client work. The steps share one window, which is never shown, and depend on each other. */
 let page: Page
@@ -26,11 +27,6 @@ const panel = () => page.getByRole('complementary', { name: 'Activity' })
 const entries = () => panel().locator('.entry').allInnerTexts()
 const view = () => page.locator('.react-flow__viewport').getAttribute('style')
 const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
-/** Whether the user sees all of a Node. */
-const isInView = async (name: string) => {
-  const [box, area] = [await card(name).boundingBox(), (await page.locator('.board').boundingBox())!]
-  return box !== null && box.x >= area.x && box.y >= area.y && box.x + box.width <= area.x + area.width && box.y + box.height <= area.y + area.height
-}
 interface Added { result: { id: string } }
 const add = async (name: string, x: number, y: number, into = projectId) =>
   (await agent.read<Added>('add_node', { projectId: into, kind: 'text', name, x, y })).result.id
@@ -103,9 +99,9 @@ it('lists what was done and by whom, and leads to the Nodes of an entry', async 
   await add('Far away', 4000, 3000)
   await expect.poll(async () => (await entries())[0]).toMatch(/^Add Far away/)
   expect(await view()).toBe(before)
-  expect(await isInView('Far away')).toBe(false)
+  expect(await isInView(page, 'Far away')).toBe(false)
   await panel().getByRole('button', { name: /^Add Far away/ }).click()
-  await expect.poll(() => isInView('Far away')).toBe(true)
+  await expect.poll(() => isInView(page, 'Far away')).toBe(true)
   await page.locator('.react-flow__node.selected').filter({ has: page.locator('input[value="Far away"]') }).waitFor()
   await shot('2 activity')
 
@@ -135,34 +131,34 @@ it('shows older entries when asked', async () => {
 
 it('follows an Agent until the user moves the Board', async () => {
   await connect()
-  await page.keyboard.press('f')
-  await expect.poll(() => isInView('Max')).toBe(true)
+  await fitBoard(page)
+  await expect.poll(() => isInView(page, 'Max')).toBe(true)
   await card('Max').locator('header').click()
   const selected = () => page.locator('.react-flow__node.selected').getByLabel('Node name').inputValue()
   await agent.read('list_projects')
   await atWork().getByRole('button', { name: 'Follow' }).click()
   await atWork().getByRole('button', { name: 'Following' }).waitFor()
   await marks(['Lighthouse'], () => add('Lighthouse', 5000, -3000))
-  await expect.poll(() => isInView('Lighthouse')).toBe(true)
+  await expect.poll(() => isInView(page, 'Lighthouse')).toBe(true)
   await shot('4 following')
   expect(await selected()).toBe('Max')
 
   // Not while the user types in a Node.
   await card('Lighthouse').getByLabel('Text').click()
   await marks(['Pier'], () => add('Pier', -5000, 3000))
-  await page.waitForTimeout(400)
-  expect(await isInView('Lighthouse')).toBe(true)
+  await boardStill(page)
+  expect(await isInView(page, 'Lighthouse')).toBe(true)
   await page.keyboard.press('Escape')
   await add('Boat', -5000, 3400)
-  await expect.poll(() => isInView('Boat')).toBe(true)
+  await expect.poll(() => isInView(page, 'Boat')).toBe(true)
 
   await page.locator('.react-flow__pane').hover({ position: { x: 20, y: 500 } })
   await page.mouse.wheel(0, 60)
   await atWork().getByRole('button', { name: 'Follow', exact: true }).waitFor()
-  await page.waitForTimeout(300)
+  await boardStill(page)
   const before = await view()
   await marks(['Whale'], () => add('Whale', 9000, 9000))
-  await page.waitForTimeout(400)
+  await boardStill(page)
   expect(await view()).toBe(before)
 })
 
@@ -186,6 +182,7 @@ it('names an Agent on a Node while it asks the user, and for as long as its Run 
   await expect.poll(() => markOn('Anna').innerText()).toBe(`${NAME} · asks you`)
   await atWork().getByText(`${NAME} asks you`).waitFor()
   await page.keyboard.press('f')
+  await boardStill(page)
   await shot('6 asks')
   // The Run goes on until it was looked at. The stand-in would be done with it in a moment.
   await cli.answer('generate get', jobIs('in_progress'))

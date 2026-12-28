@@ -1,10 +1,9 @@
 import { copyFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { AskedAction } from '../../src/core/actions'
-import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { beforeAll, expect, it } from 'vitest'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { doInWindow, fitBoard, newProject, playSlowly } from './steps'
 
 /**
  * Adds and plays small sounds like a user. The steps share one window and depend on each other. `steps.m4a` lasts six seconds: it
@@ -15,7 +14,6 @@ let page: Page
 let profile: string
 const errors: string[] = []
 
-vi.setConfig({ testTimeout: 40_000 })
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `sound ${name}`)
@@ -54,35 +52,22 @@ const shapeOf = (within: Locator) => within.locator('.shape').first().evaluate((
   return [1, 3, 5].map((sixth) => Math.round((heights[Math.floor((heights.length * sixth) / 6)]! / Math.max(...heights)) * 4) / 4)
 })
 
-/** Does Actions as the user, for what these steps do not test. */
-async function run(ask: (projectId: string, nodeId: (name: string) => string) => AskedAction[]) {
-  const [projectId, nodes] = await page.evaluate(async () => {
-    const { rows } = await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()
-    return [rows.projects.at(-1)!.id, rows.nodes.map(({ id, name }) => [name, id] as const)]
-  })
-  const outcome = await page.evaluate((asked) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(asked), ask(projectId, (name) => new Map(nodes).get(name)!))
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 
 beforeAll(async () => {
   ;({ profile } = await newProfile())
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await run((projectId) => [
+  await playSlowly(page)
+  const projectId = await newProject(page, 'Film')
+  const take = crypto.randomUUID()
+  await doInWindow(page, [
     { action: 'add_node', input: { projectId, kind: 'audio', name: 'Voice', x: 0, y: 0 } },
     { action: 'add_node', input: { projectId, kind: 'audio', name: 'Other', x: 340, y: 0 } },
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Take', x: 680, y: 0 } },
+    { action: 'add_node', input: { id: take, projectId, kind: 'video', name: 'Take', x: 680, y: 0 } },
+    { action: 'choose_model', input: { id: take, modelId: 'seedance_2_0' } },
   ])
   await card('Take').waitFor()
-  await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Take'), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
 
@@ -191,11 +176,10 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   await shot('3 playing')
   await line.getByTitle('Pause').click()
   await line.getByTitle('Play').waitFor()
-  // The time that is shown follows a moment after the sound.
-  await page.waitForTimeout(500)
-  const stopped = await line.locator('.length').textContent()
-  await page.waitForTimeout(1100)
-  expect(await line.locator('.length').textContent()).toBe(stopped)
+  expect(await playing()).toEqual([['AUDIO', true]])
+  // The time that is shown follows a moment after the sound, and stays with it.
+  const stoppedAt = await page.locator('audio').evaluate((audio) => (audio as HTMLAudioElement).currentTime)
+  await expect.poll(() => line.locator('.length').textContent()).toBe(`0:0${Math.floor(stoppedAt)} / 0:06`)
   expect(await place()).toEqual(before)
 
   await line.getByTitle('Play').click()

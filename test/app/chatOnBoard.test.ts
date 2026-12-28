@@ -2,6 +2,7 @@ import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import { BEGINS, claudeStandIn, ENDS, writes, type Step } from '../standIn/claudeCode'
 import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { isInView } from './steps'
 
 /**
  * The Agent in the chat works on the Board of the example, while the user watches. The stand-in for Claude Code really uses the tools
@@ -25,10 +26,6 @@ const QUESTION = 'Claude Code (chat) wants to generate 2 results'
 
 const press = (name: string) => cardOf(page, name).locator('header .dot').click()
 const selected = () => page.locator('.react-flow__node.selected').getByLabel('Node name').evaluateAll((fields) => fields.map((each) => (each as HTMLInputElement).value))
-const inView = async (name: string) => {
-  const [box, area] = [(await cardOf(page, name).boundingBox())!, (await page.locator('.board').boundingBox())!]
-  return box.x >= area.x && box.x + box.width <= area.x + area.width && box.y >= area.y && box.y + box.height <= area.y + area.height
-}
 async function say(text: string, ...steps: Step[]) {
   await claude.plays(BEGINS, ...steps)
   await field().fill(text)
@@ -88,10 +85,10 @@ it('changes the Node the user means, says so in a line that leads to it, and the
   await page.locator('.react-flow__pane').hover({ position: { x: 20, y: 300 } })
   await page.mouse.wheel(3000, 3000)
   await boardStill(page)
-  expect(await inView('Rainy night')).toBe(false)
+  expect(await isInView(page, 'Rainy night')).toBe(false)
   await doings().filter({ hasText: 'Rename Scenario' }).click()
   await expect.poll(selected).toEqual(['Rainy night'])
-  await expect.poll(() => inView('Rainy night')).toBe(true)
+  await expect.poll(() => isInView(page, 'Rainy night')).toBe(true)
   // The one that was not found leads nowhere.
   expect(await doings().last().isDisabled()).toBe(true)
 

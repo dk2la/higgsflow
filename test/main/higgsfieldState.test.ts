@@ -119,7 +119,9 @@ it('waits for the user to sign in longer than for an answer, until it is told to
   signingIn.catch(() => {})
   await expect.poll(() => cli.calls('auth login')).toHaveLength(1)
   expect(await cli.running('auth login')).toBe(1)
-  await new Promise((resolve) => setTimeout(resolve, 600))
+  // By now the app gave up on an answer it asked for after that.
+  await cli.answer('model get', { hangs: true })
+  await expect(higgsfield.getModel('kling3_0')).rejects.toThrow('Higgsfield’s CLI did not answer in time.')
   expect(ended).toBe(false)
   stop.abort()
   await expect(signingIn).rejects.toMatchObject({ exit: null })

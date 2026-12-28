@@ -1,9 +1,9 @@
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { AskedAction } from '../../src/core/actions'
+import { beforeAll, expect, it } from 'vitest'
 import type { HiggsflowApi } from '../../src/preload'
 import { noNetwork } from '../standIn/failures'
 import { boardShown, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
+import { doInWindow, newProject } from './steps'
 
 /** Chooses voices like a user. The steps share one window and depend on each other. Those there are come from `voices-list.json`. */
 let app: ElectronApplication
@@ -19,13 +19,8 @@ const picker = (name: string) => field(name).getByTitle('Choose voice')
 const option = (name: string) => field('Line').getByRole('option', { name })
 
 const snapshot = () => page.evaluate(() => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot())
-/** Does Actions as the user, for what these steps do not test. */
-async function run(asked: AskedAction[]) {
-  const outcome = await page.evaluate((all) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(all), asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
 const idOf = async (name: string) => (await snapshot()).rows.nodes.find((node) => node.name === name)!.id
-const chooseModel = async (name: string, modelId: string) => run([{ action: 'choose_model', input: { id: await idOf(name), modelId } }])
+const chooseModel = async (name: string, modelId: string) => doInWindow(page, [{ action: 'choose_model', input: { id: await idOf(name), modelId } }])
 
 /** Half a minute of a quiet tone, so that it does not end before a slow computer has paused it. */
 function tone(): Buffer {
@@ -46,16 +41,9 @@ async function launch() {
 beforeAll(async () => {
   ;({ profile, cli } = await newProfile())
   await launch()
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  // Once it has its name, it is there.
-  const projectId = await vi.waitFor(async () => {
-    const { id, name } = (await snapshot()).rows.projects.at(-1)!
-    if (name !== 'Film') throw new Error('The Project is not there yet')
-    return id
-  }, { timeout: 10_000 })
+  const projectId = await newProject(page, 'Film')
   const id = crypto.randomUUID()
-  await run([
+  await doInWindow(page, [
     { action: 'add_node', input: { id, projectId, kind: 'audio', name: 'Line', x: 0, y: 0 } },
     { action: 'choose_model', input: { id, modelId: 'qwen_audio_tts' } },
     { action: 'write_text', input: { id, text: 'Hold the door!' } },
@@ -132,8 +120,8 @@ it('shows the list of the Model instead, if it has one, and no voice where that 
   expect(await field('Line').count()).toBe(1)
   expect(await card('Line').locator('.settings label').filter({ hasText: /^voice/ }).count()).toBe(0)
   await picker('Line').click()
+  await expect.poll(() => field('Line').getByRole('option').count()).toBeGreaterThan(100)
   const names = await field('Line').getByRole('option').allTextContents()
-  expect(names.length).toBeGreaterThan(100)
   expect(names).not.toContain('Grandmamine')
   await field('Line').getByRole('combobox').fill(names[4]!)
   await field('Line').getByRole('option', { name: names[4]!, exact: true }).click()

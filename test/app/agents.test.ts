@@ -45,6 +45,7 @@ it('lets the user connect an Agent, which then reads and changes the open Board,
   await shot('1 connect')
   const command = await connect('Claude Code', 'Claude at home')
   await agentsDialog().getByRole('button', { name: 'Copy' }).click()
+  await agentsDialog().getByRole('button', { name: 'Copied' }).waitFor()
   expect(await app.evaluate(() => (globalThis as { copied?: string[] }).copied)).toEqual([command])
   expect(await connected()).toEqual([expect.stringMatching(/Claude at home\s+not used yet/)])
   await shot('2 what to paste')
@@ -86,7 +87,7 @@ it('lets the user connect an Agent, which then reads and changes the open Board,
   await expect.poll(connected).toEqual([])
   expect(await status(address, secret)).toBe(401)
   await page.keyboard.press('Escape')
-  expect(await agentsDialog().count()).toBe(0)
+  await agentsDialog().waitFor({ state: 'detached' })
 }, 30_000)
 
 it('says at the start that Agents cannot connect when their port is taken, and what to do', async () => {
@@ -105,7 +106,18 @@ it('says at the start that Agents cannot connect when their port is taken, and w
     const problem = () => agentsDialog().getByRole('alert').innerText()
     expect(await problem()).toContain(`Port ${port} is used by another program`)
     await shot('5 port taken')
+    // It says the same as before, so what the app did has to be counted.
+    const inVain = () => app.evaluate(() => (globalThis as { inVain?: number }).inVain)
+    await app.evaluate(() => {
+      const { Server } = process.getBuiltinModule('node:net')
+      const { emit } = Server.prototype
+      Server.prototype.emit = function (event: string | symbol, ...about: unknown[]) {
+        if (event === 'error') Object.assign(globalThis, { inVain: 1 })
+        return Reflect.apply(emit, this, [event, ...about])
+      }
+    })
     await agentsDialog().getByRole('button', { name: 'Try again' }).click()
+    await expect.poll(inVain).toBe(1)
     expect(await problem()).toContain(`Port ${port} is used by another program`)
 
     await agentsDialog().getByRole('button', { name: 'Use another port' }).click()

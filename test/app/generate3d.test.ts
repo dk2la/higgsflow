@@ -2,11 +2,12 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
+import type { AskedAction } from '../../src/core/actions'
 import { CUBE_IN_FILES, cubeGlb } from '../media/models3d'
 import { zipOf } from '../media/zip'
 import { jobIs } from '../standIn'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { doTogether, fitBoard } from './steps'
 
 /** Generates 3D models with the stand-in for Higgsfield's CLI, and changes one with another Model. The steps share one window. */
 let app: ElectronApplication
@@ -20,25 +21,19 @@ const card = (name: string) => cardOf(page, name)
 const at = (name: string) => `https://example.com/${name}?key=secret`
 const folder = () => join(profile, 'HiggsFlow', 'Film')
 
-/** Does Actions in the core, past the window. */
-const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(async (_, asked) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.runTogether({ kind: 'user' }, asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, asked)
+const act = (...asked: AskedAction[]) => doTogether(app, asked)
 async function add(name: string, x: number, modelId: string, text = '') {
   const id = crypto.randomUUID()
   await act(
     { action: 'add_node', input: { id, projectId: film, kind: '3d', name, x, y: 0 } },
     { action: 'choose_model', input: { id, modelId } },
-    ...(text ? [{ action: 'write_text', input: { id, text } }] : []),
+    ...(text ? [{ action: 'write_text' as const, input: { id, text } }] : []),
   )
   await card(name).waitFor()
   return id
 }
 async function shot(name: string) {
-  await page.keyboard.press('f')
-  await boardStill(page)
+  await fitBoard(page)
   await screenshot(page, `generate 3d ${name}`)
 }
 /** Waits until a Node shows a picture of its 3D model. */
@@ -106,7 +101,10 @@ it('says on the Node that a model of the user’s own cannot be changed there, a
   await card('Dance').getByText(/ needs .*, which HiggsFlow does not support\. Choose another model\./).waitFor()
   await shot('3-refused')
   const before = (await cli.calls('generate create')).length
-  for (const name of ['Mine', 'Dance']) await card(name).getByRole('button', { name: /^Generate/ }).click()
+  for (const name of ['Mine', 'Dance']) {
+    await card(name).getByRole('button', { name: /^Generate/ }).click()
+    await card(name).getByRole('alert').waitFor()
+  }
   await shot('4-pressed')
   expect(await cli.calls('generate create')).toHaveLength(before)
   expect(await cli.calls('upload')).toEqual([])
