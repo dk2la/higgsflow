@@ -85,8 +85,7 @@ same again by asking an Agent, while watching it work.
   not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
   again. Jobs that were still waiting are not sent any more: nothing starts, and costs credits, because the app was opened. The Node
-  says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent. Only a
-  [restart for an update](#updates) gives up nothing.
+  says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
   the Job is paid for. The Node says what is in the way meanwhile, such as a missing connection or being signed out.
 - When something did not arrive, the Node says how many Results and why, until it generates again: in a sentence of the app if it
@@ -547,9 +546,8 @@ same again by asking an Agent, while watching it work.
 - The new version takes the place of the old one when the user quits, or at once with "Restart now". Quitting is as always. A restart
   waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
   stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
-- From the press on no other Job is sent. Those that wait for their turn go out after the restart, because the user asked for them and
-  for the restart, but not for more Credits than before. Which ones is remembered beside the database, is forgotten at the next
-  start, and holds for an hour. So neither a backup nor opening the app later sends anything.
+- From the press on no other Job is sent, unless the user calls the restart off. Those that still wait for their turn are then not sent
+  any more, exactly as after quitting, and the dialog says so before the press.
 - If the Mac cannot put the new version in its place, the old one stays there and opens as before. Where only an administrator may
   change the app, the Mac asks for one. An app that was never moved out of its disk image or the downloads cannot be replaced, and
   says so before it downloads anything.

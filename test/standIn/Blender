@@ -7,12 +7,30 @@
 import json
 import os
 import signal
+import stat
 import sys
 import time
 import types
 
 # So that no test leaves it behind.
 signal.alarm(60)
+
+
+def held():
+    """What the program that started it had open and passed on. It would keep that open for as long as it runs."""
+    found = []
+    for number in sorted(map(int, os.listdir("/dev/fd"))):
+        try:
+            state = os.fstat(number)
+        except OSError:
+            continue  # The list itself, which is closed again.
+        if not os.path.samestat(state, os.stat(os.devnull)):
+            path = "/proc/self/fd/%d" % number
+            found.append("%d %s" % (number, os.readlink(path) if os.path.islink(path) else stat.filemode(state.st_mode)))
+    return found
+
+
+HELD = held()
 
 # A test puts this program into an app in a folder of its own. What the test told it is there, and so is what it did.
 FOLDER = os.path.abspath(os.path.join(os.path.dirname(sys.argv[0]), "../../.."))
@@ -28,7 +46,7 @@ def told():
 
 TOLD = told()
 VERSION = tuple(TOLD.get("version", (5, 2, 3)))
-DID = {"args": sys.argv[1:], "pid": os.getpid(), "imported": None}
+DID = {"args": sys.argv[1:], "pid": os.getpid(), "held": HELD, "imported": None}
 
 # From the source of each version: since when an importer is there, and since when it is not any more.
 IMPORTERS = {
