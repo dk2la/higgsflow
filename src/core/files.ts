@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, parse, sep } from 'node:path'
@@ -276,6 +277,13 @@ export class Files {
       await rename(placed.path, staged.path).catch(() => {})
       if (placed.madeFolder) await rmdir(placed.madeFolder).catch(() => {})
     }
+  }
+
+  /** Tells the content of a staged file from any other. */
+  async contentOf({ path, placed }: Staged): Promise<string> {
+    const hash = createHash('sha256')
+    await pipeline(createReadStream(placed?.path ?? path), hash)
+    return hash.digest('hex')
   }
 
   /** Removes the content of what was staged and is not placed. */

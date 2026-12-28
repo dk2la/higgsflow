@@ -107,3 +107,8 @@ export const cardOf = (page: Page, name: string) => page.locator('.react-flow__n
 
 /** The button to generate on this Node, once it says what that takes. Pressed earlier, nothing is sent. */
 export const generateOn = (card: Locator) => card.getByRole('button', { name: /^Generate · [\d.]+ credits?$/ })
+
+/** Higgsfield's list of workspaces with one that has these Credits. */
+export const workspace = (credits: number, id = 'a1') => ({
+  json: [{ id: `00000000-0000-4000-8000-0000000000${id}`, name: 'Studio Fox', plan_type: 'team', credits, is_selected: true, user_role: 'owner' }],
+})

@@ -3,7 +3,7 @@ import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-re
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
-import { inCredits, inCreditsLeft, type Price } from '../../../shared/credits'
+import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
@@ -18,6 +18,7 @@ import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
 import { useView } from '../view'
+import { AgentMark } from './AgentMark'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
@@ -64,11 +65,11 @@ function SettingField({ node, param, value, follows }: { node: BoardNode; param:
 const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
   reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
-/** What the button says that generating takes. Higgsfield names 0 for what a plan has for free. */
+/** What the button says that generating takes. */
 function amountOf(price: Price | null): string {
   if (!price) return '… credits'
   if ('unknown' in price) return '? credits'
-  return price.credits === 0 ? 'free' : inCredits(price.credits)
+  return inCreditsOrFree(price.credits)
 }
 
 /** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
@@ -220,6 +221,7 @@ export function NodeCard({ id }: NodeProps) {
         else if (port && file) void addFile(id, file, port.id)
       }}
     >
+      <AgentMark nodeId={id} />
       <header>
         <span className="dot" />
         <NodeName node={node} />

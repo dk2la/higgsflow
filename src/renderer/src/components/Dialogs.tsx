@@ -164,19 +164,28 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
-export function DeleteProject({ id }: { id: string }) {
-  const project = useProjects().find((each) => each.id === id)
+/** What the user should know before a Project is deleted. */
+export function BeforeDeleting({ id }: { id: string }) {
   const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
-  if (!project) return null
-  const name = project.name || 'Untitled project'
   return (
-    <Modal label="Delete project">
-      <header>Delete “{name}”?</header>
+    <>
       <p className="hint">
         Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
         before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+    </>
+  )
+}
+
+export function DeleteProject({ id }: { id: string }) {
+  const project = useProjects().find((each) => each.id === id)
+  if (!project) return null
+  const name = project.name || 'Untitled project'
+  return (
+    <Modal label="Delete project">
+      <header>Delete “{name}”?</header>
+      <BeforeDeleting id={id} />
       <div className="answer">
         <button className="secondary" autoFocus onClick={close}>Cancel</button>
         <button className="secondary danger" onClick={() => { close(); void deleteProject(id) }}><Trash2 />Delete project</button>
