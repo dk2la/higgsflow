@@ -31,14 +31,16 @@ const LISTED = `
   ORDER BY last.sent_at DESC, last.position DESC
 `
 
-type Row = Pick<ChatMessage, 'id' | 'sentAt' | 'text' | 'state'> & { rest: Omit<ChatMessage, 'id' | 'sentAt' | 'text' | 'state'> }
+type Rest = Omit<ChatMessage, 'id' | 'sentAt' | 'text' | 'state'>
+/** Messages from before Nodes went along have none. */
+type Row = Pick<ChatMessage, 'id' | 'sentAt' | 'text' | 'state'> & { rest: Omit<Rest, 'nodes'> & Partial<Rest> }
 
 async function messagesWhere(sql: Transaction, condition: string, values: unknown[]): Promise<ChatMessage[]> {
   const { rows } = await sql.query<Row>(`SELECT id, sent_at AS "sentAt", text, state, rest FROM messages WHERE ${condition} ORDER BY position`, values)
-  return rows.map(({ rest, ...message }) => ({ ...message, ...rest }))
+  return rows.map(({ rest, ...message }) => ({ nodes: [], ...message, ...rest }))
 }
 
-function restOf(message: ChatMessage): Row['rest'] {
+function restOf(message: ChatMessage): Rest {
   const { id: _, sentAt: _at, text: _text, state: _state, ...rest } = message
   return rest
 }

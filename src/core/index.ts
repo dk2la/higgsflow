@@ -105,12 +105,13 @@ export interface Core {
    * Stops an Agent, given by its name: whatever it asks for from now on is refused, what it asked for and is not saved yet is not
    * done, and what waits for the user is declined. Runs that began go on, because their Credits are spent. Holds at once, and
    * answers when nothing of the Agent is being saved any more. Not for Agents, and not saved: see `AgentServer.stop`.
+   * With a `message` of the chat it is only about what the Agent does for that one.
    */
-  stopAgent(name: string): Promise<void>
+  stopAgent(name: string, message?: string): Promise<void>
   /** Does again what this Agent asks for. What was given up when it was stopped stays so. Not for Agents. */
   letAgentContinue(name: string): void
   /** Aborted when this Agent is stopped, with the `Refusal` for it as the reason. For what only reads, which asks nobody else. */
-  untilStopped(name: string): AbortSignal
+  untilStopped(agent: ActingAgent): AbortSignal
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
@@ -172,6 +173,11 @@ export interface Core {
   activityOf(projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
+  /**
+   * Resolves once nothing is under way that closing would break off: every Action has its answer, exports and imports among them,
+   * and every Job that began was taken by Higgsfield or has ended. Does not wait for Results, and refuses nothing meanwhile.
+   */
+  idle(): Promise<void>
   /**
    * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
    * Results, prices or descriptions of Models, and stops exports and imports. An Action that needs such a description does
@@ -288,6 +294,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const stops = new Stops()
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
+  /** Jobs that Higgsfield has not taken yet. */
+  const sending = new Set<Promise<void>>()
   const staging: Omit<Staging, 'actor'> = {
     files, pictures, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
@@ -341,7 +349,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     }
   }
-  const forJobs: ForJobs = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
+  const forJobs: Omit<ForJobs, 'sent'> = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
 
   const prices = new Prices(generator, now)
   /** Quitting does not wait for it. */
@@ -467,7 +475,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
     for (const { table, row } of written) {
       const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
-      if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
+      if (!run) continue
+      const { promise, resolve: sent } = Promise.withResolvers<void>()
+      sending.add(promise)
+      void promise.then(() => sending.delete(promise))
+      void carryOut({ ...forJobs, sent }, actor, run, row as Rows['jobs']).finally(sent)
     }
   }
 
@@ -506,14 +518,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return approvals.decline(id, why) ? { ok: true } : notAsked
     },
     approval: (agent, id) => approvals.find(agent, id),
-    async stopAgent(name) {
-      stops.stop(name)
-      for (const { id, agent } of approvals.open) if (agent === name) approvals.decline(id, BEFORE_IT_WAS_DONE)
+    async stopAgent(name, message) {
+      stops.stop({ kind: 'agent', name, message })
+      for (const { id, agent, message: of } of approvals.open) {
+        if (agent === name && (message === undefined || message === of)) approvals.decline(id, BEFORE_IT_WAS_DONE)
+      }
       // What is being saved just now is saved completely.
       await inTurn(async () => {})
     },
     letAgentContinue: (name) => stops.letContinue(name),
-    untilStopped: (name) => stops.of({ kind: 'agent', name }).signal,
+    untilStopped: (agent) => stops.of(agent).signal,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
@@ -594,6 +608,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    async idle() {
+      while (working.size || sending.size) await Promise.allSettled([...working, ...sending])
     },
     close: () => (closed ??= (async () => {
       closing.abort()

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
+import { UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
@@ -24,6 +25,7 @@ import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { connectUpdates } from './updatesConnection'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, no sound, and the focus stays where the user is working. */
@@ -113,6 +115,16 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
+/** Shows the user which version this is, and what is known about newer ones. */
+function showUpdates(): void {
+  bringForward()
+  const { webContents } = BrowserWindow.getAllWindows()[0]!
+  const show = () => webContents.send(UPDATES_SHOW)
+  // A window that was only made now hears nothing before.
+  if (webContents.isLoading()) webContents.once('did-finish-load', show)
+  else show()
+}
+
 /**
  * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
  * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
@@ -128,7 +140,7 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(showErrorNotes: () => void): void {
-  setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
+  setMenu([{ label: 'Version and updates…', click: showUpdates }, { label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -149,13 +161,15 @@ function start(showErrorNotes: () => void): void {
   connectPrograms(programs, unseen)
   connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
   serveMedia(data.opened)
-  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
+  const agents = connectAgents(data.opened, folder, unseen)
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, agents: agents.started, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
-  const agents = connectAgents(data.opened, folder, unseen)
   const approvals = connectApprovals(data.opened, bringForward, unseen)
-  // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
-  closeBeforeQuitting([chat, agents, approvals, data])
+  const updates = connectUpdates({ idle: data.idle, bringBack: bringForward, unseen })
+  // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed. Before that, a
+  // restart for an update waits for what began at the last moment.
+  closeBeforeQuitting([chat, agents, approvals, updates, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

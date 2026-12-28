@@ -12,6 +12,7 @@ saved in a database on this Mac, with automatic backups, and their pictures and 
 
 For Macs with Apple silicon (M1 or newer) and macOS 13 or newer. Versions after 0.2.0 have a disk image, `HiggsFlow-…-apple-silicon.dmg`,
 in the [latest release](https://github.com/dk2la/higgsflow/releases/latest). Open it and drag HiggsFlow to Applications.
+From then on the app tells you about newer versions, and installs one when you agree.
 
 ## Run it from its source
 
@@ -23,6 +24,7 @@ npm start
 ```
 
 The installed app shows the same projects as `npm start`. `npm run pack` makes an app from the source, in `dist/HiggsFlow-darwin-arm64`.
+Neither updates itself.
 
 ## Connect Higgsfield
 
@@ -63,10 +65,14 @@ workspace, or see what to do.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied. What was said in its chat does not come back.
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
-  what failed and where, without your prompts, names or secrets. HiggsFlow sends nothing by itself.
+  what failed and where, without your prompts, names or secrets. HiggsFlow does not send it to anybody.
+- **Get a newer version** when the sidebar says that there is one: press it, read what is new and choose "Download and install".
+  It takes the place of the old one when you quit. "Version and updates" in `⌘K` or under Help shows your version, looks now, and
+  switches off that HiggsFlow asks GitHub once a day.
 - **Choose favourite models** under Model groups → Choose models.
-- **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
-  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you
+- **Ask an agent** in the chat beside the board, for a change on the board, for ideas or for a prompt. Select nodes first and say
+  "this one". You are asked before it generates, and you can undo what it did. It runs the
+  [Claude Code](https://code.claude.com/docs/en/setup) on your Mac with your own sign-in, and uses your Claude plan. What you
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and

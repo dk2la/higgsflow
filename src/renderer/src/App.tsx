@@ -20,6 +20,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
+import { UpdateStatus } from './components/Updates'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject, useVoices } from './copy'
@@ -56,6 +57,7 @@ function Sidebar() {
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'shortcuts' } })}>
         <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
       </button>
+      <UpdateStatus />
     </nav>
   )
 }
