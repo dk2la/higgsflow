@@ -3,6 +3,8 @@ import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { connectAgents } from './agents'
+import { openChat } from './chat'
+import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
@@ -72,15 +74,17 @@ if (unseen && isIn(usersFiles, filesFolder)) {
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
-/** Our stand-in for Higgsfield's CLI says in its first lines what it is. Any other program of that name could be the real one. */
-function holdsStandIn(folder: string): boolean {
-  const program = join(folder, 'higgsfield')
-  return existsSync(program) && readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+/** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
+const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
+function holdsStandIns(folder: string): boolean {
+  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
+  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
 }
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
-if (unseen && !(standIns && holdsStandIn(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
+if (unseen && !(standIns && holdsStandIns(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
 }
 
 allowMediaProtocol()
@@ -132,10 +136,12 @@ function start(): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
+  connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
-  // No Agent may ask for anything once the data is closed.
-  closeBeforeQuitting([agents, data])
+  // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed.
+  closeBeforeQuitting([chat, agents, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

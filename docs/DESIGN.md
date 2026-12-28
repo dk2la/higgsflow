@@ -13,8 +13,7 @@ the generating. The user's own Agents can do everything on that Board that the u
 text, create two characters, keep the best images, link them into a scene, get a video. Then the
 same again by asking an Agent, while watching it work.
 
-**Not in version 1:** joining clips, paying through the API, other users, a chat
-inside the app.
+**Not in version 1:** joining clips, paying through the API, other users.
 
 ## Board
 
@@ -63,8 +62,11 @@ inside the app.
 ## Agents
 
 - HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
-  Action is open to Agents. A test fails when one is missing. See
+  Action is a tool for Agents, except those marked as for the user only because they decide what Agents may do. A test fails
+  when another one is missing or badly described. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
+- An Agent is refused with the sentence the user would see. It can send several Actions as one, and is then told which of them
+  was refused. The answer to a change names its step, for undo (see [Undo](#undo)).
 - The user connects an Agent on the "Connect an agent" screen: they name it and copy what is shown into Claude Code, Codex or
   another MCP client. Only the user can connect and remove Agents, so that is no Action.
 - Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
@@ -82,8 +84,30 @@ inside the app.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
 - **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
   price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
-  approve its own request or change its Budget. Deleting a Project always waits for the user.
-- Later the app gets a chat that runs the user's installed Claude Code or Codex over the same MCP server.
+  approve its own request or change its Budget. Deleting a Project always waits for the user. Until the app can ask the user,
+  an Agent is refused both.
+- An Agent can also be talked to inside the app (see [Chat](#chat)).
+
+## Chat
+
+- A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
+  unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
+- For now the Agent there can only talk: it can neither see nor change the Board. Later it works on it like any other Agent.
+- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages.
+- The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the
+  text it is, a picture becomes a link, and a link opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
+- The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
+  itself: while the Agent works, Enter leaves it in the field.
+- Stop ends the program at once. What it had written stays, and the conversation goes on with the next message. Quitting ends it
+  as well, and nothing goes on by itself afterwards.
+- When it fails, the message says why and what to do, and "Send again" repeats it in its place. That covers a program that is
+  not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
+- The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
+  It also ignores what the user has set up for it in a terminal. If a version offers tools all the same, the app stops it. The
+  options were tried with one version, and with any other the panel says so.
+- If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
+- Every Project has its own conversation. It lasts until the app quits.
+- Sending a message is not an Action: it changes nothing in the Project, and Agents cannot do it.
 
 ## Results
 
@@ -255,8 +279,12 @@ inside the app.
   it. An undo or redo that would overwrite a later change or break the Board's rules is refused and changes nothing. That can
   only happen when the later change is one that undo passes over. The refused step is passed over from then on, so that the
   next `⌘Z` goes on with the one before it.
+- An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
+  goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
+  one it is.
 
 ## Look
 
 Comfy's nodes with T3 Code's calm: near-black surfaces, thin borders, system font. Colour is used only
-for kinds, problems and the main action. Panels open when asked for, one at a time.
+for kinds, problems and the main action. Panels open when asked for, one at a time. The chat stays usable beside a Result that is
+shown large.
