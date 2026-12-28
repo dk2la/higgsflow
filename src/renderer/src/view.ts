@@ -3,7 +3,7 @@ import type { Rows } from '../../shared/changes'
 
 /** `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about. */
 export type Dialog =
-  | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'programs' }
+  | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'higgsfield' } | { type: 'programs' }
   | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | 'activity' | 'chat' | null
 
