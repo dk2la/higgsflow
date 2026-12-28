@@ -4,6 +4,7 @@ import type { AgentAccess } from '../../shared/agents'
 import type { AgentsAnswer } from '../../shared/connection'
 import { showReady } from './actions/projectFiles'
 import { tell, tellToo } from './core'
+import { useView } from './view'
 import { endWork } from './watching'
 
 /** How things stand with the connected Agents, as far as the window knows. `null` until it was told. */
@@ -42,16 +43,19 @@ export async function answeredAbout<Answer extends AgentsAnswer>(asking: Promise
   return answer
 }
 
+/** Asks the user to tell an Agent themselves: it was told to wait for them, and hears of nothing by itself. It has to fit the top bar. */
+const tellIt = (name: string) => `Tell ${name} to go on.`
+
 /** One press, wherever the user sees an Agent. Nothing more of it happens after that, until they let it continue. */
 export async function stopAgent(name: string): Promise<void> {
   const answer = await answeredAbout(window.higgsflow.stopConnectedAgent(name))
   endWork(name)
+  if (useView.getState().ready === tellIt(name)) useView.setState({ ready: null })
   tell(answer.ok ? null : [answer.reason])
 }
 
 export async function letAgentContinue(name: string): Promise<void> {
   const answer = await answeredAbout(window.higgsflow.letAgentContinue(name))
   tell(answer.ok ? null : [answer.reason])
-  // It was told to wait for the user, and hears of nothing by itself.
-  if (answer.ok) showReady(`${name} may go on. Tell it so in its own window.`)
+  if (answer.ok) showReady(tellIt(name))
 }
