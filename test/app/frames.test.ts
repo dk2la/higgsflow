@@ -180,24 +180,25 @@ it('finds the next frame at once, however long one stands', async () => {
   await addVideo('Slides', 'hour.mp4', 'slides.mp4', 1700)
   await fit()
   await card('Slides').getByTitle('View large').click()
-  const video = page.getByRole('dialog', { name: 'slides.mp4' }).locator('video')
+  const viewer = page.getByRole('dialog', { name: 'slides.mp4' })
+  const video = viewer.locator('video')
   await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).readyState)).toBe(4)
   await video.evaluate((element) => {
     let jumps = 0
     element.addEventListener('seeking', () => { element.dataset.jumps = String(++jumps) })
   })
-  const place = () => video.evaluate((element) => (element as HTMLVideoElement).currentTime)
+  /** When the frame begins that is shown. There is one every ten seconds. */
+  const begins = async () => Math.round(Number(await viewer.getByLabel('Position').inputValue()))
   await page.keyboard.press('.')
   await page.keyboard.press('Space')
   await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(false)
   await page.keyboard.press('Space')
-  // There is one every ten seconds.
-  expect(await place()).toBeGreaterThanOrEqual(10)
-  expect(await place()).toBeLessThan(20)
+  await expect.poll(begins).toBe(10)
   expect(Number(await video.getAttribute('data-jumps'))).toBeLessThan(40)
   await page.keyboard.press(',')
+  await expect.poll(begins).toBe(0)
   await page.keyboard.press('.')
-  await expect.poll(place).toBeCloseTo(10, 1)
+  await expect.poll(begins).toBe(10)
   await page.keyboard.press('Escape')
 })
 
