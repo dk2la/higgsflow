@@ -9,8 +9,10 @@ import {
   AGENTS_ACCESS,
   AGENTS_AT_WORK,
   AGENTS_CONNECT,
+  AGENTS_LET_CONTINUE,
   AGENTS_LISTEN,
   AGENTS_REMOVE,
+  AGENTS_STOP,
   AGENTS_USE_ANOTHER_PORT,
   APP_QUIT,
   APPROVALS_APPROVE,
@@ -184,6 +186,9 @@ const api = {
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
   removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Answers when nothing of what this Agent asked for is being saved any more. It stays stopped, also after a restart. */
+  stopConnectedAgent: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_STOP, name),
+  letAgentContinue: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LET_CONTINUE, name),
   /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
   onAgentAtWork: (listener: (name: string) => void): (() => void) => {
     const hear = (_event: unknown, name: string) => listener(name)

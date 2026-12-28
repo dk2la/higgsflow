@@ -214,6 +214,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
   is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
   does not turn a photo the way the camera held it.
+- The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
+  refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
+  before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
+  writes the file, it has to say `isDone`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
