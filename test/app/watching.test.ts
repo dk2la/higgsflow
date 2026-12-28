@@ -1,5 +1,5 @@
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { enterAt } from '../agents/helper'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
@@ -12,11 +12,13 @@ let agent: Awaited<ReturnType<typeof enterAt>>
 let projectId: string
 let access: { address: string; secret: string }
 
-vi.setConfig({ testTimeout: 40_000 })
 const NAME = 'Claude at home'
 const shot = (name: string) => screenshot(page, `watching ${name}`)
 const card = (name: string) => cardOf(page, name)
 const markOn = (name: string) => card(name).locator('.agent-mark')
+/** Does something and waits for the Agent's name on these Nodes. It looks from the start, because the names stay only for seconds. */
+const marks = async <T>(names: string[], work: () => Promise<T>) =>
+  (await Promise.all([work(), ...names.map((name) => markOn(name).getByText(NAME, { exact: true }).waitFor({ state: 'attached' }))]))[0]
 /** The strip that says who works. */
 const atWork = () => page.getByRole('list', { name: 'Agents at work' })
 const panel = () => page.getByRole('complementary', { name: 'Activity' })
@@ -62,18 +64,15 @@ it('names the Agent on the Nodes it changes, while the user goes on typing in an
   const before = await view()
   const text = 'Anna misses the last tram and walks home along the harbour. '.repeat(3)
   const typing = page.keyboard.type(text, { delay: 12 })
-  const id = await add('Harbour', 0, 640)
-  await markOn('Harbour').waitFor()
-  expect(await markOn('Harbour').innerText()).toBe(NAME)
+  const id = await marks(['Harbour'], () => add('Harbour', 0, 640))
   await agent.read('write_text', { id, text: 'Fog over the water' })
-  await agent.read('do_together', { actions: [
+  await marks(['Harbour', 'Anna', 'Max'], () => agent.read('do_together', { actions: [
     { action: 'write_text', input: { id: 'anna', text: 'Anna in a yellow coat' } },
     { action: 'move_nodes', input: { nodes: [{ id: 'max', x: 340, y: 420 }] } },
     { action: 'link', input: { from: id, to: 'scene' } },
     { action: 'delete_nodes', input: { ids: ['characters'] } },
-  ] })
+  ] }))
   await expect.poll(() => card('Anna').getByLabel('Prompt').inputValue()).toBe('Anna in a yellow coat')
-  for (const name of ['Harbour', 'Anna', 'Max']) await markOn(name).waitFor()
   await shot('1 at work')
   await typing
   expect(await field.inputValue()).toBe(text)
@@ -139,16 +138,14 @@ it('follows an Agent until the user moves the Board', async () => {
   await agent.read('list_projects')
   await atWork().getByRole('button', { name: 'Follow' }).click()
   await atWork().getByRole('button', { name: 'Following' }).waitFor()
-  await add('Lighthouse', 5000, -3000)
+  await marks(['Lighthouse'], () => add('Lighthouse', 5000, -3000))
   await expect.poll(() => isInView('Lighthouse')).toBe(true)
-  await markOn('Lighthouse').waitFor()
   await shot('4 following')
   expect(await selected()).toBe('Max')
 
   // Not while the user types in a Node.
   await card('Lighthouse').getByLabel('Text').click()
-  await add('Pier', -5000, 3000)
-  await markOn('Pier').waitFor({ state: 'attached' })
+  await marks(['Pier'], () => add('Pier', -5000, 3000))
   await page.waitForTimeout(400)
   expect(await isInView('Lighthouse')).toBe(true)
   await page.keyboard.press('Escape')
@@ -160,8 +157,7 @@ it('follows an Agent until the user moves the Board', async () => {
   await atWork().getByRole('button', { name: 'Follow', exact: true }).waitFor()
   await page.waitForTimeout(300)
   const before = await view()
-  await add('Whale', 9000, 9000)
-  await markOn('Whale').waitFor({ state: 'attached' })
+  await marks(['Whale'], () => add('Whale', 9000, 9000))
   await page.waitForTimeout(400)
   expect(await view()).toBe(before)
 })
