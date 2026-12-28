@@ -3,7 +3,7 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
-import type { ChatMessage, ListedConversation } from '../shared/chat'
+import type { ChatMessage, ListedConversation, SentNode } from '../shared/chat'
 import {
   AGENTS_ACCESS,
   AGENTS_CONNECT,
@@ -137,9 +137,9 @@ const api = {
   conversations: (projectId: string): Promise<ListedConversation[]> => ipcRenderer.invoke(CHAT_CONVERSATIONS, projectId),
   /** What was said in a conversation, oldest first. */
   chatMessages: (conversationId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, conversationId),
-  /** With a new id for the conversation, the message begins one. Returns why it was not sent, or `null`. */
-  sendMessage: (projectId: string, conversationId: string, text: string): Promise<string | null> =>
-    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text),
+  /** With a new id for the conversation, the message begins one. The Nodes go along. Returns why it was not sent, or `null`. */
+  sendMessage: (projectId: string, conversationId: string, text: string, nodes: SentNode[]): Promise<string | null> =>
+    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text, nodes),
   /** Sends the newest message once more, if it got no whole answer. Returns why it was not sent, or `null`. */
   sendAgain: (conversationId: string): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId),
   /** Answers when the Agent's program is gone. */

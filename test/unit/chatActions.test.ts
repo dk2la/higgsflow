@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { TOOLS_IN_CHAT } from '../../src/agents/tools'
-import { idsIn, outcomeOf, wordsOf } from '../../src/shared/chatActions'
+import { idsIn, nodesOf, outcomeOf, wordsOf } from '../../src/shared/chatActions'
 
 it('has short words for every tool of the Agent in the chat', () => {
   for (const { name } of TOOLS_IN_CHAT) expect(wordsOf({ name })).toMatch(/^[A-Z][a-z0-9 ]{3,30}$/)
@@ -20,6 +20,17 @@ it('finds the things an Action names, and nothing in its texts', () => {
   ] })).toEqual(['anna', 'rain', 'max', 'tram', 'sea', 'fox'])
   for (const nothing of [null, 'anna', 7, []]) expect(idsIn(nothing)).toEqual([])
   expect(idsIn({ ids: Array.from({ length: 5000 }, (_, index) => `node-${index}`) })).toHaveLength(100)
+})
+
+it('leads from the things an Action names to their Nodes', () => {
+  const [anna, max, rain] = ['anna', 'max', 'rain'].map((id) => ({ id })) as [{ id: string }, { id: string }, { id: string }]
+  const rows = {
+    nodes: [anna, max, rain], links: [{ id: 'link-1', from: 'rain', to: 'anna' }],
+    results: [{ id: 'fox', nodeId: 'max' }, { id: 'loose', nodeId: '' }, { id: 'orphan', nodeId: 'deleted' }], runs: [{ id: 'run-1', nodeId: 'anna' }],
+  }
+  expect(nodesOf(['max'], rows)).toEqual([max])
+  expect(nodesOf(['link-1', 'anna', 'fox'], rows)).toEqual([rain, anna, max])
+  expect(nodesOf(['run-1', 'film', 'loose', 'orphan', 'deleted'], rows)).toEqual([anna])
 })
 
 it('tells what became of an Action from the answer of our tool', () => {

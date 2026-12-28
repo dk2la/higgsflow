@@ -44,6 +44,17 @@ export function idsIn(value: unknown): string[] {
   return [...found]
 }
 
+/** The Nodes that these ids are about, each once: a Node itself, that of a Result or a Run, and both of a Link. */
+export function nodesOf<Node extends { id: string }>(ids: string[], { nodes, links, results, runs }: {
+  nodes: Node[]; links: { id: string; from: string; to: string }[]; results: { id: string; nodeId: string }[]; runs: { id: string; nodeId: string }[]
+}): Node[] {
+  const about = ids.flatMap((id) => {
+    const link = links.find((each) => each.id === id)
+    return link ? [link.from, link.to] : ([...results, ...runs].find((each) => each.id === id)?.nodeId ?? id)
+  })
+  return [...new Set(about)].flatMap((id) => nodes.find((node) => node.id === id) ?? [])
+}
+
 const objectIn = (text: string | null): Record<string, unknown> => {
   try {
     const value: unknown = JSON.parse(text ?? '')
