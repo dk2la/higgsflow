@@ -197,8 +197,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 
 - A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
   `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
-  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
-  Mac whether it accepts them, which it never does without a certificate.
+  that reads the secrets. It has to put that keychain on the Mac's list, which belongs to the home folder in `HOME`. So it runs only at
+  GitHub and in the made-up home folder of a test, and refuses yours. `build/downloads.mjs <app> <folder>` makes the files of a
+  release, and `build/check.mjs <folder>` asks the Mac whether it accepts them, which it never does without a certificate.
 - The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
   fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
