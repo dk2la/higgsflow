@@ -44,7 +44,9 @@ const inCore = () => app.evaluate(async () => {
 })
 
 beforeAll(async () => {
-  ;({ profile } = await newProfile())
+  const { profile: made, cli } = await newProfile()
+  profile = made
+  await cli.answer('generate cost', { json: { credits: 8 } })
   // Not where the app looks.
   blender = await blenderStandIn(join(profile, "Anna's programs"))
   ;({ app, page } = await openApp(profile, errors))
@@ -77,7 +79,7 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
     await writeFile(path, content)
   }
   await add('Square', 'square.obj', SQUARE_IN_FILES['square.obj'])
-  await generateOn(card('Practice'))
+  await generateOn(card('Practice')).click()
   await add('Picture', 'picture.png', SQUARE_IN_FILES['pictures/Paint #1.png'])
   await card('Practice').locator('.cube').first().waitFor({ timeout: 30_000 })
   await button("Anna's 1st -- robot").waitFor({ state: 'attached' })
