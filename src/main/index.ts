@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { higgsfieldModels } from './higgsfield'
+import { higgsfieldCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -56,6 +57,17 @@ if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).to
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
+/** Our stand-in for Higgsfield's CLI says in its first lines what it is. Any other program of that name could be the real one. */
+function holdsStandIn(folder: string): boolean {
+  const program = join(folder, 'higgsfield')
+  return existsSync(program) && readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+}
+/** The only folder in which a test lets the app look for programs. */
+const standIns = process.env.HIGGSFLOW_PROGRAMS
+if (unseen && !(standIns && holdsStandIn(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
+}
+
 allowMediaProtocol()
 
 /** Shows the open window to a user who started the app a second time. */
@@ -88,10 +100,10 @@ function closeBeforeQuitting(data: Data): void {
 }
 
 function start(): void {
-  const standIns = process.env.HIGGSFLOW_PROGRAMS
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
+  const higgsfield = higgsfieldCli(programs)
   const data = openData(join(app.getPath('userData'), 'data'), {
-    models: higgsfieldModels(programs),
+    models: { list: higgsfield.listModels, get: higgsfield.getModel },
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
