@@ -1,8 +1,13 @@
 import type { Approval } from './approvals'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule } from './types'
 
+/** An Agent that does an Action, by the name the user gave it. */
+export interface ActingAgent {
+  kind: 'agent'
+  name: string
+}
 /** Who did an Action. */
-export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
+export type Actor = { kind: 'user' } | ActingAgent
 
 /**
  * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and

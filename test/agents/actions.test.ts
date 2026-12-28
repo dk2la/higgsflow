@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
-import { ENOUGH, newProject, pictureFile, USER } from '../core/helper'
+import { newProject, pictureFile, USER } from '../core/helper'
 import { enter, openTestServer, sharedCore, startIn } from './helper'
 
 const shared = sharedCore()
@@ -62,20 +62,14 @@ it('refuses with the sentence the user would see, and does nothing', async () =>
   expect(await core.snapshot()).toEqual(before)
 })
 
-it('neither generates nor deletes a Project, and tells programs which tools need no question', async () => {
-  const { core, film, agent } = await startIn(shared(), 'Careful')
-  const anna = await film.add('image', 'Anna', 'red coat')
-  const before = await core.snapshot()
-  expect(await agent.refused('generate', { id: anna, credits: ENOUGH })).toBe('An Agent cannot spend Credits by itself. Ask the user to do this in HiggsFlow.')
-  expect(await agent.refused('delete_project', { id: film.id })).toBe('An Agent cannot delete a Project by itself. Ask the user to do this in HiggsFlow.')
-  expect(await core.snapshot()).toEqual(before)
-
+it('tells programs which tools only read, and that none needs a question of theirs', async () => {
+  const { agent } = await startIn(shared(), 'Careful')
   const { tools } = await agent.client.listTools()
   const hints = (name: string) => tools.find((tool) => tool.name === name)!.annotations
-  expect(hints('read_board')).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
-  expect(hints('delete_nodes')).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
-  expect(hints('generate')).toMatchObject({ readOnlyHint: false, openWorldHint: true })
-  expect(hints('delete_project')).toMatchObject({ readOnlyHint: false, destructiveHint: true })
+  for (const name of ['read_board', 'wait_for_approval']) expect(hints(name)).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
+  for (const name of ['delete_nodes', 'do_together', 'generate', 'delete_project']) {
+    expect(hints(name)).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
+  }
 })
 
 it('does several Actions as one, or none of them', async () => {

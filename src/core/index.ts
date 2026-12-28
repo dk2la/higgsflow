@@ -2,12 +2,12 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Answered, Approval, ApprovalState } from '../shared/approvals'
-import { madeStep, type Actor, type Change, type Outcome, type Rows, type Snapshot } from '../shared/changes'
+import { madeStep, type ActingAgent, type Actor, type Change, type Outcome, type Rows, type Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
 import { readActivity, type ActivityEntry } from './activity'
-import { ApprovalNeeded, Approvals, type Agent } from './approvals'
+import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
@@ -87,7 +87,7 @@ export interface Core {
    * How it stands with what this Agent asked for, for it alone. If the user was asked anew, that is what it tells of. `null` if
    * nothing is known about it: nothing that waited is kept when the app closes.
    */
-  approval(agent: Agent, id: string): ApprovalState | null
+  approval(agent: ActingAgent, id: string): ApprovalState | null
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and

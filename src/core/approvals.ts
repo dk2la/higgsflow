@@ -1,12 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/approvals'
-import type { Actor } from '../shared/changes'
+import type { ActingAgent } from '../shared/changes'
 import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
 import { nameOf } from './actions/board'
 import type { Plan, PlannedRuns } from './prices'
 import type { Kept } from './run'
-
-export type Agent = Extract<Actor, { kind: 'agent' }>
 
 /** What Actions of an Agent would do, as far as the user has to decide about it. */
 export interface Wanted {
@@ -70,7 +68,7 @@ const overlap = (one: Wanted, other: Wanted): boolean =>
 
 /** Something an Agent asked for, and how it stands. */
 export interface Request {
-  agent: Agent
+  agent: ActingAgent
   /** What to do once the user approves. */
   asked: Kept[]
   wanted: Wanted
@@ -104,7 +102,7 @@ export class Approvals {
    * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node: what it asked for before on one
    * of them gives way to this.
    */
-  ask(agent: Agent, asked: Kept[], wanted: Wanted, again: string | null = null): Approval {
+  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null = null): Approval {
     const own = [...this.#all.values()].filter(({ end, next, agent: { name } }) => !end && !next && name === agent.name)
     const same = own.find((each) => plain(each) === plain({ asked, wanted }))
     if (same) return same.approval
@@ -131,7 +129,7 @@ export class Approvals {
    * How it stands with what this Agent asked for, or with what took its place. `null` if this Agent asked for nothing with this id
    * since the app was opened.
    */
-  find(agent: Agent, id: string): ApprovalState | null {
+  find(agent: ActingAgent, id: string): ApprovalState | null {
     let request = this.#all.get(id)
     if (request?.agent.name !== agent.name) return null
     while (request.next) request = request.next
