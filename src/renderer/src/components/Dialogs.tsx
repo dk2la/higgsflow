@@ -1,6 +1,7 @@
 import { useReactFlow } from '@xyflow/react'
 import { Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramPlace } from '../../../shared/programs'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
@@ -8,12 +9,12 @@ import { deleteProject } from '../actions/deleteProject'
 import { changeGroup } from '../actions/modelGroups'
 import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
+import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
 import { ConnectAgent } from './ConnectAgent'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { SearchList, type Section } from './SearchList'
-
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
@@ -77,6 +78,39 @@ function Shortcuts() {
         ))}
       </div>
       <p className="hint">Esc leaves a text field, so that single letters work again.</p>
+    </Modal>
+  )
+}
+
+function Place({ place }: { place: ProgramPlace | undefined }) {
+  if (!place) return <small>Looking…</small>
+  if (place.path) return <small>{place.path}{place.chosen && ' · chosen by you'}</small>
+  return place.chosen ? <small className="note">Nothing is at {place.chosen} any more.</small> : <small>Not found</small>
+}
+
+function InstalledPrograms() {
+  const places = usePrograms()
+  /** Why the last choice was not taken. */
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    findPrograms()
+    // The user may just have installed one.
+    window.addEventListener('focus', findPrograms)
+    return () => window.removeEventListener('focus', findPrograms)
+  }, [])
+  return (
+    <Modal label="Installed programs">
+      <header>Installed programs<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+      {PROGRAM_IDS.map((id) => (
+        <div key={id} className="program" role="group" aria-label={PROGRAM_NAMES[id]}>
+          <span className="grow">{PROGRAM_NAMES[id]}<Place place={places[id]} /></span>
+          {places[id]?.chosen && <button className="secondary" onClick={() => void forgetProgram(id).then(setProblem)}>Find it for me</button>}
+          <button className="secondary" onClick={() => void chooseProgram(id).then(setProblem)}>Choose…</button>
+        </div>
+      ))}
+      {problem && <p className="hint note" role="alert">{problem}</p>}
+      <p className="hint">HiggsFlow looks in the usual folders, then asks your shell. If a program is missing or the wrong one, choose it yourself.</p>
+      <div className="answer"><button className="secondary" onClick={() => { setProblem(null); void lookAgain() }}>Look again</button></div>
     </Modal>
   )
 }
@@ -147,6 +181,7 @@ export function OpenDialog() {
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
   if (dialog?.type === 'agents') return <ConnectAgent />
+  if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : null

@@ -140,6 +140,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Import project', group: 'Go to', run: () => void importProject() },
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
+    { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }

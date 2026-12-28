@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { AgentAccess } from '../../shared/agents'
-import { tell } from './core'
+import { tellToo } from './core'
 
 /** Said at the start, because Agents that worked yesterday fail today and the user does not look at their screen by chance. */
 export async function tellIfNoAgentCanConnect(): Promise<void> {
   const access = await window.higgsflow.agentAccess().catch(() => null)
-  if (access?.problem && access.agents.length) tell(['No Agent can reach HiggsFlow now. “Connect an agent” says why and what to do.'])
+  if (access?.problem && access.agents.length) tellToo(['No Agent can reach HiggsFlow now. “Connect an agent” says why and what to do.'])
 }
 
 const LOOK_AGAIN_MS = 2000

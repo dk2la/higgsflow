@@ -204,6 +204,10 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .agents pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
 .agents pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents code { color: var(--text); }
+.program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
+.program .grow { flex: 1; min-width: 0; }
+.program small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; user-select: text; }
+.program .note { color: var(--warning); }
 
 /* Large view */
 .viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; background: rgb(0 0 0 / 72%); }

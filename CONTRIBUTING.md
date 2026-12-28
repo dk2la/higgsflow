@@ -80,6 +80,8 @@ data folder it kept.
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
+  rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. A tool is an entry of the list in `tools.ts`; its
@@ -97,5 +99,7 @@ data folder it kept.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data and `~/HiggsFlow`, and refuses to start without them. Agents then connect at a
   free port instead of the user's, and nothing is copied to the clipboard.
+- `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Put stand-ins there:
+  `higgsfield`, `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.**

@@ -25,6 +25,8 @@ higgsfield auth login
 higgsfield workspace list            # then: higgsfield workspace set <id>
 ```
 
+HiggsFlow finds the CLI by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
+
 ## Use it
 
 - **Add a node** with the bar at the bottom, or double-click the board.

@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
-import { delimiter } from 'node:path'
 import { promisify } from 'node:util'
+import type { ModelSource } from '../core'
 import { KINDS, type Kind, type Model, type ModelSummary, type Param, type Rule } from '../shared/types'
+import type { Programs } from './programs'
 
 /**
  * Higgsfield's own CLI, read-only. The prototype must never spend credits, so this file only
@@ -9,13 +10,14 @@ import { KINDS, type Kind, type Model, type ModelSummary, type Param, type Rule 
  */
 const run = promisify(execFile)
 
-// An app opened from Finder does not get the shell's PATH.
-const PATH = [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(delimiter)
+/** Where the CLI is. */
+type Cli = Pick<Programs, 'toStart'>
 
 /** `higgsfield` in full: the short alias `higgs` used to be this project's old CLI. */
-async function higgsfield(...args: string[]): Promise<unknown> {
-  const { stdout } = await run('higgsfield', [...args, '--json'], {
-    env: { ...process.env, PATH },
+async function higgsfield(cli: Cli, ...args: string[]): Promise<unknown> {
+  const { file, env } = await cli.toStart('higgsfield')
+  const { stdout } = await run(file, [...args, '--json'], {
+    env,
     timeout: 30_000,
     maxBuffer: 16 * 1024 * 1024,
   })
@@ -32,15 +34,17 @@ interface CliModel {
 
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
-export async function listModels(): Promise<ModelSummary[]> {
-  const models = (await higgsfield('model', 'list')) as CliModel[]
+export const higgsfieldModels = (cli: Cli): ModelSource => ({ list: () => listModels(cli), get: (id) => getModel(cli, id) })
+
+async function listModels(cli: Cli): Promise<ModelSummary[]> {
+  const models = (await higgsfield(cli, 'model', 'list')) as CliModel[]
   return models.flatMap(({ job_type: id, display_name: name, type }) => (isMedia(type) ? [{ id, name, kind: type }] : []))
 }
 
-export async function getModel(id: unknown): Promise<Model> {
+async function getModel(cli: Cli, id: unknown): Promise<Model> {
   // The id becomes a command argument, so it must not look like a flag.
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_.-]*$/i.test(id)) throw new Error('Not a model id')
-  const model = (await higgsfield('model', 'get', id)) as CliModel
+  const model = (await higgsfield(cli, 'model', 'get', id)) as CliModel
   if (!isMedia(model.type)) throw new Error(`${id} makes ${model.type}, which has no node`)
   return { id, name: model.display_name, kind: model.type, params: model.params, rules: model.rules ?? [] }
 }

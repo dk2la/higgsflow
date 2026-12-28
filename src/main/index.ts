@@ -5,8 +5,10 @@ import { connectAgents } from './agents'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { getModel, listModels } from './higgsfield'
+import { higgsfieldModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { findPrograms, onlyIn, placesOnMac } from './programs'
+import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
@@ -88,9 +90,11 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(): void {
+  const standIns = process.env.HIGGSFLOW_PROGRAMS
+  const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
-    models: { list: listModels, get: getModel },
+    models: higgsfieldModels(programs),
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
@@ -99,6 +103,7 @@ function start(): void {
   connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
+  connectPrograms(programs, unseen)
   serveMedia(data.opened)
   const agents = connectAgents(data.opened, folder, unseen)
   // No Agent may ask for anything once the data is closed.
