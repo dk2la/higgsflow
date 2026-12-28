@@ -152,6 +152,10 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
+  own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
+  with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
+  changed. No file is left out.
 - The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
   is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
   also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
@@ -159,7 +163,8 @@ same again by asking an Agent, while watching it work.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
-  says so. It is found again when it is put back.
+  says so. It is found again when it is put back. The same goes for one of several files of a Result: which one is missing is
+  named, and nothing else of the Result is shown until it is back.
 
 ## Watching videos
 
@@ -191,12 +196,15 @@ same again by asking an Agent, while watching it work.
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
   media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac. The Jobs of its Runs are
   in it without Higgsfield's ids for them.
+- Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
+  there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
   version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
-  long. A Project that an older version let get so can still be exported and deleted.
+  long. A Project that an older version let get so can still be exported and deleted. Files from older versions still open.
 - A file that is missing from the Project's folder does not stop the export. It is shown as missing after the import too.
+- A Result of several files is exported with all of them, in a folder of their own as in the Project's folder.
 - Exporting and importing are Actions, but cannot be undone. Exporting changes nothing in the Project, so it leaves no entry
   in the Activity. The user can go on working meanwhile. Quitting stops an export or import, and leaves nothing half done.
 
@@ -268,7 +276,9 @@ same again by asking an Agent, while watching it work.
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
-- One copy of the app runs at a time. Starting it again brings the open window forward.
+- One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
+  the open window forward, and a Project file opened with the second copy is imported there. If the copies cannot reach each other,
+  the second one says that HiggsFlow is open already, and ends.
 - Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
   by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays
   in its field and is tried again.
@@ -287,6 +297,15 @@ same again by asking an Agent, while watching it work.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## The app on the Mac
+
+- HiggsFlow is one app for Macs with Apple silicon, which can be moved to any folder. The user's data is not in it, so removing
+  the app leaves the Projects and files, and installing it again finds them.
+- The data is in `~/Library/Application Support/higgsflow`, where it was before there was an app to install, and the app started
+  from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
+- Finder shows Project files as "HiggsFlow Project" and opens them with the app.
+- The icon is two Nodes with the Link between them.
 
 ## Undo
 

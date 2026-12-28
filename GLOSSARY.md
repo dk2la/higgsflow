@@ -80,7 +80,7 @@ Said of Runs and Results made without Higgsfield: placeholders with made-up Cred
 _Avoid_: demo, trial
 
 **Result**:
-One image, video, sound or 3D file on a Node, generated or added by the user.
+One image, video, sound or 3D model on a Node, generated or added by the user. It is one file, or several that belong together.
 _Avoid_: output, generation
 
 **Asset**:

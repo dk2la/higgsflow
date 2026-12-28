@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import './styles.css'
 import { noteError } from '../../shared/errorNotes'
+import { followOpenedFiles } from './actions/projectFiles'
 import { tellIfNoAgentCanConnect } from './agents'
 import { App } from './App'
 import { followApprovals } from './approvals'
@@ -16,6 +17,7 @@ keepErrors()
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followApprovals()
+followOpenedFiles()
 window.higgsflow.onClosing(saveNow)
 // Reloading the page does not ask first.
 window.addEventListener('beforeunload', () => void saveNow())
