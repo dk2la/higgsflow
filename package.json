@@ -10,7 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite build && electron-vite preview",
-    "test": "vitest run test/unit test/core test/agents test/main test/standIn",
+    "test": "vitest run test/unit test/core test/agents test/main test/standIn test/build",
     "test:crash": "vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:crash:long": "HIGGSFLOW_CRASH_FOLDERS=30 vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:app": "electron-vite build && vitest run test/app",
@@ -28,6 +28,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/notarize": "^3.1.2",
+    "@electron/osx-sign": "^2.7.3",
     "@electron/packager": "^20.3.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^24.19.5",

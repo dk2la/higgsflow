@@ -15,7 +15,8 @@ export async function copyWithOwnId(app: string, folder: string): Promise<string
   const copy = join(await realpath(folder), 'HiggsFlow.app')
   await run('cp', ['-Rc', app, copy])
   await run('plutil', ['-replace', 'CFBundleIdentifier', '-string', 'io.github.dk2la.higgsflow.test', join(copy, 'Contents/Info.plist')])
-  await run('codesign', ['--force', '--sign', '-', copy])
+  // All of it anew: parts that were signed with a certificate would not go together with an app without one.
+  await run('codesign', ['--force', '--deep', '--sign', '-', copy])
   onTestFinished(async () => {
     // It fails if none is open any more, which is usual.
     await run('pkill', ['-KILL', '-f', copy]).catch(() => {})

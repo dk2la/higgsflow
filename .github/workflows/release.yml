@@ -1,0 +1,142 @@
+name: Release
+
+# A tag on `master` builds the app, has it signed and notarised, tests it, and attaches it to a draft of the GitHub Release.
+# CONTRIBUTING.md says how to release, and how to try this without making a draft. All actions are pinned to a commit.
+
+on:
+  push:
+    # Not one with an ending, such as v1.2.0-trial.1. Such a tag is for starting this by hand.
+    tags: ['v*', '!v*-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  pack:
+    name: Pack the app
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The check of the tag looks for it on `master`.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node build/releaseTag.mjs "$GITHUB_REF_NAME"
+        if: github.event_name == 'push'
+      - run: npm ci
+      - run: npx install-electron
+      - run: npm run pack
+      # What is kept between jobs loses links and the right to be started, so it goes as one file.
+      - run: tar -cf app.tar -C dist/HiggsFlow-darwin-arm64 HiggsFlow.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packed-app
+          path: app.tar
+          retention-days: 7
+
+  sign:
+    name: Sign and notarise
+    needs: pack
+    runs-on: macos-latest
+    # The only job with the certificate and Apple's key. Only tags get this environment.
+    environment: release
+    # Apple mostly answers within minutes, but the first time for a developer can take hours.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Libraries run nothing here on their own. Building, which needs many of them, was done in the job before.
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packed-app
+      - run: tar -xf app.tar
+      - run: node build/downloads.mjs HiggsFlow.app files --certificate
+        env:
+          DEVELOPER_ID_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: files
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    # On a Mac that has never seen the app, like the one of a user.
+    name: Check and test the signed app
+    needs: sign
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: files
+      - run: node build/check.mjs files
+      - run: npm ci
+      # Some tests also start the app from its source.
+      - run: npx install-electron
+      - run: npm run build
+      - run: ditto -x -k files/*.zip signed
+      - run: npx vitest run test/app test/packed --reporter=verbose --reporter=github-actions
+        timeout-minutes: 15
+        env:
+          HIGGSFLOW_APP: signed/HiggsFlow.app
+          HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
+
+  draft:
+    name: Draft the release
+    needs: test
+    # Started by hand, it is only a trial.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: files
+      - run: node build/draft.mjs "$GITHUB_REF_NAME" files
+        env:
+          GH_TOKEN: ${{ github.token }}
