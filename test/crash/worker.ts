@@ -39,9 +39,13 @@ const picture = `${process.argv[2]}.png`
 
 /** Results arrive at any moment between the other changes. */
 const generator: Generator = {
-  credits: () => 2,
-  async make() {
-    await wait(Math.random() * 120)
+  price: async () => ({ credits: 2 }),
+  async send() {
+    await wait(Math.random() * 20)
+    return { id: uuid() }
+  },
+  async follow() {
+    await wait(Math.random() * 100)
     return { src: `data:image/png,${text()}`, seed: 1 }
   },
 }
@@ -64,7 +68,7 @@ async function change(core: Core): Promise<void> {
       kind === 'image' && links.some((link) => link.to === id) && !runs.some((run) => run.nodeId === id && run.state === 'running'))
     if (chance < 0.5 && ready.length) {
       const { id } = pick(ready)
-      const generate = { action: 'generate', input: { id } }
+      const generate = { action: 'generate', input: { id, credits: 100 } }
       // Undo takes back the variants and leaves the Run alone.
       return Math.random() < 0.5 ? [generate] : [{ action: 'change_variants', input: { id, variants: pick([1, 2, 3]) } }, generate]
     }

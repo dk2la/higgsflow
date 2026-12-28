@@ -62,6 +62,9 @@ export function openPlayer(media: HTMLMediaElement, resultId: string): () => voi
   if (begin.time) media.currentTime = begin.time
   if (begin.playing) play(media)
   for (const event of EVENTS) media.addEventListener(event, tell)
+  // On a busy computer a video leaves out its last frames and stays on an earlier one. Going to its end shows the last.
+  const showEnd = () => { if (mine.frames && media.ended) media.currentTime = media.duration }
+  media.addEventListener('pause', showEnd)
   let next = 0
   const follow = () => {
     if (!media.paused) tell()
@@ -72,6 +75,7 @@ export function openPlayer(media: HTMLMediaElement, resultId: string): () => voi
   return () => {
     cancelAnimationFrame(next)
     for (const event of EVENTS) media.removeEventListener(event, tell)
+    media.removeEventListener('pause', showEnd)
     closeVideo(media)
     if (open === mine) open = null
   }

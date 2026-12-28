@@ -11,6 +11,8 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
     if (!(await rows.all('models')).length) {
       for (const [position, model] of SAMPLE_MODELS.entries()) await rows.insert('models', { ...model, listed: true, position })
     }
+    // Nobody can know whether Higgsfield took one that was just being sent. It is never sent again.
+    for (const { id } of await rows.all('jobs', { state: 'sending' })) await rows.update('jobs', id, { state: 'unclear' })
     // Nothing goes on with a Run after the app quit, and it is not started again by itself: that could cost Credits twice.
     for (const run of await rows.all('runs', { state: 'running' })) {
       const missing = missingResults(run, await rows.all('results', { runId: run.id }))

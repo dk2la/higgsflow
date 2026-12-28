@@ -33,14 +33,16 @@ export interface OpenProject extends BoardOfRows {
   id: string
   name: string
   runs: Rows['runs'][]
+  jobs: Rows['jobs'][]
 }
 
 type AllRows = Snapshot['rows']
 const projectOf = remember((
   { id, name }: Rows['projects'], nodes: AllRows['nodes'], links: AllRows['links'], attachedAssets: AllRows['attachedAssets'],
-  results: AllRows['results'], runs: AllRows['runs'],
+  results: AllRows['results'], runs: AllRows['runs'], jobs: AllRows['jobs'],
 ): OpenProject => ({
   id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
+  jobs: jobs.filter((job) => job.projectId === id),
 }))
 
 const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined => (rows ? shownProject(rows, id) : undefined)
@@ -48,7 +50,7 @@ const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | 
 function openProjectIn(rows: AllRows | null, id: string | null): OpenProject | undefined {
   const project = openRowIn(rows, id)
   if (!rows || !project) return undefined
-  return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs)
+  return projectOf(project, rows.nodes, rows.links, rows.attachedAssets, rows.results, rows.runs, rows.jobs)
 }
 
 /** `undefined` until the data is there, and when there is no Project. */

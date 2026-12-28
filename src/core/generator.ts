@@ -1,4 +1,6 @@
-import type { MediaKind, ModelSummary } from '../shared/types'
+import type { Price } from '../shared/credits'
+import type { Rows } from '../shared/changes'
+import type { ModelSummary } from '../shared/types'
 import { Refusal } from './refusal'
 
 /** What a Run asks for, once per Result. Everything is fixed when Generate is pressed. */
@@ -10,21 +12,37 @@ export interface Order {
   name: string
 }
 
+export const orderOf = (run: Pick<Rows['runs'], 'modelId' | 'modelName' | 'kind' | 'settings' | 'name'>): Order => ({
+  model: { id: run.modelId, name: run.modelName, kind: run.kind }, settings: run.settings, name: run.name,
+})
+
 export interface Made {
   /** The file as a data URL, or `null` if there is none. */
   src: string | null
   seed: number
 }
 
-/** Makes Results. Handed to the core from outside. */
+/** Makes Results. Handed to the core from outside. Each call may take as long as it needs: nothing else waits for it. */
 export interface Generator {
-  /** The Credits one Result takes. */
-  credits(kind: MediaKind, settings: Record<string, unknown>): number
-  /** Makes one Result. May take as long as it needs: nothing waits for it. */
-  make(order: Order): Promise<Made>
+  /** Set by one that only pretends. What it makes is marked as practice, and its Credits do not count as used. */
+  practice?: true
+  /**
+   * The Credits one Job for this Order takes now. Sends and uploads nothing. A rejection means that they are not known, too;
+   * the sentence of a `Refusal` is then the reason.
+   */
+  price(order: Order): Promise<Price>
+  /**
+   * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. The core calls it once for each Job, ever.
+   * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any
+   * other rejection nobody knows, and the Job is unclear.
+   */
+  send(order: Order): Promise<{ id: string }>
+  /**
+   * Waits for the Result of a Job that was taken. It can be called again for the same Job. Rejects only when no Result will
+   * come, with a `Refusal` if the reason can be told: a lost connection is no reason to give up a Job that is paid for.
+   */
+  follow(id: string, order: Order): Promise<Made>
 }
 
-export const NO_GENERATOR: Generator = {
-  credits() { throw new Refusal('HiggsFlow has nothing to generate with.') },
-  make: () => Promise.reject(new Error('There is no generator')),
-}
+const nothing = (): never => { throw new Refusal('HiggsFlow has nothing to generate with.') }
+export const NO_GENERATOR: Generator = { price: async () => nothing(), send: async () => nothing(), follow: async () => nothing() }

@@ -1,7 +1,7 @@
 import { copyFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
@@ -85,15 +85,6 @@ beforeAll(async () => {
   await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Take'), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('adds a sound of the user, and shows its shape and length, which are worked out once and not kept in the Project', async () => {
   await choose('Voice', await sound('line.m4a'))

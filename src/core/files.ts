@@ -379,3 +379,7 @@ async function startOf(path: string): Promise<Buffer> {
 export async function folderOf(sql: Transaction, projectId: string): Promise<string | null> {
   return (await sql.query<{ folder: string | null }>('SELECT folder FROM projects WHERE id = $1', [projectId])).rows[0]?.folder ?? null
 }
+
+/** Tells whether the file of a Result is no longer where it should be. */
+export const missingIn = (files: Files, sql: Transaction) => async (result: Pick<Rows['results'], 'projectId' | 'file' | 'kind'>): Promise<boolean> =>
+  files.isMissing(await folderOf(sql, result.projectId), result)
