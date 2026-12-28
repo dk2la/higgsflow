@@ -226,7 +226,7 @@ it('has the Mac tell a user who is in another program, and leads from there to t
 })
 
 it('lets the user say why while a Result is shown large', async () => {
-  await cardOf(page, 'Rain on Anna').locator('.result .open').click()
+  await cardOf(page, 'Rain on Anna').locator('.result .open').first().click()
   await page.getByRole('dialog', { name: 'Rain on Anna' }).waitFor()
   const { approval } = await generate(anna)
   await cards().getByPlaceholder('If not, why?').click()

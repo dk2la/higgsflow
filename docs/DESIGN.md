@@ -149,8 +149,10 @@ same again by asking an Agent, while watching it work.
   itself, and what a Model needs that the app does not support.
 - It finds [voices](#voices) by words in their names, with those used last first and those of the user marked. The list is read from
   Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
-- What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
-  needs.
+- What a Run would take is asked for as for the button. If it is not known, the Agent gets no number but the reason, such as what
+  the Node still needs or that the user is signed out, and what it wants to generate is refused.
+- Of the account of the user an Agent hears nothing: neither its name or email, nor the workspace, nor how many Credits are left. If
+  too few are left for a Run, it is told only that. What is left of a Budget it can read.
 - An Agent looks at one Result at a time and gets what it can judge:
   - A picture as an image, drawn as the user sees it on the Board. One with a side of more than 1568 pixels is made smaller.
   - A video as its length, whether there is sound with it, and up to six small frames spread evenly from its first to its last, each
@@ -166,8 +168,9 @@ same again by asking an Agent, while watching it work.
 - It needs no window and does not slow the one of the user down: the app opens each Result in a page of its own that nobody sees,
   one at a time for all Agents together. What has not come after 45 seconds is given up, and so is what an Agent no longer waits for.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
-  and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already, and which Job
-  is unclear and waits for the user. What the user has on Higgsfield it is not shown.
+  and of each other one why it did not and what counts as paid for it: nothing if it was never sent or Higgsfield refused it, as for
+  the Budget. It is also told what holds up a Result that Higgsfield may have made already, and which Job is unclear and waits for
+  the user, so that it neither waits for that nor generates the same again. What the user has on Higgsfield it is not shown.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
@@ -206,6 +209,9 @@ same again by asking an Agent, while watching it work.
   - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
     nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
     If too few Credits are left by then, nothing is sent and both are told.
+  - If nothing can be sent at that moment because of something the user can put right, such as being signed out, no chosen workspace,
+    a missing CLI or no connection, the place that says how things stand with Higgsfield opens, as after Generate. The Approval goes on
+    waiting and says why, so that one more press is enough once it is solved.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
