@@ -4,7 +4,9 @@ import { tooLong } from '../shared/board'
 import { isSameActor, type Actor, type Change, type Rows, type Table } from '../shared/changes'
 import { reaches, takesMany } from '../shared/ports'
 import { existing } from './actions/board'
-import { findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, toRedo, toUndo, type ActivityEntry } from './activity'
+import {
+  arrivedSince, findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, toRedo, toUndo, turnUndoneBy, undidPart, type ActivityEntry,
+} from './activity'
 import { Refusal } from './refusal'
 import type { RowChange, RowStore } from './rows'
 import { transact, type Surroundings } from './save'
@@ -99,12 +101,15 @@ const undo = (surroundings: Surroundings, actor: Actor, find: Find) =>
   transact<Turned>(surroundings, actor, async (rows, sql) => {
     const entry = await find(rows, sql)
     const { projectId } = entry
+    // A Node that undoing a part brought back can have Results that were not decided about before that either.
+    const arrived = undidPart(entry) ? await arrivedSince(sql, entry) : undefined
     return {
-      result: await turn(rows, 'undo', entry, reversed(entry.changes)),
+      result: await turn(rows, 'undo', entry, reversed(entry.changes), arrived),
       isNews: true,
       async record(changes, revision) {
         // What undo itself had to change, such as moving Results to the Trash, is brought back by redo as well.
         await markUndone(sql, entry.id, [...entry.changes.filter(isLeftByUndo), ...reversed(changes)], revision, { actor, at: surroundings.now() })
+        await turnUndoneBy(sql, entry, { what: 'redone', actor, at: surroundings.now() })
         return projectId
       },
     }
@@ -119,6 +124,7 @@ const redo = (surroundings: Surroundings, actor: Actor, find: Find) =>
       isNews: true,
       async record(changes) {
         await markRedone(sql, entry.id, [...entry.changes.filter(isLeftByUndo), ...changes], { actor, at: surroundings.now() })
+        await turnUndoneBy(sql, entry, { what: 'undone', actor, at: surroundings.now() })
         return projectId
       },
     }
@@ -128,11 +134,11 @@ const redo = (surroundings: Surroundings, actor: Actor, find: Find) =>
  * Writes the rows from `before` to `after`. Everything that can be undone is undone in order, so they are normally as the
  * entry left them. If something undo passes over has changed them since, or needs them, nothing is done. Runs stay as they are.
  */
-async function turn(rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry, all: RowChange[]): Promise<Turned> {
+async function turn(rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry, all: RowChange[], arrived?: ReadonlySet<string>): Promise<Turned> {
   const { projectId, summary } = entry
   const changes = all.filter((change) => !isLeftByUndo(change))
   const before = projectId === null ? null : await textsOf(rows, projectId)
-  const fits = await write(rows, changes) && (before === null || await isWhole(rows, projectId!, changes, before))
+  const fits = await write(rows, changes, arrived) && (before === null || await isWhole(rows, projectId!, changes, before))
   if (!fits) {
     throw new DoesNotFit(what === 'undo'
       ? `Undoing "${summary}" would damage a later change, so nothing was done. Undo again to take back the change before it.`
@@ -143,8 +149,8 @@ async function turn(rows: RowStore, what: 'undo' | 'redo', entry: ActivityEntry,
   return { nodeIds }
 }
 
-/** False when a row is not as it was left. */
-async function write(rows: RowStore, changes: RowChange[]): Promise<boolean> {
+/** False when a row is not as it was left. Given those that `arrived`, only they go to the Trash with their Node. */
+async function write(rows: RowStore, changes: RowChange[], arrived?: ReadonlySet<string>): Promise<boolean> {
   for (const { table, id, before, after } of changes) {
     const now = await rows.get(table, id)
     if ((now === null) !== (before === null)) return false
@@ -160,7 +166,7 @@ async function write(rows: RowStore, changes: RowChange[]): Promise<boolean> {
   for (const { table, id, before, after } of changes) {
     if (table !== 'nodes' || after) continue
     for (const result of await rows.all('results', { projectId: before!.projectId, nodeId: id, status: 'new' })) {
-      await rows.update('results', result.id, { status: 'trashed' })
+      if (!arrived || arrived.has(result.id)) await rows.update('results', result.id, { status: 'trashed' })
     }
   }
   return true

@@ -182,7 +182,31 @@ export interface Turn {
   what: 'undone' | 'redone'
   actor: Actor
   at: number
+  /** The entry that undid it, if that was a part the user chose, or whose own undoing brought it back. */
+  part?: number
 }
+
+/**
+ * What the user wants to undo although other things were done since: these entries of the Activity, or everything that whoever made
+ * the entry `from` did from that one on. All of one Project, or all of the Model groups.
+ */
+export type Part = { entries: number[] } | { from: number }
+
+export type PartEntry = Pick<ShownEntry, 'id' | 'at' | 'actor' | 'summary'>
+
+/** What undoing a part would do as things stand now. */
+export interface PartToUndo {
+  /** Newest first. */
+  undone: PartEntry[]
+  /** Those that cannot be undone, newest first, because something was built on them. `why` has at least one sentence for the user. */
+  stays: (PartEntry & { why: string[] })[]
+  /** Give it back to undo just this. As soon as anything else would happen, it is a different one. */
+  seen: string
+}
+
+export type PartAnswer = { ok: true; part: PartToUndo } | { ok: false; reason: string }
+/** What became of undoing a part. With a `part`, nothing was undone, because it is no longer what the user saw but this. */
+export type PartOutcome = Extract<Outcome, { ok: true }> | { ok: false; reason: string; part?: PartToUndo }
 
 /** How many entries the user gets at once. */
 export const ACTIVITY_PAGE = 50
@@ -194,12 +218,14 @@ export interface ShownEntry {
   actor: Actor
   /** Says what was done, such as "delete Anna". */
   summary: string
-  /** `replaced` was undone, and cannot be redone because something else was done after that. */
+  /** `replaced` was undone, and cannot be redone by itself: something else was done after that, or it was undone as a part. */
   state: 'done' | 'undone' | 'replaced'
   /** Oldest first. */
   turns: Turn[]
   /** As in `Change`, and as things stand now: for one that was undone, those that are different without it. */
   nodeIds: string[]
+  /** Whether it is of a kind that undo can take back, and was not undone. Something may still have been built on it. */
+  undoable: boolean
 }
 
 export interface Snapshot {
