@@ -244,24 +244,25 @@ it('stops the Agent, keeps what it said, and goes on from there', async () => {
 })
 
 it('ends a program that hangs: when the user stops it, when it never begins, and when it stays after its answer', async () => {
-  const { claude, chat, last, said } = await newChat({ begin: 1500, end: 100, stop: 100 })
+  const { claude, chat, last, said } = await newChat({ begin: 60_000, end: 100, stop: 100 })
   const state = () => last()?.state
-  const pids = async () => (await claude.starts()).map(({ pid }) => pid)
   await claude.plays(BEGINS, writes('Hm'), { hangs: true })
   chat.send('film', 'A fox')
   await expect.poll(said).toEqual(['Hm'])
   await chat.stop('film')
   expect(state()).toBe('stopped')
 
-  await claude.plays({ hangs: true })
-  chat.send('film', 'A fox')
-  await expect.poll(state).toBe('failed')
-  expect(last()?.problem).toBe('Claude Code did not answer. Send your message again.')
-
   await claude.plays(BEGINS, writes('A fox'), ENDS, { hangs: true })
   chat.send('film', 'A fox')
   await expect.poll(state).toBe('done')
-  expect((await pids()).map(isRunning)).toEqual([false, false, false])
+  expect((await claude.starts()).map(({ pid }) => isRunning(pid))).toEqual([false, false])
+
+  const { claude: silent, chat: another, last: lastThere } = await newChat({ begin: 1000, end: 100, stop: 100 })
+  await silent.plays({ hangs: true })
+  another.send('film', 'A fox')
+  await expect.poll(() => lastThere()?.state).toBe('failed')
+  expect(lastThere()?.problem).toBe('Claude Code did not answer. Send your message again.')
+  expect((await silent.starts()).filter(({ pid }) => isRunning(pid))).toEqual([])
 })
 
 it('ends everything when the app quits', async () => {
@@ -307,16 +308,21 @@ it('does not make the user wait for a program that is still looked for', async (
 })
 
 it('shows every change, but not one by one when they come fast', async () => {
-  const shown: [string, ChatMessage][] = []
-  const { claude, chat } = await newChat(undefined, (projectId, message) => shown.push([projectId, structuredClone(message)]))
+  const shown: { at: number; projectId: string; message: ChatMessage }[] = []
+  const { claude, chat } = await newChat(undefined, (projectId, message) => shown.push({ at: performance.now(), projectId, message: structuredClone(message) }))
   const pieces = Array.from({ length: 300 }, (_, index) => `${index} `)
-  await claude.plays(BEGINS, ...pieces.map(writes), ENDS)
+  const [first, rest] = [pieces.slice(0, 150), pieces.slice(150)]
+  await claude.plays(BEGINS, { waitFor: 'first' }, ...first.map(writes), { waitFor: 'rest' }, ...rest.map(writes), ENDS)
   chat.send('film', 'Count')
-  await expect.poll(() => shown.at(-1)?.[1].state).toBe('done')
-  expect(shown[0]).toMatchObject(['film', { text: 'Count', answer: [], state: 'working' }])
-  expect(shown.at(-1)![1].answer).toEqual([{ kind: 'text', text: pieces.join('') }])
-  expect(shown.length).toBeGreaterThan(3)
-  expect(shown.length).toBeLessThan(150)
+  await expect.poll(() => shown[0]).toMatchObject({ projectId: 'film', message: { text: 'Count', answer: [], state: 'working' } })
+  const answer = () => shown.at(-1)!.message.answer
+  await claude.goOn('first')
+  await expect.poll(answer).toEqual([{ kind: 'text', text: first.join('') }])
+  await claude.goOn('rest')
+  await expect.poll(() => shown.at(-1)!.message.state).toBe('done')
+  expect(answer()).toEqual([{ kind: 'text', text: pieces.join('') }])
+  // However fast or slow this computer is.
+  expect(Math.min(...shown.slice(1).map(({ at }, index) => at - shown[index]!.at))).toBeGreaterThan(30)
 })
 
 it('says so when what is there cannot be started', async () => {
@@ -324,11 +330,27 @@ it('says so when what is there cannot be started', async () => {
   const hidden = vi.spyOn(console, 'error').mockImplementation(() => {})
   onTestFinished(() => hidden.mockRestore())
   await rm(claude.file)
-  // Not for this computer, and a script for a program that is not there.
-  for (const content of ['\u0000\u0001 no program', '#!/nowhere/node\n']) {
-    await writeFile(claude.file, content, { mode: 0o755 })
+  // Scripts for a program that is not there and for one that cannot be there. Node tells of the second in another way.
+  for (const program of ['/nowhere/node', '/dev/null/node']) {
+    await writeFile(claude.file, `#!${program}\n`, { mode: 0o755 })
     chat.send('film', 'A fox')
     await expect.poll(() => last()?.state).toBe('failed')
     expect(last()?.problem).toBe('Claude Code could not be started. Install it again, or choose another one under "Installed programs" in the command menu (⌘K).')
   }
+})
+
+it('repeats only a short line of what the program says, without anything that is not for reading', async () => {
+  const { claude, chat, last } = await newChat()
+  const repeats = async (...steps: Step[]) => {
+    await claude.plays(...steps, { exit: 1 })
+    chat.send('film', 'A fox')
+    await expect.poll(() => last()?.state).toBe('failed')
+    return /It said: “(.*)”\./s.exec(last()!.problem!)?.[1]
+  }
+  // Colours, a bell, a sign that turns the direction of reading, and more lines.
+  expect(await repeats({ error: '\n\u001b[31mError:\u001b[0m\u0007 no\troom \u202eon the disk\r\n    at main (cli.js:1:1)\n' })).toBe('Error: no room on the disk')
+  expect(await repeats({ error: `No ${'fox '.repeat(200)}\n` })).toMatch(/^No fox [fox ]{100,200}…$/)
+  // People show others what is on their screen.
+  expect(await repeats(BEGINS, ...failsWith('authentication_failed', `Invalid API key sk-ant-api03-${'aB3_-'.repeat(18)}`))).toBe('Invalid API key …')
+  expect(await repeats({ error: '\u001b[2K\u0000\n' })).toBeUndefined()
 })

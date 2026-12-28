@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
+import { stripVTControlCharacters } from 'node:util'
 import { PROGRAM_NAMES, type ProgramId } from '../shared/programs'
 import type { Programs } from './programs'
 
@@ -146,8 +147,17 @@ export function ask(
 
 export const failed = (problem: string, until: number | null = null): Ending => ({ state: 'failed', problem, until })
 
-/** What a program said, for a sentence to the user. */
-export const quoted = (words: string): string => (words.trim() ? ` It said: “${words.trim().split('\n')[0]!.slice(0, 300)}”.` : '')
+/**
+ * What a program said, for a sentence to the user. It can be anything, so only the first line is repeated, without colours and
+ * signs that cannot be seen, and without what could be a key, because people show others what is on their screen.
+ */
+export function quoted(words: string): string {
+  const readable = (line: string) => line.replace(/[\p{C}\s]+/gu, ' ').trim().replace(/[\w-]{32,}/g, '…')
+  const line = stripVTControlCharacters(words).split('\n').map(readable).find(Boolean)
+  if (!line) return ''
+  return ` It said: “${line.length > MOST_QUOTED ? `${line.slice(0, MOST_QUOTED)}…` : line}”.`
+}
+const MOST_QUOTED = 200
 
 function parsed(line: string): unknown {
   try {
