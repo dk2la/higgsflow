@@ -26,8 +26,8 @@ it('notes what could not be done and why, but nothing the user was told or wrote
   expect(notes[0]).toMatch(/^An Action was not done\n {2}action: export_project\n {2}Refusal\n {4}at (.+\n)+ {2}because of Error, code ENOENT/)
 
   const film = await newProject(core)
-  await film.act('generate', { id: await film.add('image', 'Max', 'A cat') })
-  fail('Max')
+  await film.generate(await film.add('image', 'Max', 'A cat'))
+  await fail('Max')
   await expect.poll(() => notes.length).toBe(2)
   expect(notes[1]).toMatch(/^A Result did not arrive\n {2}Error\n/)
 

@@ -2,18 +2,21 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
+import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import { StageAgain, type Staging } from './actions/action'
+import { planRun } from './actions/generate'
 import { readActivity, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
-import { Files, folderOf } from './files'
-import { endRun, orderOf, receiveResult } from './generating'
-import { NO_GENERATOR, type Generator } from './generator'
-import { ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
+import { Files, folderOf, missingIn } from './files'
+import { carryOut, type Surroundings as ForJobs } from './generating'
+import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
+import { askPrice, PlannedRuns, PriceNeeded } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
@@ -33,7 +36,7 @@ const HOUR = 60 * 60 * 1000
 const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
 /** How often an Action is prepared again because something changed meanwhile. */
 const TRIES = 5
-/** How long until the end of a Run that could not be saved is saved again. */
+/** How long until what became of a Job is saved again, if that did not work. */
 const SAVE_AGAIN_MS = 3000
 
 /** What the core needs from outside. */
@@ -79,6 +82,11 @@ export interface Core {
   fileOf(resultId: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
+  /**
+   * The Credits that generating on this Node would take now, for all its Results together. Not known, too, while something keeps
+   * the Node from generating. Sends and uploads nothing. The Action asks again before it sends anything.
+   */
+  price(nodeId: string): Promise<Price>
   /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
   missingFiles(projectId: string): Promise<string[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
@@ -96,8 +104,8 @@ export interface Core {
   onChange(listener: (change: Change) => void): () => void
   /**
    * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
-   * Results or descriptions of Models, and stops exports and imports. An Action that needs such a description does without
-   * it if it can, and is refused otherwise.
+   * Results, prices or descriptions of Models, and stops exports and imports. An Action that needs such a description does
+   * without it if it can, and is refused otherwise. So is one that needs a price.
    */
   close(): Promise<void>
 }
@@ -214,9 +222,13 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }),
   }
 
-  /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models. */
-  const saveNews = (actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: null }>) =>
-    inTurn(async () => tell((await save(surroundings, actor, work)).change))
+  /** Saves what no Action asked for: what becomes of Jobs, and what Higgsfield says about its Models. */
+  const saveNews = <Result>(actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: Result }>) =>
+    inTurn(async () => {
+      const { change, result } = await save(surroundings, actor, work)
+      tell(change)
+      return result
+    })
   const aboutModels = (work: (rows: RowStore) => Promise<void>) =>
     saveNews(null, async (rows) => {
       await work(rows)
@@ -228,40 +240,38 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     await aboutModels((rows) => rememberModel(rows, model))
   })
 
-  /** Until the end of a Run is saved, its Node cannot generate again. So this goes on until it works or the app quits. */
-  async function saveEnd(actor: Actor, run: Rows['runs'], state: 'done' | 'failed'): Promise<void> {
+  /** Until the end of a Job is saved, its Node cannot generate again. So this goes on until it works or the app quits. */
+  const saveUntilDone: ForJobs['saveUntilDone'] = async (actor, work) => {
     let isSaid = false
     while (!closed) {
       try {
-        return await saveNews(actor, (rows) => endRun(rows, run, state))
+        return void (await saveNews(actor, work))
       } catch (error) {
-        if (!closed && !isSaid) noteError('The end of a Run was not saved. It is tried again', error)
+        if (!closed && !isSaid) noteError('What became of a Job was not saved. It is tried again', error)
         isSaid = true
         await wait(SAVE_AGAIN_MS, undefined, { signal: closing.signal }).catch(() => {})
       }
     }
   }
+  const forJobs: ForJobs = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
 
-  async function generate(actor: Actor, run: Rows['runs']): Promise<void> {
-    const arrivals = Array.from({ length: run.count }, async () => {
-      const made = await generator.make(orderOf(run))
-      const staged = made.src === null ? [] : [await files.stageDataUrl(made.src)]
+  /** Quitting does not wait for it. */
+  const priceOf = (order: Order): Promise<Price> =>
+    Promise.race([askPrice(generator, order), stopped.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
+
+  /** Does the work again with every description of a Model that it turns out to need, or without the `unavailable` ones. */
+  async function withDescriptions<Result>(work: () => Promise<Result>, unavailable: Set<string>): Promise<Result> {
+    for (;;) {
       try {
-        await saveNews(actor, (rows, sql) => {
-          const place = staged[0] ? () => files.place(sql, staged[0]!, run.projectId, run) : null
-          return receiveResult(rows, run, made.seed, place, now())
-        })
+        return await work()
       } catch (error) {
-        await files.takeBack(staged)
-        throw error
-      } finally {
-        await files.discard(staged)
+        if (!(error instanceof ModelNeeded)) throw error
+        // Higgsfield may take half a minute, and quitting does not wait for that.
+        await Promise.race([reader.read(error.id, true), stopped])
+        // If it is still not known, the work has to do without.
+        unavailable.add(error.id)
       }
-    })
-    const failures = (await Promise.allSettled(arrivals)).flatMap((each) => (each.status === 'rejected' ? [each.reason as unknown] : []))
-    if (closed) return // the next start marks it as interrupted
-    for (const failure of failures) noteError('A Result did not arrive', failure)
-    await saveEnd(actor, run, failures.length ? 'failed' : 'done')
+    }
   }
 
   function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
@@ -294,27 +304,32 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {
+    const runs = new PlannedRuns()
     const unavailable = new Set<string>()
     const attempt = async (): Promise<Attempt> => {
-      const done = await runActions(surroundings, actor, asked, unavailable)
+      const done = await runActions(surroundings, actor, asked, runs, unavailable)
       if (done.outcome.ok) tell(done.outcome.change)
       return done
     }
     for (;;) {
       try {
-        const { outcome, wanted } = await inTurn(attempt)
+        const { outcome, wanted } = await withDescriptions(() => inTurn(attempt), unavailable)
         for (const id of wanted) void reader.read(id)
-        for (const { table, row } of outcome.ok ? outcome.change.written : []) {
-          if (table === 'runs' && row?.state === 'running') void generate(actor, row)
-        }
+        if (outcome.ok) sendJobs(actor, outcome.change)
         return outcome
       } catch (error) {
-        if (!(error instanceof ModelNeeded)) throw error
-        // Higgsfield may take half a minute, and quitting does not wait for that.
-        await Promise.race([reader.read(error.id, true), stopped])
-        // If it is still not known, the Action has to do without.
-        unavailable.add(error.id)
+        if (!(error instanceof PriceNeeded)) throw error
+        await runs.askPrices(priceOf)
       }
+    }
+  }
+
+  /** Only those of Runs that just began. An import also writes Jobs, which are nobody's to send. */
+  function sendJobs(actor: Actor, { written }: Change): void {
+    const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
+    for (const { table, row } of written) {
+      const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
+      if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
     }
   }
 
@@ -353,6 +368,20 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return result ? files.find(result.folder, result.file) : null
     },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
+    async price(nodeId) {
+      try {
+        const unavailable = new Set<string>()
+        const plan = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
+          const rows = new RowStore(sql)
+          return planRun(rows, new KnownModels(rows, unavailable), missingIn(files, sql), nodeId)
+        })), unavailable)
+        const each = await priceOf(orderOf(plan))
+        return 'unknown' in each ? each : { credits: creditsFor(each.credits, plan.count) }
+      } catch (error) {
+        if (error instanceof Refusal) return { unknown: error.message }
+        throw error
+      }
+    },
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
         'SELECT results.id, kind, file, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],

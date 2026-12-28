@@ -96,6 +96,8 @@ data folder it kept.
 - What goes wrong is noted with `noteError('A sentence about it', error, { exit: 1 })` from `src/shared/errorNotes.ts`, in every
   process. `console.error` does not reach the user's file. The message of the error is never written there, so pass the error itself.
   The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
+- Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
+  starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening

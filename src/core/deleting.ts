@@ -82,7 +82,7 @@ export async function prepareDeletion(
 /** Removes a Project with everything in it. Its files are not touched. */
 export async function removeProject(rows: RowStore, projectId: string): Promise<Entry> {
   const { name } = await existing(rows, 'projects', projectId)
-  for (const table of ['links', 'attachedAssets', 'results', 'runs', 'nodes'] as const) {
+  for (const table of ['links', 'attachedAssets', 'results', 'jobs', 'runs', 'nodes'] as const) {
     for (const { id } of await rows.all(table, { projectId })) await rows.remove(table, id)
   }
   await rows.remove('projects', projectId)
