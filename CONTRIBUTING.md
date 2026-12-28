@@ -95,11 +95,41 @@ data folder it kept.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
-  folders of its own in place of the user's data and `~/HiggsFlow`, and refuses to start without them.
-- `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Put stand-ins there:
-  `higgsfield`, `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
+  folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
+  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them. `test/app/open.ts` makes these
+  folders and starts the app with them, for every walk in `test/app`.
+- `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
+  there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
   then blue. `unplayable.mov` is ProRes, which the app cannot play.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits.**
+- **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
+
+## The stand-in for Higgsfield's CLI
+
+`test/standIn/higgsfield` is started like the real CLI. It plays recorded answers, writes down every call before it answers,
+and reaches nobody. Like the real one it reads a value that begins with `@` as a file, and it waits as long as its standard
+input is open.
+
+```ts
+const cli = await standIn(folder)                          // for higgsfieldCli(cli); cli.folder for HIGGSFLOW_PROGRAMS
+await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
+await cli.answer('model get', null)                        // what was recorded again
+await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+await cli.remove()                                         // no CLI, while the app is open; cli.install() brings it back
+```
+
+What it says by itself is in `test/standIn/answers`, one file per command: `model-get-z_image.json` answers `model get z_image …`,
+and `generate-cost.json` would answer every `generate cost …` that has no file of its own. To add an answer:
+
+- **From the real CLI**, if the command spends and uploads nothing and says nothing about an account (`version`, `model`,
+  `workflow`, `generate cost`): `node test/standIn/record.mjs model get z_image`. It refuses all others. The CLI has to be
+  installed and signed in.
+- **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
+  up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
+  balances and workspaces it cannot check, so take care of them yourself.
+- **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
+
+After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed.

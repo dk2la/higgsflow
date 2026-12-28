@@ -1,0 +1,27 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "sonilo_music"
+  ],
+  "json": {
+    "display_name": "Sonilo Music",
+    "job_type": "sonilo_music",
+    "params": [
+      {
+        "name": "duration",
+        "type": "number",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      }
+    ],
+    "rules": [],
+    "type": "audio"
+  }
+}

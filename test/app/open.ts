@@ -1,13 +1,30 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
+import { standIn } from '../standIn'
 
-/** What an app needs to run unseen, with nothing of the user's: its data, files and settings are inside `profile`. */
-export const unseenEnv = (profile: string, more: Record<string, string> = {}) =>
-  ({ ...process.env, ...more, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+export type StandIn = Awaited<ReturnType<typeof standIn>>
 
-/** Starts the built app. What the page logs as an error is added to `errors`. `more` goes into its environment. */
-export async function openApp(profile: string, errors: string[], more?: Record<string, string>): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await _electron.launch({ args: ['.'], env: unseenEnv(profile, more) })
+const programsOf = (profile: string) => join(profile, 'programs')
+
+/**
+ * Makes the folder an app needs to run unseen, with nothing of the user's: its data, files and settings go there, and it finds
+ * no other programs than those in it. `cli` is all it knows of Higgsfield's CLI.
+ */
+export async function newProfile(): Promise<{ profile: string; cli: StandIn }> {
+  const profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  return { profile, cli: await standIn(programsOf(profile)) }
+}
+
+/** What tells an app to run unseen in this folder. */
+export const unseenEnv = (profile: string) => ({
+  ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: programsOf(profile), HIGGSFLOW_UNSEEN: '1',
+}) as Record<string, string>
+
+/** Starts the built app in a folder of `newProfile`. What the page logs as an error is added to `errors`. */
+export async function openApp(profile: string, errors: string[]): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await _electron.launch({ args: ['.'], env: unseenEnv(profile) })
   const page = await app.firstWindow()
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
