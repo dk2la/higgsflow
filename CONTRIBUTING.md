@@ -240,9 +240,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- `src/main/chatRunner.ts` starts the program of the chat, whichever it is. What is particular to one is in `src/main/claudeCode.ts` or
+  `src/main/codex.ts`, and what the user has to know of it in `src/renderer/src/components/chatPrograms.ts`. Nothing else asks
+  which program it is.
 - The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process. The secret is only in
-  its environment: every program on the Mac can see arguments, and a file may stay behind, so the file with the server
-  (`chat.json`) names the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
+  its environment: every program on the Mac can see arguments, and a file may stay behind, so the settings with the server
+  name the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
   for. What the app tells the Agent about the Board goes through `asData` there, never between the words of the user.
 - `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
   written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
@@ -253,9 +256,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   anywhere; the tools that read are listed in `tools.ts`. An answer stays below `MOST_BYTES`, and whatever may be longer comes in
   parts. Texts and names on the Board go to Agents only as JSON, never between sentences of the app. Only a refusal, which is the
   sentence the user would see, may quote a name.
-- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
-  is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
-  does not turn a photo the way the camera held it.
+- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds.
+- What Agents see of a Result is drawn in `src/renderer/looks.html`, a page of its own without a window, which `src/main/looks.ts`
+  opens for each look and closes afterwards. So a covered or closed window does not matter, and a large file cannot slow the user
+  down or end their window. It has no preload script and is given only the Result. `Looks` in `src/shared/looks.ts` says what it can
+  do; Agent tests hand in their own with `showing`. The core still asks the window for what an Action saves, see `Pictures` below.
 - The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
   refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
   before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
@@ -283,8 +288,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   are known to be a refusal belong there: whatever is not in it is unclear, and the user is not told to try again for free. Every
   entry has a case in `test/main/sending.test.ts`.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
-- A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
-  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+- A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
+  rows it writes; only one that creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that
+  spends Credits `undoable: 'stays'`.
+- Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
+  `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
+  somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
+  in the Activity too, in all entries and not only in those that are undone, because any of them can bring a deleted row back.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
   the Agent in the chat does not get it.
@@ -292,6 +302,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
+  their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
+  Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state
+  before sending counts, or an Agent could spend the same Credits twice.
 - macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
   App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
@@ -317,18 +331,19 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
   then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
   sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
-- On a busy computer a video says that it has arrived somewhere before its frame is there. `test/app/lateFrames.test.ts` makes the
-  page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
-  `streamed.flac` (4 seconds) does not say how long it is.
+  `streamed.flac` and `streamed.webm` (4 seconds) do not say how long they are. `single.mp4` (1280 × 720, red) has one frame, and
+  `hour.mp4` (blue) lasts an hour with a frame every ten seconds.
+- On a busy computer a video says that it has arrived somewhere before its frame is there. `letVideosBeLate` in `test/app/late.ts`
+  makes a page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
 - `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
-  or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts`
-  hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
+  real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:
+  `vitest.config.ts` hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
 - The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
   what is saved.
 
@@ -369,9 +384,22 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
 works with it, raise `TESTED` in `src/main/higgsfield.ts`: outside that range the app warns the user.
 
-## The stand-in for Claude Code
+## The stand-ins for Claude Code and Codex
 
-`test/standIn/claude` is started like the real one, prints a stream of JSON lines in pieces, and writes down how it was started.
+`test/standIn/claude` and `test/standIn/codex` are started like the real ones, print a stream of JSON lines in pieces, and write down
+how they were started. What they have in common is in `playing.mjs`.
+
+A test of the chat that is not about one of them runs with both: `both('…', async (agent) => …)` in `test/main/chat.test.ts`. There
+`agent` says the same thing in the words of either program (`AgentStandIn` in `test/standIn/agents.ts`):
+
+```ts
+const program = await agent.in(folder)                     // beside the one for the CLI, for HIGGSFLOW_PROGRAMS
+await program.plays(agent.begins(), ...agent.says('A fox'), { waitFor: 'more' }, ...agent.says('in the snow'), agent.ends)
+await program.plays(...agent.notSignedIn.steps)            // also: agent.fails(words), agent.limit(until)
+await codexStandIn(folder).then((codex) => codex.isVersion('codex-cli 0.181.0\n')) // only Codex is asked for its version
+```
+
+A test about Claude Code alone can use its lines directly:
 
 ```ts
 const claude = await claudeStandIn(folder)                 // beside the one for the CLI, for HIGGSFLOW_PROGRAMS
@@ -389,6 +417,11 @@ tool before answered there.
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before
 it is saved here. The same test as for the CLI checks this, but it does not know names.
+
+Nobody has recorded the real Codex yet. Its stand-in follows the source of one version, which is named in it, and
+`codex-features.json` has all features of that version, so that the stand-in refuses to switch off what does not exist, as the real one
+does. To allow a newer version, look in its source for new tools (`codex-rs/core/src/tools/spec_plan.rs`, `codex-rs/ext`) and features
+(`codex-rs/features/src/lib.rs`), switch them off in `src/main/codex.ts`, and raise `KNOWN` there.
 
 ## The stand-in for Blender
 

@@ -9,6 +9,7 @@ import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
+import { BudgetLeft } from './components/Budget'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Above, ProjectList, Working } from './components/Frame'
@@ -196,6 +197,7 @@ function Work() {
               <HiggsfieldStatus />
               <CreditsLeft />
               <span title="In this project">{inCredits(spent)} used</span>
+              <BudgetLeft id={project.id} />
             </div>
           </div>
           <Board key={project.id} />

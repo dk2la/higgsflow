@@ -1,4 +1,5 @@
 import type { Approval } from './approvals'
+import type { Budget } from './budget'
 import type { HiggsfieldProblem } from './higgsfield'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
@@ -48,7 +49,10 @@ interface InProject extends Row {
  * A row with a `projectId` belongs to that Project, and so does the Activity entry of a change to it.
  */
 export interface Rows {
-  projects: Row & { name: string }
+  projects: Row & {
+    name: string
+    budget: Budget | null
+  }
   nodes: InProject & Omit<BoardNode, 'attached'>
   links: InProject & Link
   /** Assets put straight into a Port, without a Link. */
@@ -73,6 +77,8 @@ export interface Rows {
     /** How many Results were asked for. */
     count: number
     startedAt: number
+    /** The Budget it was taken from. `null` for one the user started or approved. */
+    budgetId: string | null
   }
   /** One for each Result a Run asked for. Runs from before there were Jobs have none. */
   jobs: InProject & {
@@ -183,7 +189,31 @@ export interface Turn {
   what: 'undone' | 'redone'
   actor: Actor
   at: number
+  /** The entry that undid it, if that was a part the user chose, or whose own undoing brought it back. */
+  part?: number
 }
+
+/**
+ * What the user wants to undo although other things were done since: these entries of the Activity, or everything that whoever made
+ * the entry `from` did from that one on. All of one Project, or all of the Model groups.
+ */
+export type Part = { entries: number[] } | { from: number }
+
+export type PartEntry = Pick<ShownEntry, 'id' | 'at' | 'actor' | 'summary'>
+
+/** What undoing a part would do as things stand now. */
+export interface PartToUndo {
+  /** Newest first. */
+  undone: PartEntry[]
+  /** Those that cannot be undone, newest first, because something was built on them. `why` has at least one sentence for the user. */
+  stays: (PartEntry & { why: string[] })[]
+  /** Give it back to undo just this. As soon as anything else would happen, it is a different one. */
+  seen: string
+}
+
+export type PartAnswer = { ok: true; part: PartToUndo } | { ok: false; reason: string }
+/** What became of undoing a part. With a `part`, nothing was undone, because it is no longer what the user saw but this. */
+export type PartOutcome = Extract<Outcome, { ok: true }> | { ok: false; reason: string; part?: PartToUndo }
 
 /** How many entries the user gets at once. */
 export const ACTIVITY_PAGE = 50
@@ -195,12 +225,14 @@ export interface ShownEntry {
   actor: Actor
   /** Says what was done, such as "delete Anna". */
   summary: string
-  /** `replaced` was undone, and cannot be redone because something else was done after that. */
+  /** `replaced` was undone, and cannot be redone by itself: something else was done after that, or it was undone as a part. */
   state: 'done' | 'undone' | 'replaced'
   /** Oldest first. */
   turns: Turn[]
   /** As in `Change`, and as things stand now: for one that was undone, those that are different without it. */
   nodeIds: string[]
+  /** Whether it is of a kind that undo can take back, and was not undone. Something may still have been built on it. */
+  undoable: boolean
 }
 
 export interface Snapshot {

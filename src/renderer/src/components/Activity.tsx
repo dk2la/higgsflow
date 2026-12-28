@@ -1,8 +1,10 @@
+import { Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Actor, ShownEntry } from '../../../shared/changes'
+import type { Actor, PartEntry, ShownEntry } from '../../../shared/changes'
 import { useProject } from '../copy'
 import { followActivity, type ActivityList } from '../followActivity'
 import { clock, dayOf, timeOf } from '../time'
+import { useView } from '../view'
 import { showNodes } from '../watching'
 import { Panel } from './Panel'
 
@@ -47,6 +49,9 @@ function Entries({ projectId, onBoard }: { projectId: string | null; onBoard: Re
   )
 }
 
+/** What was done, as a line of its own. */
+export const lineOf = ({ summary }: Pick<PartEntry, 'summary'>): string => summary.charAt(0).toUpperCase() + summary.slice(1)
+
 const nameOf = (actor: Actor) => (actor.kind === 'agent' ? actor.name : 'You')
 
 /** Who undid it last and, if it is there again, who redid it. The turns before that made no difference. */
@@ -60,18 +65,25 @@ function turned({ turns }: ShownEntry): string | null {
     : `Undone by ${by(undone.actor)}, redone by ${by(last.actor)} ${timeOf(last.at)}`
 }
 
-/** Leads to its `nodes`, if one is still on the Board. */
+/** Leads to its `nodes`, if one is still on the Board. It can be undone although others came later. */
 function Entry({ entry, nodes }: { entry: ShownEntry; nodes: string[] }) {
   const turn = turned(entry)
   const content = (
     <>
-      <span className="what">{entry.summary.charAt(0).toUpperCase() + entry.summary.slice(1)}</span>
+      <span className="what">{lineOf(entry)}</span>
       <small><span className="who">{nameOf(entry.actor)}</span> · {clock(entry.at)}</small>
       {turn && <small>{turn}</small>}
     </>
   )
   const className = `entry ${entry.state === 'done' ? '' : 'undone'}`
-  return nodes.length
-    ? <button className={className} title="Show on the board" onClick={() => showNodes(nodes)}>{content}</button>
-    : <div className={className}>{content}</div>
+  return (
+    <>
+      {nodes.length
+        ? <button className={className} title="Show on the board" onClick={() => showNodes(nodes)}>{content}</button>
+        : <div className={className}>{content}</div>}
+      {entry.undoable && (
+        <button className="icon" title={`Undo “${lineOf(entry)}”…`} onClick={() => useView.setState({ dialog: { type: 'undo', entry } })}><Undo2 /></button>
+      )}
+    </>
+  )
 }

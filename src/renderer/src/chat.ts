@@ -1,12 +1,16 @@
 import { create } from 'zustand'
-import type { ChatMessage, SentNode } from '../../shared/chat'
+import type { ChatMessage, ChatProgram, SentNode } from '../../shared/chat'
 import { newId } from './actions/act'
 import { useView } from './view'
 
 interface ChatView {
   /** The conversation the user is in, by Project. A new one is kept nowhere until its first message. */
   open: Record<string, string>
-  /** Whether the user is choosing another one. */
+  /** The program each conversation began with. A new one has none yet. */
+  begunWith: Record<string, ChatProgram>
+  /** The one the user chose or talked to last, if any. A new conversation begins with it. */
+  program: ChatProgram | null
+  /** Whether the user is choosing another conversation. */
   choosing: boolean
   /** The window's copy of what was said, by conversation. */
   messages: Record<string, ChatMessage[]>
@@ -15,7 +19,7 @@ interface ChatView {
   /** Why the last message was not sent. */
   problem: string | null
 }
-export const useChat = create<ChatView>(() => ({ open: {}, choosing: false, messages: {}, drafts: {}, problem: null }))
+export const useChat = create<ChatView>(() => ({ open: {}, begunWith: {}, program: null, choosing: false, messages: {}, drafts: {}, problem: null }))
 
 const showMessages = (id: string, change: (messages: ChatMessage[]) => ChatMessage[]) =>
   useChat.setState(({ messages }) => ({ messages: { ...messages, [id]: change(messages[id] ?? []) } }))
@@ -41,13 +45,17 @@ export async function openLast(projectId: string): Promise<void> {
   if (useChat.getState().open[projectId]) return
   const [last] = await window.higgsflow.conversations(projectId)
   // The user may have begun one meanwhile.
-  if (!useChat.getState().open[projectId]) open(projectId, last?.id ?? newId())
+  if (!useChat.getState().open[projectId]) open(projectId, last?.id ?? newId(), last?.program)
 }
 
-const open = (projectId: string, id: string) => useChat.setState((chat) => ({ open: { ...chat.open, [projectId]: id }, choosing: false, problem: null }))
+const open = (projectId: string, id: string, program?: ChatProgram) =>
+  useChat.setState((chat) => ({ open: { ...chat.open, [projectId]: id }, choosing: false, problem: null, ...(program && withProgram(chat, id, program)) }))
 
-export function openConversation(projectId: string, id: string): void {
-  open(projectId, id)
+const withProgram = ({ begunWith }: ChatView, id: string, program: ChatProgram) => ({ program, begunWith: { ...begunWith, [id]: program } })
+
+/** `program` is the one it began with, unless it is new. */
+export function openConversation(projectId: string, id: string, program?: ChatProgram): void {
+  open(projectId, id, program)
   useView.setState({ panel: 'chat' })
   focusField()
 }
@@ -64,21 +72,22 @@ export function showConversations(): void {
 export const write = (projectId: string, text: string): void =>
   useChat.setState(({ drafts }) => ({ drafts: { ...drafts, [projectId]: text }, problem: null }))
 
-/** Sends what the user has written, with these Nodes. */
-export async function sendDraft(projectId: string, nodes: SentNode[]): Promise<void> {
+/** Sends what the user has written to this program, with these Nodes. */
+export async function sendDraft(projectId: string, program: ChatProgram, nodes: SentNode[]): Promise<void> {
   const { drafts, open: { [projectId]: conversationId } } = useChat.getState()
   const text = drafts[projectId]?.trim()
   if (!text || !conversationId) return
   write(projectId, '')
-  const problem = await window.higgsflow.sendMessage(projectId, conversationId, text, nodes)
-  if (!problem) return
+  const problem = await window.higgsflow.sendMessage({ projectId, conversationId, program }, text, nodes)
+  if (!problem) return useChat.setState((chat) => withProgram(chat, conversationId, program))
   // It stays with the user, before what they wrote since.
   write(projectId, [text, useChat.getState().drafts[projectId]].filter(Boolean).join('\n'))
   useChat.setState({ problem })
 }
 
-export async function sendAgain(conversationId: string): Promise<void> {
-  useChat.setState({ problem: await window.higgsflow.sendAgain(conversationId) })
+/** `allow` lets a version of the program answer that HiggsFlow does not know. */
+export async function sendAgain(conversationId: string, allow = false): Promise<void> {
+  useChat.setState({ problem: await window.higgsflow.sendAgain(conversationId, allow) })
 }
 
 /** Opens the chat with the cursor in it, or closes it. */

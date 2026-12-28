@@ -1,5 +1,5 @@
-import { stepsOf, type Step, type Steps } from '../../../shared/changes'
-import { answered } from '../core'
+import { changedProject, stepsOf, type Outcome, type Part, type PartAnswer, type PartOutcome, type Step, type Steps } from '../../../shared/changes'
+import { answered, answerTo, takeOver, tell } from '../core'
 import { findProject, useCopy } from '../copy'
 import { saveNow } from '../unsaved'
 import { useView } from '../view'
@@ -34,10 +34,36 @@ export function takeStep(which: 'undo' | 'redo'): Promise<void> {
     const step = nextSteps()[which]
     if (!step) return
     const { projectId, id } = step
-    const outcome = await answered(which === 'undo' ? window.higgsflow.undo(projectId, id) : window.higgsflow.redo(projectId))
-    if (!outcome.ok || projectId === null || findProject()?.id !== projectId) return
-    const { nodeIds } = outcome.result as { nodeIds: string[] }
-    if (nodeIds.length) useView.setState({ changed: nodeIds })
+    showChanged(await answered(which === 'undo' ? window.higgsflow.undo(projectId, id) : window.higgsflow.redo(projectId)))
+  })
+  last = taken.catch(() => {})
+  return taken
+}
+
+/** Selects the Nodes that undo or redo changed, if the user is in their Project. */
+function showChanged(outcome: Outcome): void {
+  if (!outcome.ok || findProject()?.id !== changedProject(outcome.change)) return
+  const { nodeIds } = outcome.result as { nodeIds: string[] }
+  if (nodeIds.length) useView.setState({ changed: nodeIds })
+}
+
+/** What undoing a part would do, with everything that was typed until now. */
+export async function lookAtPart(part: Part): Promise<PartAnswer> {
+  await saveNow()
+  return answerTo(window.higgsflow.partToUndo(part))
+}
+
+/** Undoes what the user has `seen` and shows the Nodes that changed. Whoever asked shows why nothing was done. */
+export function undoPart(part: Part, seen: string): Promise<PartOutcome> {
+  const taken = last.then(async () => {
+    await saveNow()
+    const outcome: PartOutcome = await answerTo(window.higgsflow.undoPart(part, seen))
+    if (outcome.ok) {
+      takeOver(outcome.change)
+      tell(null)
+      showChanged(outcome)
+    }
+    return outcome
   })
   last = taken.catch(() => {})
   return taken
