@@ -2,15 +2,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
+import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
 import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { setMenu } from './menu'
 import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -25,6 +28,7 @@ if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited
 
 /** Not thrown: Electron would show the error in a dialog. */
 function refuseToStart(reason: string): never {
+  // oxlint-disable-next-line no-console -- only tests get here, and nothing of the user's may be touched
   console.error(reason)
   process.exit(1)
 }
@@ -103,12 +107,13 @@ function bringForward(): void {
 function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
   app.on('will-quit', async (event) => {
     event.preventDefault()
-    for (const each of all) await each.close().catch((error: unknown) => console.error('Something was not closed', error))
+    for (const each of all) await each.close().catch((error: unknown) => noteError('Something was not closed', error))
     process.kill(process.pid, 'SIGKILL')
   })
 }
 
-function start(): void {
+function start(showErrorNotes: () => void): void {
+  setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -141,8 +146,10 @@ function start(): void {
 }
 
 // One copy per user data folder. Two would damage the database, which the core opens as if nobody else had it.
-if (app.requestSingleInstanceLock()) void app.whenReady().then(start)
-else app.quit()
+if (app.requestSingleInstanceLock()) {
+  const showErrorNotes = connectErrors(unseen)
+  void app.whenReady().then(() => start(showErrorNotes))
+} else app.quit()
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

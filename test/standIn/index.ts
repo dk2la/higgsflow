@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { MediaKind, Model } from '../../src/shared/types'
 
 export interface Answer {
   /** Printed on standard output the way the CLI prints JSON. */
@@ -16,6 +18,14 @@ export interface Answer {
   hangs?: true
   /** What other commands answer from then on, as if `answer` had been called for each: after `auth login`, `workspace list` works. */
   afterwards?: Record<string, Answer | null>
+}
+
+/** A Model as Higgsfield described it when it was recorded, for tests that need no CLI. */
+export function recordedModel(id: string): Model {
+  const { json } = JSON.parse(readFileSync(join(import.meta.dirname, 'answers', `model-get-${id}.json`), 'utf8')) as {
+    json: Pick<Model, 'params' | 'rules'> & { display_name: string; type: MediaKind }
+  }
+  return { id, name: json.display_name, kind: json.type, params: json.params, rules: json.rules }
 }
 
 /**

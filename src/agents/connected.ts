@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { Refusal } from '../core'
 import type { ConnectedAgent } from '../shared/agents'
+import { noteError } from '../shared/errorNotes'
 
 const kept = z.object({
   id: z.string(), name: z.string(), connectedAt: z.number(), lastActive: z.number().nullable(),
@@ -50,7 +51,7 @@ export class ConnectedAgents {
       connected.#agents = agents
     } catch (error) {
       // Then nobody gets in, and the user connects them again.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('The connected Agents could not be read', error)
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') noteError('The connected Agents could not be read', error)
     }
     return connected
   }
@@ -94,7 +95,7 @@ export class ConnectedAgents {
   /** Only for the user to look at, so nothing is wrong if it does not work. */
   async saveActive(): Promise<void> {
     if (!this.#unsaved) return
-    await this.#change((agents) => agents).catch((error: unknown) => console.error('When the Agents were active was not saved', error))
+    await this.#change((agents) => agents).catch((error: unknown) => noteError('When the Agents were active was not saved', error))
   }
 
   /** One after another. What cannot be saved is not done, so that nobody seems to be removed who is back after a restart. */
