@@ -20,7 +20,7 @@ export function useShortcuts(): void {
       const choosing = target.matches('select')
       const key = pressed(event)
       if (key === 'escape' && typing) return target.blur()
-      if (key === 'enter' && target.matches('button')) return // presses that button
+      if (key === 'enter' && target.matches('button, a')) return // presses it
       const sequence = performance.now() - first.at < SECOND_KEY_MS ? `${first.key} ${key}` : ''
       if (key !== 'shift') first = { key: '', at: 0 }
       const all = commands(flow).filter((command) => !command.elsewhere && (!typing || command.whileTyping || (choosing && command.whileChoosing)))

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
-import { AGENT, accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
 
 const model = (id: string) => SAMPLE_MODELS.find((each) => each.id === id)!
 
@@ -81,11 +81,11 @@ it('records who asked for the Results', async () => {
   const fake = testGenerator()
   const core = await openTestCore(undefined, { generator: fake.generator })
   const film = await newProject(core)
-  await accepted(core, 'generate', { id: await film.add('image', 'Anna', 'a'), credits: ENOUGH }, AGENT)
+  await accepted(core, 'generate', { id: await film.add('image', 'Anna', 'a'), credits: ENOUGH }, USER)
   await fake.finish('Anna')
   await expect.poll(async () => (await core.activity(2)).map(({ projectId, actor, actions, summary }) => [projectId, actor, actions, summary])).toEqual([
-    [film.id, AGENT, ['receive_result'], 'receive a Result of Anna'],
-    [film.id, AGENT, ['generate'], 'generate Anna'],
+    [film.id, USER, ['receive_result'], 'receive a Result of Anna'],
+    [film.id, USER, ['generate'], 'generate Anna'],
   ])
 })
 

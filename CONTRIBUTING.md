@@ -88,11 +88,15 @@ data folder it kept.
   `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
+- `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
+  one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
+  with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
-- `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. A tool is an entry of the list in `tools.ts`; its
-  answer stays below `MOST_BYTES`, and whatever may be longer comes in parts. Texts and names on the Board go to Agents only as
-  JSON, never between sentences of the app.
+- `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. Each Action is a tool without being added
+  anywhere; the tools that read are listed in `tools.ts`. An answer stays below `MOST_BYTES`, and whatever may be longer comes in
+  parts. Texts and names on the Board go to Agents only as JSON, never between sentences of the app. Only a refusal, which is the
+  sentence the user would see, may quote a name.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -103,14 +107,18 @@ data folder it kept.
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+- An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
+  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
+  by itself, and one that only the user may do says `userOnly`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
-  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them. Agents then connect at a
-  free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the
-  app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a `claude` in that
+  folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the user's, and nothing is
+  copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
+  also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
@@ -119,7 +127,8 @@ data folder it kept.
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
   then blue. `unplayable.mov` is ProRes, which the app cannot play.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
+  only the stand-ins.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -148,3 +157,19 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed.
+
+## The stand-in for Claude Code
+
+`test/standIn/claude` is started like the real one, prints a stream of JSON lines in pieces, and writes down how it was started.
+
+```ts
+const claude = await claudeStandIn(folder)                 // beside the one for the CLI, for HIGGSFLOW_PROGRAMS
+await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
+await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
+await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
+```
+
+The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
+one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before
+it is saved here. The same test as for the CLI checks this, but it does not know names.
