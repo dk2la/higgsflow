@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
-import { creditsUsed } from '../shared/runs'
+import { creditsUsed, goesOn, heldUp } from '../shared/runs'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
 import { secondsToWait, waitFor } from './waiting'
@@ -54,13 +54,18 @@ function describe(look: Look) {
   const { run, jobs, results, isOnBoard } = look
   const over = isOver(look)
   const open = jobs.filter(({ state }) => state !== 'arrived')
-  const awaited = over ? [] : open.filter(({ state }) => state !== 'failed' && state !== 'unclear')
+  const awaited = over ? [] : open.filter(goesOn)
+  const held = heldUp([run], jobs, run.nodeId)
   const notArrived = open.filter((job) => !awaited.includes(job))
   return {
     id: run.id, node: { id: run.nodeId, name: nameOf(run), ...(!isOnBoard && { deleted: true }) }, state: run.state, asked: run.count,
     ...listed('results', results, 5000, (result) => ({ ...named(result), status: result.status })),
     ...(awaited.length && { awaited: awaited.length }),
-    ...listed('notArrived', notArrived, 5000, ({ state, reason }) => ({ state, reason: reason === null ? WHY[state as keyof typeof WHY] : shorten(reason, 600) })),
+    ...(held && { heldUp: shorten(held, 600) }),
+    ...listed('notArrived', notArrived, 5000, ({ state, sentAt, reason }) => {
+      const why = reason === null ? WHY[state as keyof typeof WHY] : shorten(reason, 600)
+      return { state, reason: state === 'failed' && sentAt === null ? `It was not sent and took no Credits. ${why}` : why }
+    }),
     ...(run.practice ? { practice: true } : over && { creditsUsed: creditsUsed([run], jobs) }),
     ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),
   }

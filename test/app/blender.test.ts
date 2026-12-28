@@ -3,9 +3,11 @@ import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
+import { emptyFolder } from '../core/helper'
+import { rebuilt } from '../core/projectFileParts'
 import { cubeGlb, SQUARE_IN_FILES } from '../media/models3d'
 import { blenderStandIn } from '../standIn/blenderApp'
-import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
 
 /** Opens 3D models in a stand-in for Blender, like a user who has to show first where it is. The steps share one window. */
 let app: ElectronApplication
@@ -44,9 +46,7 @@ const inCore = () => app.evaluate(async () => {
 })
 
 beforeAll(async () => {
-  const { profile: made, cli } = await newProfile()
-  profile = made
-  await cli.answer('generate cost', { json: { credits: 8 } })
+  ;({ profile } = await newProfile())
   // Not where the app looks.
   blender = await blenderStandIn(join(profile, "Anna's programs"))
   ;({ app, page } = await openApp(profile, errors))
@@ -57,14 +57,10 @@ beforeAll(async () => {
   await app.evaluate(async () => {
     const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
     const projectId = (await core.snapshot()).rows.projects.at(-1)!.id
-    const nodes = [['3d', "Anna's 1st -- robot"], ['3d', 'Square'], ['3d', 'Practice'], ['image', 'Picture']] as const
+    const nodes = [['3d', "Anna's 1st -- robot"], ['3d', 'Square'], ['image', 'Picture']] as const
     for (const [index, [kind, name]] of nodes.entries()) {
       await core.run({ kind: 'user' }, 'add_node', { projectId, kind, name, x: index * 340, y: 0 })
     }
-    // A Model that needs nothing but a text.
-    const { id } = (await core.snapshot()).rows.nodes.find(({ name }) => name === 'Practice')!
-    await core.run({ kind: 'user' }, 'choose_model', { id, modelId: 'hunyuan3d_v3_1_text_to_3d' })
-    await core.run({ kind: 'user' }, 'write_text', { id, text: 'A robot' })
   })
   await card('Picture').waitFor()
   await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
@@ -79,12 +75,9 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
     await writeFile(path, content)
   }
   await add('Square', 'square.obj', SQUARE_IN_FILES['square.obj'])
-  await generateOn(card('Practice')).click()
   await add('Picture', 'picture.png', SQUARE_IN_FILES['pictures/Paint #1.png'])
-  await card('Practice').locator('.cube').first().waitFor({ timeout: 30_000 })
   await button("Anna's 1st -- robot").waitFor({ state: 'attached' })
   await button('Square').waitFor({ state: 'attached' })
-  expect(await button('Practice').count()).toBe(0)
   expect(await button('Picture').count()).toBe(0)
   await card("Anna's 1st -- robot").locator('.result').first().hover()
   await shot('1 on its node')
@@ -104,6 +97,31 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
   expect(tools.map(({ title }) => title)).toEqual(['Add to the board', 'Show in Finder', 'Open in Blender', 'Stop keeping', 'Move to Trash'])
   for (const { title, left, right } of tools) expect(left >= 0 && right <= width, `${title}: ${left} to ${right} of ${width}`).toBe(true)
   await assets.click()
+})
+
+it('is not offered for what was generated for practice, which is no 3D model', async () => {
+  // Nothing is any more, so it comes with a Project from before: the example with one such Result.
+  const path = join(await emptyFolder(), 'Example.higgsflow')
+  const run = (action: string, input: unknown) => app.evaluate(async (_, [action, input]) => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+    const outcome = await core.run({ kind: 'user' }, action, input)
+    if (!outcome.ok) throw new Error(outcome.reason)
+  }, [action, input] as const)
+  await run('export_project', { id: 'example', path })
+  await run('import_project', { path: await rebuilt(path, (all) => {
+    const node = all.nodes.find(({ name }: { name: string }) => name === 'Anna')
+    all.name = 'From before'
+    all.nodes = [{ ...node, kind: '3d', name: 'Practice', modelId: 'tripo_3d' }]
+    ;[all.links, all.attachedAssets] = [[], []]
+    all.results = [{ ...all.results[0], nodeId: node.id, kind: '3d', practice: true, file: null, parts: [] }]
+  }, ([data]) => [data!]) })
+  const open = (project: string) => page.locator('.projects .row').filter({ hasText: project }).click()
+  await open('From before')
+  await card('Practice').locator('.cube').waitFor()
+  await card('Practice').locator('.result').getByTitle('Move to Trash').waitFor({ state: 'attached' })
+  expect(await button('Practice').count()).toBe(0)
+  await open('Film')
+  await card('Square').waitFor()
 })
 
 it('says that Blender is not there, and opens the model once the user has shown where it is', async () => {
