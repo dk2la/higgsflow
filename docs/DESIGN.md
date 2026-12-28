@@ -396,6 +396,9 @@ same again by asking an Agent, while watching it work.
 
 - HiggsFlow is one app for Macs with Apple silicon, which can be moved to any folder. The user's data is not in it, so removing
   the app leaves the Projects and files, and installing it again finds them.
+- It is downloaded from the GitHub Releases as a disk image, whose name and description say that it is for Apple silicon. It is signed
+  with the developer's certificate and notarised by Apple, so the Mac opens it without a warning.
+- It cannot use the camera, the microphone or the place of the Mac, and does not ask for them.
 - The data is in `~/Library/Application Support/higgsflow`, where it was before there was an app to install, and the app started
   from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
 - Finder shows Project files as "HiggsFlow Project" and opens them with the app.
