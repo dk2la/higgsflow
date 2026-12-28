@@ -36,7 +36,7 @@ export function usePreview(result: Result): Preview | 'unreadable' | undefined {
 /** Whether there is something to play, or it is not known yet that there is not. */
 export function useCanPlay(result: Result): boolean {
   const missing = useIsMissing(result.id)
-  return usePreview(result) !== 'unreadable' && isVideo(result) && !missing
+  return usePreview(result) !== 'unreadable' && (isVideo(result) || isSound(result)) && !missing
 }
 
 /** One at a time, so that a Board with many new videos stays usable. */

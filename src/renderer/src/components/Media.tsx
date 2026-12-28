@@ -1,4 +1,4 @@
-import { FileX, VideoOff } from 'lucide-react'
+import { FileX, VideoOff, VolumeOff } from 'lucide-react'
 import { useState } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isSound, isVideo } from '../../../shared/media'
@@ -32,22 +32,22 @@ function Cube({ seed }: { seed: number }) {
   )
 }
 
+/** In place of a video or sound of a kind that cannot be played. */
+const Unplayable = ({ result, large }: { result: Result; large: boolean }) => (
+  <span className="missing">
+    {isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video</>}
+    {/* The large view, which plays at once, has this button for every Result. */}
+    {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
+  </span>
+)
+
 /** A still picture, and the video over it once it is played. So nothing moves while that opens. */
 function Video({ result, playing }: { result: Result; playing: boolean }) {
   const preview = usePreview(result)
-  if (preview === 'unreadable') {
-    return (
-      <span className="missing">
-        <VideoOff />This Mac cannot play this video
-        {/* The large view, which plays at once, has this button for every Result. */}
-        {!playing && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
-      </span>
-    )
-  }
   return (
     <span className="video">
       {/* Without an address until it is made, which the Board waits for before it shows itself whole. */}
-      <img src={preview?.url} alt={result.name} draggable={false} />
+      <img src={typeof preview === 'object' ? preview.url : undefined} alt={result.name} draggable={false} />
       {playing && <Playing result={result} />}
     </span>
   )
@@ -59,11 +59,13 @@ const Picture = ({ result }: { result: Result }) => (
 
 /** What a Result looks like. `playing` opens one that can be played, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
+  const preview = usePreview(result)
   if (useIsMissing(result.id)) {
     return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
   }
+  if (preview === 'unreadable') return <Unplayable result={result} large={playing} />
   if (isVideo(result)) return <Video result={result} playing={playing} />
-  if (isSound(result)) return <Sound result={result} />
+  if (isSound(result)) return <Sound result={result} playing={playing} />
   return result.kind === '3d' ? <Cube seed={result.seed} /> : <Picture result={result} />
 }
 

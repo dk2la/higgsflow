@@ -1,11 +1,10 @@
 import { Check, FolderOpen, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
-import { isVideo } from '../../../shared/media'
 import { setStatus } from '../actions/results'
 import { showInFinder, useIsMissing } from '../files'
 import { usePlayer, viewLarge } from '../player'
-import { useCanPlay } from '../previews'
+import { useCanPlay, usePreview } from '../previews'
 import { useView } from '../view'
 import { Media } from './Media'
 import { CardControls } from './Player'
@@ -18,8 +17,8 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
   const playing = usePlayer((player) => player.card === card)
   const canPlay = useCanPlay(result)
   const missing = useIsMissing(result.id)
-  // A 3D cube is turned with the mouse, and in place of a video that cannot be played there is a button.
-  const opens = result.kind !== '3d' && (!isVideo(result) || canPlay || missing)
+  // A 3D cube is turned with the mouse, and in place of what cannot be played there is a button.
+  const opens = result.kind !== '3d' && (usePreview(result) !== 'unreadable' || missing)
   return (
     <div
       className={`result nodrag ${kept ? 'kept' : ''} ${next ? 'next' : ''}`}
@@ -38,7 +37,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       ) : (
         <Media result={result} />
       )}
-      {canPlay && <CardControls card={card} />}
+      {canPlay && <CardControls card={card} result={result} />}
       {kept && <span className="badge" title="Asset"><Check /></span>}
       <div className="tools">
         {children}

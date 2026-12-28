@@ -61,12 +61,12 @@ export function pictureOf(video: HTMLVideoElement, scale = 1): OffscreenCanvas {
   return canvas
 }
 
-/** Whether a video plays to its end. One that was cut short may begin well. */
-export async function playsToTheEnd(video: HTMLVideoElement): Promise<boolean> {
+/** Whether a video or sound plays to its end. One that was cut short may begin well. */
+export async function playsToTheEnd(media: HTMLMediaElement): Promise<boolean> {
   // A recording may not say how long it is.
-  if (!Number.isFinite(video.duration)) return true
-  video.currentTime = Math.max(0, video.duration - 0.1)
-  void video.play().catch(() => {})
-  await happens(video, 'ended')
-  return !video.error
+  if (!Number.isFinite(media.duration)) return true
+  media.currentTime = Math.max(0, media.duration - 0.1)
+  void media.play().catch(() => {})
+  await happens(media, 'ended')
+  return !media.error
 }

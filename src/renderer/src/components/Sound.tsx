@@ -1,6 +1,8 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import type { Result } from '../../../shared/types'
+import { usePlayer } from '../player'
 import { usePreview } from '../previews'
+import { Playing } from './Player'
 
 /** Bars for a sound of any length, few enough to be told apart where they are. */
 const BARS = { small: 12, card: 45, large: 180 }
@@ -22,14 +24,26 @@ export const Shape = memo(function Shape({ peaks = [], size, name }: { peaks: nu
 const lengthOf = (seconds: number): string => clock(Math.max(1, Math.round(seconds)))
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
-/** The shape of a sound, and its length. */
-export function Sound({ result }: { result: Result }) {
+/** The part of a shape that was played, over all of it. */
+function Played({ children }: { children: ReactNode }) {
+  const part = usePlayer(({ time, length }) => (length ? time / length : 0))
+  return <span className="played" aria-hidden style={{ clipPath: `inset(0 ${(1 - part) * 100}% 0 0)` }}>{children}</span>
+}
+
+function Time() {
+  return <>{clock(usePlayer(({ time }) => Math.floor(time)))} / </>
+}
+
+/** The shape of a sound and its length, and how far it is while it is open. */
+export function Sound({ result, playing }: { result: Result; playing: boolean }) {
   const preview = usePreview(result)
-  const shape = typeof preview === 'object' ? preview.sound : undefined
+  const sound = typeof preview === 'object' ? preview.sound : undefined
+  const shape = <Shape peaks={sound?.peaks} size="card" name={result.name} />
   return (
-    <span className="sound">
-      <Shape peaks={shape?.peaks} size="card" name={result.name} />
-      <span className="length">{shape && lengthOf(shape.length)}</span>
+    <span className={`sound ${playing ? 'open' : ''}`}>
+      <span className="shapes">{shape}{playing && <Played>{shape}</Played>}</span>
+      {sound && <span className="length">{playing && <Time />}{lengthOf(sound.length)}</span>}
+      {playing && <Playing result={result} />}
     </span>
   )
 }

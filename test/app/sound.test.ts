@@ -1,4 +1,4 @@
-import { copyFile, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -28,6 +28,19 @@ const choose = (node: string, path: string) => card(node).locator('input[type="f
 async function sound(name: string): Promise<string> {
   await copyFile(media('steps.m4a'), join(profile, name))
   return join(profile, name)
+}
+/** Two seconds of a hum as a WAV file. `says` is how many bytes follow, as its beginning has it. */
+function wave(says?: number): Buffer {
+  const samples = Buffer.from(Array.from({ length: 16_000 }, (_, at) => 128 + Math.round(100 * Math.sin(at / 4))))
+  const start = Buffer.alloc(44)
+  start.write('RIFF')
+  start.writeUInt32LE(says ?? 36 + samples.length, 4)
+  start.write('WAVEfmt ', 8)
+  for (const [at, value] of [[16, 16], [24, 8000], [28, 8000]] as const) start.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 1], [34, 8]] as const) start.writeUInt16LE(value, at)
+  start.write('data', 36)
+  start.writeUInt32LE(says ?? samples.length, 40)
+  return Buffer.concat([start, samples])
 }
 /** The files the app made to show Results, each with when it was written. */
 async function kept(): Promise<Record<string, number>> {
@@ -103,6 +116,69 @@ it('adds a sound of the user, and shows its shape and length, which are worked o
   await page.reload()
   await shownAgain()
   await expect.poll(async () => Object.keys(await kept())).toEqual(Object.keys(made))
+})
+
+it('says that it cannot play a sound, and shows it in Finder', async () => {
+  await choose('Other', media('unplayable.wav'))
+  const unplayable = card('Other').locator('.result')
+  await unplayable.getByText('HiggsFlow cannot play this sound').waitFor()
+  expect(await unplayable.getByTitle('Play').count()).toBe(0)
+  await shot('2 unplayable')
+  await unplayable.getByRole('button', { name: 'Show in Finder' }).first().click()
+  const shown = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
+  await expect.poll(shown).toEqual([expect.stringMatching(/\/HiggsFlow\/Film\/Other\.wav$/)])
+})
+
+it('refuses a damaged sound on the Node, also one that still plays', async () => {
+  const whole = await readFile(media('steps.m4a'))
+  const holed = Buffer.from(whole)
+  holed.fill(0x55, 10_000, 14_000)
+  const damaged = {
+    'Half.m4a': whole.subarray(0, whole.length / 2), 'Holed.m4a': holed, 'Half.wav': wave().subarray(0, 8000),
+    'Text.mp3': Buffer.from('This is no sound at all. '.repeat(40)),
+  }
+  for (const [name, content] of Object.entries(damaged)) {
+    await writeFile(join(profile, name), content)
+    await choose('Other', join(profile, name))
+    await expect.poll(() => card('Other').getByRole('alert').textContent()).toBe(`“${name}” is damaged or not a sound this app can play, so it was not added.`)
+  }
+  expect(await card('Other').locator('.result').count()).toBe(1)
+  // One that was written while it was recorded does not say how long it is, and is fine.
+  for (const [name, content] of Object.entries({ 'Whole.wav': wave(), 'Recorded.wav': wave(0xffff_ffff) })) {
+    await writeFile(join(profile, name), content)
+    await choose('Other', join(profile, name))
+    await result('Other', name).getByText('0:02').waitFor()
+  }
+  expect(await card('Other').getByRole('alert').count()).toBe(0)
+})
+
+it('plays a sound on its Node, and only one thing at a time, sounds and videos together', async () => {
+  await choose('Take', media('clip.mp4'))
+  const clip = card('Take').locator('.result')
+  await clip.locator('img[src]').waitFor()
+  await fit()
+  const line = result('Voice', 'line.m4a')
+  const box = await line.boundingBox()
+  /** What plays, and whether it has stopped. */
+  const playing = () => page.locator('audio, video').evaluateAll((all) => all.map((each) => [each.tagName, (each as HTMLMediaElement).paused]))
+  await line.getByTitle('Play').click()
+  await line.getByText('0:01 / 0:06').waitFor()
+  expect(await playing()).toEqual([['AUDIO', false]])
+  await shot('3 playing')
+  await line.getByTitle('Pause').click()
+  const stopped = await line.locator('.length').textContent()
+  await page.waitForTimeout(1100)
+  expect(await line.locator('.length').textContent()).toBe(stopped)
+  expect(await line.boundingBox()).toEqual(box)
+
+  await line.getByTitle('Play').click()
+  await expect.poll(playing).toEqual([['AUDIO', false]])
+  await clip.getByTitle('Play').click()
+  await expect.poll(playing).toEqual([['VIDEO', false]])
+  await line.getByText(/^0:06$/).waitFor()
+  await line.getByTitle('Play').click()
+  await expect.poll(playing).toEqual([['AUDIO', false]])
+  await clip.getByTitle('Play').waitFor()
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))
