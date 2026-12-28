@@ -41,6 +41,8 @@ beforeAll(async () => {
   await cli.answer('workspace list', signedOutElsewhere)
   ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
+  // How a new user is led through it is in firstStart.test.ts.
+  await page.getByRole('dialog', { name: 'Welcome to HiggsFlow' }).getByRole('button', { name: /^Skip/ }).click()
 })
 
 it('opens the Board while the user is signed out, and says so', async () => {
@@ -116,6 +118,8 @@ it('says how to install the CLI, goes on working without it, and notices when it
   await page.keyboard.press('Enter')
   await status('Higgsfield’s CLI is missing').waitFor()
   await place().getByText('Higgsfield’s CLI was not found on this Mac.').waitFor()
+  await place().getByText('higgsfield-ai/cli/main/install.sh | sh').waitFor()
+  await place().getByText('With Homebrew or npm').click()
   await place().getByText('brew install higgsfield-ai/tap/higgsfield').waitFor()
   await shot('6-no-cli')
   await place().getByRole('button', { name: 'Look again' }).click()

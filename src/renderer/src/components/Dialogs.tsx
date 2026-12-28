@@ -13,7 +13,7 @@ import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } fr
 import { useView } from '../view'
 import { BudgetDialog } from './Budget'
 import { ConnectAgent } from './ConnectAgent'
-import { HiggsfieldNow } from './Higgsfield'
+import { FirstStart, HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { NoBlender } from './NoBlender'
@@ -196,17 +196,24 @@ export function DeleteProject({ id }: { id: string }) {
   )
 }
 
+/** The dialogs that need no Project, so they can also open while there is none. */
+export function AppDialog() {
+  const open = useView((state) => state.dialog?.type)
+  const firstStart = useView((state) => state.firstStart)
+  if (open === 'agents') return <ConnectAgent />
+  if (open === 'higgsfield') return <Higgsfield />
+  if (open === 'programs') return <InstalledPrograms />
+  return !open && firstStart ? <FirstStart /> : null
+}
+
 export function OpenDialog() {
   const dialog = useView((state) => state.dialog)
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
-  if (dialog?.type === 'agents') return <ConnectAgent />
-  if (dialog?.type === 'higgsfield') return <Higgsfield />
-  if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
-  return group ? <ModelBrowser group={group} /> : null
+  return group ? <ModelBrowser group={group} /> : <AppDialog />
 }

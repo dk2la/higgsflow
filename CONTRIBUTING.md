@@ -299,12 +299,17 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
-  with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
-  `claude` or a Blender in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead
-  of the user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts
-  the app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code](#the-stand-in-for-claude-code) and
+  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Agents
+  then connect at a free port instead of the user's, and nothing is copied to the clipboard or shown as a notification.
+  `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also saves the screenshot of
+  a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
+- A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
+  shows nothing. One that begins with something missing meets "Welcome to HiggsFlow" and skips it, as a user would.
+- What is missing or wrong with Higgsfield, and what the user can do about it, is one part in `components/Higgsfield.tsx`. The first
+  start and the place for problems both show it. A new kind of problem is added there and to `PROBLEM_NAMES`, never to one of them.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the

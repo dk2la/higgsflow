@@ -324,17 +324,17 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .shortcuts .model-line { padding: 0 8px; }
 .agents { overflow-y: auto; }
 .agents ul { margin: 0; padding: 0; list-style: none; }
-.agents .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
+.agents .label, .piece .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
 .agents .model-line { padding: 0 2px 0 8px; }
 .agents .model-line .grow { color: var(--text); }
 .agents .model-line + .model-line { margin-top: 4px; }
 .agents .model-line .secondary { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
-.agents .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
-.agents .line .label { padding: 0; }
+.agents .line, .piece .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
+.agents .line .label, .piece .line .label { padding: 0; }
 .agents .tabs { padding-left: 8px; }
 .agents .primary { flex: none; }
-.agents pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
-.agents pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
+.piece pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
+.piece pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents code { color: var(--text); }
 .budget .left { margin: 0; padding: 4px 8px 8px; }
 .budget .line { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
@@ -351,10 +351,17 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .higgsfield .answer .primary { flex: none; }
 .higgsfield .workspaces { padding: 0 0 4px; }
 .higgsfield .row { color: var(--text); }
-.commands { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 8px; }
-.commands dt { color: var(--muted); font-size: 11px; }
-.commands dd { margin: 0; }
-.commands code { display: block; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); font: 12px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
+.higgsfield h2 { padding: 8px 8px 0; font-size: 13px; font-weight: 550; }
+.higgsfield summary { padding: 0 8px 8px; color: var(--muted); font-size: 12px; }
+.higgsfield summary:hover { color: var(--text); }
+/* The first start: the step to take now, then the names of the others. */
+.higgsfield ol { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 8px 20px; border-top: 1px solid var(--border); }
+.higgsfield li::marker { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.higgsfield li:not([aria-current]) h2 { padding: 4px 8px; color: var(--muted); font-weight: 400; }
+.dialog > header:focus { outline: none; }
+.higgsfield + .answer { align-items: center; border-top: 1px solid var(--border); }
+.higgsfield + .answer .hint { flex: 1; padding: 0; }
+.higgsfield + .answer .secondary { flex: none; }
 
 .updates { overflow-y: auto; }
 .updates h2 { padding: 4px 8px; font-size: 13px; font-weight: 550; }

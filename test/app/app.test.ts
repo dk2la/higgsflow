@@ -436,7 +436,7 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code or Blender', async () => {
+it('does not start unseen with the folder of the user, or with the real CLI, Claude Code or Blender', async () => {
   // Never started: the app only looks at it.
   const real = join(profile, 'real programs')
   await mkdir(real)
@@ -449,15 +449,12 @@ it('does not start unseen with the folder of the user, without a stand-in for th
   const DATA = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA'
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
-  const empty = join(profile, 'no programs')
-  await mkdir(empty)
   await Promise.all([
     // Beside the data of the user, in case the app does start.
     [{ HIGGSFLOW_USER_DATA: join(homedir(), 'Library', 'HiggsFlow test') }, DATA],
     [{ HIGGSFLOW_FILES: undefined }, FILES],
     [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
-    [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: realBlender }, PROGRAMS],

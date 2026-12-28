@@ -174,7 +174,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Import project', group: 'Go to', run: () => void importProject() },
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
-    { name: 'Higgsfield: signing in and workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
+    { name: 'Set up Higgsfield: CLI, signing in, workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
     { name: 'Version and updates of HiggsFlow', group: 'Go to', run: showUpdates },
     { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
