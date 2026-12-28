@@ -55,6 +55,8 @@ it('undoes one entry although others came later, and takes that back with ⌘Z',
   await page.keyboard.press('y')
   await expect.poll(lines).toEqual(['Change the text of Scenario', 'Link Harbour to Scene 1', 'Change the text of Anna', 'Add Harbour'])
 
+  await panel().getByRole('button', { name: /^Change the text of Anna/ }).hover()
+  await shot('0 the button')
   await ask('Change the text of Anna')
   await expect.poll(() => listed('Will be undone')).toEqual([expect.stringMatching(/^Change the text of Anna\nDone at \d\d:\d\d$/)])
   expect(await dialog().getByRole('region').count()).toBe(1)

@@ -87,8 +87,8 @@ it('gives the Activity of a Project page by page, with who undid what and the No
 
   const newest = await page(2)
   expect(newest).toEqual([
-    { id: expect.any(Number) as number, at: NOON, actor: AGENT, summary: 'delete Max', state: 'undone', turns: [{ what: 'undone', actor: USER, at: NOON }], nodeIds: [max] },
-    { id: expect.any(Number) as number, at: NOON, actor: AGENT, summary: 'rename Anna', state: 'done', turns: [], nodeIds: [anna] },
+    { id: expect.any(Number) as number, at: NOON, actor: AGENT, summary: 'delete Max', state: 'undone', turns: [{ what: 'undone', actor: USER, at: NOON }], nodeIds: [max], undoable: false },
+    { id: expect.any(Number) as number, at: NOON, actor: AGENT, summary: 'rename Anna', state: 'done', turns: [], nodeIds: [anna], undoable: true },
   ])
   // Something is done before the next page is asked for.
   await film.add('image', 'Eva')
