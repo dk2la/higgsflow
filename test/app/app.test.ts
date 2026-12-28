@@ -8,7 +8,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
-import { standIn } from '../standIn'
+import { jobIs, standIn } from '../standIn'
 import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
 import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, unseenEnv, type StandIn } from './open'
@@ -106,32 +106,39 @@ it('reads the Models and those on the Board from Higgsfield', async () => {
   expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
 })
 
-it('explains what is missing, then generates once it is kept', async () => {
+it('explains what is missing, until it is kept, and what cannot be generated yet', async () => {
   const scene = card('Scene 1')
+  const problems = () => scene.getByRole('alert').getByRole('listitem').allTextContents()
+  await scene.getByText('HiggsFlow cannot generate videos yet.').waitFor()
   await scene.getByRole('button', { name: /Generate/ }).click()
-  expect(await scene.getByRole('alert').textContent()).toBe('Keep a result in "Max" first.')
+  await expect.poll(problems).toEqual(['Keep a result in "Max" first.', 'HiggsFlow cannot generate videos yet.'])
   await shot('2-problem')
   await card('Max').locator('.result').hover()
   await card('Max').getByTitle('Keep').click()
   await generateOn(scene).click()
-  await scene.locator('.result').waitFor()
+  await expect.poll(problems).toEqual(['HiggsFlow cannot generate videos yet.'])
+  await generateOn(card('Max')).click()
+  await card('Max').locator('.result:not(.kept)').waitFor()
   await shot('3-generated')
 })
 
-it('marks the scene outdated when the text passed down to it changes', async () => {
-  expect(await card('Scene 1').getByText('Outdated').count()).toBe(0)
+it('marks a Node outdated when the text passed down to it changes', async () => {
+  expect(await card('Max').getByText('Outdated').count()).toBe(0)
+  await card('Characters').getByLabel('Text').fill('Grainy, like an old film.')
+  await card('Max').getByText('Outdated').waitFor()
   await card('Scenario').getByLabel('Text').fill('Anna misses the tram.')
-  await card('Scene 1').getByText('Outdated').waitFor()
+  await card('Scene 1').getByText('Anna misses the tram.').waitFor()
 })
 
 it('trashes and restores a result', async () => {
-  await card('Scene 1').locator('.result').hover()
-  await card('Scene 1').getByTitle('Move to Trash').click()
+  const made = card('Max').locator('.result:not(.kept)')
+  await made.hover()
+  await made.getByTitle('Move to Trash').click()
   await page.getByRole('button', { name: /^Trash/ }).click()
   const panel = page.getByRole('complementary', { name: 'Trash' })
   await panel.locator('.result').hover()
   await panel.getByTitle('Restore').click()
-  await card('Scene 1').locator('.result').waitFor()
+  await made.waitFor()
 })
 
 it('makes a model group', async () => {
@@ -360,11 +367,13 @@ it('keeps a Node under the mouse when something else changes, and leaves it wher
 })
 
 it('puts a Result in its Project when another one is open', async () => {
+  await cli.answer('generate get', jobIs('in_progress'))
   await generateOn(card('Image')).click()
   await card('Image').locator('.waiting').first().waitFor()
   await project('Example').click()
   await card('Scene 1').waitFor()
   const before = await page.locator('.result').count()
+  await cli.answer('generate get', null)
   await expect.poll(async () => (await actions())[0], { timeout: 10_000 }).toBe('receive_result')
   expect(await page.locator('.result').count()).toBe(before)
   await project('Untitled').first().click()
@@ -605,7 +614,7 @@ it('remembers everything after a restart, also text typed just before quitting',
   await scene.getByText('From Scenario').waitFor()
   await scene.getByText('Anna misses the tram.').waitFor()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await scene.locator('.result').waitFor()
+  await card('Max').locator('.result:not(.kept)').waitFor()
   expect(await card('Max').locator('.result.kept').count()).toBe(1)
 
   await last.getByLabel('Group name').fill('Named while quitting')
@@ -653,44 +662,44 @@ it('brings in what was made in the prototype, once', async () => {
   await card('Scene 1').waitFor()
 }, 90_000)
 
-it('shows a Run as interrupted after quitting, how a Result was made, and no Credits used for practice', async () => {
+it('goes on with a Run after quitting, and shows how a Result was made and what it took', async () => {
   const id = '00000000-0000-4000-8000-000000000083'
   const used = async () => Number.parseFloat((await page.locator('.status').getByText(/credits? used/).textContent())!)
-  await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
+  await asAgent('add_node', { id, projectId: 'example', kind: 'image', name: 'Tram', x: 0, y: 800 })
   await asAgent('write_text', { id, text: 'A tram in the rain' })
-  const clip = () => card('Clip') // of the window that is open now
-  await generateOn(clip()).waitFor()
+  const tram = () => card('Tram') // of the window that is open now
+  await generateOn(tram()).waitFor()
   const before = await used()
-  await generateOn(clip()).click()
-  await clip().locator('.waiting').waitFor()
-  await app.close() // long before a fake video is ready
-  await launch()
-  await clip().getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
-  expect(await clip().locator('.waiting').count()).toBe(0)
-  expect(await used()).toBe(before)
-  await shot('15-interrupted')
-
-  await generateOn(clip()).click()
-  await clip().locator('.result').waitFor({ timeout: 10_000 })
-  expect(await clip().getByText('Interrupted').count()).toBe(0)
+  await cli.answer('generate get', jobIs('in_progress'))
+  await generateOn(tram()).click()
+  await tram().getByText('Being generated…').waitFor()
   await app.close()
   await launch()
-  await clip().locator('.result').waitFor()
-  // Scene 1 was Outdated before, because its Model changed.
-  expect(await card('Scene 1').getByText('Outdated').count()).toBe(1)
-  expect(await clip().getByText('Outdated').count()).toBe(0)
-  await clip().getByTitle('View large').click()
-  const viewer = page.getByRole('dialog', { name: 'Clip' })
+  await tram().getByText('Being generated…').waitFor()
+  expect(await used()).toBe(before + 0.25)
+  await shot('15-goes-on')
+  await cli.answer('generate get', null)
+  await tram().locator('.result').waitFor({ timeout: 15_000 })
+  expect(await tram().locator('.waiting').count()).toBe(0)
+
+  await app.close()
+  await launch()
+  await tram().locator('.result').waitFor()
+  // Max was Outdated before, because the text passed down to him changed.
+  expect(await card('Max').getByText('Outdated').count()).toBe(1)
+  expect(await tram().getByText('Outdated').count()).toBe(0)
+  await tram().getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'Tram' })
   expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
   const facts = await viewer.locator('.facts > div').allInnerTexts()
-  expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
-  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe('used no credits, only practice')
+  expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'quality', 'used']))
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe('used 0.25 credits')
   await shot('16-details')
 
   await viewer.getByRole('button', { name: 'Trash' }).click()
   await asAgent('delete_nodes', { ids: [id] })
-  await clip().waitFor({ state: 'detached' })
-  expect(await used()).toBe(before)
+  await tram().waitFor({ state: 'detached' })
+  expect(await used()).toBe(before + 0.25)
 }, 90_000)
 
 it('exports a Project as one file and imports it as another one', async () => {

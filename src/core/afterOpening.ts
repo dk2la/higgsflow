@@ -1,5 +1,6 @@
-import type { PGlite } from '@electric-sql/pglite'
-import { missingResults } from '../shared/runs'
+import type { PGlite, Transaction } from '@electric-sql/pglite'
+import type { Actor, Rows } from '../shared/changes'
+import { goesOn, missingResults } from '../shared/runs'
 import { SAMPLE_MODELS } from '../shared/sampleModels'
 import { RowStore } from './rows'
 
@@ -12,11 +13,36 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
       for (const [position, model] of SAMPLE_MODELS.entries()) await rows.insert('models', { ...model, listed: true, position })
     }
     // Nobody can know whether Higgsfield took one that was just being sent. It is never sent again.
-    for (const { id } of await rows.all('jobs', { state: 'sending' })) await rows.update('jobs', id, { state: 'unclear' })
-    // Nothing goes on with a Run after the app quit, and it is not started again by itself: that could cost Credits twice.
+    for (const { id } of await rows.all('jobs', { state: 'sending' })) {
+      await rows.update('jobs', id, { state: 'unclear', reason: 'HiggsFlow was closed while it was being sent.' })
+    }
     for (const run of await rows.all('runs', { state: 'running' })) {
+      // What waited is not sent any more: nothing starts, and costs Credits, just because the app was opened.
+      for (const { id } of await rows.all('jobs', { runId: run.id, state: 'waiting' })) {
+        await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
+      }
+      const accepted = await rows.all('jobs', { runId: run.id, state: 'accepted' })
+      // Higgsfield goes on with these, and `acceptedJobs` lets the app do so too.
+      if (accepted.length && !run.practice) continue
+      for (const { id } of accepted) await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
       const missing = missingResults(run, await rows.all('results', { runId: run.id }))
       await rows.update('runs', run.id, { state: missing ? 'interrupted' : 'done' })
     }
   })
+}
+
+/** Everything Higgsfield took before the app quit and whose Result is still to come, with who asked for it. */
+export async function acceptedJobs(sql: Transaction): Promise<{ run: Rows['runs']; job: Rows['jobs'] & { higgsfieldId: string }; actor: Actor }[]> {
+  const rows = new RowStore(sql)
+  const found = []
+  for (const run of await rows.all('runs', { state: 'running' })) {
+    const { rows: [begun] } = await sql.query<{ actor: Actor }>(
+      'SELECT actor FROM activity WHERE project_id = $1 AND changes @> $2 ORDER BY id LIMIT 1', [run.projectId, [{ table: 'runs', id: run.id }]],
+    )
+    for (const job of await rows.all('jobs', { runId: run.id })) {
+      const { higgsfieldId } = job
+      if (goesOn(job) && higgsfieldId !== null) found.push({ run, job: { ...job, higgsfieldId }, actor: begun?.actor ?? { kind: 'user' } as const })
+    }
+  }
+  return found
 }

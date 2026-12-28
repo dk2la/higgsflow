@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams } from '../../shared/board'
 import { creditsFor, inCredits, inCreditsLeft } from '../../shared/credits'
+import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import type { Plan } from '../prices'
 import { Refusal } from '../refusal'
@@ -27,8 +28,10 @@ export async function draftRun(
   return { plan, hindrances }
 }
 
-async function planRun(...from: Parameters<typeof draftRun>): Promise<Plan> {
-  const { plan, hindrances } = await draftRun(...from)
+async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>, id: string): Promise<Plan> {
+  const { plan, hindrances } = await draftRun(rows, models, missing, id)
+  const later = notYet(orderOf(plan))
+  if (later) hindrances.push(later)
   if (hindrances.length) throw new Refusal(hindrances)
   return plan
 }
@@ -42,12 +45,13 @@ export const generate = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  async run({ input, rows, models, runs, practice, missing, now }) {
+  async run({ input, ...context }) {
+    const { rows, runs, practice, now } = context
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const { plan, price, left } = await runs.priced(node.id, () => planRun(rows, models, missing, node.id))
+    const { plan, price, left } = await runs.priced(node.id, () => planRun(context, node.id))
     if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`)
     const total = creditsFor(price.credits, plan.count)
     if (total > creditsFor(input.credits, 1)) {

@@ -150,9 +150,10 @@ it('asks anew when another workspace pays, and shows what is free there', async 
   await shot('7-free')
 })
 
-it('only asked, and sent and uploaded nothing', async () => {
+it('sent only what the user generated, and uploaded nothing', async () => {
   const commands = new Set((await cli.calls()).map((args) => args.slice(0, args[0] === 'version' ? 1 : 2).join(' ')))
-  expect([...commands].toSorted()).toEqual(['generate cost', 'model get', 'model list', 'version', 'workspace list'])
+  expect([...commands].toSorted()).toEqual(['generate cost', 'generate create', 'generate get', 'model get', 'model list', 'version', 'workspace list'])
+  expect(await cli.calls('generate create')).toHaveLength(1)
   // Not even the ids that Results have in the app.
   const files = (await asked()).flatMap((args) => args.filter((_, at) => args[at - 1] === '--image_references'))
   expect(new Set(files)).toEqual(new Set(['00000000-0000-4000-8000-000000000000']))

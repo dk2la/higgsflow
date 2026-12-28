@@ -1,9 +1,10 @@
 import { cp } from 'node:fs/promises'
+import { join } from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
 import { expect, it, vi } from 'vitest'
-import { Refusal, type Core } from '../../src/core'
-import type { Rows } from '../../src/shared/changes'
+import { Refusal, Unclear, type Core } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
-import { emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
+import { AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
 
 const jobsOf = async (core: Core) => (await core.snapshot()).rows.jobs
 const statesOf = async (core: Core) => (await jobsOf(core)).map(({ state }) => state)
@@ -25,9 +26,9 @@ it('saves a Job for each Result together with the Run, and each step of a Job be
       seen.push((await statesOf(core)).join())
       return fake.generator.send(order)
     },
-    async follow(id, order) {
+    async follow(id, ...rest) {
       seen.push(`${(await jobsOf(core)).find(({ higgsfieldId }) => higgsfieldId === id)!.state} as ${id}`)
-      return fake.generator.follow(id, order)
+      return fake.generator.follow(id, ...rest)
     },
   } })
   const { film, id } = await anna(core, 1)
@@ -52,7 +53,7 @@ it('tells a Job that was refused from one that may have been taken, and never se
   const { film, id } = await anna(core, 4)
   const answers = [
     () => Promise.reject(new Refusal('The picture was refused because of its content.')),
-    () => Promise.reject(new Error('The connection was lost')),
+    () => Promise.reject(new Unclear('The connection was lost.')),
     async () => 'one',
     async () => 'two',
   ]
@@ -65,35 +66,173 @@ it('tells a Job that was refused from one that may have been taken, and never se
   await fake.fail('Anna', new Refusal('Higgsfield could not make it.'))
   await expect.poll(async () => (await core.snapshot()).rows.runs[0]!.state).toBe('failed')
   expect((await jobsOf(core)).map(({ state, reason }) => [state, reason]).toSorted()).toEqual([
-    ['arrived', null], ['failed', 'Higgsfield could not make it.'], ['failed', 'The picture was refused because of its content.'], ['unclear', null],
+    ['arrived', null], ['failed', 'Higgsfield could not make it.'], ['failed', 'The picture was refused because of its content.'],
+    ['unclear', 'The connection was lost.'],
   ])
   expect(fake.sent).toHaveLength(4)
   logged.mockRestore()
 })
 
-it('keeps what is known of each Job when the app crashes, calls one that may have been sent unclear, and sends none again', async () => {
+it('goes on with what was accepted after a crash, calls a Job that may have been sent unclear, and sends none again', async () => {
   const folder = await newDataFolder()
   const fake = testGenerator()
   const core = await openTestCore(folder, { generator: fake.generator })
-  const { film, id } = await anna(core, 3)
-  // One has its Result, one was accepted, and for one the answer does not come.
-  const answers = [async () => 'one', async () => 'two', () => new Promise<string>(() => {})]
+  const { film, id } = await anna(core, 4)
+  const max = await film.add('image', 'Max', 'beard')
+  // Two were accepted, for two the answer does not come, and one waits for its turn.
+  const answers = [async () => 'one', async () => 'two', () => new Promise<string>(() => {}), () => new Promise<string>(() => {})]
   fake.answers.send = () => answers.shift()!()
-  await film.generate(id)
-  await fake.finish('Anna')
-  await expect.poll(async () => (await statesOf(core)).toSorted()).toEqual(['accepted', 'arrived', 'sending'])
-  const before = await jobsOf(core)
+  for (const node of [id, max]) await film.generate(node)
+  await expect.poll(async () => (await statesOf(core)).toSorted()).toEqual(['accepted', 'accepted', 'sending', 'sending', 'waiting'])
   const left = await emptyFolder()
   await cp(folder, left, { recursive: true })
+  // As if an Agent had asked for it.
+  const database = await PGlite.create(join(left, 'database'))
+  await database.query(`UPDATE activity SET actor = $1 WHERE actions = '["generate"]'`, [AGENT])
+  await database.close()
 
   const next = testGenerator()
   const again = await openTestCore(left, { generator: next.generator })
-  expect(await jobsOf(again)).toEqual(before.map((job): Rows['jobs'] => (job.state === 'sending' ? { ...job, state: 'unclear' } : job)))
-  expect((await again.snapshot()).rows.runs).toMatchObject([{ state: 'interrupted' }])
-  await again.close()
-  const third = await openTestCore(left, { generator: next.generator })
-  expect((await statesOf(third)).toSorted()).toEqual(['accepted', 'arrived', 'unclear'])
-  expect(next.sent).toEqual([])
+  expect((await jobsOf(again)).map(({ state, sentAt, reason }) => [state, sentAt, reason]).toSorted()).toEqual([
+    ['accepted', NOON, null], ['accepted', NOON, null], ['failed', null, 'HiggsFlow was closed before that.'],
+    ['unclear', NOON, 'HiggsFlow was closed while it was being sent.'], ['unclear', NOON, 'HiggsFlow was closed while it was being sent.'],
+  ])
+  expect((await again.snapshot()).rows.runs).toMatchObject([{ name: 'Anna', state: 'running' }, { name: 'Max', state: 'interrupted' }])
+  // Its Node can generate again.
+  expect((await again.run(USER, 'generate', { id: max, credits: ENOUGH })).ok).toBe(true)
+  await next.finish('Anna')
+  await next.finish('Anna')
+  await expect.poll(async () => (await again.snapshot()).rows.runs[0]!.state).toBe('failed')
+  expect(await film.results(again)).toEqual(['Anna: new', 'Anna: new'])
+  // Whoever asked for it is named, as if the app had never been closed.
+  expect((await again.activity(20)).filter(({ actions }) => actions.includes('receive_result')).map(({ actor }) => actor)).toEqual([AGENT, AGENT])
+  await expect.poll(() => next.followed.map(({ job }) => job).toSorted()).toEqual(['job-1', 'one', 'two'])
+  expect(next.sent.map(({ name }) => name)).toEqual(['Max'])
+})
+
+it('ends a Run of which nothing was accepted when the app opens again', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const { film, id } = await anna(core, 1)
+  fake.answers.send = () => new Promise(() => {})
+  await film.generate(id)
+  await expect.poll(() => statesOf(core)).toEqual(['sending'])
+  const left = await emptyFolder()
+  await cp(folder, left, { recursive: true })
+  const again = await openTestCore(left, { generator: testGenerator().generator })
+  expect((await again.snapshot()).rows).toMatchObject({ runs: [{ state: 'interrupted' }], jobs: [{ state: 'unclear' }] })
+})
+
+it('does not go on with practice', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: { ...fake.generator, practice: true } })
+  const { film, id } = await anna(core, 1)
+  await film.generate(id)
+  await expect.poll(() => statesOf(core)).toEqual(['accepted'])
+  await core.close()
+  const next = testGenerator()
+  const again = await openTestCore(folder, { generator: next.generator })
+  expect((await again.snapshot()).rows).toMatchObject({ runs: [{ state: 'interrupted' }], jobs: [{ state: 'failed' }] })
+  expect(next.followed).toEqual([])
+})
+
+it('lets the answer for a Job that is being sent arrive before it closes', async () => {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const { film, id } = await anna(core, 1)
+  let answer = (_id: string) => {}
+  fake.answers.send = () => new Promise((resolve) => { answer = resolve })
+  await film.generate(id)
+  await expect.poll(() => fake.sent).toHaveLength(1)
+  const closed = core.close()
+  answer('one')
+  await closed
+  expect(await jobsOf(await openTestCore(folder, { generator: testGenerator().generator }))).toMatchObject([{ state: 'accepted', higgsfieldId: 'one' }])
+})
+
+it('lets a few Jobs be on their way at once, and the others wait for their turn in the order in which they came', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const nodes: string[] = []
+  for (const name of ['Anna', 'Max', 'Ben']) {
+    const id = await film.add('image', name, 'red coat')
+    await film.act('change_variants', { id, variants: 2 })
+    await film.generate(id)
+    nodes.push(id)
+  }
+  const sent = () => fake.sent.map(({ name }) => name)
+  await expect.poll(sent).toEqual(['Anna', 'Anna', 'Max', 'Max'])
+  expect((await statesOf(core)).filter((state) => state === 'waiting')).toHaveLength(2)
+  await fake.finish('Max')
+  await expect.poll(sent).toEqual(['Anna', 'Anna', 'Max', 'Max', 'Ben'])
+  // One without a Result makes room as well.
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await fake.fail('Anna')
+  await expect.poll(sent).toEqual(['Anna', 'Anna', 'Max', 'Max', 'Ben', 'Ben'])
+  logged.mockRestore()
+  for (const name of ['Anna', 'Max', 'Ben', 'Ben']) await fake.finish(name)
+  await expect.poll(() => film.results()).toHaveLength(5)
+})
+
+it('asks for the price again before it sends a Job that waited for long, and sends none that takes more now', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  let now = NOON
+  const core = await openTestCore(undefined, { generator: fake.generator, now: () => now })
+  const film = await newProject(core)
+  const [anna, max, ben] = [await film.add('image', 'Anna', 'a'), await film.add('image', 'Max', 'b'), await film.add('image', 'Ben', 'c')]
+  await film.act('change_variants', { id: anna, variants: 4 })
+  for (const id of [anna, max, ben]) await film.generate(id)
+  await expect.poll(() => fake.sent).toHaveLength(4)
+  now += 30 * 60_000
+  fake.answers.price = async ({ name }) => ({ credits: name === 'Max' ? 3 : 1 })
+  await fake.finish('Anna')
+  await fake.finish('Anna')
+  await expect.poll(() => fake.sent.map(({ name }) => name)).toEqual(['Anna', 'Anna', 'Anna', 'Anna', 'Ben'])
+  const { runs, jobs } = (await core.snapshot()).rows
+  expect(jobs.find(({ runId }) => runId === runs[1]!.id)).toMatchObject({ state: 'failed', sentAt: null, reason: 'It takes 3 credits now, not 2.' })
+  logged.mockRestore()
+})
+
+it('sends nothing for which the disk has no room', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  const folder = await newDataFolder()
+  const filesFolder = await emptyFolder()
+  const core = await openTestCore(folder, { generator: fake.generator, filesFolder, freeSpace: async (path) => (path === filesFolder ? 80e6 : 1e12) })
+  const { film, id } = await anna(core, 1)
+  await film.generate(id)
+  await expect.poll(async () => (await core.snapshot()).rows).toMatchObject({
+    runs: [{ state: 'failed' }], jobs: [{ state: 'failed', sentAt: null, reason: expect.stringMatching(/^There is not enough space on the disk\. Free \d+ MB/) }],
+  })
+  expect(fake.sent).toEqual([])
+  logged.mockRestore()
+})
+
+it('says on the Job what holds it up, for as long as it does', async () => {
+  const fake = testGenerator()
+  let held = (_reason: string | null) => {}
+  const core = await openTestCore(undefined, { generator: {
+    ...fake.generator,
+    follow(id, order, following) { held = following.held; return fake.generator.follow(id, order, following) },
+  } })
+  const { film, id } = await anna(core, 1)
+  await film.generate(id)
+  await expect.poll(() => fake.followed).toHaveLength(1)
+  const reason = async () => (await jobsOf(core))[0]!.reason
+  held('No connection to Higgsfield.')
+  await expect.poll(reason).toBe('No connection to Higgsfield.')
+  held(null)
+  await expect.poll(reason).toBe(null)
+  held('Signed out of Higgsfield.')
+  await fake.finish('Anna')
+  await expect.poll(() => jobsOf(core)).toMatchObject([{ state: 'arrived', reason: null }])
+  // It is not something that somebody did.
+  expect(await core.activity(1)).toMatchObject([{ actions: ['receive_result'] }])
 })
 
 it('sends nothing that could not be saved as sending before', async () => {

@@ -8,12 +8,13 @@ import { beforeAll, expect, it } from 'vitest'
 import { CannotOpen, openCore, restoreBackup } from '../../src/core'
 import { applyChange, type Change, type Rows, type Snapshot } from '../../src/shared/changes'
 import type { ActivityEntry } from '../../src/core/activity'
+import { standIn } from '../standIn'
 import type { Report } from './worker'
 
 /**
  * Kills processes that run Actions, and checks after each kill that the database opens by itself with every confirmed
- * change and no half ones, that Runs that were going are interrupted, and that a Job that was being sent is unclear. It kills
- * only processes it started.
+ * change and no half ones, that Runs go on of which Higgsfield accepted something, that other Runs are interrupted, and that a
+ * Job that was being sent is unclear. A second test counts what was sent. They kill only processes they started.
  */
 type Phase = 'creation' | 'opening' | 'writing'
 type Opened = Extract<Report, { kind: 'opened' }>
@@ -23,6 +24,9 @@ const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
 const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 4)
 const LONGEST_WRITING = 150
 const MOST_EXTRA = 20
+/** How long a process that sends lives at most, in ms, and how often one is killed. */
+const SENDING = 2500
+const SENDING_KILLS = 12
 /** A database that takes longer to open counts as one that does not open. */
 const PATIENCE = 60_000
 
@@ -31,6 +35,7 @@ const root = join(import.meta.dirname, '../..')
 const outDir = join(root, 'out/crash-test')
 
 beforeAll(async () => {
+  // The worker starts the stand-in where the test put it.
   await build({
     root, configFile: false, logLevel: 'error',
     build: { ssr: 'test/crash/worker.ts', outDir, rollupOptions: { output: { entryFileNames: 'worker.mjs' } } },
@@ -66,9 +71,9 @@ async function* completeLines(output: AsyncIterable<string>) {
  * Starts a process on the folder and kills it: `after` ms from when it began to open, or from when it was open.
  * Gives what the process reported before it died.
  */
-async function killed(folder: string, from: 'opening' | 'opened', after: number) {
+async function killed(folder: string, from: 'opening' | 'opened', after: number, programs: string[] = []) {
   const kind = hasDatabase(folder) ? 'opening' : 'creation'
-  const child = spawn(process.execPath, [join(outDir, 'worker.mjs'), folder], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = spawn(process.execPath, [join(outDir, 'worker.mjs'), folder, ...programs], { stdio: ['pipe', 'pipe', 'inherit'] })
   const kill = () => child.kill('SIGKILL')
   const tooLong = setTimeout(kill, PATIENCE)
   let timer: NodeJS.Timeout | undefined
@@ -93,10 +98,14 @@ async function killed(folder: string, from: 'opening' | 'opened', after: number)
   return { opened, changes }
 }
 
-/** What opening makes of Runs that were going, and of Jobs that were being sent. */
+/** What opening makes of Runs that were going, and of Jobs that were not accepted yet. */
 function opened(left: Snapshot): Snapshot {
-  const runs = left.rows.runs.map((run) => (run.state === 'running' ? { ...run, state: 'interrupted' as const } : run))
-  const jobs = left.rows.jobs.map((job) => (job.state === 'sending' ? { ...job, state: 'unclear' as const } : job))
+  const jobs = left.rows.jobs.map((job): Rows['jobs'] =>
+    job.state === 'sending' ? { ...job, state: 'unclear', reason: 'HiggsFlow was closed while it was being sent.' }
+    : job.state === 'waiting' ? { ...job, state: 'failed', reason: 'HiggsFlow was closed before that.' }
+    : job)
+  const goesOn = new Set(jobs.flatMap(({ runId, state }) => (state === 'accepted' ? [runId] : [])))
+  const runs = left.rows.runs.map((run) => (run.state === 'running' && !goesOn.has(run.id) ? { ...run, state: 'interrupted' as const } : run))
   return { ...left, rows: { ...left.rows, runs, jobs } }
 }
 
@@ -107,7 +116,7 @@ type Expected = Snapshot | null
  * A change writes its rows and its part of the Activity together, also when it joins an entry, undoes or redoes one. So
  * going back through everything that is done has to find each row as the entry left it, and has to end at the first start.
  * Only the status of a Result and how far a Run and its Jobs are do not follow this order: undo moves Results to the Trash that
- * arrived after the change it takes back, opening ends Runs that were going, and sending a Job makes no entry.
+ * arrived after the change it takes back, opening ends Runs and Jobs, and sending a Job makes no entry.
  */
 function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: string): void {
   expect(activity.length, `Activity entries in ${folder}`).toBeLessThanOrEqual(snapshot.revision)
@@ -115,7 +124,7 @@ function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: st
   const inOrder = (table: string, row: unknown) =>
     row && table === 'results' ? { ...row, status: null }
     : row && table === 'runs' ? { ...row, state: null }
-    : row && table === 'jobs' ? { ...row, state: null, sentAt: null, higgsfieldId: null }
+    : row && table === 'jobs' ? { ...row, state: null, sentAt: null, higgsfieldId: null, reason: null }
     : row
   for (const { id, summary, changes, state } of activity) {
     for (const change of state === 'done' ? changes : []) {
@@ -210,6 +219,8 @@ it('keeps every confirmed change however the app is killed', async () => {
   let confirmed = 0
   let arrived = 0
   let interrupted = 0
+  /** Results of Jobs that were accepted by a process that was killed. */
+  let wentOn = 0
 
   /** One kill, and the check after it. `moment` is from 0 to 1, or more to let the process live longer than usual. */
   async function round(folder: string, expected: Expected, phase: Phase, moment: number): Promise<Expected> {
@@ -227,10 +238,12 @@ it('keeps every confirmed change however the app is killed', async () => {
     if (report && expected) expect(report.snapshot, `what ${folder} holds`).toEqual(expected)
     // Undo writes Results too, so only those of a Run that were not there before count.
     const known = new Set((report?.snapshot ?? expected)?.rows.results.map(({ id }) => id))
+    const fromBefore = new Set(report?.snapshot.rows.jobs.map(({ id }) => id))
     for (const { table, id, row } of changes.flatMap(({ written }) => written)) {
       if (table !== 'results' || !row?.runId || known.has(id)) continue
       known.add(id)
       arrived++
+      if (row.jobId && fromBefore.has(row.jobId)) wentOn++
     }
     let now = report ? report.snapshot : expected
     for (const change of changes) now = applyChange(now!, change)
@@ -267,9 +280,9 @@ it('keeps every confirmed change however the app is killed', async () => {
       expected = await round(folder, expected, 'writing', nextMoment('writing'))
       expected = await round(folder, expected, 'opening', nextMoment('opening'))
     }
-    // On a slow computer no Result arrives before the kills: let the process live longer each time until one did.
+    // On a slow computer nothing of this happens before the kills: let the process live longer each time until it did.
     const last = index === FOLDERS - 1
-    for (let i = 0; last && i < MOST_EXTRA && !(arrived && interrupted); i++) {
+    for (let i = 0; last && i < MOST_EXTRA && !(arrived && interrupted && wentOn); i++) {
       expected = await round(folder, expected, 'writing', 2 + i)
     }
     await checkBackups(folder)
@@ -279,7 +292,7 @@ it('keeps every confirmed change however the app is killed', async () => {
   console.log(
     `Kills by where they landed: ${Object.entries(landed).map(([where, count]) => `${where} ${count}`).join(', ')}.`,
     `Confirmed changes checked: ${confirmed}.`,
-    `Results that arrived: ${arrived}. Runs interrupted: ${interrupted}.`,
+    `Results that arrived: ${arrived}, of which were accepted before a kill: ${wentOn}. Runs interrupted: ${interrupted}.`,
     `Creating took about ${Math.round(pace.creation.usual)} ms, opening ${Math.round(pace.opening.usual)} ms.`,
   )
   expect(landed.creation, 'kills during the first creation').toBeGreaterThan(0)
@@ -287,9 +300,55 @@ it('keeps every confirmed change however the app is killed', async () => {
   expect(landed.writing, 'kills during writing').toBeGreaterThan(0)
   expect(arrived, 'Results that arrived').toBeGreaterThan(0)
   expect(interrupted, 'Runs interrupted by a kill').toBeGreaterThan(0)
+  expect(wentOn, 'Results that arrived although the process that sent them was killed').toBeGreaterThan(0)
   // Kept when something failed, so that the damaged folder can be looked at.
   rmSync(base, { recursive: true })
 }, FOLDERS * 100_000)
+
+it('sends no Job twice however the app is killed, and always knows which may have been sent', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'higgsflow-crash-'))
+  const [folder, programs] = [join(base, 'data'), join(base, 'programs')]
+  mkdirSync(folder)
+  const cli = await standIn(programs)
+  // Long enough for many kills to land between a call and its answer.
+  await cli.answer('generate create', { json: ['<new id>'], after: 100 })
+  const landed = { sending: 0, 'after a Result': 0 }
+  for (let kill = 0; kill < SENDING_KILLS + MOST_EXTRA; kill++) {
+    if (kill >= SENDING_KILLS && landed.sending && landed['after a Result']) break
+    // The first ones land before anything was sent. On a slow computer more follow, and the process lives longer each time.
+    const { opened: report, changes } = await killed(folder, 'opened', ((kill + Math.random()) / SENDING_KILLS) * SENDING, [programs])
+    let last = report!.snapshot
+    for (const change of changes) last = applyChange(last, change)!
+    if (last.rows.jobs.some(({ state }) => state === 'sending')) landed.sending++
+    if (changes.some(({ written }) => written.some(({ table }) => table === 'results'))) landed['after a Result']++
+  }
+  // What was started goes on without the process that started it, and still counts.
+  await expect.poll(() => cli.running('generate create'), { timeout: 60_000 }).toBe(0)
+  const { opened: report } = await killed(folder, 'opened', 0, [programs])
+  const { runs, jobs } = report!.snapshot.rows
+
+  const calls = await cli.calls('generate create')
+  const states: Record<string, number> = {}
+  for (const run of runs.filter(({ prompt }) => prompt.startsWith('fox '))) {
+    const own = jobs.filter(({ runId }) => runId === run.id)
+    const sent = calls.filter((args) => args.includes(run.prompt)).length
+    const maybe = own.filter(({ sentAt }) => sentAt !== null)
+    expect(sent, `Jobs of ${run.id} that were sent`).toBeLessThanOrEqual(maybe.length)
+    // Of these the app is sure, so each has a call of its own.
+    expect(sent, `Jobs of ${run.id} that were taken`).toBeGreaterThanOrEqual(own.filter(({ higgsfieldId }) => higgsfieldId !== null).length)
+    expect(maybe.every(({ state }) => ['accepted', 'arrived', 'unclear'].includes(state)), `what is said about the Jobs of ${run.id}`).toBe(true)
+    for (const { state } of own) states[state] = (states[state] ?? 0) + 1
+  }
+  const ids = jobs.flatMap(({ higgsfieldId }) => higgsfieldId ?? [])
+  expect(new Set(ids).size).toBe(ids.length)
+  // Nothing was sent that no Job knows of.
+  const prompts = new Set(runs.map(({ prompt }) => prompt))
+  expect(calls.filter((args) => !args.some((arg) => prompts.has(arg)))).toEqual([])
+  console.log(`Jobs sent: ${calls.length}. Kills while one was being sent: ${landed.sending}. What became of all Jobs: ${Object.entries(states).map(([state, count]) => `${state} ${count}`).join(', ')}.`)
+  expect(landed.sending, 'kills while a Job was being sent').toBeGreaterThan(0)
+  expect(landed['after a Result'], 'processes that brought a Result').toBeGreaterThan(0)
+  rmSync(base, { recursive: true })
+}, 300_000)
 
 /** How many Runs were going at the kill and are now interrupted. */
 const newlyInterrupted = (before: Expected, after: Expected): number =>

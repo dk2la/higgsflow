@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCredits, inCreditsLeft, type Price } from '../../../shared/credits'
+import { notYet } from '../../../shared/notYet'
 import { label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import { unfinished } from '../../../shared/runs'
+import { heldUp, unfinished } from '../../../shared/runs'
+import type { Rows } from '../../../shared/changes'
 import type { BoardNode, Model, Param } from '../../../shared/types'
 import { generate, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
@@ -68,6 +70,9 @@ function amountOf(price: Price | null): string {
   return price.credits === 0 ? 'free' : inCredits(price.credits)
 }
 
+/** What a place says that waits for a Result. */
+const STAGES: Partial<Record<Rows['jobs']['state'], string>> = { waiting: 'Waits for its turn', sending: 'Being sent…', accepted: 'Being generated…' }
+
 /** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
 function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
   const left = usePayingWorkspace()?.credits ?? null
@@ -84,9 +89,10 @@ function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
 /** `wrong` is what the Model does not take, whether or not Generate was pressed. */
 function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
-  const waiting = waitingFor(project, node.id)
-  const running = waiting !== null
-  const ended = unfinished(project.runs, project.results, node.id)
+  const waiting = waitingFor(project, node.id) ?? []
+  const running = waitingFor(project, node.id) !== null
+  const held = heldUp(project.runs, project.jobs, node.id)
+  const ended = unfinished(project.runs, project.jobs, project.results, node.id)
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const ownFile = useRef<HTMLInputElement>(null)
@@ -102,6 +108,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params)
+  const later = notYet({ kind: model.kind, settings: params })
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>
@@ -129,6 +136,8 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       )}
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
+      {later && !errors.includes(later) && <div className="hint">{later}</div>}
+      {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
@@ -149,9 +158,9 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
           </>
         )}
       </div>
-      {(results.length > 0 || waiting) && (
-        <div className={`results ${results.length + (waiting ?? 0) === 1 ? 'single' : ''}`}>
-          {Array.from({ length: waiting ?? 0 }, (_, index) => <div key={index} className="waiting" />)}
+      {results.length + waiting.length > 0 && (
+        <div className={`results ${results.length + waiting.length === 1 ? 'single' : ''}`}>
+          {waiting.map((job) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{STAGES[job.state]}</div>)}
           {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}

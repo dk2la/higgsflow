@@ -57,21 +57,36 @@ same again by asking an Agent, while watching it work.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
+- For now only Image Nodes without pictures in their Ports really generate. Video, Audio and 3D Nodes, and Nodes with references,
+  say so and show their real price, but Generate is refused.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
 - A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, is being sent, was
   accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved before the next one is taken.
-- No Job is sent twice. When nobody can know whether Higgsfield took one, because the answer did not come or the app stopped
-  while it was being sent, it is unclear, and stays so.
-- If the app quits or crashes before all Results of a Run arrived, the Node says that it was interrupted, until it generates
-  again. Results that had arrived are kept, and nothing starts again by itself.
-- If the end of a Job cannot be saved, for example because the disk is full, the app goes on trying, so that the Node can
-  generate again.
+  The Node shows a place for each Result that is still to come, with the step it is at. Each Result appears when it is ready, and
+  stays when another one fails.
+- Up to four Jobs are on their way at once, for all Projects together, and the others wait in the order in which Generate was
+  pressed. One that Higgsfield has had for a quarter of an hour no longer holds up the others.
+- No Job is sent twice. That it is being sent is on the disk before Higgsfield's CLI is started. When nobody can know whether
+  Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear, and stays
+  so. The Node then says that it may have cost credits. Only what is known to be a refusal counts as one, and anything else as unclear.
+- Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
+  not take more than when Generate was pressed.
+- When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
+  again. Jobs that were still waiting are not sent any more: nothing starts, and costs credits, because the app was opened. The Node
+  says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent.
+- The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
+  the Job is paid for. The Node says what is in the way meanwhile, such as a missing connection or being signed out.
+- When something did not arrive, the Node says how many Results and why, until it generates again: in a sentence of the app if it
+  knows the problem, or else in Higgsfield's words, without the addresses in them. Content that was refused is named as such.
+  Higgsfield gives no reason for a Job that it calls failed.
+- If a Result or the end of a Job cannot be saved, for example because the disk is full, the app goes on trying. A file that was
+  fetched is kept until then.
 - The Credits a Project used are those of its Jobs. A Job counts from when it began to be sent, whatever becomes of it, because
   Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
-- What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, is marked
-  as practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
-  Higgsfield makes until pictures are real.
+- What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, has
+  "Practice" written on it, and does not count as used. Everything from before pictures were real is practice, and so are the
+  pictures of the example.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
@@ -105,7 +120,7 @@ same again by asking an Agent, while watching it work.
 - An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
   than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
-  and of each other one why it did not.
+  and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
@@ -156,6 +171,11 @@ same again by asking an Agent, while watching it work.
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
+- A generated file is downloaded as soon as it is ready, only over https and only from the address Higgsfield names. It gets its
+  name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself.
+- A download that fails is repeated alone, after growing pauses of up to five minutes, and nothing is generated again. The app asks
+  for the address each time and does not keep it. If the file itself is wrong ten times, the app gives up and says that it is on
+  Higgsfield's site.
 - The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
   is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
   also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.

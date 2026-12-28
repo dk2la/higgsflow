@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // HiggsFlow's stand-in for Higgsfield's CLI: it plays recorded answers, reaches nobody and spends nothing.
 // The app looks for the line above before it starts for a test (src/main/index.ts).
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -35,7 +36,11 @@ for (let looked = 0; answer.waits && looked < 1200; looked++) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
   answer = findAnswer()
 }
-const { json, stdout = json === undefined ? '' : `${JSON.stringify(json, null, 2)}\n`, stderr = '', exit = 0, cutOff, hangs, afterwards = {} } = answer
+if (answer.after) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, answer.after)
+// `<new id>` is another one in each answer, and `<id>` the one that was asked about.
+const newId = `00000000-0000-4000-8000-${randomUUID().slice(-12)}`
+const written = (text) => text.replaceAll('<new id>', newId).replaceAll('<id>', args[2] ?? '')
+const { json, stdout = json === undefined ? '' : `${written(JSON.stringify(json, null, 2))}\n`, stderr = '', exit = 0, cutOff, hangs, afterwards = {} } = answer
 if (hangs) {
   // Nor does it end when it is asked to. After a minute it does, so that no test leaves it behind.
   process.on('SIGTERM', () => {})

@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, net } from 'electron'
 import { noteError } from '../shared/errorNotes'
+import { notYet } from '../shared/notYet'
 import { connectAgents } from './agents'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
-import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
@@ -20,6 +20,7 @@ import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { answerForTheWeb } from './unseenWeb'
 import { connectWindow } from './windowConnection'
 
 /** Tests run the app unseen: no window, no Dock icon, no sound, and the focus stays where the user is working. */
@@ -113,14 +114,19 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(showErrorNotes: () => void): void {
+  if (unseen) answerForTheWeb(join(standIns!, 'files'))
   setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
-    // Prices and what is left are real already. What is made is not, and spends nothing.
-    generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
+    generator: {
+      notYet: ({ model, settings }) => notYet({ kind: model.kind, settings }),
+      price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, send: higgsfield.send, follow: higgsfield.follow,
+    },
+    // That of Chromium, which knows the proxy and the certificates of the Mac.
+    fetch: (address, init) => net.fetch(address, init),
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
   })

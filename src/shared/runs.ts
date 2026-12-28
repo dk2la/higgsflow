@@ -11,10 +11,22 @@ type Result = Rows['results']
 export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Result, 'runId'>[]): number =>
   Math.max(0, run.count - results.filter((result) => result.runId === run.id).length)
 
-/** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
-export function waitingResults(runs: Run[], jobs: Job[], nodeId: string): number | null {
+/** Whether a Result may still come of the Job. */
+export const goesOn = ({ state }: Pick<Job, 'state'>): boolean => state === 'waiting' || state === 'sending' || state === 'accepted'
+
+/** The Jobs whose Results a Node is still waiting for, those first that were sent first. `null` when it is not generating. */
+export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | null {
   const run = runs.find((each) => each.nodeId === nodeId && each.state === 'running')
-  return run ? jobs.filter(({ runId, state }) => runId === run.id && (state === 'waiting' || state === 'sending' || state === 'accepted')).length : null
+  return run ? jobs.filter((job) => job.runId === run.id && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
+}
+
+/** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
+export const waitingResults = (runs: Run[], jobs: Job[], nodeId: string): number | null => jobsGoingOn(runs, jobs, nodeId)?.length ?? null
+
+/** What keeps Results from arriving that Higgsfield may have made already. `null` if nothing does. */
+export function heldUp(runs: Run[], jobs: Job[], nodeId: string): string | null {
+  const reasons = (jobsGoingOn(runs, jobs, nodeId) ?? []).flatMap(({ state, reason }) => (state === 'accepted' && reason ? [reason] : []))
+  return reasons.length ? `${[...new Set(reasons)].join(' ')} Nothing is lost: HiggsFlow keeps trying.` : null
 }
 
 /**
@@ -26,14 +38,37 @@ export function creditsUsed(runs: Run[], jobs: Job[]): number {
   return sumOfCredits(jobs.map(({ runId, sentAt }) => (sentAt === null ? 0 : real.get(runId) ?? 0)))
 }
 
-/** What to say on a Node whose newest Run ended without all its Results. `null` when there is nothing to say. */
-export function unfinished(runs: Run[], results: Result[], nodeId: string): string | null {
+/** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
+function whatBecame({ state, sentAt, reason }: Job, which: string, isOne: boolean): string {
+  const because = reason ? `: ${reason}` : '.'
+  if (state === 'unclear') {
+    const made = `It is not known whether Higgsfield made ${which.replace(/^The/, 'the')}${because}`
+    return `${made} It may have cost credits, so HiggsFlow does not send it again. Look on Higgsfield’s site first.`
+  }
+  return sentAt === null ? `${which} ${isOne ? 'was' : 'were'} not sent${because}` : `${which} did not arrive${because}`
+}
+
+/**
+ * What to say on a Node when Results of its newest Run did not arrive, also while it waits for others. `null` when there is nothing
+ * to say.
+ */
+export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runId'>[], nodeId: string): string | null {
   const run = runs.findLast((each) => each.nodeId === nodeId)
-  if (run?.state !== 'interrupted' && run?.state !== 'failed') return null
+  if (!run || run.state === 'done') return null
+  const again = run.state === 'running' ? [] : ['You can generate again.']
+  const alike = Map.groupBy(
+    jobs.filter(({ runId, state }) => runId === run.id && (state === 'failed' || state === 'unclear')),
+    ({ state, sentAt, reason }) => JSON.stringify([state, sentAt === null, reason]),
+  )
+  if (alike.size) {
+    const became = [...alike.values()].map((some) =>
+      whatBecame(some[0]!, run.count === 1 ? 'The result' : `${some.length} of ${run.count} results`, some.length === 1))
+    return [...became, ...again].join(' ')
+  }
+  // A Run from before there were Jobs.
+  if (run.state === 'running') return null
   const which = run.count === 1 ? 'the result' : `${missingResults(run, results)} of ${run.count} results`
-  return run.state === 'interrupted'
-    ? `Interrupted: HiggsFlow closed before ${which} arrived. You can generate again.`
-    : `${run.count === 1 ? 'The result' : which} did not arrive. You can generate again.`
+  return [`Interrupted: HiggsFlow closed before ${which} arrived.`, ...again].join(' ')
 }
 
 /** The settings a Result was made with, to show them: names and values, without what came through Ports. */

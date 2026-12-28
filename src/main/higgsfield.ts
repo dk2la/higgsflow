@@ -1,17 +1,20 @@
-import { execFile } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { statSync } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { Refusal, type Order } from '../core'
+import { Refusal, Unclear, type Following, type Made, type Order } from '../core'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
+import { NO_REFERENCES_YET } from '../shared/notYet'
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
+import { cliJob, ENDS, isRefused, jobIdIn, sentenceFor } from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
 
-/** Higgsfield's own CLI, and the only place that talks to it. The prototype must never spend credits, so nothing here does. */
+/** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
 const run = promisify(execFile)
 
 const CLI = PROGRAM_NAMES.higgsfield
@@ -36,6 +39,7 @@ function failureOf(error: unknown): CliFailure {
   const { code, killed, stderr, syscall } = error as { code?: number | string | null; killed?: boolean; stderr?: string; syscall?: string }
   const failed = (exit: number | null, message: string) => new CliFailure(exit, message, { cause: error })
   if (killed) return failed(null, `${CLI} did not answer in time.`)
+  if (code === 'E2BIG') return failed(null, 'The text is too long to be sent.')
   if (syscall?.startsWith('spawn')) return failed(null, `${CLI} could not be started.`)
   if (typeof code !== 'number') return failed(null, `${CLI} stopped before it had answered.`)
   // `Error: <what is wrong>`, then often `Hint: Run: higgsfield …`, which is for people in a terminal.
@@ -67,7 +71,7 @@ export function problemOf(error: unknown): HiggsfieldProblem {
   const kind = (): HiggsfieldProblem['kind'] => {
     if (error instanceof ProgramMissing) return error.chosen === null ? 'no-cli' : 'cli-moved'
     if (!(error instanceof CliFailure)) return 'other'
-    if (error.neverStarted) return 'no-cli'
+    if (error.neverStarted) return (error.cause as { code?: unknown }).code === 'E2BIG' ? 'other' : 'no-cli'
     if (/below the minimum supported version/i.test(words)) return 'too-old'
     if (error.exit === 2) return 'signed-out'
     if (error.exit === 3 && /no response received|API request failed\./i.test(words)) return 'no-connection'
@@ -75,6 +79,12 @@ export function problemOf(error: unknown): HiggsfieldProblem {
     return 'other'
   }
   return { kind: kind(), words }
+}
+
+/** What to tell the user about a failed call. */
+function sentenceAbout(error: unknown): string {
+  const { kind, words } = problemOf(error)
+  return kind === 'other' ? sentenceFor(words) : `${PROBLEM_NAMES[kind]}.`
 }
 
 const cliModelSummary = z.object({ job_type: z.string(), display_name: z.string(), type: z.string() })
@@ -153,26 +163,39 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
 
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
+/** Generous: when the CLI is ended before it answered, nobody knows whether the Job was taken. */
+const TIME_TO_SEND = 3 * 60_000
+
+/** Between two questions about the same Job, in milliseconds. A picture takes from a few seconds to some minutes. */
+const FIRST_PAUSE = 2000
+const LONGEST_PAUSE = 45_000
+
 /** Long enough to look for a password, or to make an account. */
 const TIME_TO_SIGN_IN = 10 * 60_000
 
 /**
  * `programs` knows where the CLI is. A call may take `limit` milliseconds: the CLI has no limit of its own. Signing in takes
- * longer, because the user does it. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
+ * longer, because the user does it, and so does sending a Job. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
  */
-export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_000, timeToSignIn = TIME_TO_SIGN_IN) {
+export function higgsfieldCli(
+  programs: Pick<Programs, 'toStart'>, limit = 30_000, timeToSignIn = TIME_TO_SIGN_IN,
+  { timeToSend = TIME_TO_SEND, firstPause = FIRST_PAUSE, longestPause = LONGEST_PAUSE } = {},
+) {
   /** Gives what the CLI prints. `stop` ends it before it is done. */
   async function call(args: string[], { timeout = limit, stop }: { timeout?: number; stop?: AbortSignal | undefined } = {}): Promise<string> {
     // In full: the short alias `higgs` used to be this project's old CLI.
     const { file, env } = await programs.toStart('higgsfield')
     stop?.throwIfAborted()
-    const answer = run(file, args, { env, timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
+    let child: ChildProcess | undefined
     // Given to `execFile`, the signal would only ask the CLI to end, whatever `killSignal` says.
-    const end = () => { answer.child.kill('SIGKILL') }
+    const end = () => { child?.kill('SIGKILL') }
     stop?.addEventListener('abort', end)
-    // While its standard input is open, the CLI can wait forever for something to be typed.
-    answer.child.stdin?.end()
     try {
+      // From here on every failure is a `CliFailure`, also one to start it, so any other means that it was not started.
+      const answer = run(file, args, { env, timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
+      child = answer.child
+      // While its standard input is open, the CLI can wait forever for something to be typed.
+      child.stdin?.end()
       return (await answer).stdout
     } catch (error) {
       throw failureOf(error)
@@ -187,8 +210,10 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
    * Beware of arguments that somebody wrote: the CLI reads a value that begins with `@` as the name of a file and sends
    * what is in it. With a space before it, it stays a text.
    */
-  async function ask<T>(form: z.ZodType<T>, ...args: string[]): Promise<T> {
-    const stdout = await call([...args, '--json'])
+  const ask = <T>(form: z.ZodType<T>, ...args: string[]): Promise<T> => askUntil(undefined, form, ...args)
+
+  async function askUntil<T>(stop: AbortSignal | undefined, form: z.ZodType<T>, ...args: string[]): Promise<T> {
+    const stdout = await call([...args, '--json'], { stop })
     try {
       return form.parse(JSON.parse(stdout))
     } catch (error) {
@@ -246,6 +271,51 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
     /** What is left in the chosen workspace, or `null` if Higgsfield does not say. */
     async creditsLeft(): Promise<number | null> {
       return (await ask(z.array(cliWorkspace), 'workspace', 'list')).find((workspace) => workspace.is_selected)?.credits ?? null
+    },
+
+    /**
+     * Sends one Job and gives Higgsfield's id for it. This spends Credits. Rejects with a `Refusal` if it is certain that nothing
+     * was made, and in every other case with an `Unclear`: then it must not be sent again.
+     */
+    async send({ model, settings }: Order): Promise<{ id: string }> {
+      try {
+        if (!isPlainId(model.id)) throw new Refusal(`"${model.name}" is no Model that Higgsfield has.`)
+        const values = argumentsOf(settings, () => { throw new Refusal(NO_REFERENCES_YET) })
+        const id = jobIdIn(await call(['generate', 'create', model.id, ...values, '--json'], { timeout: timeToSend }))
+        if (!id) throw new CliFailure(0, `${CLI} gave an answer that HiggsFlow does not understand.`)
+        return { id }
+      } catch (error) {
+        if (error instanceof Refusal) throw error
+        // If it named the Job, that was taken, whatever happened afterwards.
+        const id = error instanceof CliFailure && error.exit !== 0 ? jobIdIn(String((error.cause as { stdout?: unknown }).stdout ?? '')) : null
+        if (id) return { id }
+        const sentence = sentenceAbout(error)
+        if (!(error instanceof CliFailure) || isRefused(error)) throw new Refusal(sentence, { cause: error })
+        throw new Unclear(sentence, { cause: error })
+      }
+    },
+
+    /**
+     * Waits for the end of a Job, however long that takes: only Higgsfield knows it, and the Job is paid for. Tells `held` what is in
+     * the way, or `null` when nothing is. Spends nothing.
+     */
+    async follow(id: string, _order: Order, { signal, held }: Following): Promise<Made> {
+      if (!isPlainId(id)) throw new Error('Not the id of a Job')
+      for (let pause = firstPause; ; pause = Math.min(pause * 1.5, longestPause)) {
+        try {
+          const { status, result_url: address } = await askUntil(signal, cliJob, 'generate', 'get', id)
+          const end = ENDS.get(status)
+          if (end) throw new Refusal(end)
+          if (status === 'completed' && address) return { src: address, seed: 0 }
+          held(status === 'completed' ? 'Higgsfield has finished it, but does not say where it is.' : null)
+        } catch (error) {
+          if (error instanceof Refusal || signal.aborted) throw error
+          held(error instanceof CliFailure && error.message.startsWith('Job not found')
+            ? 'Higgsfield does not find it. It may belong to another account or workspace.'
+            : sentenceAbout(error))
+        }
+        await wait(pause, undefined, { signal })
+      }
     },
 
     async listModels(): Promise<ModelSummary[]> {
