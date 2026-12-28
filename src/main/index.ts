@@ -36,7 +36,8 @@ function refuseToStart(reason: string): never {
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    show: !unseen,
+    // Linux does not draw a hidden window all the time. It has only the walk in CI, on a screen that nobody sees.
+    show: !unseen || process.platform === 'linux',
     width: 1440,
     height: 900,
     minWidth: 960,
