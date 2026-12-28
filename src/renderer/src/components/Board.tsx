@@ -11,6 +11,8 @@ import { assetToBoard, fileToBoard } from '../actions/results'
 import { useProject } from '../copy'
 import { useCards } from '../useCards'
 import { useView } from '../view'
+import { stopFollowing, useWatching } from '../watching'
+import { AgentsAtWork } from './AgentsAtWork'
 import { Keys } from './Dialogs'
 import { KIND_COLOR, KIND_LABEL, KindIcon } from './kinds'
 import { NodeCard } from './NodeCard'
@@ -35,15 +37,18 @@ async function picturesShown(): Promise<void> {
   for (let frame = 0; frame < 2; frame++) await new Promise((done) => requestAnimationFrame(done))
 }
 
-/** Moves the view only if one of the Nodes is not completely in it. Returns their elements. */
-function bringIntoView(flow: ReactFlowInstance, ids: string[]): Element[] {
-  const elements = ids.flatMap((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`) ?? [])
+/** Moves the view only if one of the Nodes is not completely in it. Says whether it did. */
+function bringIntoView(flow: ReactFlowInstance, ids: string[]): boolean {
   const area = document.querySelector('.board')!.getBoundingClientRect()
-  const visible = elements.map((element) => element.getBoundingClientRect())
+  const visible = ids.flatMap((id) => elementOf(id)?.getBoundingClientRect() ?? [])
     .every((box) => box.left >= area.left && box.right <= area.right && box.top >= area.top && box.bottom <= area.bottom)
   if (!visible) void flow.fitView({ nodes: ids.map((id) => ({ id })), ...WHOLE_BOARD, maxZoom: flow.getZoom(), duration: 200 })
-  return elements
+  return !visible
 }
+const elementOf = (id: string) => document.querySelector(`.react-flow__node[data-id="${id}"]`)
+
+/** Whether the user types in a Node. The field would scroll the Board back to it. */
+const isTyping = () => document.activeElement?.matches('.board :is(input, textarea, select)') ?? false
 
 export function Board() {
   const project = useProject()
@@ -58,6 +63,8 @@ export function Board() {
   const measured = cards.every((card) => card.measured)
   const fitted = useRef(!project.nodes.length)
   const touched = useRef(false)
+  /** Whether the user holds something on the Board, such as a Node they are moving. */
+  const holding = useRef(false)
   useEffect(() => {
     if (!measured || fitted.current) return
     fitted.current = true
@@ -78,8 +85,8 @@ export function Board() {
   useEffect(() => {
     if (!added || !ready) return
     useView.setState({ added: null })
-    const [element] = bringIntoView(flow, [added.id])
-    if (added.edit) element?.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
+    if (bringIntoView(flow, [added.id])) stopFollowing()
+    if (added.edit) elementOf(added.id)?.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true })
   }, [added, ready, flow])
 
   // The same for Nodes that undo or redo changed.
@@ -92,8 +99,26 @@ export function Board() {
     select(changed)
     setSelectedLinks([])
     // By the next frame they are drawn where undo put them.
-    requestAnimationFrame(() => bringIntoView(flow, changed))
+    requestAnimationFrame(() => { if (bringIntoView(flow, changed)) stopFollowing() })
   }, [changed, areShown, select, flow])
+
+  // What the Agent changed that the user follows is only brought into view: the selection and the cursor stay with the user.
+  const goTo = useWatching((watching) => watching.goTo)
+  const canGo = goTo?.every((id) => cards.some((card) => card.id === id && card.measured))
+  useEffect(() => {
+    if (!goTo || !canGo) return
+    useWatching.setState({ goTo: null })
+    requestAnimationFrame(() => { if (!isTyping() && !holding.current) bringIntoView(flow, goTo) })
+  }, [goTo, canGo, flow])
+  useEffect(() => {
+    const letGo = () => { holding.current = false }
+    window.addEventListener('pointerup', letGo, true)
+    window.addEventListener('pointercancel', letGo, true)
+    return () => {
+      window.removeEventListener('pointerup', letGo, true)
+      window.removeEventListener('pointercancel', letGo, true)
+    }
+  }, [])
 
   const edges = useMemo(
     (): Edge[] =>
@@ -119,7 +144,7 @@ export function Board() {
   return (
     <div
       className="board"
-      onPointerDownCapture={() => { touched.current = true }}
+      onPointerDownCapture={() => { touched.current = true; holding.current = true }}
       onWheelCapture={() => { touched.current = true }}
       onKeyDownCapture={() => { touched.current = true }}
       onPointerMove={(event) => { pointer.current = { x: event.clientX, y: event.clientY } }}
@@ -157,7 +182,11 @@ export function Board() {
           setMenu({ x: point.clientX, y: point.clientY, from: connection.fromNode!.id })
         }}
         onPaneClick={() => setMenu(null)}
-        onMoveStart={() => setMenu(null)}
+        onMoveStart={(event) => {
+          setMenu(null)
+          // There is no event when the app moves the view.
+          if (event) stopFollowing()
+        }}
         elevateEdgesOnSelect={false}
         connectionRadius={26}
         zoomOnDoubleClick={false}
@@ -167,7 +196,7 @@ export function Board() {
         panOnScroll
       >
         <Background variant={BackgroundVariant.Lines} gap={48} color="rgb(255 255 255 / 3.5%)" />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} onZoomIn={stopFollowing} onZoomOut={stopFollowing} onFitView={stopFollowing} />
       </ReactFlow>
       {!project.nodes.length && (
         <div className="empty">
@@ -175,6 +204,7 @@ export function Board() {
           <p>Press T or I, double-click anywhere, or use the bar below. Drag from a dot to link nodes.</p>
         </div>
       )}
+      <AgentsAtWork />
       <div className="addbar floating" role="toolbar" aria-label="Add a node">
         {KINDS.map((kind) => (
           <button key={kind} onClick={() => addAtPointer(flow, kind, null)}><KindIcon kind={kind} />{KIND_LABEL[kind]}<Keys keys={KIND_KEY[kind]} /></button>
