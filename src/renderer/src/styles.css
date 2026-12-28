@@ -260,6 +260,7 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip svg { width: 13px; height: 13px; }
 .composer .chip { padding-right: 1px; color: var(--text); }
+button.chip:disabled { opacity: 0.75; text-decoration: line-through; }
 button.chip:not(:disabled):hover { background: var(--hover); color: var(--text); }
 .markdown { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .markdown h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; }

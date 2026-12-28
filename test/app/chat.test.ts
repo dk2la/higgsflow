@@ -58,7 +58,7 @@ it('opens beside the Board, and says whose plan it uses and what goes to Anthrop
   expect(await field().inputValue()).toBe('')
   const terms = await chat().locator('footer').innerText()
   expect(terms).toContain('It uses your Claude plan, not your credits.')
-  expect(terms).toContain('To Anthropic go your messages, the names of the nodes you select, and what the agent reads on your boards, pictures too.')
+  expect(terms).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, pictures too.')
   await shot('1-empty')
 })
 

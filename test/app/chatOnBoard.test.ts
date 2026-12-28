@@ -112,7 +112,7 @@ it('asks in the chat and above the Board before it generates, and either place a
   await above().getByRole('button', { name: 'Decline' }).click()
   await answered()
   expect(await inChat().count()).toBe(0)
-  expect((await doings().allInnerTexts()).slice(1)).toEqual(['Generate: Anna\nasks you', 'You declined it'])
+  expect((await doings().allInnerTexts()).slice(1)).toEqual(['Generate: Anna\nasked you', 'You declined it'])
   expect(await cardOf(page, 'Anna').locator('.result').count()).toBe(2)
 
   await say('Generate her all the same', ...GENERATES, writes('There she is.'), ENDS)

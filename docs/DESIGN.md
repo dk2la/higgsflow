@@ -142,8 +142,8 @@ same again by asking an Agent, while watching it work.
 - The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
   need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
   user does that by hand.
-- It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. No other program can
-  see that secret, and it is never saved.
+- It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
+  saved nor among the arguments of the program, which every other program on the Mac can see.
 - The Nodes that are selected on the Board go along with a message, so the user can write "this one". They are shown above the
   field, and one that is taken out there is no longer selected. With them the Agent is told which Project is open. That is apart
   from the words of the user, because the name of a Node may have been written by somebody else.

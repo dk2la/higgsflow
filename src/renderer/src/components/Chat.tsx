@@ -146,7 +146,7 @@ function groupsOf(answer: AnswerPart[]): (string | DonePart[])[] {
 }
 
 const BECAME = {
-  running: { Icon: Ellipsis, words: 'now' }, done: { Icon: Check, words: '' }, failed: { Icon: X, words: 'not done' }, asked: { Icon: CircleHelp, words: 'asks you' },
+  running: { Icon: Ellipsis, words: 'now' }, done: { Icon: Check, words: '' }, failed: { Icon: X, words: 'not done' }, asked: { Icon: CircleHelp, words: 'asked you' },
 }
 
 /** Something the Agent did. A press leads to the Nodes it was about, if they are there. */
@@ -260,8 +260,8 @@ function Composer({ projectId, conversationId, last }: { projectId: string; conv
       {problem && <p className="note" role="alert">{problem}</p>}
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
-        Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. To
-        Anthropic go your messages, the names of the nodes you select, and what the agent reads on your boards, pictures too.
+        Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. Your
+        messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, pictures too.
       </p>
     </div>
   )
