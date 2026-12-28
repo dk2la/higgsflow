@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MOST_CREDITS, TOO_MANY } from '../../shared/budget'
 import { creditsFor, inCredits } from '../../shared/credits'
 import { prepareDeletion, projectName, removeProject } from '../deleting'
 import { fingerprintOf, packProject } from '../projectFile'
@@ -28,9 +29,6 @@ export const renameProject = defineAction({
   },
 })
 
-/** So that a slip while typing does not give away everything. */
-const MOST_CREDITS = 1_000_000
-
 export const setBudget = defineAction({
   name: 'set_budget',
   description: 'Sets, changes or ends the Budget of a Project: the Credits all Agents together may spend in it from now on without Approval. Each Run they start lowers it. Cannot be undone.',
@@ -38,7 +36,7 @@ export const setBudget = defineAction({
     id: z.string().describe('The id of the Project.'),
     credits: z.number('Give the budget as a number of credits.')
       .min(0.01, 'A budget needs more than 0 credits. To have none, end it.')
-      .max(MOST_CREDITS, `A budget can have at most ${MOST_CREDITS.toLocaleString('en-US')} credits.`)
+      .max(MOST_CREDITS, TOO_MANY)
       .nullable().describe('What Agents may spend from now on, whatever is left now. null ends the Budget.'),
   }),
   undoable: false,

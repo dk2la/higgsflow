@@ -228,13 +228,17 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
-  creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
+  creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that spends Credits
+  `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that only the user may do says `userOnly`.
 - An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
+  their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
+  Action inserts its Runs with `budgetId: null`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.

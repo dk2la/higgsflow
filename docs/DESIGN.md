@@ -95,7 +95,7 @@ same again by asking an Agent, while watching it work.
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
 - Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, the voices,
-  prices, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
+  prices, what is left of the Budget, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
   Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
@@ -130,8 +130,20 @@ same again by asking an Agent, while watching it work.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
-- A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
-  a Project always waits for the user.
+- **A Budget** for the Project lets Agents generate without Approval until it is used up. All Agents share it. Without one, each Run
+  needs Approval. Deleting a Project always does.
+  - Only the user can set, change or end it, at any time: at the top of the window, from an Approval or in the menu of commands. It is
+    an Action with an entry in the Activity, but cannot be undone, and there is no tool for it. Agents can read what is left.
+  - What is left stands at the top of the window. A number the user sets counts from then on: Runs from before do not lower it. It
+    never fills up by itself.
+  - Whether a Run fits is decided at the moment it starts, for one Run after the other, so two Agents can never spend the same Credits.
+    Runs that start together have to fit into it together.
+  - A Run that does not fit needs Approval for all of its Credits and then does not lower the Budget. Nor does anything else the user
+    approves. Once the Budget is used up, a free Run needs Approval as well.
+  - A Run takes the Credits that were agreed for it. Those of a Job that was never sent go back. Those of one that was sent, or may
+    have been, do not, whatever became of it. Practice counts like the rest, so that Agents can try a Budget out.
+  - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
+    Budget, the older question is gone, so that nobody approves the same Run twice.
 - An Agent can also be talked to inside the app (see [Chat](#chat)).
 
 ## Chat
@@ -244,12 +256,12 @@ same again by asking an Agent, while watching it work.
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
-  media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
+  media. It does not hold the Activity, the conversations of the chat, the Model groups, the Budget, or anything about the user's account
   or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's
   ids for them.
 - Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
   there. Several are imported one after the other, the last one stays open, and the app says which were refused.
-- Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
+- Importing always adds a new Project, also when the same file is imported twice, and opens it. It has no Budget. A Run that was still going on
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
   version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
@@ -363,6 +375,7 @@ same again by asking an Agent, while watching it work.
 - A backup holds the database only: Projects with their Boards, Results, settings and conversations, and Model groups. It does not
   hold the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
+- Restoring a backup ends all Budgets, because it does not know what Agents spent since. The user sets them again.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
 - One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
@@ -404,7 +417,7 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
+- Generating, what becomes of Jobs, arriving Results, setting a Budget, and creating, importing or deleting a Project are passed over. Of Actions
   sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
   generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results

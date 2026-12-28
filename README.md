@@ -70,6 +70,8 @@ workspace, or see what to do.
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
   look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
   asks you: approve it, or decline and say why.
+- **Give a project a budget** to let agents generate without asking you each time: "Budget for agents" in `⌘K`, or from a question of
+  an agent. What is left stands at the top, where you can change or end it at any time.
 
 | Keys | |
 |---|---|

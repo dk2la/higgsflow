@@ -6,7 +6,7 @@ import { addLinkedNode } from './actions/links'
 import { addNode, duplicateNode, removeNodes } from './actions/nodes'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
-import { addProject } from './actions/projects'
+import { addProject, showBudget } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
 import { newConversation, showConversations, toggleChat } from './chat'
@@ -154,6 +154,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'New conversation', group: 'Go to', keys: 'g n', run: () => newConversation(currentProject().id) },
     { name: 'Earlier conversations', group: 'Go to', run: showConversations },
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
+    { name: 'Budget for agents', group: 'Go to', run: () => showBudget(currentProject().id) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },

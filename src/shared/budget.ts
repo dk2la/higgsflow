@@ -1,6 +1,10 @@
 import type { Rows } from './changes'
 import { sumOfCredits } from './credits'
 
+/** So that a slip while typing does not give away everything. */
+export const MOST_CREDITS = 1_000_000
+export const TOO_MANY = `A budget can have at most ${MOST_CREDITS.toLocaleString('en-US')} credits.`
+
 /** What the user lets Agents spend in one Project without asking. */
 export interface Budget {
   /** Another one each time the user sets it, so that no Run from before lowers it or gives Credits back to it. */

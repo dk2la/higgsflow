@@ -95,6 +95,7 @@ h2, p { margin: 0; }
 .approval .row:disabled { opacity: 1; }
 .approval .row:disabled:hover { background: none; color: var(--muted); }
 .approval .row .grow { color: var(--text); }
+.approval .inline { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .approval .answer { padding: 0; }
 .approval .field { flex: 1; padding: 5px 9px; }
 .approval .primary { flex: none; }
@@ -267,6 +268,8 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .panel .composer .note { color: var(--warning); }
 
 /* Dialogs */
+/* An Approval leads to it, so it is above them. */
+.viewer.top:has(.budget) { z-index: 70; }
 .viewer.top { place-items: start center; padding-top: 12vh; background: rgb(0 0 0 / 50%); }
 .dialog { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 70vh; padding: 8px; }
 .dialog > header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 8px 8px; font-weight: 550; }
@@ -292,6 +295,11 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .agents pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
 .agents pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents code { color: var(--text); }
+.budget .left { margin: 0; padding: 4px 8px 8px; }
+.budget .line { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+.budget .label { color: var(--muted); font-size: 12px; }
+.budget .field { width: 110px; }
+.budget .primary { flex: none; }
 .program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
 .program .grow { flex: 1; min-width: 0; }
 .program small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; user-select: text; }
