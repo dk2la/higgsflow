@@ -27,7 +27,7 @@ inside the app.
   Several texts go in the order they were linked, then the Node's own text, with an empty line between.
   The Node names each source and shows the full prompt on request.
 - An Asset can also be put straight into a Port, without a Node for it: choose it with "+", or drag a Result
-  or a picture file there. A Port for one file holds either a Link or an Asset, whichever came last.
+  or a file there. A Port for one file holds either a Link or an Asset, whichever came last.
 - Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why.
 - The full text of a Node, with what is passed down to it, has at most 250,000 characters. A Link or a text that would make
   one longer is refused, because texts linked in layers could otherwise grow until nothing works any more.
@@ -79,12 +79,26 @@ inside the app.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
-- The user's own pictures are copied unchanged, so the originals are not needed any more. One that is damaged is refused
-  when the user adds it: the app draws the whole picture first.
+- The user's own pictures and videos are copied unchanged, so the originals are not needed any more. One that is damaged is
+  refused when the user adds it: the app first draws the whole picture, or opens the video and plays its end.
+- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
   says so. It is found again when it is put back.
+
+## Watching videos
+
+- A video shows a still picture, its first frame, until it is played, so a Board with many of them stays calm and fast. The
+  picture is made once and kept in the app's own cache. It is not in the Project's folder, an export or a backup, and is made
+  again when it is not there or the file has changed. Those not used for 30 days are removed.
+- A video plays on its Node or in the large view. Only one thing plays at a time: starting another one stops it.
+- Opening the large view goes on where the Node was, playing or paused. Otherwise it waits for the user to press Play.
+- The large view can pause, jump, go frame by frame, loop and switch the sound off. Its keys start nothing on the Board.
+- From there the user goes from variant to variant, which are the Results of the same Node that are not in the Trash. While one
+  plays, the next plays from its start. For pictures it works the same way.
+- Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
+- A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
 
 ## Project files
 
@@ -130,6 +144,22 @@ inside the app.
   saved without the format of its group, and a Link or Generate that needs the description is refused.
 - A Node shows format, duration, resolution and variants. Other settings are under "More settings".
 
+## Higgsfield
+
+- The top of the window says in a few words how things stand with Higgsfield: how many Models were read from it, or what is wrong.
+  Pressing that, or "Higgsfield: signing in and workspace" in the command menu, opens the one place that says more and helps.
+- It shows the first thing to put right, and the next one when that is done: no CLI, a version Higgsfield does not take any more,
+  signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
+- A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every
+  ten seconds while something is wrong. The Models are then read by themselves. Without a problem it looks at most once a minute.
+- Signing in starts the CLI's own sign-in, which opens the browser. The app never sees the password or the token, and drops what the
+  CLI prints. It waits ten minutes at most, and the user can cancel.
+- Higgsfield takes the Credits from the workspace the user chose. The CLI remembers it, so it also applies in the terminal, and one
+  chosen there applies here. The app says so, and another one can be chosen at any time.
+- Without the CLI the app shows the commands to install it, but does not install it.
+- The app says when it was not tested with this version of the CLI, older or newer, and works with it all the same.
+- Signing in and choosing a workspace change nothing in a Project. They are not Actions, and Agents cannot do them.
+
 ## Installed programs
 
 - HiggsFlow starts programs that others made and the user installed: Higgsfield's CLI, Claude Code, Codex and Blender. It finds
@@ -148,6 +178,7 @@ inside the app.
   README has them too.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
+- In the large view the keys are those of a video player, and only `K`, `X` and Esc mean the same as on the Board.
 
 ## Saving
 

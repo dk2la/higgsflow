@@ -17,15 +17,15 @@ npm install
 npm start
 ```
 
-For the real models, also run:
+For the real models, also install Higgsfield's CLI:
 
 ```sh
 brew install higgsfield-ai/tap/higgsfield
-higgsfield auth login
-higgsfield workspace list            # then: higgsfield workspace set <id>
 ```
 
-HiggsFlow finds the CLI by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
+HiggsFlow finds it by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
+The top of the window says when you are signed out or something else is wrong with Higgsfield. Press that to sign in, choose a
+workspace, or see what to do.
 
 ## Use it
 
@@ -34,9 +34,11 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
-- **Click a result** to see it large, with the prompt, model, settings and credits it was made with.
-- **Use any picture without a link:** press **+** beside an input such as "first frame", or drag a result or a
-  picture file onto it.
+- **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
+  variants of its node.
+- **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
+- **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
+  file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
@@ -57,6 +59,11 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
 | `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
+| **In the large view** | |
+| `Space`, `←` `→` | play or pause, one second back or on |
+| `,` `.`, `Home` `End` | previous or next frame, first or last frame |
+| `L`, `M` | loop, sound |
+| `↑` `↓` | previous or next variant |
 
 ## Documents
 

@@ -7,7 +7,7 @@ import { KINDS, type Kind } from '../../../shared/types'
 import { addAtPointer, KIND_KEY, pointer, WHOLE_BOARD } from '../commands'
 import { addLinkedNode, linkNodes, mayLink, removeSelected } from '../actions/links'
 import { addNode } from '../actions/nodes'
-import { assetToBoard, pictureToBoard } from '../actions/results'
+import { assetToBoard, fileToBoard } from '../actions/results'
 import { useProject } from '../copy'
 import { useCards } from '../useCards'
 import { useView } from '../view'
@@ -137,7 +137,7 @@ export function Board() {
         const { dragging } = useView.getState()
         const file = event.dataTransfer.files[0]
         if (dragging) void assetToBoard(dragging, at)
-        else if (file) void pictureToBoard(file, at)
+        else if (file) void fileToBoard(file, at)
       }}
     >
       <ReactFlow

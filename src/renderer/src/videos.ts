@@ -1,0 +1,65 @@
+/** What the window can do with a video that is not on the screen. What plays it also gives its pictures. */
+
+/** The longer side of a still picture: enough for a Node, also zoomed in. */
+const STILL_SIZE = 640
+
+/**
+ * Opens a video as far as its first frame. `damaged` is one that is cut short or no video at all, `unplayable` one that may be
+ * fine but is of a kind this Mac cannot play. Whoever opens one closes it.
+ */
+export async function openVideo(src: string): Promise<HTMLVideoElement | 'damaged' | 'unplayable'> {
+  const video = document.createElement('video')
+  video.crossOrigin = 'anonymous' // or its pictures could not be read
+  video.muted = true
+  video.preload = 'auto'
+  video.src = src
+  await happens(video, 'loadeddata')
+  // One whose pictures cannot be read, but its sound can, opens without a size.
+  if (!video.error && video.videoWidth) return video
+  const { error } = video
+  closeVideo(video)
+  return error?.message.includes('COULD_NOT_OPEN') ? 'damaged' : 'unplayable'
+}
+
+/** Gives back the memory it takes at once. */
+export function closeVideo(video: HTMLMediaElement): void {
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+}
+
+/** The event, or an error instead. */
+const happens = (video: HTMLVideoElement, event: string): Promise<void> => new Promise((done) => {
+  video.addEventListener(event, () => done(), { once: true })
+  video.addEventListener('error', () => done(), { once: true })
+})
+
+/** The first frame, small. `null` if this Mac cannot play the video, or its file is not there. */
+export async function stillOf(src: string): Promise<Blob | null> {
+  const video = await openVideo(src)
+  if (typeof video === 'string') return null
+  try {
+    const scale = Math.min(1, STILL_SIZE / Math.max(video.videoWidth, video.videoHeight))
+    return await pictureOf(video, scale).convertToBlob({ type: 'image/webp', quality: 0.85 })
+  } finally {
+    closeVideo(video)
+  }
+}
+
+/** The frame a video shows, in its full size unless scaled. */
+export function pictureOf(video: HTMLVideoElement, scale = 1): OffscreenCanvas {
+  const [width, height] = [video.videoWidth, video.videoHeight].map((side) => Math.max(1, Math.round(side * scale))) as [number, number]
+  const canvas = new OffscreenCanvas(width, height)
+  canvas.getContext('2d')!.drawImage(video, 0, 0, width, height)
+  return canvas
+}
+
+/** Whether a video plays to its end. One that was cut short may begin well. */
+export async function playsToTheEnd(video: HTMLVideoElement): Promise<boolean> {
+  // A recording may not say how long it is.
+  if (!Number.isFinite(video.duration)) return true
+  video.currentTime = Math.max(0, video.duration - 0.1)
+  void video.play().catch(() => {})
+  await happens(video, 'ended')
+  return !video.error
+}

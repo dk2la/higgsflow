@@ -1,16 +1,17 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
-import { _electron, type ElectronApplication, type Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import { standIn } from '../standIn'
 import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
+import { boardShown, cardOf, newProfile, openApp, screenshot, unseenEnv, type StandIn } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -20,14 +21,12 @@ let app: ElectronApplication
 let page: Page
 let profile: string
 /** Higgsfield's CLI, as far as the app knows. */
-let cli: Awaited<ReturnType<typeof standIn>>
+let cli: StandIn
 const shots = process.env.HIGGSFLOW_SCREENSHOTS
 const errors: string[] = []
 
-const shot = async (name: string) => {
-  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) })
-}
-const card = (name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })
+const shot = (name: string) => screenshot(page, name)
+const card = (name: string) => cardOf(page, name)
 
 async function drag(from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y)
@@ -41,25 +40,14 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({
-  ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: cli.folder, HIGGSFLOW_UNSEEN: '1',
-}) as Record<string, string>
-
 /** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
 async function launch({ opens = true } = {}) {
-  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
-  page = await app.firstWindow()
-  page.setDefaultTimeout(4000)
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  ;({ app, page } = await openApp(profile, errors))
   // Trying the backups takes seconds on a busy computer, and so does creating the database at the first start.
   if (!opens) return void (await page.waitForSelector('[role=alertdialog]', { timeout: 30_000 }))
   await opened()
 }
-async function opened() {
-  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
-  await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
-}
+const opened = () => boardShown(page)
 
 /** Does an Action in the core as an Agent, past the window. With `unheard`, the window is not told. */
 const asAgent = (action: string, input: unknown, unheard = false) =>
@@ -95,8 +83,7 @@ const project = (name: string) => page.locator('.projects .row').filter({ hasTex
 const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
-  cli = await standIn(join(profile, 'programs'))
+  ;({ profile, cli } = await newProfile())
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
@@ -453,7 +440,7 @@ it('gives the window the files of Results and nothing else on the disk', async (
   }
   // Nor may the page add a file the user did not choose.
   const outcome = await page.evaluate((nodeId) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(
-    [{ action: 'add_picture', input: { nodeId, path: '/etc/hosts' } }],
+    [{ action: 'add_file', input: { nodeId, path: '/etc/hosts' } }],
   ), (await card('Image').getAttribute('data-id'))!)
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
@@ -474,7 +461,7 @@ it('does not start unseen with the folder of the user, or without a stand-in for
     [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
-    const env = { ...unseenEnv(), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
+    const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
     const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
     let said = ''
@@ -815,10 +802,7 @@ it('deletes a Project after asking once, brings it back from its export, and goe
 
   // Not even the example is there after a restart.
   await app.close()
-  app = await _electron.launch({ args: ['.'], env: unseenEnv() })
-  page = await app.firstWindow()
-  page.setDefaultTimeout(4000)
-  page.on('pageerror', (error) => errors.push(error.message))
+  ;({ app, page } = await openApp(profile, errors))
   await page.getByText('There is no project.').waitFor({ timeout: 30_000 })
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
@@ -914,7 +898,7 @@ it('brings the open window forward when started again, and leaves the database t
   const opened = async () => (await stat(join(profile, 'data', 'database', 'postmaster.pid'))).mtimeMs
   const before = await opened()
   // In Node the package is the path of the program, unlike what its types say.
-  const second = spawn(electron as unknown as string, ['.'], { env: unseenEnv(), stdio: 'ignore' })
+  const second = spawn(electron as unknown as string, ['.'], { env: unseenEnv(profile), stdio: 'ignore' })
   const stop = setTimeout(() => second.kill('SIGKILL'), 20_000)
   const [code] = await once(second, 'exit')
   clearTimeout(stop)

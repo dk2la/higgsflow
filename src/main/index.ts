@@ -8,6 +8,7 @@ import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
 import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
@@ -15,7 +16,7 @@ import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
 import { connectWindow } from './windowConnection'
 
-/** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
+/** Tests run the app unseen: no window, no Dock icon, no sound, and the focus stays where the user is working. */
 const unseen = process.env.HIGGSFLOW_UNSEEN === '1'
 if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 
@@ -41,6 +42,7 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   saveBeforeClosing(window)
+  window.webContents.setAudioMuted(unseen)
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) void window.loadURL(devServer)
@@ -116,6 +118,7 @@ function start(): void {
   connectPrograms(programs, unseen)
   connectHiggsfield(higgsfield)
   serveMedia(data.opened)
+  connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
