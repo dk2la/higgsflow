@@ -7,7 +7,7 @@ import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
-import { Keys, OpenDialog } from './components/Dialogs'
+import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Above, ProjectList, Working } from './components/Frame'
 import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
@@ -222,6 +222,7 @@ function Start() {
       {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button><button className="secondary" onClick={() => void importProject()}><FileInput />Import project</button></>}
       <Working />
       <Above />
+      {rows && <AppDialog />}
     </div>
   )
 }

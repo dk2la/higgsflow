@@ -43,7 +43,10 @@ import {
   FILES_OPENED,
   FILES_SHOW,
   FILES_TAKE_OPENED,
+  FIRST_START_END,
+  FIRST_START_IS_DUE,
   HIGGSFIELD_CHOOSE_WORKSPACE,
+  HIGGSFIELD_SET_UP,
   HIGGSFIELD_SIGN_IN,
   HIGGSFIELD_STATE,
   HIGGSFIELD_STOP_SIGNING_IN,
@@ -136,6 +139,11 @@ const api = {
   stopSigningIn: (): Promise<void> => ipcRenderer.invoke(HIGGSFIELD_STOP_SIGNING_IN),
   /** Returns why that did not work, or `null`. */
   chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
+  /** Hears when the user asks for it in the menu of the Mac. */
+  onSetUpHiggsfield: (listener: () => void): void => { ipcRenderer.on(HIGGSFIELD_SET_UP, listener) },
+  /** Whether the user was neither led through the first start yet nor skipped it. */
+  isFirstStartDue: (): Promise<boolean> => ipcRenderer.invoke(FIRST_START_IS_DUE),
+  endFirstStart: (): void => ipcRenderer.send(FIRST_START_END),
   /** Only for `noteError`, which makes such notes. */
   keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
   /** Shows the file with the notes about errors in Finder. */

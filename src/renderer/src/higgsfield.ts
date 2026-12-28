@@ -3,6 +3,7 @@ import type { Change } from '../../shared/changes'
 import type { HiggsfieldState, Workspace } from '../../shared/higgsfield'
 import { useCopy } from './copy'
 import { readModels, readVoices } from './core'
+import { useView } from './view'
 
 /** How things stand with Higgsfield, for the one place that shows it. */
 interface Higgsfield {
@@ -32,6 +33,8 @@ let timer: ReturnType<typeof setTimeout> | undefined
 /** The Models or voices are to be read, whether or not they were before. */
 let modelsWanted = false
 let voicesWanted = false
+/** The app chose the only workspace there is. If that did not help, it is up to the user. */
+let choseOnly = false
 
 /**
  * Finds out how things stand now. Reads the Models and voices as soon as that is possible, with `models` or `voices` also those
@@ -45,6 +48,11 @@ export async function checkHiggsfield({ models = false, voices = models }: { mod
   const state = await window.higgsflow.higgsfieldState()
   // Somebody asked again, because something changed meanwhile.
   if (mine !== asked) return
+  if (state.problem?.kind !== 'no-workspace') choseOnly = false
+  else if (state.workspaces.length === 1 && !choseOnly) {
+    choseOnly = true
+    return chooseWorkspace(state.workspaces[0]!.id)
+  }
   answered = { which: mine, at: Date.now() }
   useHiggsfield.setState((before) => ({ state, refused: state.problem?.kind === before.state?.problem?.kind ? before.refused : null }))
   if (state.problem) timer = setTimeout(() => void checkHiggsfield(), LOOK_AGAIN_MS)
@@ -83,6 +91,7 @@ function lookAfterReturn(): void {
 /** Watches how things stand with Higgsfield, from now on. */
 export function followHiggsfield(): void {
   window.addEventListener('focus', lookAfterReturn)
+  window.higgsflow.onSetUpHiggsfield(() => { if (!useView.getState().firstStart) useView.setState({ dialog: { type: 'higgsfield' } }) })
   window.higgsflow.onChange(lookAfterJobs)
   void checkHiggsfield({ models: true })
 }

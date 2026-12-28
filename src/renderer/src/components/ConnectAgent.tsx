@@ -1,29 +1,16 @@
-import { Check, Copy, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { lastSeen, PROGRAMS, toPaste, type AgentAccess, type Program } from '../../../shared/agents'
 import type { AgentsAnswer } from '../../../shared/connection'
 import { useAgentAccess } from '../agents'
 import { close, Modal } from './Modal'
+import { Piece } from './Piece'
 
 /** Where it goes, and what may be in the way. */
 const HOW: Record<Program, ReactNode> = {
   'Claude Code': <>Run this in a terminal, then start Claude Code. If it says that higgsflow already exists, run <code>claude mcp remove higgsflow --scope user</code> first.</>,
   Codex: <>Add this to the end of <code>~/.codex/config.toml</code>, then start Codex. If the file has a part named higgsflow already, replace that.</>,
   'Another program': <>Add an MCP server with this address to the program (the type is HTTP), and let it send the header <code>Authorization: Bearer</code> with the secret after it.</>,
-}
-
-function Piece({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => void window.higgsflow.copyText(text).then(() => setCopied(true))
-  return (
-    <div className="piece">
-      <div className="line">
-        <span className="label">{label}</span>
-        <button className="secondary" onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy'}</button>
-      </div>
-      <pre>{text}</pre>
-    </div>
-  )
 }
 
 /** What the user pastes. The secret is in it, and nowhere else: when this closes, it is gone. */

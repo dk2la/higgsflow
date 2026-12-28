@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, net } from 'electron'
+import { HIGGSFIELD_SET_UP } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { notYet } from '../shared/notYet'
 import { connectAgents } from './agents'
@@ -11,6 +12,7 @@ import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
+import { connectFirstStart } from './firstStartConnection'
 import { higgsfieldCli } from './higgsfield'
 import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
@@ -85,15 +87,13 @@ if (unseen && isIn(usersFiles, filesFolder)) {
 
 /** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
 const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
-/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
-function holdsStandIns(folder: string): boolean {
-  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
-  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
-}
+/** One that is missing cannot do harm either: a user may not have it. */
+const holdsOnlyStandIns = (folder: string): boolean =>
+  ['higgsfield', 'claude'].map((name) => join(folder, name)).every((program) => !existsSync(program) || isStandIn(program))
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
-if (unseen && !(standIns && holdsStandIns(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
+if (unseen && !(standIns && holdsOnlyStandIns(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder without Higgsfield's real CLI and the real Claude Code, so that a test never spends the Credits of the user or uses their plan")
 }
 
 allowMediaProtocol()
@@ -114,6 +114,16 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
+/** Shows the place in the window where Higgsfield is set up. */
+function setUpHiggsfield(): void {
+  bringForward()
+  const { webContents } = BrowserWindow.getAllWindows()[0]!
+  const show = () => webContents.send(HIGGSFIELD_SET_UP)
+  // A window that was only made now hears nothing before.
+  if (webContents.isLoading()) webContents.once('did-finish-load', show)
+  else show()
+}
+
 /**
  * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
  * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
@@ -130,7 +140,7 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 
 function start(showErrorNotes: () => void): void {
   if (unseen) answerForTheWeb(join(standIns!, 'files'))
-  setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
+  setMenu([{ label: 'Set up Higgsfield…', click: setUpHiggsfield }, { label: 'Show error notes in Finder', click: showErrorNotes }])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -154,6 +164,7 @@ function start(showErrorNotes: () => void): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
+  connectFirstStart()
   serveMedia(data.opened)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)
