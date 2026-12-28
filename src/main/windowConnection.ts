@@ -12,7 +12,7 @@ import { noteError } from '../shared/errorNotes'
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
 
 /** The Actions that read or write a file by its path. */
-const WITH_PATH = new Set<string>(['add_picture', 'export_project', 'import_project'] satisfies AskedAction['action'][])
+const WITH_PATH = new Set<string>(['add_file', 'export_project', 'import_project'] satisfies AskedAction['action'][])
 
 /**
  * Lets the window run Actions as the user, read snapshots and hear of every change. The core may still be opening.
