@@ -331,9 +331,10 @@ it('lets a video that gives no picture hold up no other, also at the next start'
   await page.reload()
   await expect.poll(async () => (await opened()).length).toBe(first.length - 2)
   expect((await opened()).indexOf(true)).toBe(first.length - 3)
-  // Each start noted it.
-  await expect.poll(() => errors.length).toBe(2)
-  expect(errors.splice(0).every((error) => error.includes('A video gave no first frame'))).toBe(true)
+  // Each start noted it. Whether the video opens without a frame or not at all depends on what decodes it.
+  const noted = expect.stringContaining('A video or sound could not be shown')
+  await expect.poll(() => errors).toEqual([noted, noted])
+  errors.length = 0
 })
 
 it('lists the keys for playing', async () => {

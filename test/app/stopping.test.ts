@@ -109,6 +109,7 @@ it('can be done in the list of Agents and from the command menu as well', async 
   await shot('4 the list of Agents')
   expect(await claude.refused('list_projects')).toMatch(STOPPED)
   await dialog().getByRole('button', { name: 'Let it continue' }).click()
+  await expect.poll(agents).toEqual([expect.stringMatching(/Claude Code\s+(active|not used).*\s+Stop/), expect.stringContaining('Codex')])
   await claude.read('list_projects')
   await page.keyboard.press('Escape')
 

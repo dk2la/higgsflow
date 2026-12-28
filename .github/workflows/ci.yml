@@ -90,7 +90,7 @@ jobs:
     if: github.event_name == 'pull_request'
     # With Apple silicon, like the Macs the app is for.
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -113,8 +113,8 @@ jobs:
       - run: npx install-electron
       # Names each step with its time, and shows what failed in the pull request.
       - run: npm run ${{ matrix.run }} -- --reporter=verbose --reporter=github-actions
-        # Less than the job has, so that the screenshots are also kept when it hangs.
-        timeout-minutes: 10
+        # Packing and walking take eight to eleven minutes. Less than the job has, so that the screenshots are also kept when it hangs.
+        timeout-minutes: 20
         env:
           HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@v4
