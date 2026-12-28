@@ -43,6 +43,8 @@ export interface Following {
 /** Under which id Higgsfield knows a file. */
 export interface KnownFile {
   id: string
+  /** Where a 3D model is now, which is what a Model takes in place of an id. Whoever has it can open the file, so it is not kept. */
+  address?: string
   /** Whether it is that of an upload, and not that of the Job that made the file. */
   uploaded: boolean
 }
@@ -78,6 +80,11 @@ export interface Generator {
    * rejection means that it is not there, and a `Refusal` says why. Left out by one that needs no files.
    */
   upload?(path: string, signal: AbortSignal): Promise<{ id: string }>
+  /**
+   * Where the 3D model is that a Job made. Takes no Credits. Asked before each Job that changes it. Rejects with a `Refusal` that says why
+   * it is not known. Left out by one that makes no 3D models.
+   */
+  addressOf?(id: string): Promise<string>
   /**
    * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. `files` has every file its settings name.
    * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any
