@@ -15,13 +15,18 @@ export async function copyWithOwnId(app: string, folder: string): Promise<string
   const copy = join(await realpath(folder), 'HiggsFlow.app')
   await run('cp', ['-Rc', app, copy])
   await run('plutil', ['-replace', 'CFBundleIdentifier', '-string', 'io.github.dk2la.higgsflow.test', join(copy, 'Contents/Info.plist')])
-  await run('codesign', ['--force', '--sign', '-', copy])
+  // Apple's ticket, if it has one, belongs to the signature it had.
+  await rm(join(copy, 'Contents/CodeResources'), { force: true })
+  // All of it anew: parts that were signed with a certificate would not go together with an app without one.
+  await run('codesign', ['--force', '--deep', '--sign', '-', copy])
   onTestFinished(async () => {
     // It fails if none is open any more, which is usual.
     await run('pkill', ['-KILL', '-f', copy]).catch(() => {})
     // Deleted first: a copy that the Mac was still starting would make itself known again.
     await rm(copy, { recursive: true, force: true })
     await run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-u', copy])
+      // The Mac does not know a copy that was never opened.
+      .catch((error: Error) => { if (!error.message.includes('-10814')) throw error })
   })
   return copy
 }
