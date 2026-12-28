@@ -1,13 +1,15 @@
 import { execFile } from 'node:child_process'
-import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
+import { homeOfItsOwn, madeUpSecrets, smallApp } from './certificate'
 
 const run = promisify(execFile)
 let folder: string
 let app: string
+let home: Record<string, string>
 let secrets: Record<string, string>
 
 // Stands in for what asks Apple. It writes down what it was asked, with the key and what of the secrets it can see.
@@ -24,51 +26,30 @@ case "$words" in 'notarytool submit'*) security list-keychains -d user > "$folde
 
 beforeAll(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), 'higgsflow-certificate-')))
-  // Stands in for the home folder of the user, whose own keychains then nobody sees or changes.
-  for (const name of ['home/Library/Preferences', 'home/Library/Keychains', 'temporary', 'apple']) await mkdir(join(folder, name), { recursive: true })
+  home = await homeOfItsOwn(folder)
+  for (const name of ['temporary', 'apple']) await mkdir(join(folder, name))
   // It has a keychain already, which has to stay in the list of those the Mac looks into.
   await security('create-keychain', '-p', 'made up', join(folder, 'own.keychain-db'))
   await security('list-keychains', '-d', 'user', '-s', join(folder, 'own.keychain-db'))
   await writeFile(join(folder, 'apple/xcrun'), XCRUN)
   await chmod(join(folder, 'apple/xcrun'), 0o755)
 
-  // A certificate of nobody, thrown away after the test. This program of the Mac writes it as Keychain Access does.
-  const [key, certificate, both] = ['key.pem', 'certificate.pem', 'both.p12'].map((name) => join(folder, name)) as [string, string, string]
-  await writeFile(join(folder, 'openssl.cnf'), [
-    '[req]', 'distinguished_name = name', 'x509_extensions = use', 'prompt = no', '[name]', 'CN = Nobody',
-    '[use]', 'basicConstraints = critical,CA:false', 'keyUsage = critical,digitalSignature', 'extendedKeyUsage = critical,codeSigning',
-  ].join('\n'))
-  await run('/usr/bin/openssl', [
-    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-config', join(folder, 'openssl.cnf'), '-keyout', key, '-out', certificate,
-  ])
-  await run('/usr/bin/openssl', ['pkcs12', '-export', '-inkey', key, '-in', certificate, '-out', both, '-passout', 'pass:made up & "quoted"'])
-  secrets = {
-    DEVELOPER_ID_CERTIFICATE: await readFile(both, 'base64'), DEVELOPER_ID_PASSWORD: 'made up & "quoted"',
-    NOTARY_KEY: btoa('a made-up key'), NOTARY_KEY_ID: 'ABCDE12345', NOTARY_ISSUER_ID: '00000000-0000-4000-8000-000000000001',
-  }
-
-  // Small, because it is about the signature and not about the app.
+  secrets = await madeUpSecrets(folder)
   app = join(folder, 'HiggsFlow.app')
-  await mkdir(join(app, 'Contents/MacOS'), { recursive: true })
-  await copyFile('/usr/bin/true', join(app, 'Contents/MacOS/HiggsFlow'))
-  await chmod(join(app, 'Contents/MacOS/HiggsFlow'), 0o755)
-  const info = { CFBundleIdentifier: 'io.github.dk2la.higgsflow.test', CFBundleExecutable: 'HiggsFlow', CFBundleShortVersionString: '1.2.0' }
-  await writeFile(join(app, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${
-    Object.entries(info).map(([name, value]) => `<key>${name}</key><string>${value}</string>`).join('')}</dict></plist>`)
+  await smallApp(app)
 }, 60_000)
 beforeEach(() => writeFile(join(folder, 'apple/asked.txt'), ''))
 afterAll(() => rm(folder, { recursive: true, force: true }))
 
 /** The Mac's list of keychains belongs to the home folder that `HOME` names, so this never reaches the one of the user. */
-const security = (...args: string[]) => run('security', args, { env: { HOME: join(folder, 'home') } })
+const security = (...args: string[]) => run('security', args, { env: home })
 const listed = (text: string) => text.split('\n').filter(Boolean).map((line) => line.trim().replaceAll('"', '').split('/').at(-1))
 
 /** Makes the files of a release as the job at GitHub does. Apple gives this answer. */
 async function release(env: Record<string, string>, status = 'Accepted'): Promise<{ code: number; said: string }> {
   await writeFile(join(folder, 'apple/answer.json'), JSON.stringify({ id: '00000000-0000-4000-8000-000000000002', status }))
-  const home = join(folder, 'home')
   return run(process.execPath, ['build/downloads.mjs', app, join(folder, 'files'), '--certificate'], { env: {
-    PATH: join(folder, 'apple') + delimiter + process.env.PATH, HOME: home, CFFIXED_USER_HOME: home, TMPDIR: join(folder, 'temporary'), ...env,
+    PATH: join(folder, 'apple') + delimiter + process.env.PATH, ...home, TMPDIR: join(folder, 'temporary'), ...env,
   } }).then(({ stdout, stderr }) => ({ code: 0, said: stdout + stderr }), ({ code, stdout, stderr }) => ({ code, said: stdout + stderr }))
 }
 const asked = async () => (await readFile(join(folder, 'apple/asked.txt'), 'utf8')).trim().split('\n').filter((line) => !line.startsWith('--find'))

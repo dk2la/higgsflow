@@ -40,7 +40,7 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
 
   let backup: number | undefined
   try {
-    const database = await openAt(path, async () => { backup = await backups.make(now()) })
+    const database = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) })
     return { database, backedUp: backup !== undefined }
   } catch (error) {
     // The data is as it was, and a copy from every failed start would push out the older backups.
