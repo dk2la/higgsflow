@@ -87,6 +87,9 @@ data folder it kept.
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
+- `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. A tool is an entry of the list in `tools.ts`; its
+  answer stays below `MOST_BYTES`, and whatever may be longer comes in parts. Texts and names on the Board go to Agents only as
+  JSON, never between sentences of the app.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -97,11 +100,12 @@ data folder it kept.
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
+- Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
   [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a `claude` in that
-  folder that is not [ours](#the-stand-in-for-claude-code). `test/app/open.ts` makes these folders and starts the app with them,
-  for every walk in `test/app`.
+  folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the user's, and nothing is
+  copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the

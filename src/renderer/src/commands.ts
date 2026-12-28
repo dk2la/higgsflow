@@ -143,6 +143,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
     { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
+    { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },

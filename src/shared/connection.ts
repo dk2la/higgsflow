@@ -1,3 +1,4 @@
+import type { AgentAccess, ConnectedAgent } from './agents'
 import type { Snapshot } from './changes'
 
 /** The names of the messages between the main process and the window. */
@@ -59,6 +60,18 @@ export function resultInUrl(url: string): string | null {
 
 /** Electron adds words of its own to a rejected message, so a failure is sent as an answer. */
 export type SnapshotAnswer = { ok: true; snapshot: Snapshot } | { ok: false; reason: string }
+
+export const AGENTS_ACCESS = 'agents:access'
+export const AGENTS_CONNECT = 'agents:connect'
+export const AGENTS_REMOVE = 'agents:remove'
+export const AGENTS_LISTEN = 'agents:listen'
+export const AGENTS_USE_ANOTHER_PORT = 'agents:use-another-port'
+export const TEXT_COPY = 'text:copy'
+
+/** How things stand with the Agents after what was asked, or why it was not done. */
+export type AgentsAnswer = { ok: true; access: AgentAccess } | { ok: false; reason: string }
+/** With the Agent that was let in and its secret, which is given only here. */
+export type ConnectAnswer = { ok: true; access: AgentAccess; agent: ConnectedAgent; secret: string } | { ok: false; reason: string }
 
 export const DATA_PROBLEM = 'data:problem'
 export const DATA_RESTORE = 'data:restore'

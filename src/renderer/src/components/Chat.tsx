@@ -29,7 +29,7 @@ export function Chat() {
   const last = messages.at(-1)
   return (
     <Panel title="Chat" wide scroll={scroll} foot={missing ? <NotInstalled /> : <Composer projectId={id} last={last} />}>
-      {!last && <p className="hint">Ask for ideas, for a prompt or for a second opinion. The Agent cannot see or change the board yet.</p>}
+      {!last && <p className="hint">Ask for ideas, for a prompt or for a second opinion. The agent cannot see or change the board yet.</p>}
       {messages.map((message) => <Message key={message.id} projectId={id} message={message} isLast={message === last} />)}
     </Panel>
   )

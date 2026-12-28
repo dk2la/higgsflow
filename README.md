@@ -47,8 +47,10 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
-- **Ask an Agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
+- **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
+- **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
+  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
 
 | Keys | |
 |---|---|

@@ -54,8 +54,18 @@ same again by asking an Agent, while watching it work.
 - HiggsFlow has its own MCP server. Everything the interface can change, Model groups included, is an Action, and every
   Action is open to Agents. A test fails when one is missing. See
   [ADR 0007](adr/0007-one-set-of-actions-for-people-and-agents.md).
-- Agents can also read: the Board, the Models with their settings, prices, and the pictures themselves, so
-  that they can compare Results.
+- The user connects an Agent on the "Connect an agent" screen: they name it and copy what is shown into Claude Code, Codex or
+  another MCP client. Only the user can connect and remove Agents, so that is no Action.
+- Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
+  that restoring a backup does not bring back access that was taken away. The screen says when each Agent was last active, and
+  removing one does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
+- Agents reach the app at `http://127.0.0.1:43569/mcp`, only from this computer and only while it is open. It refuses a missing or
+  wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
+  at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
+  connected again.
+- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
+  and the pictures themselves, so that they can compare Results. A large Board comes in a short form first, and whatever is long
+  comes in parts, so that no answer is more than an Agent can take in.
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
