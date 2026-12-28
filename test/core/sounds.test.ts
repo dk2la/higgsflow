@@ -18,8 +18,8 @@ const MP3 = 'ID3\x04\0\0a short line'
 async function studio(web: Record<string, string | Response> = {}, options: CoreOptions = {}) {
   const fake = testGenerator()
   const folder = await newDataFolder()
-  const open = (at = folder) => openTestCore(at, {
-    generator: fake.generator, voices: async () => [ALDER],
+  const open = ({ generator } = fake) => openTestCore(folder, {
+    generator, voices: async () => [ALDER],
     models: { list: async () => [], get: async (id) => recordedModel(id) },
     fetch: async (address) => {
       const found = web[basename(address)]
@@ -134,11 +134,12 @@ it('brings a sound that Higgsfield was still making when the app was closed, and
   await film.generate(line)
   await expect.poll(() => statesOf(core)).toEqual(expect.arrayContaining(['accepted', 'sending']))
   await core.close()
-  const again = await open()
-  await fake.finishAt('Line', 'https://example.com/line')
-  await fake.finishAt('Line', 'https://example.com/line')
+  const next = testGenerator()
+  const again = await open(next)
+  await next.finishAt('Line', 'https://example.com/line')
   await expect.poll(() => film.results(again)).toEqual(['Line: new'])
-  expect(fake.sent).toHaveLength(2)
+  expect(next.followed).toEqual([{ job: 'job-1', name: 'Line' }])
+  expect([...fake.sent, ...next.sent]).toHaveLength(2)
   const { rows } = await again.snapshot()
   expect(unfinished(rows.runs, rows.jobs, rows.results, line)).toMatch(/^It is not known whether Higgsfield made 1 of 2 results/)
 }, 90_000)
