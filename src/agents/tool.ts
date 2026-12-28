@@ -6,9 +6,9 @@ import type { DrawPicture } from './pictures'
 
 /**
  * What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. Neither
- * what the user decides about Approvals, nor what other Agents wait for.
+ * what the user decides about Approvals and about stopping an Agent, nor what other Agents wait for.
  */
-export type CoreForAgents = Omit<Core, 'conversations' | 'approvals' | 'approve' | 'decline'>
+export type CoreForAgents = Omit<Core, 'conversations' | 'approvals' | 'approve' | 'decline' | 'stopAgent' | 'letAgentContinue' | 'untilStopped'>
 
 /** Who calls a tool, and what it works on. */
 export interface Call {
@@ -16,7 +16,7 @@ export interface Call {
   /** Named by the secret, not by what the program says about itself. */
   actor: ActingAgent
   /**
-   * Aborted when the Agent does not wait for the answer any more. One that speaks an older form of the protocol and only calls a
+   * Aborted when the Agent does not wait for the answer any more, or the user stopped it. One that speaks an older form of the protocol and only calls a
    * call off is not noticed, because no request knows of another. So nothing may wait for long.
    */
   signal: AbortSignal

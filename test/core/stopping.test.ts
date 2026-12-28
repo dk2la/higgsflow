@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { readdir, rename } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { Model } from '../../src/shared/types'
 import { ask, filmWithAnna, runs, stands } from './asking'
-import { accepted, AGENT, USER } from './helper'
+import { macWithTrash, projectNames, visible } from './deleting'
+import { accepted, AGENT, emptyFolder, newProject, openTestCore, USER } from './helper'
 
 const OTHER: typeof AGENT = { kind: 'agent', name: 'Claude Code 2' }
 
@@ -78,4 +82,60 @@ it('gives up at once what waits for a price, also when the user has approved it,
   expect(core.approvals()).toEqual([])
   expect(await core.snapshot()).toEqual(before)
   expect(fake.sent).toEqual([])
+})
+
+it('gives up what waits for the description of a Model', async () => {
+  const description = held<Model>({ id: 'veo3_1', name: 'Veo 3.1', kind: 'video', rules: [], params: [] })
+  const core = await openTestCore(undefined, { models: {
+    list: async () => [{ id: 'veo3_1', name: 'Veo 3.1', kind: 'video' }],
+    get: (id) => (id === 'veo3_1' ? description.wait() : Promise.reject(new Error('offline'))),
+  } })
+  await core.refreshModels()
+  const film = await newProject(core)
+  const scene = await film.add('video', 'Scene', 'rain')
+  const changing = core.run(AGENT, 'choose_model', { id: scene, modelId: 'veo3_1' })
+  await description.began
+  await core.stopAgent(AGENT.name)
+  expect(await changing).toEqual(refused)
+  description.letGo()
+  expect((await film.node(scene)).modelId).not.toBe('veo3_1')
+})
+
+it('leaves nothing of a file that is being written, and notes no error', async () => {
+  const noted = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => noted.mockRestore())
+  const folder = await emptyFolder()
+  const free = held(1e12)
+  let isExporting = false
+  const core = await openTestCore(undefined, { freeSpace: async () => (isExporting ? free.wait() : 1e12) })
+  const film = await newProject(core)
+  await film.picture(await film.add('image', 'Anna'), 'portrait.png')
+  isExporting = true
+  const exporting = core.run(AGENT, 'export_project', { id: film.id, path: join(folder, 'Film.higgsflow') })
+  await free.began
+  const stopping = core.stopAgent(AGENT.name)
+  free.letGo()
+  await stopping
+  expect(await exporting).toEqual(refused)
+  expect(await readdir(folder)).toEqual([])
+  expect(noted).not.toHaveBeenCalled()
+})
+
+it('finishes what is being saved at that moment, and has stopped only then', async () => {
+  const moving = held(undefined)
+  const trash = await emptyFolder()
+  const { core } = await macWithTrash({ moveToTrash: async (path) => { await moving.wait(); await rename(path, join(trash, 'Film')) } })
+  const film = await newProject(core, 'Film')
+  const approval = await ask(core, [['delete_project', { id: film.id }]])
+  const deleting = core.approve(USER, approval.id)
+  await moving.began
+  let isGone = false
+  const stopping = core.stopAgent(AGENT.name).then(async () => { isGone = !(await projectNames(core)).includes('Film') })
+  moving.letGo()
+  await stopping
+  expect(isGone).toBe(true)
+  expect(await deleting).toEqual({ ok: true })
+  expect(stands(core, approval)).toMatchObject({ end: { state: 'done' } })
+  expect(await projectNames(core)).not.toContain('Film')
+  expect(await visible(join(trash, 'Film'))).toEqual(['Film.higgsflow'])
 })
