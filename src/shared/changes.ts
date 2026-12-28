@@ -84,6 +84,12 @@ export interface Rows {
 }
 export type Table = keyof Rows
 
+/** The files of one Result that are not in the folder of its Project, given by where they should be there. Never empty. */
+export interface MissingFiles {
+  resultId: string
+  files: string[]
+}
+
 /** A row that was written, or `null` in place of one that was deleted. */
 export type WrittenRow = { [T in Table]: { table: T; id: string; row: Rows[T] | null } }[Table]
 
