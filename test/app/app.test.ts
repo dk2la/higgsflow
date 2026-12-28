@@ -480,7 +480,7 @@ it('does not start unseen with the folder of the user, or with the real CLI, Cla
     expect(said).toContain(reason)
     expect(code).toBe(1)
   }))
-}, 40_000)
+})
 
 it('deletes a Node with its Links as one Action', async () => {
   await card('Image').locator('header .dot').click()
@@ -758,7 +758,7 @@ it('exports a Project as one file and imports it as another one', async () => {
     [{ action: 'export_project', input: { id: 'example', path } }],
   ), join(profile, 'Other.higgsflow'))
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
-}, 40_000)
+})
 
 it('deletes a Project after asking once, brings it back from its export, and goes on after the last one', async () => {
   const names = () => page.locator('.projects .row').allInnerTexts()
@@ -856,7 +856,7 @@ it('refuses a damaged picture on the Node, leaves the file as it is, and takes a
     await anna.locator(`img[alt="${name}"]`).waitFor()
   }
   expect(await anna.getByRole('alert').count()).toBe(0)
-}, 30_000)
+})
 
 it('lets the user get to another Project, or delete it, when one cannot be drawn', async () => {
   const seen = errors.length
@@ -916,7 +916,7 @@ it('brings the open window forward when started again, and leaves the database t
   await expect.poll(forward).toBe(1)
   expect(app.windows()).toHaveLength(1)
   expect(await opened()).toBe(before)
-}, 30_000)
+})
 
 it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
   await app.close()

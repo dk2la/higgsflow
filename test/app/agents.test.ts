@@ -88,7 +88,7 @@ it('lets the user connect an Agent, which then reads and changes the open Board,
   expect(await status(address, secret)).toBe(401)
   await page.keyboard.press('Escape')
   await agentsDialog().waitFor({ state: 'detached' })
-}, 30_000)
+})
 
 it('says at the start that Agents cannot connect when their port is taken, and what to do', async () => {
   await page.keyboard.press('ControlOrMeta+k')

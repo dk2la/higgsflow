@@ -104,7 +104,7 @@ afterAll(async ({}, suite) => {
   await opened?.app.close()
   // A stand-in that outlived the app may still write something there.
   for (const profile of made) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-}, 30_000)
+})
 
 /** The Node of this name. */
 export const cardOf = (page: Page, name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })
