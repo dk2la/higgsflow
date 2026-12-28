@@ -39,6 +39,8 @@ describe('what a Node says about its newest Run', () => {
     expect(said([failed], [job('a', 'failed')])).toBe('The result did not arrive. You can generate again.')
     expect(said([failed], [job('a', 'failed', 5, 'Higgsfield could not make it.')])).toBe('The result did not arrive: Higgsfield could not make it. You can generate again.')
     expect(said([failed], [job('a', 'failed', null, 'Signed out of Higgsfield.')])).toBe('The result was not sent: Signed out of Higgsfield. You can generate again.')
+    // Higgsfield's own words often have no full stop.
+    expect(said([failed], [job('a', 'failed', 5, 'duration: Too long')])).toBe('The result did not arrive: duration: Too long. You can generate again.')
     expect(said([failed], [job('a', 'unclear', 5, 'Higgsfield did not answer.')]))
       .toBe(`It is not known whether Higgsfield made the result: Higgsfield did not answer. ${UNCLEAR} You can generate again.`)
   })

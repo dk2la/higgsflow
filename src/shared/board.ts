@@ -194,10 +194,18 @@ export const missingFile = (file: string): string =>
 export const fingerprint = (board: Board, node: BoardNode, model: Model): string =>
   JSON.stringify([model.id, runParams(board, node, model)])
 
+/** The same inputs in one order: Higgsfield may list the settings of a Model in another one than before. */
+function inOrder(madeFrom: string): string {
+  const [modelId, values] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
+  return JSON.stringify([modelId, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))])
+}
+
 /** Outdated: the inputs have changed since the newest generated Result that is not in the Trash. */
 export function isOutdated(board: Board, node: BoardNode, model: Model): boolean {
   const newest = board.results.findLast(
     (result) => result.nodeId === node.id && result.origin === 'generated' && result.status !== 'trashed',
   )
-  return newest !== undefined && newest.madeFrom !== fingerprint(board, node, model)
+  if (!newest) return false
+  const now = fingerprint(board, node, model)
+  return newest.madeFrom !== now && (newest.madeFrom === null || inOrder(newest.madeFrom) !== inOrder(now))
 }

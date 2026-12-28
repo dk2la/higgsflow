@@ -105,17 +105,18 @@ it('reads the Models and those on the Board from Higgsfield', async () => {
   expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
 })
 
-it('explains what is missing, until it is kept, and what cannot be generated yet', async () => {
+it('explains what is missing, until it is kept, and what only stands for a picture', async () => {
   const scene = card('Scene 1')
   const problems = () => scene.getByRole('alert').getByRole('listitem').allTextContents()
-  await scene.getByText('HiggsFlow cannot generate videos yet.').waitFor()
+  const practice = (name: string) => `"${name}" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.`
+  await scene.getByText(practice('Anna')).waitFor()
   await scene.getByRole('button', { name: /Generate/ }).click()
-  await expect.poll(problems).toEqual(['Keep a result in "Max" first.', 'HiggsFlow cannot generate videos yet.'])
+  await expect.poll(problems).toEqual(['Keep a result in "Max" first.', practice('Anna')])
   await shot('2-problem')
   await card('Max').locator('.result').hover()
   await card('Max').getByTitle('Keep').click()
   await generateOn(scene).click()
-  await expect.poll(problems).toEqual(['HiggsFlow cannot generate videos yet.'])
+  await expect.poll(problems).toEqual([practice('Anna'), practice('Max')])
   await generateOn(card('Max')).click()
   await card('Max').locator('.result:not(.kept)').waitFor()
   await shot('3-generated')

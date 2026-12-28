@@ -163,4 +163,12 @@ describe('outdated', () => {
     const moved = { ...scene, name: 'Scene 1', x: 500 }
     expect(isOutdated(board({ nodes: [style, moved], links, results: [made] }), moved, kling)).toBe(false)
   })
+
+  it('ignores the order in which Higgsfield lists the settings of the Model', () => {
+    const listedAnew = { ...kling, params: kling.params.toReversed() }
+    const results = [made]
+    expect(isOutdated({ ...before, results }, scene, listedAnew)).toBe(false)
+    const longer = { ...scene, settings: { duration: 10 } }
+    expect(isOutdated(board({ nodes: [style, longer], links, results }), longer, listedAnew)).toBe(true)
+  })
 })

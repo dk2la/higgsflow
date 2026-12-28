@@ -44,7 +44,7 @@ export function creditsUsed(runs: Run[], jobs: Job[]): number {
 
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
 function whatBecame({ state, sentAt, reason }: Job, which: string, isOne: boolean): string {
-  const because = reason ? `: ${reason}` : '.'
+  const because = reason ? `: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : '.'
   if (state === 'unclear') {
     const made = `It is not known whether Higgsfield made ${which.replace(/^The/, 'the')}${because}`
     return `${made} It may have cost credits, so HiggsFlow does not send it again. Look on Higgsfield’s site first.`

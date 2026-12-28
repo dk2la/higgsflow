@@ -42,7 +42,8 @@ same again by asking an Agent, while watching it work.
   and the Node says why. It asks again by itself when the reason may be gone.
 - Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. A few
   Models look into a file before they name a price. They get Higgsfield's own ids for the files, and as long as it does not have
-  all of them, there is no price and so no Run. A setting that names a file on the Mac is refused.
+  all of them, there is no price and so no Run, which the Node explains. What Higgsfield generated itself works there. A setting that
+  names a file on the Mac is refused.
 - Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
   are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
@@ -53,12 +54,13 @@ same again by asking an Agent, while watching it work.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
-  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal.
+  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal,
+  which the Node shows in Higgsfield's words.
 - A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- For now only Image Nodes really generate. Video, Audio and 3D Nodes say so and show their real price, but Generate is refused.
+- For now only Image and Video Nodes really generate. Audio and 3D Nodes say so and show their real price, but Generate is refused.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
 - A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
@@ -71,8 +73,10 @@ same again by asking an Agent, while watching it work.
   Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear, and stays
   so. The Node then says that it may have cost credits. Only what is known to be a refusal counts as one, and anything else as unclear.
   Only a Job that Higgsfield refused because it no longer knew a file is sent once more: nothing was made, and nothing was charged.
-- Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
-  not take more than when Generate was pressed.
+- While a Node generates, its button says for how long already, in minutes, counted from when the user pressed it, also if the app was
+  closed meanwhile. Only that number is drawn again, once a minute and only while the window is seen.
+- Before a Job is sent, the disk needs room for its Result: 1 GB for a video, 100 MB for anything else. One that waited more than a
+  minute for its turn is only sent if it does not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
   again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
   because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
@@ -88,7 +92,7 @@ same again by asking an Agent, while watching it work.
   Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
 - What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, has
   "Practice" written on it, and does not count as used. Everything from before pictures were real is practice, and so are the
-  pictures of the example.
+  pictures of the example. It is never sent to Higgsfield: a Node made from it says that something real has to take its place.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
@@ -264,7 +268,8 @@ same again by asking an Agent, while watching it work.
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
 - A generated file is downloaded as soon as it is ready, only over https and only from the address Higgsfield names. It gets its
-  name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself.
+  name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself. In a video it
+  looks whether every part is there. A whole one that this Mac cannot play is kept like the user's own, because it is paid for.
 - A download that fails is repeated alone, after growing pauses of up to five minutes, and nothing is generated again. The app asks
   for the address each time and does not keep it. If the file itself is wrong ten times, the app gives up and says that it is on
   Higgsfield's site.
