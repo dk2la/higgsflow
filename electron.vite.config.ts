@@ -2,7 +2,10 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 
-/** The built app loads nothing from the network. Left out in dev, where hot reload needs inline scripts. */
+/**
+ * The built app loads nothing from the network. Left out in dev, where hot reload needs inline scripts. `blob:` and `data:` are
+ * what is inside a 3D model.
+ */
 const contentSecurityPolicy: Plugin = {
   name: 'content-security-policy',
   apply: 'build',
@@ -11,7 +14,7 @@ const contentSecurityPolicy: Plugin = {
       tag: 'meta',
       attrs: {
         'http-equiv': 'Content-Security-Policy',
-        content: "default-src 'self'; img-src 'self' higgsflow-media: blob:; media-src higgsflow-media: blob:; style-src 'self' 'unsafe-inline'",
+        content: "default-src 'self'; connect-src higgsflow-media: blob: data:; img-src 'self' higgsflow-media: blob:; media-src higgsflow-media: blob:; style-src 'self' 'unsafe-inline'",
       },
       injectTo: 'head-prepend',
     },

@@ -1,32 +1,55 @@
+import { format3d } from '../../shared/media'
 import type { Kind } from '../../shared/types'
 import { tell } from './core'
+import { library } from './pictures3d'
 import { closeVideo, openVideo, playsToTheEnd } from './videos'
 
 /** The files the user can add from this Mac, by kind: what they are called, and which ones the dialog of the Mac offers. */
 export const OWN_FILES: Partial<Record<Kind, { called: string; accept: string }>> = {
   image: { called: 'picture', accept: 'image/*' },
   video: { called: 'video', accept: 'video/*' },
+  '3d': { called: '3D model', accept: '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' },
 }
 
-/** What a file from this Mac is, by its type. The core looks at the content, and refuses one that does not fit. */
-export const kindOf = ({ type }: { type: string }): 'image' | 'video' => (type.startsWith('video/') ? 'video' : 'image')
+/** What a file from this Mac is. The core looks at the content, and refuses one that does not fit. */
+export function kindOf({ type }: { type: string }): 'image' | 'video' | '3d' {
+  if (type.startsWith('video/')) return 'video'
+  // The Mac has no type for most 3D files, and while one is dragged its name is not told.
+  return type.startsWith('image/') ? 'image' : '3d'
+}
+
+const PROBLEM = {
+  image: 'damaged or not a picture this app can show', video: 'damaged or not a video', '3d': 'damaged or not a 3D model this app knows',
+}
 
 /**
  * Whether the window can show the whole file. The core looks only at how a file begins, and a damaged one would become an
- * Asset nobody can use. A video of a kind this Mac cannot play is let through: Higgsfield and other programs may take it.
+ * Asset nobody can use. One that is fine but that the app cannot show is let through: Higgsfield and other programs may take it.
  * Shows it when not, like `tell`. The file is only read.
  */
 export async function isWhole(file: File, at?: string): Promise<boolean> {
+  const kind = kindOf(file)
   try {
-    if (kindOf(file) === 'video') await videoPlays(file)
+    if (kind === '3d') await modelOpens(file)
+    else if (kind === 'video') await videoPlays(file)
     // Unlike an `img` element, `createImageBitmap` also refuses a picture that is cut short. But it takes no SVG at all.
     else if (await isDrawing(file)) await drawingLoads(file)
     else (await createImageBitmap(file)).close()
     return true
   } catch {
-    const problem = kindOf(file) === 'video' ? 'damaged or not a video' : 'damaged or not a picture this app can show'
-    tell([`“${file.name}” is ${problem}, so it was not added.`], at)
+    tell([`“${file.name}” is ${PROBLEM[kind]}, so it was not added.`], at)
     return false
+  }
+}
+
+async function modelOpens(file: File): Promise<void> {
+  const format = format3d({ kind: '3d', file: file.name })
+  if (!format) return
+  const url = URL.createObjectURL(file)
+  try {
+    await (await library()).tryModel({ format, url, partUrl: () => null })
+  } finally {
+    URL.revokeObjectURL(url)
   }
 }
 

@@ -15,7 +15,7 @@ export interface View3d {
 /** How every model is shown at first, and on its Node: a little from the side and from above, so that its depth can be seen. */
 export const FIRST_VIEW: View3d = { turn: 30, tilt: 15, zoom: 1, centre: [0, 0, 0], colours: true }
 
-export const LEAST_ZOOM = 0.2
+export const LEAST_ZOOM = 0.5
 export const MOST_ZOOM = 20
 
 /** In pixels. */

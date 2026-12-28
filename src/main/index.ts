@@ -6,6 +6,7 @@ import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { windowPictures } from './pictures'
 import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -95,6 +96,7 @@ function start(): void {
   const data = openData(join(app.getPath('userData'), 'data'), {
     models: higgsfieldModels(programs),
     generator: fakeGenerator,
+    pictures: windowPictures,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
   })

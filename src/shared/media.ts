@@ -11,3 +11,14 @@ export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.
 
 /** Whether there is a video to play. The fake generator gives Video Nodes moving drawings instead, which are shown like pictures. */
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => file !== null && Boolean(mediaType(file)?.startsWith('video/'))
+
+const FORMATS_3D = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const
+/** A format of 3D models that the window can show. The user can add others too, which programs such as Blender open. */
+export type Format3d = (typeof FORMATS_3D)[number]
+
+/** `null` for a Result that is no 3D model, or one the window cannot show. */
+export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3d | null =>
+  (kind === '3d' && FORMATS_3D.find((format) => file?.toLowerCase().endsWith(`.${format}`))) || null
+
+/** Whether it only stands for a 3D model: the fake generator makes the same cube each time, and Results of the prototype have no file. */
+export const isPlaceholder = ({ kind, origin, file }: Pick<Result, 'kind' | 'origin' | 'file'>): boolean => kind === '3d' && (origin === 'generated' || !file)

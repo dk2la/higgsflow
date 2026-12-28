@@ -1,16 +1,17 @@
-import { FileX, VideoOff } from 'lucide-react'
-import { useState } from 'react'
+import { Box, FileX, VideoOff } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isVideo } from '../../../shared/media'
+import { isPlaceholder, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { checkFiles, showInFinder, useIsMissing } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
+import { Turning } from './Viewer3d'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
 
-/** PROTOTYPE ONLY: a cube to turn, in place of a real 3D viewer. */
+/** PROTOTYPE ONLY: a cube to turn, for what the fake generator makes in place of a 3D model. */
 function Cube({ seed }: { seed: number }) {
   const [turn, setTurn] = useState({ x: -22, y: 32 })
   const hue = (seed * 47) % 360
@@ -31,23 +32,23 @@ function Cube({ seed }: { seed: number }) {
   )
 }
 
-/** A still picture, and the video over it once it is played. So nothing moves while that opens. */
-function Video({ result, playing }: { result: Result; playing: boolean }) {
+/** What stands for a Result that has to be opened: a still picture, and the Result itself over it once it is. So nothing moves while it opens. */
+function Still({ result, large, cannot, children }: { result: Result; large: boolean; cannot: ReactNode; children: ReactNode }) {
   const preview = usePreview(result)
   if (preview === 'unreadable') {
     return (
       <span className="missing">
-        <VideoOff />This Mac cannot play this video
-        {/* The large view, which plays at once, has this button for every Result. */}
-        {!playing && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
+        {cannot}
+        {/* The large view, which opens at once, has this button for every Result. */}
+        {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
       </span>
     )
   }
   return (
-    <span className="video">
+    <span className={`still kind-${result.kind}`}>
       {/* Without an address until it is made, which the Board waits for before it shows itself whole. */}
       <img src={preview?.url} alt={result.name} draggable={false} />
-      {playing && <Playing result={result} />}
+      {children}
     </span>
   )
 }
@@ -56,19 +57,23 @@ const Picture = ({ result }: { result: Result }) => (
   <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onError={() => void checkFiles()} />
 )
 
-/** What a Result looks like. `playing` opens one that can be played, instead of what stands for it. */
+/** What a Result looks like. `playing` opens one that can be played or turned, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
   if (useIsMissing(result.id)) {
     return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
   }
-  if (isVideo(result)) return <Video result={result} playing={playing} />
-  return result.kind === '3d' ? <Cube seed={result.seed} /> : <Picture result={result} />
+  if (isVideo(result)) {
+    return <Still result={result} large={playing} cannot={<><VideoOff />This Mac cannot play this video</>}>{playing && <Playing result={result} />}</Still>
+  }
+  if (isPlaceholder(result)) return <Cube seed={result.seed} />
+  if (result.kind !== '3d') return <Picture result={result} />
+  return <Still result={result} large={playing} cannot={<><Box />HiggsFlow cannot show this 3D model</>}>{playing && <Turning result={result} />}</Still>
 }
 
 /** The same, small. */
 export function Thumb({ result }: { result: Result }) {
   const preview = usePreview(result)
   if (useIsMissing(result.id)) return <span className="missing" role="img" aria-label="File is missing"><FileX /></span>
-  if (isVideo(result) && typeof preview === 'object') return <img src={preview.url} alt={result.name} draggable={false} />
+  if (typeof preview === 'object') return <img src={preview.url} alt={result.name} draggable={false} />
   return result.kind === '3d' || isVideo(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }
