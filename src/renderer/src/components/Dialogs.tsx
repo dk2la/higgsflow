@@ -15,6 +15,7 @@ import { ConnectAgent } from './ConnectAgent'
 import { FirstStart, HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
+import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
 import { UnclearJobs } from './UnclearJobs'
 
@@ -210,6 +211,7 @@ export function OpenDialog() {
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   if (dialog?.type === 'unclear') return <UnclearJobs runId={dialog.runId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)

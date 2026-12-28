@@ -33,7 +33,9 @@ export interface Surroundings {
   saveUntilDone(actor: Actor | null, work: Work<null>, failed?: (error: unknown) => void): Promise<boolean>
   /** Rejects unless everything saved so far would also be there after a power cut. */
   flush(): Promise<void>
-  /** Does something the app should not quit in the middle of. Quitting waits for it, but not for long. */
+  /** While the app is about to restart, no Job is sent: resolves when that is over. `null` if Jobs may be sent now. */
+  heldBack(): Promise<void> | null
+  /** Does something the app should not quit in the middle of. A restart waits for it, and quitting too, but not for long. */
   beforeQuitting<Result>(work: () => Promise<Result>): Promise<Result>
 }
 
@@ -54,7 +56,7 @@ const MOST_WRONG_FILES = 10
 /** Whether the Job is still there. Not when its Project is deleted, also if only the last step of that is missing. */
 const isWanted = async (rows: RowStore, job: Job) => rows.mayChange(job.projectId) && (await rows.get('jobs', job.id)) !== null
 
-/** Sends a waiting Job of a Run that was just saved, as soon as it is its turn, and brings its Result. Never rejects. */
+/** Sends a waiting Job as soon as it is its turn, and brings its Result. Never rejects. */
 export async function carryOut(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<void> {
   const free = await surroundings.places.take()
   try {
@@ -65,8 +67,9 @@ export async function carryOut(surroundings: Surroundings, actor: Actor, run: Ru
   }
 }
 
-/** Goes on with a Job that was accepted before the app quit. Never rejects. */
-export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, job: Job & { higgsfieldId: string }): Promise<void> {
+/** Goes on with a Job from before the app was opened. Never rejects. */
+export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<void> {
+  if (job.higgsfieldId === null) return carryOut(surroundings, actor, run, job)
   const free = surroundings.places.occupy()
   try {
     await bring(surroundings, actor, run, job, job.higgsfieldId)
@@ -82,12 +85,20 @@ export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, j
  * certainly not sent can be told from one that may have been.
  */
 async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<string | null> {
-  const { generator, now, signal, save, saveUntilDone, flush, beforeQuitting } = surroundings
-  if (signal.aborted) return null
+  const { generator, now, signal, save, saveUntilDone, flush, heldBack, beforeQuitting } = surroundings
   const order = orderOf(run)
+  let pricedAt = run.startedAt
   try {
-    await surroundings.files.needRoomFor(ROOM_FOR_RESULT)
-    if (now() - run.startedAt > PRICE_IS_OLD) await checkPrice(surroundings, run, order)
+    // If it is held back meanwhile, all of this is looked at again afterwards.
+    do {
+      await heldBack()
+      if (signal.aborted) return null
+      await surroundings.files.needRoomFor(ROOM_FOR_RESULT)
+      if (now() - pricedAt > PRICE_IS_OLD) {
+        await checkPrice(surroundings, run, order)
+        pricedAt = now()
+      }
+    } while (heldBack())
   } catch (error) {
     if (!signal.aborted) await end(surroundings, actor, run, job, { state: 'failed' }, error)
     return null

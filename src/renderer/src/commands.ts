@@ -1,4 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
+import { opensInBlender } from '../../shared/media'
 import { hasOwnVoices, takesVoice } from '../../shared/params'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
@@ -10,9 +11,11 @@ import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
 import { letAgentContinue, stopAgent, useAgents } from './agents'
+import { openInBlender } from './blender'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
+import { showUpdates } from './updates'
 import { useView, type Panel } from './view'
 import { stopFollowing } from './watching'
 
@@ -134,6 +137,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
       name: 'Show the outlined result in Finder', group: 'Selected node',
       ...(undecided?.file && { run: () => void showInFinder({ resultId: undecided.id }) }),
     },
+    {
+      name: 'Open the outlined result in Blender', group: 'Selected node',
+      ...(undecided && opensInBlender(undecided) && { run: () => void openInBlender(undecided.id) }),
+    },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {
       name: 'Delete', group: 'Selected node', keys: 'backspace', elsewhere: true,
@@ -168,6 +175,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Set up Higgsfield: CLI, signing in, workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Version and updates of HiggsFlow', group: 'Go to', run: showUpdates },
     { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
