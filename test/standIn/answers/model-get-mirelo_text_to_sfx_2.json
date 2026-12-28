@@ -1,0 +1,58 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "mirelo_text_to_sfx_2"
+  ],
+  "json": {
+    "display_name": "Mirelo SFX 2.0 Text to Sound",
+    "job_type": "mirelo_text_to_sfx_2",
+    "params": [
+      {
+        "name": "duration",
+        "type": "number",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "format",
+        "type": "string",
+        "default": "wav",
+        "required": false,
+        "enum": [
+          "wav",
+          "mp3_128",
+          "mp3_192",
+          "mp3_256",
+          "mp3_320"
+        ]
+      },
+      {
+        "name": "negative_prompt",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "num_variants",
+        "type": "integer",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "seed",
+        "type": "integer|null",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [],
+    "type": "audio"
+  }
+}

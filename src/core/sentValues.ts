@@ -21,6 +21,5 @@ export function withResultIds(sent: Sent, idOf: (id: string) => string): Sent {
 export function madeFromWithResultIds(madeFrom: string, idOf: (id: string) => string): { madeFrom: string; modelId: string; settings: Sent } {
   const [modelId, sent] = JSON.parse(madeFrom) as [string, Sent]
   const settings = withResultIds(sent, idOf)
-  // It is compared as text to tell whether a Node is Outdated, so the order has to stay.
   return { madeFrom: JSON.stringify([modelId, settings]), modelId, settings }
 }

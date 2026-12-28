@@ -1,0 +1,44 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "meshy_n1_retexture"
+  ],
+  "json": {
+    "display_name": "Meshy N1 Retexture",
+    "job_type": "meshy_n1_retexture",
+    "params": [
+      {
+        "name": "enable_original_uv",
+        "type": "boolean",
+        "default": true,
+        "required": false
+      },
+      {
+        "name": "image_style_url",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "model_url",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "multiview_image_urls",
+        "type": "array|null",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [
+      {
+        "cel": "(params.image_style_url == null) != (params.multiview_image_urls == null)",
+        "message": "exactly one of image_style_url or multiview_image_urls is required"
+      }
+    ],
+    "type": "3d"
+  }
+}

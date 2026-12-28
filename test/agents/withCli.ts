@@ -15,9 +15,9 @@ export async function withCli() {
   const [folder, access] = [await newDataFolder(), await emptyFolder()]
   const secrets = new Map<string, string>()
   async function open() {
-    const { price, creditsLeft, workspace, upload, send, follow, recent } = higgsfield
+    const { price, creditsLeft, workspace, upload, addressOf, send, follow, recent } = higgsfield
     const core = await openTestCore(folder, {
-      now: Date.now, generator: { price, creditsLeft, workspace, upload, send, follow, recent },
+      now: Date.now, generator: { price, creditsLeft, workspace, upload, addressOf, send, follow, recent },
       models: { list: higgsfield.listModels, get: higgsfield.getModel }, voices: higgsfield.listVoices,
       fetch: async (address) => new Response(new Uint8Array(await readFile(join(cli.files, basename(new URL(address).pathname))))),
     })

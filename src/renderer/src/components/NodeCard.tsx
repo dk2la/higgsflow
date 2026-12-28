@@ -1,13 +1,13 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
-import { isOwnVoice, label, settingParams } from '../../../shared/params'
+import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import { heldUp, unfinished } from '../../../shared/runs'
+import { generatingSince, heldUp, unfinished } from '../../../shared/runs'
 import type { Rows } from '../../../shared/changes'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
@@ -19,6 +19,7 @@ import { useModel, useProject, useVoices } from '../copy'
 import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
+import { everyMinuteOf, howLong } from '../time'
 import { useView } from '../view'
 import { AgentMark } from './AgentMark'
 import { KIND_LABEL } from './kinds'
@@ -75,6 +76,12 @@ function amountOf(price: Price | null): string {
   return inCreditsOrFree(price.credits)
 }
 
+/** How long a Run has been going on. Only these words are drawn anew, once a minute, and nothing else on the Board. */
+function GoingOn({ since }: { since: number }) {
+  const eachMinute = useMemo(() => everyMinuteOf(since, document), [since])
+  return useSyncExternalStore(eachMinute, () => howLong(Date.now() - since))
+}
+
 /** What a place says that waits for a Result. */
 const STAGES: Partial<Record<Rows['jobs']['state'], string>> = {
   waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…',
@@ -97,7 +104,8 @@ function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
 function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
   const waiting = waitingFor(project, node.id) ?? []
-  const running = waitingFor(project, node.id) !== null
+  const since = generatingSince(project.runs, node.id)
+  const running = since !== null
   const held = heldUp(project.runs, project.jobs, node.id)
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
   const reported = useView((view) => view.problems[node.id])
@@ -106,7 +114,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
-  const price = usePrice(node.id, useMemo(() => pricedOf(project, node, model), [project, node, model]))
+  const priced = useMemo(() => pricedOf(project, node, model), [project, node, model])
+  const price = usePrice(node.id, priced)
+  // Why Generate was refused was about what was there then. A linked text can change without anything happening on this Node.
+  const reportedFor = useRef(priced)
+  useEffect(() => {
+    if (reportedFor.current !== priced) useView.setState(({ problems }) => (problems[node.id]?.length ? { problems: { ...problems, [node.id]: [] } } : {}))
+    reportedFor.current = priced
+  }, [node.id, priced])
   const errors = reported?.length ? reported : wrong
   // A voice has a field of its own, wherever its list comes from.
   const settings = settingParams(model).filter((param) => !isOwnVoice(param))
@@ -116,6 +131,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params, node.voice)
+  const practice = useMemo(() => practiceInPorts(project, node, model), [project, node, model])
   const later = notYet(model.kind)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
@@ -145,6 +161,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       )}
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
+      {practice.map((each) => !errors.includes(each) && <div key={each} className="hint">{each}</div>)}
       {later && !errors.includes(later) && <div className="hint">{later}</div>}
       <Unsettled nodeId={node.id} />
       {held && <div className="note">{held}</div>}
@@ -153,7 +170,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
-          {running ? 'Generating…' : `Generate · ${amountOf(price)}`}
+          {running ? <>Generating… · <GoingOn since={since} /></> : `Generate · ${amountOf(price)}`}
         </button>
         {own && (
           <>
@@ -220,6 +237,7 @@ export function NodeCard({ id }: NodeProps) {
 
   const accepts = dragging !== null && portFor(id, dragging.kind) !== undefined
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
+  const speaks = model?.kind === 'audio' && (takesVoice(model) === 'needed' || hasOwnVoices(model))
   return (
     <div
       className={`node kind-${node.kind} ${problems?.length || wrong.length ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
@@ -247,7 +265,10 @@ export function NodeCard({ id }: NodeProps) {
         {(node.kind === 'text' || takesText) && (
           <NodeText
             node={node}
-            placeholder={node.kind === 'text' ? 'Scenario, style, notes…' : passedDown(project, node).length ? 'Added after the linked text…' : 'Describe what you want…'}
+            placeholder={node.kind === 'text' ? 'Scenario, style, notes…'
+              : passedDown(project, node).length ? 'Added after the linked text…'
+                // Such a Model says a description aloud, word for word.
+                : speaks ? 'What the voice says…' : 'Describe what you want…'}
           />
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}

@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { Refusal, type Order } from '../../src/core'
-import { openTestCore, testGenerator } from '../core/helper'
+import { newDataFolder, newProject, openTestCore, testGenerator } from '../core/helper'
+import { cubeGlb } from '../media/models3d'
+import { recordedModel } from '../standIn'
 import { enter, openTestServer, sharedCore, startIn, type FORMS } from './helper'
 
 const { generator, answers, finish, fail, sent, followed } = testGenerator()
@@ -151,6 +153,63 @@ it('marks what was only practice, and knows a Run whose Node was deleted', async
   expect(await wait(agent, id)).toEqual({
     id, node: { id: max, name: 'Max', deleted: true }, state: 'done', asked: 1, practice: true, results: [{ id: (await film.board()).results[0]!.id, name: 'Max', status: 'trashed' }],
   })
+})
+
+it('tells why a placeholder from practice is sent nowhere', async () => {
+  const folder = await newDataFolder()
+  const practising = testGenerator()
+  const before = await openTestCore(folder, { generator: { ...practising.generator, practice: true } })
+  const film = await newProject(before)
+  const [anna, rain] = [await film.add('image', 'Anna', 'red coat', 'z_image'), await film.add('image', 'Rain', 'at night', 'gpt_image_2_5')]
+  await film.generate(anna)
+  await practising.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  await film.act('keep_result', { id: (await film.board()).results[0]!.id })
+  await film.act('link', { from: anna, to: rain })
+  await before.close()
+
+  // Then the app is one that really generates.
+  const fake = testGenerator()
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const server = await openTestServer(core)
+  const agent = await enter(server, (await server.connect('Codex')).secret)
+  const reason = '"Anna" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.'
+  expect(await agent.read('read_node', { id: rain })).toMatchObject({ problems: [reason] })
+  expect(await agent.read('read_price', { nodeId: rain })).toMatchObject({ credits: null, reason })
+  expect(await agent.refused('generate', { id: rain, credits: 2 })).toContain(reason)
+  expect([fake.sent, fake.uploaded, core.approvals()]).toEqual([[], [], []])
+})
+
+it('tells why a 3D model of another workspace was not sent, and that this took no Credits', async () => {
+  const fake = testGenerator()
+  const models = ['tripo_3d', '3d_rigging'].map(recordedModel)
+  const core = await openTestCore(undefined, {
+    generator: fake.generator, models: { list: async () => models, get: async (id) => models.find((model) => model.id === id)! },
+  })
+  await core.refreshModels()
+  const { film, agent } = await startIn(core, 'Bones')
+  const robot = await film.add('3d', 'Robot', 'a robot', 'tripo_3d')
+  await film.generate(robot)
+  await fake.finish('Robot', [{ name: 'a.glb', src: `data:model/gltf-binary;base64,${cubeGlb().toString('base64')}` }])
+  await expect.poll(() => film.results()).toEqual(['Robot: new'])
+  await film.act('keep_result', { id: (await film.board()).results[0]!.id })
+  const rig = await film.add('3d', 'Rig', '', '3d_rigging')
+  await film.act('link', { from: robot, to: rig })
+  await film.act('set_budget', { id: film.id, credits: 100 })
+  fake.answers.workspace = async () => 'another'
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  const { result: { id } } = await agent.read<{ result: { id: string } }>('generate', { id: rig, credits: 2 })
+  expect(await wait(agent, id)).toMatchObject({
+    state: 'failed', creditsUsed: 0,
+    notArrived: [{
+      state: 'failed', credits: 0,
+      reason: 'It was not sent and took no Credits. "Robot.glb" is not on Higgsfield as it is here, and its CLI cannot upload 3D models. Use one that was generated in this workspace.',
+    }],
+  })
+  expect(await agent.read('read_price', { nodeId: rig })).toMatchObject({ credits: 2, budgetLeft: 100 })
+  expect(fake.sent).toHaveLength(1)
+  logged.mockRestore()
 })
 
 it('waits for 45 seconds at most, and refuses a Run that is not there', async () => {

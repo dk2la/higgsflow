@@ -27,7 +27,8 @@ same again by asking an Agent, while watching it work.
   The Node names each source and shows the full prompt on request.
 - An Asset can also be put straight into a Port, without a Node for it: choose it with "+", or drag a Result
   or a file there. A Port for one file holds either a Link or an Asset, whichever came last.
-- Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why.
+- Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why. The text of a Node is one
+  Port on every Model, also where Higgsfield calls it a dialogue.
 - The full text of a Node, with what is passed down to it, has at most 250,000 characters. A Link or a text that would make
   one longer is refused, because texts linked in layers could otherwise grow until nothing works any more.
 
@@ -42,7 +43,8 @@ same again by asking an Agent, while watching it work.
   and the Node says why. It asks again by itself when the reason may be gone.
 - Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. A few
   Models look into a file before they name a price. They get Higgsfield's own ids for the files, and as long as it does not have
-  all of them, there is no price and so no Run. A setting that names a file on the Mac is refused.
+  all of them, there is no price and so no Run, which the Node explains. What Higgsfield generated itself works there. A setting that
+  names a file on the Mac is refused.
 - Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
   are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
@@ -53,12 +55,18 @@ same again by asking an Agent, while watching it work.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
-  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal.
+  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal,
+  which the Node shows in Higgsfield's words.
+- A text that is too long for the Model is never cut. The Node says by how many characters and what would help: at once if the
+  Model's description has the limit, and otherwise as soon as Higgsfield was asked for the price. Characters are counted as
+  Higgsfield does, so an emoji can be more than one.
 - A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
-  cannot generate.
-- A changed input marks the Node Outdated. It never runs again by itself.
-- For now only Image Nodes really generate. Video, Audio and 3D Nodes say so and show their real price, but Generate is refused.
+  cannot generate. The same goes for a setting that wants the address of a picture on the web. If it takes something else in its place,
+  such as a text, the Node says that too.
+- A changed input marks the Node Outdated. It never runs again by itself. It is no change that Higgsfield lists the settings of the
+  Model in another order, or new ones.
+- Each Result has a Job of its own. A setting by which a Model would make several in one Job is not offered: the variants do that.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
 - A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
@@ -83,8 +91,11 @@ same again by asking an Agent, while watching it work.
 - Finding nothing is said to be no proof: Higgsfield may name the Job later, names only the newest ones, and only those of the workspace
   that is chosen now. The user can look again, or have the app not ask again. If the app could not look, for example because the user
   is signed out, it says so and why, and there is nothing to answer.
-- Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
-  not take more than when Generate was pressed.
+- While a Node generates, its button says for how long already, in minutes, counted from when the user pressed it, also if the app was
+  closed meanwhile. Only that number is drawn again, once a minute and only while the window is seen.
+- Before a Job is sent, the disk needs room for its Result: 1 GB for a video, 500 MB for a 3D model, which can come with large textures
+  in several formats, and 100 MB for anything else. One that waited more than a minute for its turn is only sent if it does not take more
+  than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
   again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
   because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
@@ -100,7 +111,7 @@ same again by asking an Agent, while watching it work.
   Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
 - What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, has
   "Practice" written on it, and does not count as used. Everything from before pictures were real is practice, and so are the
-  pictures of the example.
+  pictures of the example. It is never sent to Higgsfield: a Node made from it says that something real has to take its place.
 - A Node generates once at a time. Only an unclear Job of an earlier Run that the user took can be awaited beside it. If the Node is
   deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
@@ -118,6 +129,11 @@ same again by asking an Agent, while watching it work.
 - Higgsfield's ids are used only for the workspace they came from. After choosing another one, or signing in as somebody else, a file
   is uploaded again when it is needed, and the first ids are used again when the user comes back.
 - Those ids are only in the app's own data. They are not in a Project file, the Activity, or anything an Agent reads.
+- Higgsfield's CLI cannot upload 3D models. A Node that changes one, for example gives it bones or new textures, takes one that
+  Higgsfield generated. If one of the user's own is in its Port, the Node says so by name and cannot generate. One that another program
+  changed, or that was generated in another workspace, is refused when its turn comes, which takes no credits.
+- Such a Model takes the address of the 3D model. The app asks Higgsfield for it before each Job. Whoever has it could open the file, so it
+  is not kept and shown nowhere.
 - If Higgsfield no longer knows a file, everything that Job is made from is uploaded again, because Higgsfield does not say which file
   it was. Then the Job is sent once more. If that is refused for the same reason, the Job has failed, and the Node says why.
 - If a file cannot be uploaded, or the app quits meanwhile, the Job was never sent and takes no credits. The Node says so, and nothing
@@ -337,11 +353,17 @@ same again by asking an Agent, while watching it work.
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
+- Of the files of a 3D model that was generated, the one the app shows best is shown: GLB, glTF, OBJ, PLY, STL, in this order. One that is
+  compressed in a way the app cannot read comes after these, and formats that only other programs open come last. The Result is there
+  only when all files are.
+- A 3D model that comes as a ZIP archive is unpacked, because nothing could show it otherwise. Nothing is written outside the
+  folder of the Result, whatever the archive says, and links in it are left out. One with more than 2000 files or 2 GB in it is refused.
 - A generated file is downloaded as soon as it is ready, only over https and only from the address Higgsfield names. It gets its
-  name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself.
-- A download that fails is repeated alone, after growing pauses of up to five minutes, and nothing is generated again. The app asks
-  for the address each time and does not keep it. If the file itself is wrong ten times, the app gives up and says that it is on
-  Higgsfield's site.
+  name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself. In a video it
+  looks whether every part is there. A whole one that this Mac cannot play is kept like the user's own, because it is paid for.
+- A download that fails is repeated alone, of several files only the one that failed, after growing pauses of up to five minutes, and
+  nothing is generated again. The app asks for the address each time and does not keep it. If the file itself is wrong ten times, the
+  app gives up and says that it is on Higgsfield's site.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
@@ -385,6 +407,8 @@ same again by asking an Agent, while watching it work.
 - A sound shows its shape, which is how loud it is from its beginning to its end, and its length. The loudest moment is as high as
   the shape gets, so a quiet voice can be seen too. Of a sound longer than ten minutes only the length is shown, because all of it
   would have to be in the memory at once.
+- What Higgsfield hands out as a sound is kept as it came, also in a form nobody can play, such as bare samples, because it is paid
+  for. It says so like one of the user's. Only a file that did not come whole, a page or a picture is no Result, and is asked for again.
 - Shape and length are worked out once and kept in the same cache as the still pictures of videos.
 - Sounds play like videos, on the Node or in the large view, and share one player with them: a sound that starts stops a video,
   and the other way round. The part that was played is brighter.
@@ -487,6 +511,7 @@ same again by asking an Agent, while watching it work.
 - Changing the Model keeps the voice, also while the new Model takes none. Where a Model can do without one, the user can go back
   to "No voice".
 - If Higgsfield has an example of a voice, it can be played in the list, without choosing the voice. It stops when the list closes.
+- A Model that speaks reads the full text aloud as it stands, so the empty text field asks for what the voice says.
 - For a dialogue the app sends the whole text as one line with one voice.
 - Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
   another account a cloned one is shown as missing.

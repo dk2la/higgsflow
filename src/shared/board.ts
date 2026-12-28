@@ -1,7 +1,7 @@
 import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
 import { isEmpty, isOfVoice, isSetting } from './params'
-import { inputPorts, isLinkedParam, mediaPorts, portLabel } from './ports'
-import type { Board, BoardNode, Link, Model, Result } from './types'
+import { inputPorts, isLinkedParam, mediaPorts, portLabel, takesAssets } from './ports'
+import type { Board, BoardNode, Link, Model, Param, Result, Setting } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
 
@@ -96,6 +96,12 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
   return assets
 }
 
+/** What the user set. A text that was emptied again is none, unless the Model lists that as one of its values. */
+function settingOf(node: BoardNode, param: Param): Setting | undefined {
+  const value = isSetting(param) ? node.settings[param.name] : undefined
+  return value === '' && param.type === 'string|null' && !param.enum?.includes('') ? undefined : value
+}
+
 /**
  * Every parameter value a Run would send. A Node from a Project file can have a setting where the Model takes a file, which would
  * be uploaded: it is left out.
@@ -113,7 +119,7 @@ export function runParams(board: Board, node: BoardNode, model: Model): Record<s
     else if (isLinkedParam(param.name)) {
       const ids = (assets[param.name] ?? []).map((asset) => asset.id)
       values[param.name] = param.type.startsWith('array') ? ids : (ids[0] ?? null)
-    } else values[param.name] = (isSetting(param) ? node.settings[param.name] : undefined) ?? param.default
+    } else values[param.name] = settingOf(node, param) ?? param.default
   }
   return node.settings.mode === undefined && 'mode' in values ? { ...values, mode: fittingMode(model, values) } : values
 }
@@ -147,6 +153,20 @@ const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[]
     .filter((port) => port.unsupported)
     .map((port) => `${model.name} has no "${port.label}" input. Remove what is in it or choose another model.`)
 
+/** Said when a Result that only stands for a picture, video, sound or 3D model is to be used like one. */
+export const onlyPractice = (name: string): string =>
+  `"${name}" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.`
+
+/** The same for everything that reaches the Ports of the Node. */
+export const practiceInPorts = (board: Board, node: BoardNode, model: Model): string[] =>
+  [...new Set(Object.values(linkedAssets(board, node, model)).flat().flatMap(({ practice, name }) => (practice ? [onlyPractice(name)] : [])))]
+
+/** 3D models of the user's own that are in a Port. The help of the CLI names what it uploads: pictures, videos, sounds and documents. */
+const notUploadable = (board: Board, node: BoardNode, model: Model): string[] =>
+  Object.values(linkedAssets(board, node, model)).flat()
+    .filter(({ kind, origin, jobId, practice }) => kind === '3d' && origin === 'file' && !jobId && !practice)
+    .map(({ name }) => `"${name}" is a file of your own, and Higgsfield’s CLI cannot upload 3D models. Use one that Higgsfield generated.`)
+
 /** What speaks against the values of a Run: its Model as a whole, or rules of it. */
 function against(board: Board, node: BoardNode, model: Model): { never: string | null; rules: Misfit[] } {
   const values = runParams(board, node, model)
@@ -157,19 +177,20 @@ function against(board: Board, node: BoardNode, model: Model): { never: string |
 /** What the Model does not take, whatever else is still missing. Shown at once, unlike the other problems. */
 export function misfits(board: Board, node: BoardNode, model: Model): string[] {
   const { never, rules } = against(board, node, model)
-  return [...unsupportedLinks(board, node, model), ...(never ? [never] : rules.filter(({ isWrong }) => isWrong).map(({ message }) => message))]
+  return [...unsupportedLinks(board, node, model), ...notUploadable(board, node, model), ...(never ? [never] : rules.filter(({ isWrong }) => isWrong).map(({ message }) => message))]
 }
 
 /** Why the Node cannot generate now, in words for the user. Empty when it can. */
 export function problems(board: Board, node: BoardNode, model: Model): string[] {
   const { never, rules } = against(board, node, model)
-  const found = unsupportedLinks(board, node, model)
+  const found = [...unsupportedLinks(board, node, model), ...notUploadable(board, node, model)]
   if (never) return [...found, never]
   for (const { from } of waitingLinks(board, node)) found.push(`Keep a result in "${from.name}" first.`)
+  found.push(...practiceInPorts(board, node, model))
   const values = runParams(board, node, model)
   const files = filesInPorts(board, node, model)
   const missing = model.params.filter(({ name, required }) => required && isLinkedParam(name) && isEmpty(values[name]) && !files[name]).map(({ name }) => name)
-  for (const name of missing) found.push(name === 'prompt' ? 'Write a prompt or link a text.' : `Add: ${portLabel(name)}.`)
+  for (const name of missing) found.push(takesAssets(name) ? `Add: ${portLabel(name)}.` : 'Write a prompt or link a text.')
   const settings = missingSettings(model, values, node.voice)
   if (settings) found.push(settings)
   // Some Models have a rule for what they also mark as required.
@@ -185,10 +206,22 @@ export const missingFile = (file: string): string =>
 export const fingerprint = (board: Board, node: BoardNode, model: Model): string =>
   JSON.stringify([model.id, runParams(board, node, model)])
 
+/**
+ * Whether these are the inputs something was made from. Higgsfield may list the settings of a Model in another order than then, or
+ * new ones: nobody changed those that are as the Model gives them.
+ */
+function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
+  const [modelId, then] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
+  const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+  const isUntouched = (name: string) => isEmpty(values[name]) || same(values[name], model.params.find((param) => param.name === name)?.default)
+  return modelId === model.id
+    && Object.keys({ ...then, ...values }).every((name) => same(then[name], values[name]) || (!(name in then) && isUntouched(name)))
+}
+
 /** Outdated: the inputs have changed since the newest generated Result that is not in the Trash. */
 export function isOutdated(board: Board, node: BoardNode, model: Model): boolean {
   const newest = board.results.findLast(
     (result) => result.nodeId === node.id && result.origin === 'generated' && result.status !== 'trashed',
   )
-  return newest !== undefined && newest.madeFrom !== fingerprint(board, node, model)
+  return newest !== undefined && (newest.madeFrom === null || !isMadeFrom(newest.madeFrom, model, runParams(board, node, model)))
 }

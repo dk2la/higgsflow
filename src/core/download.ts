@@ -57,6 +57,8 @@ export async function* download(
       await reader.cancel().catch(() => {})
     }
     if (!came) throw notFetched(new Error('The file was empty'))
+    // Not of one that was packed for the way: its size is that of the packed one.
+    if (size && came !== size && !response.headers.has('content-encoding')) throw notFetched(new Error('The end of the file is missing'))
   } finally {
     clearTimeout(timer)
   }

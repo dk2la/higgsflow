@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState, Rows } from '../../src/shared/changes'
-import { creditsUsed, jobsGoingOn, shownSettings, unfinished, unsettled } from '../../src/shared/runs'
+import { creditsUsed, generatingSince, jobsGoingOn, shownSettings, unfinished, unsettled } from '../../src/shared/runs'
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
   id, projectId: 'film', nodeId: 'anna', state: 'done', kind: 'image', name: 'Anna', prompt: '', modelId: 'm', modelName: 'M',
@@ -38,6 +38,8 @@ describe('what a Node says about its newest Run', () => {
     expect(said([failed], [job('a', 'failed')])).toBe('The result did not arrive. You can generate again.')
     expect(said([failed], [job('a', 'failed', 5, 'Higgsfield could not make it.')])).toBe('The result did not arrive: Higgsfield could not make it. You can generate again.')
     expect(said([failed], [job('a', 'failed', null, 'Signed out of Higgsfield.')])).toBe('The result was not sent: Signed out of Higgsfield. You can generate again.')
+    // Higgsfield's own words often have no full stop.
+    expect(said([failed], [job('a', 'failed', 5, 'duration: Too long')])).toBe('The result did not arrive: duration: Too long. You can generate again.')
   })
 
   it('says the same only once for several, and each thing for itself', () => {
@@ -104,6 +106,12 @@ it('tells what a Node is still waiting for, first what was sent', () => {
   const jobs = [job('a', 'waiting', null), job('a', 'arrived'), job('a', 'accepted'), job('a', 'failed'), job('b', 'waiting', null)]
   expect(jobsGoingOn([run('a', { state: 'running' })], jobs, 'anna')!.map(({ state }) => state)).toEqual(['accepted', 'waiting'])
   expect(jobsGoingOn([run('a')], jobs, 'anna')).toBeNull()
+})
+
+it('tells since when a Node is generating: that of its newest Run, if there are several', () => {
+  const runs = [run('a', { state: 'running', startedAt: 10 }), run('b', { state: 'running', startedAt: 20 }), run('c', { state: 'running', startedAt: 30, nodeId: 'max' }), run('d', { startedAt: 40 })]
+  expect(generatingSince(runs, 'anna')).toBe(20)
+  expect(generatingSince([run('d')], 'anna')).toBeNull()
 })
 
 it('shows only the settings that are single values, not what came through Ports', () => {

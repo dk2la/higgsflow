@@ -1,0 +1,54 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "elevenlabs_music_v2_5"
+  ],
+  "json": {
+    "display_name": "ElevenLabs Music v2.5",
+    "job_type": "elevenlabs_music_v2_5",
+    "params": [
+      {
+        "name": "batch_size",
+        "type": "integer",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "force_instrumental",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "lyrics",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      }
+    ],
+    "rules": [
+      {
+        "cel": "params.lyrics == null || params.lyrics == \"\" || params.duration <= 120",
+        "message": "Custom lyrics support a maximum duration of 120 seconds."
+      },
+      {
+        "cel": "params.lyrics == null || params.lyrics == \"\" || !params.force_instrumental",
+        "message": "Custom lyrics cannot be combined with force_instrumental."
+      }
+    ],
+    "type": "audio"
+  }
+}

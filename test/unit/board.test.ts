@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fingerprint, fullText, isOutdated, linkedAssets, passedDown, problems, runParams } from '../../src/shared/board'
 import { addLink, canLink, defaultPort, inputPorts } from '../../src/shared/ports'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
-import type { Board, BoardNode, Kind, Link, Model, Result } from '../../src/shared/types'
+import type { Board, BoardNode, Kind, Link, Model, Param, Result } from '../../src/shared/types'
 
 const model = (id: string): Model => SAMPLE_MODELS.find((candidate) => candidate.id === id)!
 const node = (id: string, kind: Kind, more: Partial<BoardNode> = {}): BoardNode => ({
@@ -162,5 +162,16 @@ describe('outdated', () => {
   it('ignores the name and position', () => {
     const moved = { ...scene, name: 'Scene 1', x: 500 }
     expect(isOutdated(board({ nodes: [style, moved], links, results: [made] }), moved, kling)).toBe(false)
+  })
+
+  it('ignores that Higgsfield lists the settings of the Model in another order, or new ones', () => {
+    const genre: Param = { name: 'genre', type: 'string', default: 'any', required: false }
+    const listedAnew = { ...kling, params: [genre, ...kling.params.toReversed()] }
+    const results = [made]
+    expect(isOutdated({ ...before, results }, scene, listedAnew)).toBe(false)
+    const longer = { ...scene, settings: { duration: 10 } }
+    expect(isOutdated(board({ nodes: [style, longer], links, results }), longer, listedAnew)).toBe(true)
+    const comedy = { ...scene, settings: { genre: 'comedy' } }
+    expect(isOutdated(board({ nodes: [style, comedy], links, results }), comedy, listedAnew)).toBe(true)
   })
 })
