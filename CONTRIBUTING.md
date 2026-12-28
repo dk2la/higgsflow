@@ -53,7 +53,7 @@ For an urgent fix to a release: branch off `master` (`hotfix/…`), open a pull 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these on every pull request, except `test:app`:
+CI (`.github/workflows/ci.yml`) runs these on every pull request, `test:app` on a Mac and the others on Linux:
 
 ```sh
 npm run typecheck
@@ -62,6 +62,9 @@ npm test
 npm run test:crash  # kills processes that write to a database, and checks that nothing is lost and that backups open; about a minute
 npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
 ```
+
+When the walk through the app fails in CI, the page of the run has its `screenshots` to download, for a week: those of the steps
+until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>` keeps them too.
 
 After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
 crash test. It makes about 300 kills and takes about ten minutes:
@@ -106,7 +109,9 @@ data folder it kept.
   folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
   [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them. Agents then connect at a
   free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the
-  app with them, for every walk in `test/app`.
+  app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+- The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
+  keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
