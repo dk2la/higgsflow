@@ -298,13 +298,13 @@ same again by asking an Agent, while watching it work.
 ## The first start
 
 - A new user is told in one sentence what HiggsFlow needs: Higgsfield's CLI and a subscription there. It also says that HiggsFlow
-  is not made by Higgsfield, and so does the place described under [Higgsfield](#higgsfield).
+  is not made by Higgsfield, and so does the place where problems with Higgsfield are put right.
 - The steps are the CLI, signing in, and the workspace. Only what is missing is shown, the first of it with what to do. A step goes
-  by itself when it is done, and after the last one the Board is there. Who has everything already sees nothing of this.
-- They are not made for the first start: each is the part that shows the same problem later.
+  by itself when it is done, and after the last one the Board is there. Whoever has everything already sees nothing of this.
+- Each step is the same part that shows this problem later, under [Higgsfield](#higgsfield).
 - The user can skip it and look at the example Project. A click beside it or Esc does not count as that.
-- It never comes again once it was skipped or nothing was missing, also not when the user is signed out later. Then the top of the
-  window says so, and pressing that, "Set up Higgsfield" in the command menu or under Help goes on where the user stopped.
+- It never comes again once it was skipped or nothing was missing, also not when the user is signed out later. Pressing Generate, or
+  "Set up Higgsfield" in the command menu or under Help, then leads to what is still missing.
 - That it is over is remembered on this Mac, outside the database, so restoring a backup does not bring it back. If the app is quit
   in the middle, the next start goes on with what is missing by then.
 
@@ -312,7 +312,7 @@ same again by asking an Agent, while watching it work.
 
 - The top of the window says in a few words how things stand with Higgsfield: how many Models were read from it, or what is wrong.
   Pressing that, or "Set up Higgsfield" in the command menu or under Help in the menu of the Mac, opens the one place that says more
-  and helps.
+  and helps. Generate opens it too, when a problem listed there is why nothing was sent.
 - It shows the first thing to put right, and the next one when that is done: no CLI, a version Higgsfield does not take any more,
   signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
 - A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every

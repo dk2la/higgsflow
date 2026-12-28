@@ -238,9 +238,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli) and [Claude Code](#the-stand-in-for-claude-code). It
-  refuses to start without them, and with a `higgsfield` or `claude` in that folder that is not ours. Agents then connect at a free port instead of the
-  user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
-  also saves the screenshot of a failure and cleans up.
+  refuses to start without them, and with a `higgsfield` or `claude` in that folder that is not ours. Agents then connect at a
+  free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app
+  with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start

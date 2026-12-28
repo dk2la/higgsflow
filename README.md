@@ -26,9 +26,9 @@ The installed app shows the same projects as `npm start`. `npm run pack` makes a
 
 ## Connect Higgsfield
 
-For the real models it needs [Higgsfield's CLI](https://github.com/higgsfield-ai/cli) and a subscription at Higgsfield. The first start
-leads you through it: installing the CLI, signing in and choosing a workspace. You can skip that and look at the example project
-first. "Set up Higgsfield" in `⌘K` or under Help goes on with it.
+For the real models, HiggsFlow needs [Higgsfield's CLI](https://github.com/higgsfield-ai/cli) and a subscription at Higgsfield. The
+first start leads you through installing the CLI, signing in and choosing a workspace. You can skip that and look at the example
+project first. Generate leads you back to it, and so does "Set up Higgsfield" in `⌘K` or under Help.
 
 HiggsFlow finds the CLI by itself, however it was installed. If it does not, press `⌘K`, open "Installed programs" and choose it.
 The top of the window says when you are signed out or something else is wrong with Higgsfield. Press that to see what to do.
