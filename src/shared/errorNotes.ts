@@ -34,6 +34,7 @@ export function keepErrorNotes(places: string[], keeper: (note: ErrorNote) => vo
 export function noteError<const What extends string, const More extends object>(
   what: What & Constant<What>, error?: unknown, more?: More & Facts<More>,
 ): void {
+  // oxlint-disable-next-line no-console -- this is where every note goes to the terminal
   console.error(what, ...[error, more].filter((each) => each != null))
   try {
     keep([what, ...(more ? moreFacts(more) : []), ...(error == null ? [] : factsOf(error))].join('\n') as ErrorNote)

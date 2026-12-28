@@ -27,6 +27,7 @@ if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited
 
 /** Not thrown: Electron would show the error in a dialog. */
 function refuseToStart(reason: string): never {
+  // oxlint-disable-next-line no-console -- only tests get here, and nothing of the user's may be touched
   console.error(reason)
   process.exit(1)
 }
