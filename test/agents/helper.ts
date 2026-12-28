@@ -27,7 +27,7 @@ export function sharedCore(options: CoreOptions = {}): () => Core {
 
 /** Opens the Agent server on a free port. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestServer(core: Core, options: Partial<AgentServerOptions> = {}): Promise<AgentServer> {
-  const server = await openAgentServer(core, { folder: await emptyFolder(), port: 0, ...options })
+  const server = await openAgentServer(core, { folder: await emptyFolder(), port: 0, drawPicture: () => Promise.reject(new Error('This test shows no pictures')), ...options })
   onTestFinished(() => server.close())
   return server
 }
