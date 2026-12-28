@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
+import type { AgentAccess } from '../shared/agents'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
-  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING,
-  WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
+  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CORE_CHANGE,
+  CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT,
+  DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
 
 const api = {
@@ -47,6 +49,14 @@ const api = {
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
   /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
   importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
+  /** Which Agents are connected, and whether they can reach the app. */
+  agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
+  connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
+  removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Tries again to let Agents in at the port that was taken. */
+  listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
+  useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {
     ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))

@@ -17,3 +17,40 @@ export interface AgentAccess {
   /** In the order they were connected. */
   agents: ConnectedAgent[]
 }
+
+/** The programs whose setup HiggsFlow knows, and any other that speaks MCP. */
+export const PROGRAMS = ['Claude Code', 'Codex', 'Another program'] as const
+export type Program = (typeof PROGRAMS)[number]
+
+/** How long a program waits for one answer, because the user may have to decide something meanwhile. */
+const WAIT_SECONDS = 120
+
+/** What the user copies into the program, each piece with its name. The secret is in it, so it can be shown only once. */
+export function toPaste(program: Program, address: string, secret: string): { label: string; text: string }[] {
+  const authorization = `Bearer ${secret}`
+  if (program === 'Claude Code') {
+    const server = { type: 'http', url: address, headers: { Authorization: authorization }, timeout: WAIT_SECONDS * 1000 }
+    return [{ label: 'Command', text: `claude mcp add-json --scope user higgsflow '${JSON.stringify(server)}'` }]
+  }
+  if (program === 'Codex') {
+    return [{
+      label: 'Settings',
+      text: `[mcp_servers.higgsflow]
+url = "${address}"
+http_headers = { Authorization = "${authorization}" }
+startup_timeout_sec = 30
+tool_timeout_sec = ${WAIT_SECONDS}`,
+    }]
+  }
+  return [{ label: 'Address', text: address }, { label: 'Authorization header', text: authorization }]
+}
+
+/** When an Agent was last active, in the words of the list. */
+export function lastSeen(at: number | null, now: number): string {
+  if (at === null) return 'not used yet'
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) return 'active just now'
+  if (minutes < 60) return `active ${minutes} min ago`
+  if (minutes < 24 * 60) return `active ${Math.floor(minutes / 60)} h ago`
+  return `active on ${new Date(at).toLocaleDateString('en-GB', { dateStyle: 'long' })}`
+}

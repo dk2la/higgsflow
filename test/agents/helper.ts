@@ -38,10 +38,12 @@ export const FORMS = {
   '2025-06-18': { supportedProtocolVersions: ['2025-06-18'] },
 } satisfies Record<string, ClientOptions>
 
+export const enter = (server: AgentServer, secret: string, form?: keyof typeof FORMS) => enterAt(server.state().address, secret, form)
+
 /** A real MCP client over HTTP, as Claude Code and Codex have one. */
-export async function enter(server: AgentServer, secret: string, form: keyof typeof FORMS = '2026-07-28') {
+export async function enterAt(address: string, secret: string, form: keyof typeof FORMS = '2026-07-28') {
   const client = new Client({ name: 'some-program', version: '1.0.0' }, FORMS[form])
-  await client.connect(new StreamableHTTPClientTransport(new URL(server.state().address), {
+  await client.connect(new StreamableHTTPClientTransport(new URL(address), {
     requestInit: { headers: { authorization: `Bearer ${secret}` } },
   }))
   onTestFinished(() => client.close())

@@ -1,7 +1,8 @@
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
-import { openData, type Data } from './data'
+import { connectAgents } from './agents'
+import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
 import { getModel, listModels } from './higgsfield'
@@ -76,17 +77,19 @@ function bringForward(): void {
  * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
  * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
  * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ * One is closed after the other, whether or not that works.
  */
-function closeBeforeQuitting(data: Data): void {
-  app.on('will-quit', (event) => {
+function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
+  app.on('will-quit', async (event) => {
     event.preventDefault()
-    void data.close().catch((error: unknown) => console.error('The data was not closed', error))
-      .then(() => process.kill(process.pid, 'SIGKILL'))
+    for (const each of all) await each.close().catch((error: unknown) => console.error('Something was not closed', error))
+    process.kill(process.pid, 'SIGKILL')
   })
 }
 
 function start(): void {
-  const data = openData(join(app.getPath('userData'), 'data'), {
+  const folder = join(app.getPath('userData'), 'data')
+  const data = openData(folder, {
     models: { list: listModels, get: getModel },
     generator: fakeGenerator,
     filesFolder,
@@ -97,7 +100,9 @@ function start(): void {
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
   serveMedia(data.opened)
-  closeBeforeQuitting(data)
+  const agents = connectAgents(data.opened, folder, unseen)
+  // No Agent may ask for anything once the data is closed.
+  closeBeforeQuitting([agents, data])
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

@@ -1,6 +1,6 @@
 import { useReactFlow } from '@xyflow/react'
 import { Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
@@ -9,24 +9,15 @@ import { changeGroup } from '../actions/modelGroups'
 import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { useView } from '../view'
+import { ConnectAgent } from './ConnectAgent'
 import { KIND_LABEL, KindIcon } from './kinds'
+import { close, Modal } from './Modal'
 import { SearchList, type Section } from './SearchList'
-import { useDismiss } from './useDismiss'
 
-const close = () => useView.setState({ dialog: null })
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
 )
-
-function Modal({ label, children }: { label: string; children: ReactNode }) {
-  const root = useDismiss<HTMLDivElement>(true, close)
-  return (
-    <div className="viewer top">
-      <div className="dialog floating" role="dialog" aria-modal="true" aria-label={label} ref={root}>{children}</div>
-    </div>
-  )
-}
 
 const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
 
@@ -155,6 +146,7 @@ export function OpenDialog() {
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'agents') return <ConnectAgent />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : null

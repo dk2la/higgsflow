@@ -43,6 +43,8 @@ higgsfield workspace list            # then: higgsfield workspace set <id>
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
+- **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
+  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
 
 | Keys | |
 |---|---|
