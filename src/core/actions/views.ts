@@ -27,9 +27,8 @@ export const saveView = defineAction({
       const model = await existing(rows, 'results', input.resultId)
       if (model.kind !== '3d') throw new Refusal(`"${model.name}" is not a 3D model.`)
       if (!model.file) throw new Refusal(`"${model.name}" is a placeholder without a file.`)
-      if (await files.isMissing(await folderOf(sql, model.projectId), model)) {
-        throw new Refusal(`The file "${model.file}" is missing from the folder of this Project. Put it back and try again.`)
-      }
+      const [missing] = await files.missing(await folderOf(sql, model.projectId), model)
+      if (missing) throw new Refusal(`The file "${missing}" is missing from the folder of this Project. Put it back and try again.`)
     })
     const [picture] = await pictures.of3d(input.resultId, [input.view], VIEW_SIZE)
     return { staged: [await files.stagePng(picture!)] }
@@ -41,7 +40,7 @@ export const saveView = defineAction({
     const id = await idFor(rows, 'results', input.id)
     await rows.insert('results', {
       ...named, id, projectId: model.projectId, nodeId: '', runId: null, status: 'kept', origin: 'file',
-      file: await place(staged[0]!, model.projectId, named), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
+      ...(await place(staged[0]!, model.projectId, named)), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
       credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
     })
     return { summary: `save a view of ${model.name}`, result: { id } }

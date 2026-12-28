@@ -63,7 +63,7 @@ export async function runActions(
           input, rows, models, staged, found, credits: surroundings.generator.credits, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
-          isMissing: async (result) => files.isMissing(await folderOf(sql, result.projectId), result),
+          missing: async (result) => files.missing(await folderOf(sql, result.projectId), result),
         })
         // What undo takes back is named first.
         if (action.undoable === 'stays') last.push(done.summary)

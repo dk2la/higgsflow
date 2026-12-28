@@ -111,7 +111,7 @@ try {
   report({ kind: 'opening' })
   const core = await openCore(process.argv[2]!, { generator })
   const snapshot = await core.snapshot()
-  const missing = (await Promise.all(snapshot.rows.projects.map(({ id }) => core.missingFiles(id)))).flat()
+  const missing = (await Promise.all(snapshot.rows.projects.map(({ id }) => core.missingFiles(id)))).flat().map(({ resultId }) => resultId)
   const activity = await core.activity(snapshot.revision + 1)
   report({ kind: 'opened', snapshot, activity, missing })
   core.onChange((change) => report({ kind: 'changed', change }))

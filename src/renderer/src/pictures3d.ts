@@ -1,5 +1,6 @@
-import { mediaUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
+import { mediaUrl, resultInUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
 import { format3d } from '../../shared/media'
+import { alike, nameAmongParts } from '../../shared/parts'
 import type { Result } from '../../shared/types'
 import { FIRST_VIEW } from '../../shared/view3d'
 import { useCopy } from './copy'
@@ -11,7 +12,20 @@ export const library = () => import('./models3d')
 /** Where a 3D Result is, or `null` if the window cannot show it. */
 export function sourceOf(result: Result): Source3d | null {
   const format = format3d(result)
-  return format && { format, url: mediaUrl(result.id), partUrl: () => null }
+  return format && { format, url: mediaUrl(result.id), partUrl: (name) => partUrl(result, name) }
+}
+
+/** Where a file is that the model asks for. Only the files of the same Result are found, whatever the address says. */
+function partUrl({ id, file, parts }: Result, address: string): string | null {
+  if (!file || !parts.length) return null
+  try {
+    const asked = resultInUrl(new URL(address, mediaUrl(id, nameAmongParts(file))).href)
+    if (asked?.id !== id || asked.name === undefined) return null
+    const found = [file, ...parts].map(nameAmongParts).find((name) => alike(name) === alike(asked.name!))
+    return found === undefined ? null : mediaUrl(id, found)
+  } catch {
+    return null
+  }
 }
 
 /** The size of a still picture: enough for a Node, also zoomed in. */

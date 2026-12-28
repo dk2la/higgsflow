@@ -98,6 +98,20 @@ export function cubeGltf(how: Cube = {}): string {
   return JSON.stringify(json)
 }
 
+/** The same as several files: the glTF, its shape and the picture on its front, which is blue. */
+export const CUBE_IN_FILES = {
+  'scene.gltf': cubeGltf({ front: 'textures/Front%20side.png', shapeAt: 'points.bin' }),
+  'points.bin': cube({}).content,
+  'textures/Front side.png': onePixel([0, 0, 255]),
+}
+
+/** A square that looks to the front, with a green picture on it that its own file for materials names. */
+export const SQUARE_IN_FILES = {
+  'square.obj': 'mtllib square.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl Paint\nf 1/1 2/2 3/3 4/4\n',
+  'square.mtl': 'newmtl Paint\nKd 1 1 1\nmap_Kd pictures\\Paint #1.png\n',
+  'pictures/Paint #1.png': onePixel([0, 255, 0]),
+}
+
 /** One triangle in each of the other formats the app shows. */
 export const TRIANGLES = {
   obj: 'o Triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n',

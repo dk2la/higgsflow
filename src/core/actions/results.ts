@@ -21,10 +21,10 @@ export const addFile = defineAction({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
     path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
-      .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
+      .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards. The files a 3D model names are copied too, if they are beside it.'),
   }),
-  async stage(input, { files }) {
-    const { staged, kind } = await files.stageFile(input.path)
+  async stage(input, { files, signal }) {
+    const { staged, kind } = await files.stageFile(input.path, signal)
     return { staged: [staged], found: kind }
   },
   async run({ input, rows, models, staged, found: kind, place, now }) {
@@ -35,7 +35,7 @@ export const addFile = defineAction({
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      runId: null, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null, parts: [],
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }
@@ -43,7 +43,7 @@ export const addFile = defineAction({
     if (input.port !== undefined) await attach(rows, models, result, node.id, input.port)
     // Last, when nothing can be refused any more. One in a Port belongs to no Node, so it keeps its own name.
     const named = { kind: result.kind, name: input.port === undefined ? node.name : parse(input.path).name }
-    await rows.update('results', result.id, { file: await place(staged[0]!, node.projectId, named) })
+    await rows.update('results', result.id, await place(staged[0]!, node.projectId, named))
     return { summary: `add ${result.name} to ${nameOf(node)}`, result: { id: result.id } }
   },
 })

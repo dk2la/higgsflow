@@ -72,7 +72,7 @@ Higgsfield's record of one generation it was asked for; a Run creates one Job pe
 _Avoid_: request, task
 
 **Result**:
-One image, video, sound or 3D file on a Node, generated or added by the user.
+One image, video, sound or 3D model on a Node, generated or added by the user. It is one file, or several that belong together.
 _Avoid_: output, generation
 
 **Asset**:

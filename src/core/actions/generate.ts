@@ -9,7 +9,7 @@ export const generate = defineAction({
   description: 'Starts a Run: generates as many Results as the Node has variants, which takes Credits. Returns the id of the Run at once; the Results arrive later.',
   input: z.strictObject({ id: nodeId }),
   undoable: 'stays',
-  async run({ input, rows, models, credits, isMissing, now }) {
+  async run({ input, rows, models, credits, missing, now }) {
     const { node, board } = await nodeOnBoard(rows, input.id)
     const { projectId } = node
     if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
@@ -20,8 +20,8 @@ export const generate = defineAction({
     const found = problems(board, node, model)
     const needed = new Set(Object.values(linkedAssets(board, node, model)).flat().map((asset) => asset.id))
     for (const asset of board.results.filter(({ id }) => needed.has(id))) {
-      if (await isMissing(asset)) {
-        found.push(`The file "${asset.file ?? asset.name}" is missing from the folder of this Project. Put it back, or use another Asset.`)
+      for (const file of await missing(asset)) {
+        found.push(`The file "${file}" is missing from the folder of this Project. Put it back, or use another Asset.`)
       }
     }
     if (found.length) throw new Refusal(found)

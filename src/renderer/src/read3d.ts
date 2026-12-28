@@ -1,5 +1,6 @@
 import { type BufferGeometry, DoubleSide, LoadingManager, Mesh, type MeshPhongMaterial, MeshStandardMaterial, type Object3D, Points, PointsMaterial } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
@@ -10,8 +11,8 @@ export interface Source3d {
   format: Format3d
   /** The address of its file. */
   url: string
-  /** The address of another of its files, by the name the model gives it. `null` if it has none of that name. */
-  partUrl(name: string): string | null
+  /** The address of another of its files, by the address the model gives it. `null` if it has none there. */
+  partUrl(address: string): string | null
 }
 
 /** Why a file could not be read, when it may still be a good one: it needs something this app does not have. */
@@ -31,32 +32,33 @@ const COMPRESSED = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KH
  */
 export async function readModel({ format, url, partUrl }: Source3d): Promise<{ model: Object3D; isIncomplete: boolean }> {
   let isIncomplete = false
-  const manager = new LoadingManager()
-  manager.onError = () => { isIncomplete = true }
-  manager.setURLModifier((asked) => {
-    if (/^(blob|data):/.test(asked)) return asked
-    const found = partUrl(asked)
-    if (found !== null) return found
-    isIncomplete = true
-    throw new NotReadable(`The model asks for a file it did not come with: ${asked}`)
-  })
+  const files: OtherFiles = {
+    manager: new LoadingManager(),
+    find(address) {
+      const found = /^(blob|data):/.test(address) ? address : partUrl(address)
+      if (found === null) isIncomplete = true
+      return found
+    },
+  }
+  files.manager.onError = () => { isIncomplete = true }
   const response = await fetch(url)
   if (!response.ok) throw new Error(`The file could not be loaded: ${response.status}`)
-  const content = await response.arrayBuffer()
-  const model = await READERS[format](content, manager)
+  const model = await READERS[format](await response.arrayBuffer(), files)
   return { model, isIncomplete }
 }
 
-const READERS: Record<Format3d, (content: ArrayBuffer, manager: LoadingManager) => Promise<Object3D> | Object3D> = {
+/** The way to everything a model asks for. */
+interface OtherFiles {
+  /** Every loader of the library gets it. Its addresses have to go through `find`. */
+  manager: LoadingManager
+  /** Where the file at this address is, or `null` if the model did not come with it. */
+  find(address: string): string | null
+}
+
+const READERS: Record<Format3d, (content: ArrayBuffer, files: OtherFiles) => Promise<Object3D> | Object3D> = {
   glb: readGltf,
   gltf: readGltf,
-  obj(content, manager) {
-    const model = new OBJLoader(manager).parse(new TextDecoder().decode(content))
-    model.traverse((part) => {
-      if (part instanceof Mesh && !hasColours(part.geometry as BufferGeometry)) for (const each of [part.material as MeshPhongMaterial].flat()) each.color.set(CLAY)
-    })
-    return model
-  },
+  obj: readObj,
   stl(content) {
     const model = solid(new STLLoader().parse(content))
     // Made for 3D printing, where up is another direction.
@@ -71,7 +73,12 @@ const READERS: Record<Format3d, (content: ArrayBuffer, manager: LoadingManager) 
   },
 }
 
-async function readGltf(content: ArrayBuffer, manager: LoadingManager): Promise<Object3D> {
+async function readGltf(content: ArrayBuffer, { manager, find }: OtherFiles): Promise<Object3D> {
+  manager.setURLModifier((address) => {
+    const found = find(address)
+    if (found === null) throw new NotReadable(`The model asks for a file it did not come with: ${address}`)
+    return found
+  })
   const compressed = neededBy(content).find((name) => COMPRESSED.includes(name))
   if (compressed) throw new NotReadable(`The model is compressed with ${compressed}`)
   return (await new GLTFLoader(manager).parseAsync(content, '')).scene
@@ -85,6 +92,42 @@ function neededBy(content: ArrayBuffer): string[] {
   const { extensionsRequired } = JSON.parse(new TextDecoder().decode(json)) as { extensionsRequired?: unknown }
   return Array.isArray(extensionsRequired) ? extensionsRequired.map(String) : []
 }
+
+/** What it is made of is in a file of its own, which names pictures. */
+async function readObj(content: ArrayBuffer, { manager, find }: OtherFiles): Promise<Object3D> {
+  const text = new TextDecoder().decode(content)
+  const loader = new OBJLoader(manager)
+  // Names are written as they are, some by programs for Windows.
+  const findNamed = (name: string) => find(name.startsWith('data:') ? name : name.split(/[\\/]/).map(encodeURIComponent).join('/'))
+  // An address without a picture, so that the rest of the model is shown.
+  manager.setURLModifier((name) => findNamed(name) ?? 'data:,')
+  const [, name] = /^\s*mtllib\s+(.*\S)/m.exec(text) ?? []
+  const url = name === undefined ? null : findNamed(name)
+  const known = url === null ? null : new MTLLoader(manager).parse(await (await fetch(url)).text(), name!.slice(0, name!.search(/[^\\/]*$/)))
+  if (known) {
+    let isLoading = false
+    manager.onStart = () => { isLoading = true }
+    known.preload()
+    loader.setMaterials(known)
+    if (isLoading) await new Promise<void>((resolve) => { manager.onLoad = resolve })
+  }
+  const model = loader.parse(text)
+  model.traverse((part) => {
+    if (!(part instanceof Mesh)) return
+    const materials = [part.material as MeshPhongMaterial].flat().map((each) => {
+      if (!known?.materials[each.name] && !each.vertexColors) each.color.set(CLAY)
+      return inOurLight(each)
+    })
+    part.material = Array.isArray(part.material) ? materials : materials[0]!
+  })
+  return model
+}
+
+/** The library reads this format into materials of an older kind, which much of the light does not reach. */
+const inOurLight = ({ name, color, map, bumpMap, bumpScale, normalMap, emissive, emissiveMap, alphaMap, opacity, transparent, side, vertexColors, flatShading }: MeshPhongMaterial) =>
+  new MeshStandardMaterial({
+    name, color, map, bumpMap, bumpScale, normalMap, emissive, emissiveMap, alphaMap, opacity, transparent, side, vertexColors, flatShading, roughness: 0.75,
+  })
 
 /** Files that hold only a shape say nothing about what it is made of. Some have a colour for each corner. */
 function solid(shape: BufferGeometry): Mesh {

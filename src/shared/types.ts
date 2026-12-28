@@ -65,6 +65,11 @@ export interface Result {
   name: string
   /** Where its file is in the Project's folder. The window asks for it by the id of the Result. */
   file: string | null
+  /**
+   * The other files that belong to it, also from the Project's folder. Then `file` is the one to show, and all are in a folder of
+   * their own: "Robot/scene.gltf" with "Robot/textures/wood.png". Empty for a Result of one file.
+   */
+  parts: string[]
   /** 3D is drawn from it until there is a viewer. */
   seed: number
   prompt: string

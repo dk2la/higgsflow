@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isPlaceholder, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
-import { checkFiles, showInFinder, useIsMissing } from '../files'
+import { checkFiles, showInFinder, useMissingFiles } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
@@ -57,11 +57,12 @@ const Picture = ({ result }: { result: Result }) => (
   <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onError={() => void checkFiles()} />
 )
 
+const sayMissing = ({ length }: string[]) => (length === 1 ? 'File is missing' : `${length} files are missing`)
+
 /** What a Result looks like. `playing` opens one that can be played or turned, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
-  if (useIsMissing(result.id)) {
-    return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
-  }
+  const missing = useMissingFiles(result.id)
+  if (missing) return <span className="missing" title={`Not in the folder of the project: ${missing.join(', ')}`}><FileX />{sayMissing(missing)}</span>
   if (isVideo(result)) {
     return <Still result={result} large={playing} cannot={<><VideoOff />This Mac cannot play this video</>}>{playing && <Playing result={result} />}</Still>
   }
@@ -73,7 +74,8 @@ export function Media({ result, playing = false }: { result: Result; playing?: b
 /** The same, small. */
 export function Thumb({ result }: { result: Result }) {
   const preview = usePreview(result)
-  if (useIsMissing(result.id)) return <span className="missing" role="img" aria-label="File is missing"><FileX /></span>
+  const missing = useMissingFiles(result.id)
+  if (missing) return <span className="missing" role="img" aria-label={sayMissing(missing)}><FileX /></span>
   if (typeof preview === 'object') return <img src={preview.url} alt={result.name} draggable={false} />
   return result.kind === '3d' || isVideo(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }

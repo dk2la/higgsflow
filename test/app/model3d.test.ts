@@ -1,10 +1,10 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { Core } from '../../src/core'
-import { cubeGlb, cubeGltf, onePixel, TRIANGLES } from '../media/models3d'
+import { CUBE_IN_FILES, cubeGlb, cubeGltf, onePixel, SQUARE_IN_FILES, TRIANGLES } from '../media/models3d'
 import { boardShown, cardOf, openApp, screenshot } from './open'
 
 /**
@@ -27,6 +27,7 @@ const canvas = () => large().locator('canvas[data-open="true"]')
 /** Gives a file to the button of a Node, the way the dialog of the Mac would. */
 async function choose(node: string, name: string, content: Buffer | string) {
   const path = join(profile, name)
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
   await card(node).locator('input[type="file"]').last().setInputFiles(path)
 }
@@ -82,7 +83,7 @@ beforeAll(async () => {
   await page.getByLabel('Project name').fill('Film')
   await page.getByLabel('Project name').blur()
   const { projects } = await rows()
-  for (const [index, name] of ['Cube', 'Other', 'Formats', 'Unknown'].entries()) {
+  for (const [index, name] of ['Cube', 'Other', 'Formats', 'Unknown', 'Files'].entries()) {
     await run('add_node', { projectId: projects.at(-1)!.id, kind: '3d', name, x: index * 340, y: 0 })
     await card(name).waitFor()
   }
@@ -161,7 +162,7 @@ it('has keys for the same, which start nothing on the Board', async () => {
   expect(await large().getByTitle('Colours (C)').getAttribute('aria-pressed')).toBe('false')
   await large().getByTitle('Colours (C)').click()
   expect(await shown()).toBe('red')
-  expect((await rows()).nodes.filter(({ projectId }) => projectId !== 'example')).toHaveLength(4)
+  expect((await rows()).nodes.filter(({ projectId }) => projectId !== 'example')).toHaveLength(5)
 })
 
 it('saves the view as an Asset, which looks the same, and undo takes it back', async () => {
@@ -253,12 +254,46 @@ it('shows the other formats it knows', async () => {
   await page.keyboard.press('Escape')
 })
 
+it('shows a model of several files, and says when one is missing', async () => {
+  for (const [folder, files, main, colour] of [['cube', CUBE_IN_FILES, 'scene.gltf', 'blue'], ['square', SQUARE_IN_FILES, 'square.obj', 'green']] as const) {
+    for (const [name, content] of Object.entries(files)) {
+      await mkdir(dirname(join(profile, folder, name)), { recursive: true })
+      await writeFile(join(profile, folder, name), content)
+    }
+    await choose('Files', `${folder}/${main}`, files[main as keyof typeof files])
+    await card('Files').locator(`img[alt="${main}"][src]`).waitFor({ timeout: 15_000 })
+    expect(await stillMiddle('Files')).toBe(colour)
+  }
+  await card('Files').getByTitle('View large').last().click()
+  await canvas().waitFor()
+  expect(await large().locator('.about').first().textContent()).toBe('12 faces')
+  expect(await shown()).toBe('blue')
+  await page.keyboard.press('Escape')
+  await shot('8 several files')
+
+  const folder = join(profile, 'HiggsFlow', 'Film', 'Files')
+  await rename(join(folder, 'points.bin'), join(profile, 'points.bin'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await card('Files').getByText('File is missing').waitFor()
+  await rename(join(profile, 'points.bin'), join(folder, 'points.bin'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await card('Files').getByText('File is missing').waitFor({ state: 'detached' })
+
+  // A picture that was not there when the model was added is only left out.
+  await choose('Files', 'alone/square.obj', SQUARE_IN_FILES['square.obj'])
+  await expect.poll(() => card('Files').locator('.result').count()).toBe(3)
+  await still('Files').and(page.locator('[src]')).waitFor()
+  await card('Files').getByTitle('View large').first().click()
+  await large().getByText('some of its files are missing').waitFor()
+  await page.keyboard.press('Escape')
+})
+
 it('says that it cannot show a format, and shows the file in Finder', async () => {
   const files = { 'robot.fbx': 'Kaydara FBX Binary  \0\x1a\0', 'packed.glb': cubeGlb({ needs: ['KHR_draco_mesh_compression'] }) }
   for (const [name, content] of Object.entries(files)) await choose('Unknown', name, content)
   const cards = card('Unknown').locator('.result')
   await expect.poll(() => cards.getByText('HiggsFlow cannot show this 3D model').count(), { timeout: 15_000 }).toBe(2)
-  await shot('8 unknown format')
+  await shot('9 unknown format')
   await cards.last().getByText('Show in Finder').click()
   const inFinder = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
   await expect.poll(inFinder).toEqual([expect.stringMatching(/\/HiggsFlow\/Film\/Unknown\.fbx$/)])
@@ -282,7 +317,7 @@ it('refuses a damaged file on the Node', async () => {
   wrong.fill('?', 20, 60)
   await choose('Unknown', 'short.glb', whole.subarray(0, whole.length - 200))
   await expect.poll(() => card('Unknown').getByRole('alert').textContent()).toContain('short.glb')
-  await shot('9 damaged')
+  await shot('10 damaged')
   for (const [name, content] of [['wrong.glb', wrong], ['empty.obj', 'o Nothing\n']] as const) {
     await choose('Unknown', name, content)
     await expect.poll(() => card('Unknown').getByRole('alert').textContent())
