@@ -75,7 +75,7 @@ export async function runActions(
           input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
-          isMissing: missingIn(files, sql),
+          missing: missingIn(files, sql),
         }).catch((error: unknown) => {
           // The others go on, so that the prices of all are asked for at once, or none if one of them is refused.
           if (error instanceof PriceNeeded) return void (unpriced = error)

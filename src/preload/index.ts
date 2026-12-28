@@ -1,14 +1,15 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
-import type { Change, Outcome, ShownEntry, Snapshot } from '../shared/changes'
+import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage } from '../shared/chat'
 import {
   AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN,
   CHAT_CHANGE, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES,
   CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, ERRORS_KEEP,
-  ERRORS_SHOW, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND,
-  PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  ERRORS_SHOW, FILES_CHOOSE, FILES_CHOSEN, FILES_OPENED, FILES_SHOW, FILES_TAKE_OPENED, LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ,
+  PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING,
+  WINDOW_READY_TO_CLOSE,
   type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
 import type { ErrorNote } from '../shared/errorNotes'
@@ -44,8 +45,8 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
-  /** The ids of the Results of a Project whose files are not there. */
-  missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
+  /** The Results of a Project whose files are not there, or not all of them. */
+  missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** What `keepPreview` was given for the file a Result has now. `null` if there is none, or no file. */
@@ -54,6 +55,9 @@ const api = {
   keepPreview: (resultId: string, content: Uint8Array): Promise<void> => ipcRenderer.invoke(PREVIEW_KEEP, resultId, content),
   /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
   chooseFile: (what: FileToChoose): Promise<string | null> => ipcRenderer.invoke(FILES_CHOOSE, what),
+  /** The paths of the Project files the user opened in Finder since this was last asked. */
+  takeOpenedFiles: (): Promise<string[]> => ipcRenderer.invoke(FILES_TAKE_OPENED),
+  onOpenedFiles: (listener: () => void): void => { ipcRenderer.on(FILES_OPENED, listener) },
   /** Where one of the programs HiggsFlow starts is now. Can take seconds, because it may have to ask the user's shell. */
   findProgram: (id: ProgramId): Promise<ProgramPlace> => ipcRenderer.invoke(PROGRAMS_FIND, id),
   /** Makes `findProgram` ask the shell again. */
