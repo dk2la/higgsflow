@@ -10,9 +10,16 @@ export interface Order {
   name: string
 }
 
+/** One of several files that belong together. `name` is what the others call it, with folders if it has any: "textures/wood.png". */
+export interface NamedFile {
+  name: string
+  /** As a data URL. */
+  src: string
+}
+
 export interface Made {
-  /** The file as a data URL, or `null` if there is none. */
-  src: string | null
+  /** The file as a data URL, or `null` if there is none. A list if several files belong together, with the one to show first. */
+  src: string | NamedFile[] | null
   seed: number
 }
 

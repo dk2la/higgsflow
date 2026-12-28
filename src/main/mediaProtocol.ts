@@ -24,8 +24,8 @@ export function allowMediaProtocol(): void {
  */
 export function serveMedia(opening: Promise<Core>): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
-    const id = resultInUrl(request.url)
-    const path = id === null ? null : await opening.then((core) => core.fileOf(id)).catch(() => null)
+    const asked = resultInUrl(request.url)
+    const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
 }

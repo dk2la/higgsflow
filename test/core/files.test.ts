@@ -124,14 +124,14 @@ it('says which files are missing, on the Result and when a Node needs one, until
 
   const at = (name: string) => join(files, 'Film', name)
   await rename(at('Anna.png'), at('elsewhere.png'))
-  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await core.missingFiles(film.id)).toEqual([{ resultId: portrait, files: ['Anna.png'] }])
   expect(await core.fileOf(portrait)).toBeNull()
   expect(await core.run(USER, 'generate', { id: scene })).toMatchObject({
     ok: false, reasons: ['The file "Anna.png" is missing from the folder of this Project. Put it back, or use another Asset.'],
   })
   // A new file does not take the place of the missing one.
   await film.picture(anna, 'other.png')
-  expect(await core.missingFiles(film.id)).toEqual([portrait])
+  expect(await core.missingFiles(film.id)).toEqual([{ resultId: portrait, files: ['Anna.png'] }])
   expect(await readdir(join(files, 'Film'))).toContain('Anna 2.png')
 
   await rename(at('elsewhere.png'), at('Anna.png'))

@@ -2,7 +2,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type Order } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
@@ -74,8 +74,9 @@ export function testGenerator() {
   return {
     generator,
     orders: () => waiting.map(({ order }) => order),
-    /** Finishes the oldest Result a Node of this name waits for. The file holds this text. */
-    finish: (name: string, picture = 'picture') => next(name).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
+    /** Finishes the oldest Result a Node of this name waits for. The file holds this text, unless several are given. */
+    finish: (name: string, made: string | NamedFile[] = 'picture') =>
+      next(name).resolve({ src: typeof made === 'string' ? `data:image/png,${made}` : made, seed: 7 }),
     fail: (name: string) => next(name).reject(new Error('no')),
   }
 }

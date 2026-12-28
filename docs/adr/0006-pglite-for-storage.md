@@ -12,7 +12,7 @@ Deleting a Project spans both as well: its folder goes to the system Trash, whic
 
 The names of folders that went to the Trash are kept in a file in the HiggsFlow folder and not in the database. A restored backup brings back a database that knows nothing of them, and another Project with the same folder name would then seem to be the deleted one.
 
-The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder.
+The window does not get paths or access to the disk. It asks for media by the id of a Result through the app's own protocol, `higgsflow-media:`, and the core finds the file, refusing whatever lies outside the Project's folder. A Result of several files has a folder of its own there. The window asks for one of them by the name the others call it, so that a 3D viewer finds them by itself, and gets only files that the Result lists.
 
 A Project file, the export this makes necessary, is a ZIP archive with `project.json` and the media, so its content can be reached without the app. Nothing in it is compressed: media would not get smaller, and an archive that cannot expand cannot fill the disk of whoever opens it. It has a version of its own, apart from that of the database. The Models are not in it, because they are the same for everybody and are read again on the other Mac.
 

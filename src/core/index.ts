@@ -1,14 +1,14 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
+import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
 import { StageAgain, type Staging } from './actions/action'
 import { readActivity, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
-import { Files, folderOf } from './files'
+import { fileCalled, Files, folderOf } from './files'
 import { endRun, orderOf, receiveResult } from './generating'
 import { NO_GENERATOR, type Generator } from './generator'
 import { ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
@@ -23,7 +23,7 @@ import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
 export { listActions } from './actions'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
-export type { Generator, Made, Order } from './generator'
+export type { Generator, Made, NamedFile, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
 
@@ -73,12 +73,15 @@ export interface Core {
   /** Brings back what was undone last, unless something else was done since. */
   redo(actor: Actor, projectId: string | null): Promise<Outcome>
   snapshot(): Promise<Snapshot>
-  /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
-  fileOf(resultId: string): Promise<string | null>
+  /**
+   * Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project.
+   * For another of its files, give the name by which its files refer to each other, such as "textures/wood.png".
+   */
+  fileOf(resultId: string, name?: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
-  /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
-  missingFiles(projectId: string): Promise<string[]>
+  /** The Results of a Project whose files are not there, or not all of them. Nothing tells when that changes: ask again. */
+  missingFiles(projectId: string): Promise<MissingFiles[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
   useProject(id: string): Promise<void>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
@@ -243,7 +246,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   async function generate(actor: Actor, run: Rows['runs']): Promise<void> {
     const arrivals = Array.from({ length: run.count }, async () => {
       const made = await generator.make(orderOf(run))
-      const staged = made.src === null ? [] : [await files.stageDataUrl(made.src)]
+      const staged = made.src === null ? [] : [await files.stageMade(made.src, closing.signal)]
       try {
         await saveNews(actor, (rows, sql) => {
           const place = staged[0] ? () => files.place(sql, staged[0]!, run.projectId, run) : null
@@ -343,20 +346,20 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
-    async fileOf(resultId) {
-      const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(
-        'SELECT folder, file FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
+    async fileOf(resultId, name) {
+      const found = await inTurn(() => database.query<{ folder: string | null } & Pick<Rows['results'], 'file' | 'parts'>>(
+        'SELECT folder, file, parts FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
       ))
       const [result] = found.rows
-      return result ? files.find(result.folder, result.file) : null
+      return result ? files.find(result.folder, name === undefined ? result.file : fileCalled(result, name)) : null
     },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
     async missingFiles(projectId) {
-      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
-        'SELECT results.id, kind, file, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
+      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(
+        'SELECT results.id, kind, results.name, file, parts, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
       ))
-      const missing = await Promise.all(rows.map((result) => files.isMissing(result.folder, result)))
-      return rows.flatMap(({ id }, index) => (missing[index] ? [id] : []))
+      const missing = await Promise.all(rows.map(async (result) => ({ resultId: result.id, files: await files.missing(result.folder, result) })))
+      return missing.filter((each) => each.files.length)
     },
     useProject: (id) => inTurn(async () => {
       needSpace(await freeSpace())

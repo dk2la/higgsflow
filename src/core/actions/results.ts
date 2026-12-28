@@ -25,7 +25,7 @@ export const addPicture = defineAction({
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null, parts: [],
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }
@@ -33,7 +33,7 @@ export const addPicture = defineAction({
     if (input.port !== undefined) await attach(rows, models, result, node.id, input.port)
     // Last, when nothing can be refused any more. One in a Port belongs to no Node, so it keeps its own name.
     const named = { kind: result.kind, name: input.port === undefined ? node.name : parse(input.path).name }
-    await rows.update('results', result.id, { file: await place(staged[0]!, node.projectId, named) })
+    await rows.update('results', result.id, await place(staged[0]!, node.projectId, named))
     return { summary: `add ${result.name} to ${nameOf(node)}`, result: { id: result.id } }
   },
 })

@@ -392,5 +392,5 @@ it('keeps the file of an added picture for redo, and gives its name to no other 
   await redo(core, film.id)
   const files = (await film.board(core)).results.map((result) => [result.name, result.file])
   expect(files).toEqual([['own.png', 'Anna.png'], ['Anna', 'Anna 2.png']])
-  expect(await core.missingFiles(film.id)).toEqual([id])
+  expect(await core.missingFiles(film.id)).toMatchObject([{ resultId: id }])
 })

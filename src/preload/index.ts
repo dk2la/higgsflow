@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
-import type { Change, Outcome, Snapshot } from '../shared/changes'
+import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
 import {
   APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
   CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, WINDOW_CLOSING,
@@ -35,8 +35,8 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
-  /** The ids of the Results of a Project whose files are not there. */
-  missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
+  /** The Results of a Project whose files are not there, or not all of them. */
+  missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
