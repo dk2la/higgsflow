@@ -149,8 +149,10 @@ same again by asking an Agent, while watching it work.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
-- **A Budget** for the Project lets Agents generate without Approval until it is used up. All Agents share it. Without one, each Run
-  needs Approval. Deleting a Project always does.
+- **A Budget** for the Project lets Agents generate without Approval until it is used up. Without one, each Run needs Approval.
+  Deleting a Project always does.
+  - It belongs to the Project, not to one Agent: all share it, the one of the chat too. So it holds for every message and conversation,
+    and after a restart.
   - Only the user can set, change or end it, at any time: at the top of the window, from an Approval or in the menu of commands. It is
     an Action with an entry in the Activity, but cannot be undone, and there is no tool for it. Agents can read what is left.
   - What is left stands at the top of the window. A number the user sets counts from then on: Runs from before do not lower it. It
@@ -162,7 +164,8 @@ same again by asking an Agent, while watching it work.
   - A Run takes the Credits that were agreed for it. Those of a Job that was never sent go back. Those of one that was sent, or may
     have been, do not, whatever became of it. Practice counts like the rest, so that Agents can try a Budget out.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
-    Budget, the older question is gone, so that nobody approves the same Run twice.
+    Budget, the older question is gone, so that nobody approves the same Run twice. The Agent is told that this was not the user.
+  - Stopping an Agent changes nothing about it. A Run that began goes on and counts, and nothing is taken for one that did not begin.
 - An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" there, so that the Activity
   tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that ending.
 
@@ -171,7 +174,7 @@ same again by asking an Agent, while watching it work.
 - A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
   unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
 - The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
-  need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
+  need Approval or a Budget. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
   user does that by hand.
 - It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
   saved nor among the arguments of the program, which every other program on the Mac can see.
@@ -181,7 +184,8 @@ same again by asking an Agent, while watching it work.
 - What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
   the Agent is told that it was deleted.
 - What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
-- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
+- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it. What it
+  generates without asking says "within the budget" in its line.
 - The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
   the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
 - The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the

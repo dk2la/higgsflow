@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { checkInput, Refusal, type ActionDescription } from '../core'
 import { madeStep, type Actor, type Outcome } from '../shared/changes'
 import { askedUser } from './approvals'
+import { budgetOf } from './projects'
 import { listed, shorten } from './size'
 import { inJson, type CoreForAgents, type Tool } from './tool'
 
@@ -19,6 +20,15 @@ function stepOf(outcome: Accepted) {
   return step && { step: { id: step.id, summary: shorten(step.summary, 400) } }
 }
 
+/** What an Agent has to know to plan on, if it just started Runs on the Budget. */
+async function budgetAfter({ change }: Accepted, core: CoreForAgents) {
+  const projectId = change.written.flatMap(({ table, row }) => (table === 'runs' && row?.budgetId ? row.projectId : []))[0]
+  if (projectId === undefined) return {}
+  const snapshot = await core.snapshot()
+  const project = snapshot.rows.projects.find(({ id }) => id === projectId)
+  return { withinBudget: true, ...(project && budgetOf(snapshot, project)) }
+}
+
 /**
  * The tools that change something: one for every Action, as it describes itself, unless only the user may do it. Nobody has to
  * add a new Action anywhere else.
@@ -29,7 +39,7 @@ export const actionTools = (actions: ActionDescription[]): Tool[] => {
 }
 
 const ASKS: Record<NonNullable<ActionDescription['needsApproval']>, string> = {
-  credits: ' Unless it fits into what is left of the Budget of the Project, the user is asked for their Approval first. The answer then has its id, and wait_for_approval tells what became of it.',
+  credits: ' Unless it fits into what is left of the Budget of the Project, the user is asked for their Approval first. The answer then has its id, and wait_for_approval tells what became of it. If it fits, the answer says "withinBudget", with what is left now.',
   deletion: ' The user is asked for their Approval first. The answer has its id, and wait_for_approval tells what became of it.',
 }
 
@@ -39,7 +49,7 @@ const actionTool = ({ name, description, input, needsApproval }: ActionDescripti
     const outcome = await core.run(actor, name, given)
     if (!outcome.ok && outcome.approval) return askedUser(outcome.approval)
     const done = accepted(outcome)
-    return inJson({ done: true, ...(done.result !== undefined && { result: done.result }), ...stepOf(done) })
+    return inJson({ done: true, ...(done.result !== undefined && { result: done.result }), ...stepOf(done), ...(await budgetAfter(done, core)) })
   },
 })
 
@@ -67,7 +77,7 @@ function doTogether(names: string[]): Tool {
         throw new Refusal(`${outcome.reason} That was Action ${outcome.refusedAt + 1} of ${actions.length}, and none of them was done.`)
       }
       const done = accepted(outcome)
-      return inJson({ done: true, results: done.result, ...stepOf(done) })
+      return inJson({ done: true, results: done.result, ...stepOf(done), ...(await budgetAfter(done, core)) })
     },
   }
 }

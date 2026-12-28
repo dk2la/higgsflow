@@ -171,10 +171,11 @@ it('lets no old question start a Run a second time that the Budget allowed meanw
   const done = await project.generate(anna!)
   expect(done).toMatchObject({ ok: true })
   expect(project.asked()).toEqual(others)
-  expect(core.approval(AGENT, before.id)).toMatchObject({ end: { state: 'done', results: [(done as { result: unknown }).result] } })
+  expect(core.approval(AGENT, before.id)).toMatchObject({ end: { state: 'done', results: [(done as { result: unknown }).result], withinBudget: true } })
   expect(await core.approve(USER, before.id)).toMatchObject({ ok: false })
   // An answer is still an answer, and what the user approves does not lower the Budget.
   expect(await core.approve(USER, others[1]!.id)).toEqual({ ok: true })
+  expect(core.approval(AGENT, others[1]!.id)!.end).not.toHaveProperty('withinBudget')
   expect(await project.left()).toBe(8)
   expect(await project.runs()).toHaveLength(2)
 })

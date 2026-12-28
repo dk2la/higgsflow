@@ -14,6 +14,8 @@ export type AnswerPart =
     did?: string
     /** The ids of what it made or changed, as far as its input does not have them. */
     made?: string[]
+    /** It generated without asking the user, because the Budget allows it. */
+    withinBudget?: true
   }
 
 /** A Node the user sent along with a message. The name is the one it had then. */

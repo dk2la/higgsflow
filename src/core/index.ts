@@ -189,7 +189,7 @@ export interface Core {
 /** The Runs that Actions just started. */
 const runsBegunBy = ({ written }: Change): Rows['runs'][] => written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [row] : []))
 
-const doneBy = (outcome: Extract<Outcome, { ok: true }>): ApprovalEnd =>
+const doneBy = (outcome: Extract<Outcome, { ok: true }>): Extract<ApprovalEnd, { state: 'done' }> =>
   ({ state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) })
 
 /** Finds out what to tell and offer the user when the data did not open. Changes nothing. */
@@ -396,7 +396,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null, stop))
     try {
       const outcome = await finishing(runUntilDone(actor, kept, { approved: null }, stop))
-      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(({ nodeId }) => nodeId), doneBy(outcome))
+      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(({ nodeId }) => nodeId), { ...doneBy(outcome), withinBudget: true })
       return outcome
     } catch (error) {
       if (!(error instanceof ApprovalNeeded)) throw error
