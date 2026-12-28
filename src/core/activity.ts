@@ -49,13 +49,16 @@ async function find(sql: Transaction, rest: string, values: unknown[]): Promise<
 /** What belongs to a Project, or to the Model groups. Written so that the index is used. */
 const within = (projectId: string | null) => (projectId === null ? 'project_id IS NULL AND $1::text IS NULL' : 'project_id = $1')
 
-/** A new entry, which nobody has undone yet. */
-export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<void> {
-  await sql.query(
-    `INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, field) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+/** A new entry, which nobody has undone yet. Returns its id. */
+export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry, 'id' | 'state' | 'turns'>): Promise<number> {
+  const { rows } = await sql.query<{ id: number }>(
+    `INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, field) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [entry.projectId, new Date(entry.at), entry.actor, entry.actions, entry.summary, entry.changes, entry.undoable, entry.field],
   )
+  return rows[0]!.id
 }
+
+export const findEntry = async (sql: Transaction, id: number): Promise<ActivityEntry | null> => (await find(sql, 'WHERE id = $1', [id]))[0] ?? null
 
 /** Newest first. */
 export const readActivity = (sql: Transaction, limit: number): Promise<ActivityEntry[]> => find(sql, 'ORDER BY id DESC LIMIT $1', [limit])
@@ -106,10 +109,11 @@ export async function giveUp(sql: Transaction, id: number): Promise<void> {
   )
 }
 
-/** Adds more typing to an entry. When the text is again what it was before, nothing was done. */
-export async function joinEntry(sql: Transaction, id: number, changes: RowChange[], at: number): Promise<void> {
+/** Adds more typing to an entry. When the text is again what it was before, nothing was done. Returns the id if the entry is still there. */
+export async function joinEntry(sql: Transaction, id: number, changes: RowChange[], at: number): Promise<number | undefined> {
   if (changes.length) await sql.query('UPDATE activity SET changes = $2, at = $3 WHERE id = $1', [id, changes, new Date(at)])
   else await sql.query('DELETE FROM activity WHERE id = $1', [id])
+  return changes.length ? id : undefined
 }
 
 export async function readSteps(sql: Transaction, projectId: string | null): Promise<Steps> {

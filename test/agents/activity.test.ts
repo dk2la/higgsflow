@@ -62,6 +62,19 @@ it('shows what was done and by whom, and what the user undid', async () => {
   ])
 })
 
+it('names the steps as undo and redo take them', async () => {
+  const { film, agent } = await startIn(shared(), 'Steps')
+  await agent.read('add_node', { projectId: film.id, kind: 'text', name: 'Style', x: 0, y: 0 })
+  const { undoNext, changes } = await agent.read<Page>('read_activity')
+  expect(changes[0]).toMatchObject({ step: undoNext, by: 'you', did: 'add Style', state: 'done' })
+  await agent.read('undo', { step: undoNext })
+  const { redoNext, changes: undone } = await agent.read<Page>('read_activity')
+  expect(redoNext).toBe(undoNext)
+  expect(undone[0]).toMatchObject({ step: undoNext, state: 'undone', turns: [{ what: 'undone', by: 'you' }] })
+  await agent.read('redo', { step: redoNext })
+  expect((await film.board()).nodes.map(({ name }) => name)).toEqual(['Style'])
+})
+
 it('names the Nodes whose Links, Ports or Results changed', async () => {
   const { film, agent } = await startIn(shared(), 'Around')
   const anna = await film.add('image', 'Anna')

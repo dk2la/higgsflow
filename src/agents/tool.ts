@@ -1,6 +1,6 @@
 import type { ContentBlock } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { checkInput, type Core } from '../core'
+import { checkInput, type ActionDescription, type Core } from '../core'
 import type { Actor } from '../shared/changes'
 import type { DrawPicture } from './pictures'
 
@@ -26,6 +26,8 @@ export interface Tool {
   input: Record<string, unknown>
   /** Whether it changes nothing, so that a program need not ask its user first. */
   readOnly: boolean
+  /** Set for what spends Credits or deletes a Project. A program then asks its user, if that is what they chose. */
+  needsApproval?: ActionDescription['needsApproval']
   /** Gets the input unchecked. Throw a `Refusal` to tell the Agent why not. */
   run(input: unknown, call: Call): Promise<ContentBlock[]>
 }
@@ -38,11 +40,14 @@ interface Reading<Input extends z.ZodType> {
   read(input: z.output<Input>, core: Core, call: Call): Promise<unknown>
 }
 
-/** A tool that only reads. It answers in JSON, so that a text on the Board cannot be taken for something the app says. */
+/** An answer in JSON, so that a text on the Board cannot be taken for something the app says. */
+export const inJson = (value: unknown): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }]
+
+/** A tool that only reads. */
 export const defineReading = <Input extends z.ZodType>({ name, description, input, read }: Reading<Input>): Tool => ({
   name, description, readOnly: true,
   input: z.toJSONSchema(input, { io: 'input' }),
-  run: async (given, call) => [{ type: 'text', text: JSON.stringify(await read(checkInput({ input }, given), call.core, call)) }],
+  run: async (given, call) => inJson(await read(checkInput({ input }, given), call.core, call)),
 })
 
 /** An input for lists that come in parts. */
