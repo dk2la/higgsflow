@@ -1,8 +1,8 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import type { Answer } from '../standIn'
-import { noNetworkElsewhere, signedOutElsewhere } from '../standIn/failures'
-import { boardShown, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
+import { noNetworkElsewhere, noWorkspace, signedOutElsewhere } from '../standIn/failures'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
 
 /** Starts the app like a new user, with each thing that can be missing. The steps depend on each other. */
 let app: ElectronApplication
@@ -143,6 +143,29 @@ it('can be skipped for the example, and is then offered in both menus but not at
     help.submenu!.items.find(({ label }) => label === 'Set up Higgsfield…')!.click()
   })
   await place.getByRole('heading', { name: 'Choose a workspace' }).waitFor()
+})
+
+it('is offered when the user wants to generate, unless the Node itself needs something first', async () => {
+  const place = page.getByRole('dialog', { name: 'Higgsfield', exact: true })
+  await page.keyboard.press('Escape')
+  await place.waitFor({ state: 'detached' })
+  await cli.answer('generate cost', noWorkspace)
+  const scene = cardOf(page, 'Scene 1')
+  await scene.getByRole('button', { name: /^Generate/ }).click()
+  await scene.getByRole('alert').getByText('Keep a result in "Max" first.').waitFor()
+  expect(await place.count()).toBe(0)
+
+  await cardOf(page, 'Max').getByRole('button', { name: /^Generate/ }).click()
+  await place.getByRole('radio', { name: 'Studio Fox' }).waitFor()
+  await cardOf(page, 'Max').getByRole('alert').getByText('No workspace chosen.').waitFor()
+  await shot('6 at Generate')
+  await cli.answer('generate cost', null)
+  await cli.answer('workspace set', { afterwards: { 'workspace list': workspaces([FOX], FOX.id) } })
+  await place.getByRole('radio', { name: 'Studio Fox' }).click()
+  await place.getByText('HiggsFlow is connected to Higgsfield.').waitFor()
+  await page.keyboard.press('Escape')
+  await generateOn(cardOf(page, 'Max')).click()
+  await cardOf(page, 'Max').locator('.result').nth(1).waitFor()
 })
 
 it('waits for a connection too, and is over when nothing else was missing', async () => {

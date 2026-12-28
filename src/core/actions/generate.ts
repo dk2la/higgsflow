@@ -52,7 +52,7 @@ export const generate = defineAction({
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
     const { plan, price, left } = await runs.priced(node.id, () => planRun(rows, models, missing, node.id))
-    if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`)
+    if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`, { problem: price.problem })
     const total = creditsFor(price.credits, plan.count)
     if (total > creditsFor(input.credits, 1)) {
       throw new Refusal(input.credits

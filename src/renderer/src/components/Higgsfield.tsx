@@ -213,7 +213,10 @@ export function HiggsfieldNow() {
 const STEPS = ['no-cli', 'signed-out', 'no-workspace'] as const
 const ORDER = Object.keys(PROBLEM_NAMES)
 
-/** Leads a new user through what HiggsFlow needs. What is done already is not in it. */
+/**
+ * Leads a new user through what HiggsFlow needs. What is done already is not in it. Unlike a dialog, Escape and a click beside it
+ * leave it open: only the user can say that they skip it.
+ */
 export function FirstStart() {
   const state = useHiggsfield((higgsfield) => higgsfield.state)
   const seesExample = useOpenRow()?.id === EXAMPLE_ID
@@ -224,7 +227,7 @@ export function FirstStart() {
   if (!problem) return null
   const later = STEPS.filter((step) => ORDER.indexOf(step) > ORDER.indexOf(problem.kind))
   return (
-    <Modal label="Welcome to HiggsFlow" stays>
+    <Modal label="Welcome to HiggsFlow">
       <header ref={heading} tabIndex={-1}>Welcome to HiggsFlow</header>
       <div className="higgsfield">
         <p className="hint">
