@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { Refusal } from '../../src/core'
 import type { Price } from '../../src/shared/credits'
-import { AGENT, newProject, openTestCore, refused, testGenerator, USER } from './helper'
+import { newProject, openTestCore, refused, testGenerator, USER } from './helper'
 
 it('starts a Run at the price that was shown, also in fractions, and refuses it with the new number when it takes more now', async () => {
   const fake = testGenerator()
@@ -102,7 +102,7 @@ it('asks at once for the prices of all Runs that are started together, and start
   const core = await openTestCore(undefined, { generator: fake.generator })
   const film = await newProject(core)
   const [anna, max] = [await film.add('image', 'Anna', 'a'), await film.add('image', 'Max', 'b')]
-  const together = (credits: number) => core.runTogether(AGENT, [
+  const together = (credits: number) => core.runTogether(USER, [
     { action: 'write_text', input: { id: anna, text: 'red coat' } }, { action: 'generate', input: { id: anna, credits: 2 } },
     { action: 'generate', input: { id: max, credits } },
   ])

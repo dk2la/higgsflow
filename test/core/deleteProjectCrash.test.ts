@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { restoreBackup } from '../../src/core'
 import { backupsIn, damage, HOUR, problemOf } from './backupHelper'
 import { importedFrom, macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, emptyFolder, newProject, NOON, openTestCore, pictureFile } from './helper'
+import { accepted, emptyFolder, newProject, NOON, openTestCore, pictureFile, USER } from './helper'
 
 /**
  * What the disk holds when the app is killed at a moment of a deletion: the database is copied then, while a transaction may be
@@ -31,7 +31,7 @@ async function killedWhileDeleting(moment: 'exporting' | 'before the move' | 'af
   const film = await newProject(mac.core, 'Film')
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.picture(anna, 'a.png')
-  await mac.core.run(AGENT, 'delete_project', { id: film.id })
+  await mac.core.run(USER, 'delete_project', { id: film.id })
   await mac.core.close()
   const open = () => openTestCore(killed, { moveToTrash: mac.moveToTrash })
   return { film, anna, files: join(killed, 'files'), trash: mac.trash, open }
@@ -51,7 +51,7 @@ it('finishes deleting after a crash when the folder is already in the Trash', as
   const { film, files, trash, open } = await killedWhileDeleting('after the move')
   const core = await open()
   expect(await projectNames(core)).toEqual(['Example: rainy city'])
-  expect(await core.activity(1)).toMatchObject([{ projectId: film.id, actor: AGENT, actions: ['delete_project'], summary: 'delete Film' }])
+  expect(await core.activity(1)).toMatchObject([{ projectId: film.id, actor: USER, actions: ['delete_project'], summary: 'delete Film' }])
   expect(await visible(files)).toEqual(['Example rainy city'])
   expect((await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))).results).toHaveLength(1)
 })
@@ -141,7 +141,7 @@ it('does not go on with a deletion that was under way when the restored backup w
   const film = await newProject(mac.core, 'Film')
   await film.picture(await film.add('image', 'Anna'), 'a.png')
   await expect.poll(() => complete(mac.data)).toHaveLength(1)
-  expect((await mac.core.run(AGENT, 'delete_project', { id: film.id })).ok).toBe(false)
+  expect((await mac.core.run(USER, 'delete_project', { id: film.id })).ok).toBe(false)
   await mac.core.close()
   // Now the user saves a file of their own under the name the export had.
   const own = join(mac.files, 'Film', 'Film.higgsflow')
