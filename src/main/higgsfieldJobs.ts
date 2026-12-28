@@ -40,14 +40,18 @@ function idIn(stdout: string, holdIt: string[]): string | null {
   }
 }
 
-/** Seen from `generate cost` for the id of no file. Not here: "Job not found", which could be about the Job that was just made. */
+/** This could be about the Job that was just made, also if a file was named by the id of its Job. */
+const UNKNOWN_JOB = /\bjob( was)? not found\b/i
+
+/** Seen from `generate cost` for the id of no file. */
 const UNKNOWN_FILE = /^(Image|Video|Audio|Media|Asset|File)( input)? not found\b/
 
 /**
  * Whether the server refused a call because it does not know a file that was named in it. Then it made nothing. Only for a call
  * that named one: "404" does not say what was not found.
  */
-export const isAboutFile = ({ exit, message }: CliFailure): boolean => exit === 3 && (UNKNOWN_FILE.test(message) || /\(HTTP 404\)/.test(message))
+export const isAboutFile = ({ exit, message }: CliFailure): boolean =>
+  exit === 3 && !UNKNOWN_JOB.test(message) && (UNKNOWN_FILE.test(message) || /\(HTTP 404\)/.test(message))
 
 /** How the CLI says that a Job was refused before anything was made, by its exit code. */
 const REFUSED: Record<number, RegExp> = {
@@ -67,6 +71,7 @@ const REFUSED: Record<number, RegExp> = {
  */
 export function isRefused({ neverStarted, exit, message }: CliFailure): boolean {
   if (neverStarted || /below the minimum supported version/i.test(message)) return true
+  if (UNKNOWN_JOB.test(message)) return false
   return exit !== null && (Boolean(REFUSED[exit]?.test(message)) || (exit === 3 && UNKNOWN_FILE.test(message)))
 }
 

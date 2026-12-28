@@ -75,7 +75,9 @@ function amountOf(price: Price | null): string {
 }
 
 /** What a place says that waits for a Result. */
-const STAGES: Partial<Record<Rows['jobs']['state'], string>> = { waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…' }
+const STAGES: Partial<Record<Rows['jobs']['state'], string>> = {
+  waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…',
+}
 
 /** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
 function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {

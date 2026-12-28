@@ -91,8 +91,8 @@ it.each<[string, Answer]>([
 
 it('does not take a Job that is not found for a file that is not: it may have been made', async () => {
   const { cli, higgsfield } = await connected()
-  for (const stderr of ['Error: Job not found\n', 'Error: The result was not found\n']) {
-    await cli.answer('generate create', { exit: 3, stderr })
+  for (const answer of [{ exit: 3, stderr: 'Error: Job not found\n' }, { exit: 3, stderr: 'Error: The result was not found\n' }, refusedWith(404, 'Job not found')]) {
+    await cli.answer('generate create', answer)
     await expect(higgsfield.send(order({ prompt: 'fox', image_references: ['own'] }), FILES)).rejects.not.toBeInstanceOf(Refusal)
   }
 })
