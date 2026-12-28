@@ -270,14 +270,13 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   await expect.poll(() => card('Music').getByRole('alert').allTextContents()).toEqual(['Set "duration" first.'])
   await shot('14-needed-setting')
   await card('Music').getByLabel('duration', { exact: true }).fill('10')
-  await card('Music').getByRole('button', { name: /Generate/ }).click()
-  await card('Music').locator('.result').hover()
-  await card('Music').getByTitle('Keep').click()
+  await card('Music').getByText('Set "duration" first.').waitFor({ state: 'detached' })
 
   await asAgent('add_node', { id: talk, projectId, kind: 'video', name: 'Talk', x: 460, y: 420 })
   await asAgent('choose_model', { id: talk, modelId: 'seedance_2_0' })
   await card('Talk').getByText('audio references').waitFor()
   expect(await card('Talk').getByRole('alert').count()).toBe(0)
+  // Nothing is generated for it yet, and need not be.
   await asAgent('link', { from: music, to: talk })
   await card('Talk').getByText('Add a picture to "image references", add a picture to "first frame" or empty "audio references".').waitFor()
   await card('Talk').locator('.node.failed').waitFor()
