@@ -1,5 +1,6 @@
 import type { AgentAccess, ConnectedAgent } from './agents'
 import type { Snapshot } from './changes'
+import type { Frame } from './media'
 import type { PictureSize, View3d } from './view3d'
 
 /** The names of the messages between the main process and the window. */
@@ -18,6 +19,8 @@ export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
+/** Imports the file of a Result into Blender. The answer comes once Blender is closed. */
+export const BLENDER_OPEN = 'blender:open'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
 /** Tells the window that the user opened Project files in Finder. It then takes them, which it also tries by itself at its start. */
@@ -37,6 +40,11 @@ export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+/** Tells the window that the user wants to set up Higgsfield, from the menu of the Mac. */
+export const HIGGSFIELD_SET_UP = 'higgsfield:set-up'
+/** Whether the user was neither led through the first start yet nor skipped it. */
+export const FIRST_START_IS_DUE = 'first-start:is-due'
+export const FIRST_START_END = 'first-start:end'
 /** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
 export const PICTURES_DRAW = 'pictures:draw'
 /** Hands over a note about an error in the window. */
@@ -73,10 +81,12 @@ export type FileToShow = { resultId: string; projectId?: never } | { projectId: 
 /** With the name of a Project, where to export it to. Without, a file to import. */
 export type FileToChoose = { exportOf?: string }
 
-/** Pictures of a 3D Result, one for each view. */
-export interface PicturesToDraw { resultId: string; views: View3d[]; size: PictureSize }
-/** The content of PNG files, or a sentence for the user. */
-export type DrawnPictures = { ok: true; pictures: Uint8Array[] } | { ok: false; reason: string }
+/** As `Pictures` in the core says: the frames of a video Result at these moments, or a 3D Result from each of these sides. */
+export type PicturesToDraw = { resultId: string } & ({ moments: number[] } | { views: View3d[]; size: PictureSize })
+/** A frame of a video, or the content of a PNG file. */
+export type DrawnPicture = Frame | Uint8Array
+/** With a sentence for the user if there are none. */
+export type DrawnPictures = { ok: true; pictures: DrawnPicture[] } | { ok: false; reason: string }
 
 /** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
 export const MEDIA_SCHEME = 'higgsflow-media'

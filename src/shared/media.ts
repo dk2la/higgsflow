@@ -12,6 +12,14 @@ export const mediaType = (file: string): string | undefined => MEDIA_TYPES[file.
 
 const isOf = (type: 'video' | 'audio', file: string | null): boolean => file !== null && Boolean(mediaType(file)?.startsWith(`${type}/`))
 
+/** What a video shows from one moment on, until its next frame. */
+export interface Frame {
+  /** When it begins, in seconds. */
+  moment: number
+  /** A PNG file, in the full size of the video. */
+  picture: Uint8Array
+}
+
 /** Whether there is a video to play. The fake generator gives Video Nodes moving drawings instead, which are shown like pictures. */
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
@@ -27,3 +35,8 @@ export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3
 
 /** Whether it only stands for a 3D model. Those made without Higgsfield are all the same cube, or have no file at all. */
 export const isPlaceholder = ({ kind, practice }: Pick<Result, 'kind' | 'practice'>): boolean => kind === '3d' && practice
+
+/** What Blender can import, in each version since 3.6. `importIntoBlender.py` says how. */
+export const FORMATS_OF_BLENDER = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', 'usd', 'usda', 'usdc', 'usdz'] as const
+export const opensInBlender = (result: Pick<Result, 'kind' | 'file' | 'practice'>): boolean =>
+  result.kind === '3d' && !isPlaceholder(result) && FORMATS_OF_BLENDER.some((format) => result.file?.toLowerCase().endsWith(`.${format}`))

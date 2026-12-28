@@ -20,6 +20,7 @@ import {
   APPROVALS_DECLINE,
   APPROVALS_FOLLOW,
   APPROVALS_SHOW,
+  BLENDER_OPEN,
   CHAT_AGAIN,
   CHAT_CHANGE,
   CHAT_CONVERSATIONS,
@@ -47,7 +48,10 @@ import {
   FILES_OPENED,
   FILES_SHOW,
   FILES_TAKE_OPENED,
+  FIRST_START_END,
+  FIRST_START_IS_DUE,
   HIGGSFIELD_CHOOSE_WORKSPACE,
+  HIGGSFIELD_SET_UP,
   HIGGSFIELD_SIGN_IN,
   HIGGSFIELD_STATE,
   HIGGSFIELD_STOP_SIGNING_IN,
@@ -124,6 +128,8 @@ const api = {
   missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
+  /** Imports the 3D model into Blender. Answers once Blender is closed, with why the model was not in it, or `null`. */
+  openInBlender: (resultId: string): Promise<string | null> => ipcRenderer.invoke(BLENDER_OPEN, resultId),
   /** What `keepPreview` was given for the file a Result has now. `null` if there is none, or no file. */
   readPreview: (resultId: string): Promise<Uint8Array<ArrayBuffer> | null> => ipcRenderer.invoke(PREVIEW_READ, resultId),
   /** Keeps something small that is made from the file of a Result to show it, until the file changes. */
@@ -151,6 +157,11 @@ const api = {
   stopSigningIn: (): Promise<void> => ipcRenderer.invoke(HIGGSFIELD_STOP_SIGNING_IN),
   /** Returns why that did not work, or `null`. */
   chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
+  /** Hears when the user asks for it in the menu of the Mac. */
+  onSetUpHiggsfield: (listener: () => void): void => { ipcRenderer.on(HIGGSFIELD_SET_UP, listener) },
+  /** Whether the user was neither led through the first start yet nor skipped it. */
+  isFirstStartDue: (): Promise<boolean> => ipcRenderer.invoke(FIRST_START_IS_DUE),
+  endFirstStart: (): void => ipcRenderer.send(FIRST_START_END),
   /** Only for `noteError`, which makes such notes. */
   keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
   /** Shows the file with the notes about errors in Finder. */
@@ -188,7 +199,8 @@ const api = {
   /** Draws pictures when the core needs some that only the window can make. */
   onDraw: (draw: (wanted: PicturesToDraw) => Promise<DrawnPictures>): void => {
     ipcRenderer.on(PICTURES_DRAW, ({ ports: [port] }, wanted: PicturesToDraw) => {
-      void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
+      // Closing it says that there is no answer. The error itself is noted in the window.
+      draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
     })
   },
   /** Which Agents are connected, and whether they can reach the app. */

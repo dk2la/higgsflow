@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import type { Rows } from '../../shared/changes'
 
-/** `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about. */
+/** `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about, `resultId` what to open in Blender once it is found. */
 export type Dialog =
   | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'higgsfield' } | { type: 'programs' } | { type: 'updates' }
+  | { type: 'blender'; resultId: string }
   | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | 'activity' | 'chat' | null
 
@@ -15,6 +16,8 @@ interface View {
   /** The Result shown large. */
   viewing: string | null
   dialog: Dialog
+  /** A new user is being led through what HiggsFlow needs. A dialog that is opened meanwhile lies over it. */
+  firstStart: boolean
   /** The Node whose Model list is open. */
   choosingModel: string | null
   /** The Node whose list of voices is open. */
@@ -38,5 +41,5 @@ interface View {
 }
 
 export const useView = create<View>(() => ({
-  projectId: null, panel: null, viewing: null, dialog: null, choosingModel: null, choosingVoice: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
+  projectId: null, panel: null, viewing: null, dialog: null, firstStart: false, choosingModel: null, choosingVoice: null, added: null, changed: null, dragging: null, deleting: [], working: [], ready: null, notice: null, problems: {},
 }))

@@ -214,6 +214,9 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
+/* So that they fit on one of two in a row. */
+.tools:has(> :nth-child(5)) { gap: 2px; }
+.tools:has(> :nth-child(5)) .icon { width: 22px; height: 22px; }
 .result .badge { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
 .tools .icon { background: rgb(10 10 10 / 78%); color: white; }
 .tools .icon:hover { background: #333; }
@@ -320,17 +323,17 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .shortcuts .model-line { padding: 0 8px; }
 .agents { overflow-y: auto; }
 .agents ul { margin: 0; padding: 0; list-style: none; }
-.agents .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
+.agents .label, .piece .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
 .agents .model-line { padding: 0 2px 0 8px; }
 .agents .model-line .grow { color: var(--text); }
 .agents .model-line + .model-line { margin-top: 4px; }
 .agents .model-line .secondary { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
-.agents .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
-.agents .line .label { padding: 0; }
+.agents .line, .piece .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
+.agents .line .label, .piece .line .label { padding: 0; }
 .agents .tabs { padding-left: 8px; }
 .agents .primary { flex: none; }
-.agents pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
-.agents pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
+.piece pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
+.piece pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents code { color: var(--text); }
 .program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
 .program .grow { flex: 1; min-width: 0; }
@@ -342,10 +345,17 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .higgsfield .answer .primary { flex: none; }
 .higgsfield .workspaces { padding: 0 0 4px; }
 .higgsfield .row { color: var(--text); }
-.commands { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 8px; }
-.commands dt { color: var(--muted); font-size: 11px; }
-.commands dd { margin: 0; }
-.commands code { display: block; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); font: 12px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
+.higgsfield h2 { padding: 8px 8px 0; font-size: 13px; font-weight: 550; }
+.higgsfield summary { padding: 0 8px 8px; color: var(--muted); font-size: 12px; }
+.higgsfield summary:hover { color: var(--text); }
+/* The first start: the step to take now, then the names of the others. */
+.higgsfield ol { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 8px 20px; border-top: 1px solid var(--border); }
+.higgsfield li::marker { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.higgsfield li:not([aria-current]) h2 { padding: 4px 8px; color: var(--muted); font-weight: 400; }
+.dialog > header:focus { outline: none; }
+.higgsfield + .answer { align-items: center; border-top: 1px solid var(--border); }
+.higgsfield + .answer .hint { flex: 1; padding: 0; }
+.higgsfield + .answer .secondary { flex: none; }
 
 .updates { overflow-y: auto; }
 .updates h2 { padding: 4px 8px; font-size: 13px; font-weight: 550; }
@@ -376,6 +386,12 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .player input { flex: 1; min-width: 0; margin: 0 8px; accent-color: var(--text); }
 .player .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .player .icon + .time { margin: 0 auto 0 8px; }
+/* With the buttons that save frames, the position gets a line of its own above them. */
+.player:has(.save-frames) { flex-wrap: wrap; }
+.player:has(.save-frames) :is(input, .time) { order: -1; }
+.player:has(.save-frames) input { margin-left: 0; }
+.player:has(.save-frames)::after { content: ''; order: -1; flex-basis: 100%; }
+.save-frames { display: flex; gap: 6px; margin-left: auto; }
 .player .about { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 6px; }
 .player .about.hint { margin-left: auto; padding: 0 10px; }
 .player .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }

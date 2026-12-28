@@ -65,7 +65,7 @@ async function soundPlays(file: File): Promise<void> {
 async function videoPlays(file: File): Promise<void> {
   const url = URL.createObjectURL(file)
   try {
-    const video = await openVideo(url)
+    const video = await openVideo(url).catch(() => 'unplayable' as const)
     if (video === 'unplayable') return
     if (video === 'damaged') throw new Error('Damaged')
     const isWhole = await playsToTheEnd(video)

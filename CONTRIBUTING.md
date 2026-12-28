@@ -234,6 +234,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
+- `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
+  The importers have other names in other versions of Blender. They were read in its source, from 3.6 to 5.2. A file of ours that
+  another program reads is imported with `?asset&asarUnpack`, and `build/pack.mjs` keeps it out of the archive of the packed app.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
@@ -268,8 +271,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
   security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
   the decoders for compressed models.
-- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
-  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
+- The core cannot draw, and only the window can read a frame out of a video. When an Action needs a picture of a Result, it asks for
+  it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
+  `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
   what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
@@ -294,17 +298,25 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
-  with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
-  `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the
-  user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts the
-  app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code](#the-stand-in-for-claude-code) and
+  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Agents
+  then connect at a free port instead of the user's, and nothing is copied to the clipboard or shown as a notification.
+  `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also saves the screenshot of
+  a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
+- A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
+  shows nothing. One that begins with something missing meets "Welcome to HiggsFlow" and skips it, as a user would.
+- What is missing or wrong with Higgsfield, and what the user can do about it, is one part in `components/Higgsfield.tsx`. The first
+  start and the place for problems both show it. A new kind of problem is added there and to `PROBLEM_NAMES`, never to one of them.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
-  then blue. `unplayable.mov` is ProRes, which the app cannot play.
+  then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
+  sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
+- On a busy computer a video says that it has arrived somewhere before its frame is there. `test/app/lateFrames.test.ts` makes the
+  page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.
@@ -312,8 +324,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code or the
-  real Codex, only the stand-ins.
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
+  real Codex or the real Blender, only the stand-ins.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -387,3 +399,18 @@ Nobody has recorded the real Codex yet. Its stand-in follows the source of one v
 `codex-features.json` has all features of that version, so that the stand-in refuses to switch off what does not exist, as the real one
 does. To allow a newer version, look in its source for new tools (`codex-rs/core/src/tools/spec_plan.rs`, `codex-rs/ext`) and features
 (`codex-rs/features/src/lib.rs`), switch them off in `src/main/codex.ts`, and raise `KNOWN` there.
+
+## The stand-in for Blender
+
+`test/standIn/Blender` is a Python script that takes its arguments like the real one, and runs the script it is given with a `bpy` of
+its own. That one knows which importers each version has, and refuses what the real one refuses, such as an importer without a
+window. It opens no window and imports nothing. It needs `python3`, which comes with Apple's command line tools.
+
+```ts
+const blender = await blenderStandIn(folder)               // makes Blender.app in it, also for HIGGSFLOW_PROGRAMS
+await blender.is({ version: [3, 6, 23] })                  // from now on; or: staysOpen: true, for a minute
+expect(await blender.starts()).toHaveLength(1)             // with the arguments, what was imported and what is in the scene
+```
+
+It cannot import a model whose content begins with "broken". What it knows about the versions is from their source, so that the real
+one does the same has to be tried by hand.

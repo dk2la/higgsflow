@@ -3,7 +3,7 @@ import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { AGENT, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures, USER } from './helper'
+import { AGENT, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures, USER, videoFile } from './helper'
 import { recordedModel } from '../standIn'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 type Full = Awaited<ReturnType<typeof fullProject>>
@@ -43,6 +43,10 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   trash_result: ({ portrait }) => ({ id: portrait }),
   restore_result: ({ portrait }) => ({ id: portrait }),
   put_result_on_board: ({ portrait }) => ({ id: portrait, x: 1, y: 2 }),
+  save_frame: async ({ film }) => {
+    const { id } = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+    return { resultId: id, moment: 2 }
+  },
   save_view: async ({ film }) => {
     const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
     return { resultId: id, view: { turn: 90 } }
