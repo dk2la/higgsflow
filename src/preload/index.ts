@@ -3,6 +3,7 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation } from '../shared/chat'
+import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
   AGENTS_AT_WORK,
@@ -21,6 +22,7 @@ import {
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
+  CORE_PRICE,
   CORE_REDO,
   CORE_REFRESH_MODELS,
   CORE_REFRESH_VOICES,
@@ -96,6 +98,11 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
+  /**
+   * What generating on a Node takes now, for all its Results, also while something is still missing on it. Can take seconds,
+   * because Higgsfield is asked. What was asked before is remembered for a while.
+   */
+  price: (nodeId: string): Promise<Price> => ipcRenderer.invoke(CORE_PRICE, nodeId),
   /** The Results of a Project whose files are not there, or not all of them. */
   missingFiles: (projectId: string): Promise<MissingFiles[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */
