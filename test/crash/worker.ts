@@ -81,7 +81,7 @@ async function change(core: Core): Promise<void> {
     const images = nodes.filter((node) => node.kind === 'image')
     if (chance < 0.76 && images.length) {
       const nodeId = pick(images).id
-      return [{ action: 'add_picture', input: { nodeId, path: picture } }]
+      return [{ action: 'add_file', input: { nodeId, path: picture } }]
     }
     if (chance < 0.86) return [{ action: 'move_nodes', input: { nodes: nodes.map(({ id }) => ({ id, ...place() })) } }]
     // With their Links.

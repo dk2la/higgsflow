@@ -1,13 +1,12 @@
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { _electron, type ElectronApplication, type Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { mediaUrl } from '../../src/shared/connection'
 import { emptyFolder } from '../core/helper'
 import { rebuilt } from '../core/projectFileParts'
-import { standIn } from '../standIn'
+import { newProfile, openApp, screenshot } from './open'
 
 /** Looks at a 3D model of several files in the built app. The window is never shown. */
 let app: ElectronApplication
@@ -19,13 +18,9 @@ const errors: string[] = []
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-parts-'))
-  const cli = await standIn(join(profile, 'programs'))
-  const env = { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: cli.folder, HIGGSFLOW_UNSEEN: '1' }
-  app = await _electron.launch({ args: ['.'], env: env as Record<string, string> })
-  page = await app.firstWindow()
+  ;({ profile } = await newProfile())
+  ;({ app, page } = await openApp(profile, errors))
   page.setDefaultTimeout(10_000)
-  page.on('pageerror', (error) => errors.push(error.message))
   await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
 }, 60_000)
 
@@ -75,9 +70,10 @@ it('gives the window every file of a 3D model, and says which one is missing unt
   await rename(join(folder, 'textures'), join(profile, 'away'))
   await comeBack()
   await result.getByTitle('Not in the folder of the project: Robot/textures/Wood 1#.png').getByText('File is missing').waitFor()
-  if (process.env.HIGGSFLOW_SCREENSHOTS) await page.screenshot({ path: join(process.env.HIGGSFLOW_SCREENSHOTS, 'part-missing.png') })
+  await screenshot(page, 'part-missing')
   await rename(join(profile, 'away'), join(folder, 'textures'))
   await comeBack()
   await result.locator('.cube').waitFor()
-  expect(errors).toEqual([])
+  // The page also logs each address it was refused above.
+  expect(errors.filter((text) => !text.startsWith('Failed to load resource'))).toEqual([])
 }, 60_000)

@@ -5,8 +5,9 @@ import { assetsOf, linkedAssets } from '../../../shared/board'
 import type { Port } from '../../../shared/ports'
 import type { BoardNode, Model, Result } from '../../../shared/types'
 import { attach, detach } from '../actions/links'
-import { addPicture } from '../actions/results'
+import { addFile } from '../actions/results'
 import { useProject } from '../copy'
+import { OWN_FILES } from '../ownFiles'
 import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
 import { Thumb } from './Media'
@@ -16,6 +17,7 @@ import { useDismiss } from './useDismiss'
 function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close: () => void }) {
   const project = useProject()
   const file = useRef<HTMLInputElement>(null)
+  const own = OWN_FILES[port.kind]
   const root = useDismiss<HTMLDivElement>(true, close)
   const taken = node.attached?.[port.id] ?? []
   const fits = project.results.filter((result) => result.kind === port.kind && !taken.includes(result.id)).toReversed()
@@ -38,12 +40,12 @@ function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close
         {section('Not kept yet: choosing one keeps it', fits.filter((result) => result.status === 'new'))}
         {!fits.some((result) => result.status !== 'trashed') && <div className="label">No {KIND_LABEL[port.kind]} results in this project yet</div>}
       </div>
-      {port.kind === 'image' && (
+      {own && (
         <>
-          <button className="row" onClick={() => file.current?.click()}><Plus />Add a picture from this Mac…</button>
-          <input ref={file} type="file" accept="image/*" hidden onChange={(event) => {
-            const picture = event.target.files?.[0]
-            if (picture) void addPicture(node.id, picture, port.id)
+          <button className="row" onClick={() => file.current?.click()}><Plus />Add a {own.called} from this Mac…</button>
+          <input ref={file} type="file" accept={own.accept} hidden onChange={(event) => {
+            const chosen = event.target.files?.[0]
+            if (chosen) void addFile(node.id, chosen, port.id)
             close()
           }} />
         </>

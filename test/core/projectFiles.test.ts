@@ -121,7 +121,7 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
   expect(await nodesOf(one)).toEqual([])
   expect(await contentOf(again, two)).toEqual(expected)
   const anna = (await nodesOf(two)).find(({ name }) => name === 'Anna')!
-  await accepted(again, 'add_picture', { nodeId: anna.id, path: await pictureFile('new.png') })
+  await accepted(again, 'add_file', { nodeId: anna.id, path: await pictureFile('new.png') })
   // Not the name of the missing one.
   expect((await again.snapshot()).rows.results.at(-1)!.file).toBe('Anna 6.png')
 })

@@ -9,6 +9,8 @@ import { findProject, useProject } from './copy'
 const useMissing = create<{ results: MissingFiles[] }>(() => ({ results: [] }))
 /** The missing files of a Result, or `undefined` if it has all. */
 export const useMissingFiles = (id: string): string[] | undefined => useMissing(({ results }) => results.find(({ resultId }) => resultId === id)?.files)
+export const useIsMissing = (id: string): boolean => useMissingFiles(id) !== undefined
+export const isMissing = (id: string): boolean => useMissing.getState().results.some(({ resultId }) => resultId === id)
 
 /** Looks again which files are there. */
 export async function checkFiles(): Promise<void> {
