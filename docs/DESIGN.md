@@ -306,10 +306,25 @@ same again by asking an Agent, while watching it work.
   it from any side without the user looking at the model. The window draws the picture, so it has to be open, but may be covered
   or minimised. The picture remembers its 3D model and the side, as a saved frame remembers its video.
 - The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
-  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
+  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder" and, where it helps, [Blender](#going-on-in-blender).
 - Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
   shown without it, and the large view says that some of its files are missing.
 - Animations are not played: a model stands as it is saved.
+
+## Going on in Blender
+
+- "Open in Blender" is on every 3D Result that Blender can import: GLB and glTF, OBJ, STL, PLY, FBX and USD, also those the app itself
+  cannot show. What was generated for practice is no 3D model, so it is not offered there.
+- One press starts Blender with an empty scene, set up as the user has it, and imports the model into it. The file of the Result stays
+  as it is. Pictures beside the model are taken into the scene, because Blender would otherwise save what is painted on them over the
+  originals. To bring the changed model back, the user saves it as a file and adds that.
+- Every press starts a Blender of its own, so nothing happens to one that is open already. It stays open when HiggsFlow is closed.
+- Without Blender the app says so, and the user can get it or show where it is. The model is then opened. "Show in Finder" works
+  without it.
+- When Blender cannot import a model, because the file is damaged or Blender is older than version 3.6, Blender closes again and the
+  app says so.
+- Like "Show in Finder" it is not an Action, because it changes nothing in the Project. So it is not in the Activity, and Agents
+  cannot do it.
 
 ## Project files
 

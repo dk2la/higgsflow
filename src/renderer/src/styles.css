@@ -215,6 +215,9 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
+/* So that they fit on one of two in a row. */
+.tools:has(> :nth-child(5)) { gap: 2px; }
+.tools:has(> :nth-child(5)) .icon { width: 22px; height: 22px; }
 .result .badge { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
 .tools .icon { background: rgb(10 10 10 / 78%); color: white; }
 .tools .icon:hover { background: #333; }

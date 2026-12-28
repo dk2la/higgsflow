@@ -234,6 +234,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
+- `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
+  The importers have other names in other versions of Blender. They were read in its source, from 3.6 to 5.2. A file of ours that
+  another program reads is imported with `?asset&asarUnpack`, and `build/pack.mjs` keeps it out of the archive of the packed app.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
@@ -297,9 +300,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
-  `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the
-  user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts the
-  app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+  `claude` or a Blender in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead
+  of the user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes these folders and starts
+  the app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
@@ -317,8 +320,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
-  only the stand-ins.
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
+  or the real Blender, only the stand-ins.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -374,3 +377,18 @@ tool before answered there.
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before
 it is saved here. The same test as for the CLI checks this, but it does not know names.
+
+## The stand-in for Blender
+
+`test/standIn/Blender` is a Python script that takes its arguments like the real one, and runs the script it is given with a `bpy` of
+its own. That one knows which importers each version has, and refuses what the real one refuses, such as an importer without a
+window. It opens no window and imports nothing. It needs `python3`, which comes with Apple's command line tools.
+
+```ts
+const blender = await blenderStandIn(folder)               // makes Blender.app in it, also for HIGGSFLOW_PROGRAMS
+await blender.is({ version: [3, 6, 23] })                  // from now on; or: staysOpen: true, for a minute
+expect(await blender.starts()).toHaveLength(1)             // with the arguments, what was imported and what is in the scene
+```
+
+It cannot import a model whose content begins with "broken". What it knows about the versions is from their source, so that the real
+one does the same has to be tried by hand.

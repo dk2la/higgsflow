@@ -436,13 +436,16 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code', async () => {
+it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code or Blender', async () => {
   // Never started: the app only looks at it.
   const real = join(profile, 'real programs')
   await mkdir(real)
   await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
   const { folder: realClaude } = await standIn(join(profile, 'real Claude Code'))
   await writeFile(join(realClaude, 'claude'), '#!/bin/sh\n', { mode: 0o755 })
+  const { folder: realBlender } = await standIn(join(profile, 'real Blender'))
+  await mkdir(join(realBlender, 'Blender.app', 'Contents', 'MacOS'), { recursive: true })
+  await writeFile(join(realBlender, 'Blender.app', 'Contents', 'MacOS', 'Blender'), '#!/bin/sh\n', { mode: 0o755 })
   const DATA = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA'
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
@@ -457,6 +460,7 @@ it('does not start unseen with the folder of the user, without a stand-in for th
     [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: realBlender }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
     const env = { ...unseenEnv(profile), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
     const start = spawn(PROGRAM.file, PROGRAM.args, { env, stdio: ['ignore', 'ignore', 'pipe'] })
