@@ -12,10 +12,10 @@ const wordsOf = (error: unknown) => (error instanceof Error ? error.message : St
 export function followCore(): void {
   follower = follow(
     window.higgsflow,
-    ({ rows, steps, lastProjectId }) => {
+    ({ rows, steps, startedBy, lastProjectId }) => {
       // The user goes on where they stopped.
       if (!useCopy.getState().rows) useView.setState({ projectId: lastProjectId })
-      useCopy.setState({ rows, steps, failure: null })
+      useCopy.setState({ rows, steps, startedBy, failure: null })
     },
     (error) => {
       if (useCopy.getState().rows) useView.setState({ notice: wordsOf(error) })
@@ -50,6 +50,8 @@ export async function answered(asking: Promise<Outcome>, at?: string): Promise<O
   const outcome = await asking.catch((error: unknown): Outcome => ({ ok: false, reason: wordsOf(error) }))
   if (outcome.ok) follower?.take(outcome.change)
   tell(outcome.ok ? null : (outcome.reasons ?? [outcome.reason]), at)
+  // Where the user can put it right. It may be what they skipped at the first start.
+  if (!outcome.ok && outcome.problem) useView.setState({ dialog: { type: 'higgsfield' } })
   return outcome
 }
 

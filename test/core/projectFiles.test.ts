@@ -7,7 +7,10 @@ import { boardOf } from '../../src/shared/boardOf'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { describedModel } from '../../src/shared/models'
-import { accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import { FIRST_VIEW } from '../../src/shared/view3d'
+import {
+  accepted, AGENT, emptyFolder, GLB, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, testPictures, USER, videoFile,
+} from './helper'
 import { archiveOf, partsOf, rebuilt, type Data, type Part } from './projectFileParts'
 
 /** Another Mac: a core with its own data and HiggsFlow folder. */
@@ -191,7 +194,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":5')
+  expect(bytes).toContain('"format":"higgsflow-project","version":6')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -294,6 +297,32 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   await importFrom(core, path)
 })
 
+it('knows after an import what a saved frame or view is from', async () => {
+  const { core } = await anotherMac({ pictures: testPictures().pictures })
+  const film = await newProject(core)
+  const video = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+  await film.act('save_frame', { resultId: video.id, moment: 2 })
+  const dragon = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+  await film.act('save_view', { resultId: dragon.id, view: { turn: 90 } })
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  const imported = async (file: string) => {
+    const id = await importFrom(core, file)
+    return boardOf((await core.snapshot()).rows, id).results
+  }
+  const [take, frame, model, side] = await imported(path)
+  expect(take!.id).not.toBe(video.id)
+  expect([take!.cameFrom, frame!.cameFrom]).toEqual([null, { resultId: take!.id, moment: 2 }])
+  expect(side!.cameFrom).toEqual({ resultId: model!.id, view: { ...FIRST_VIEW, turn: 90 } })
+
+  // Nothing is made up for a video that is not in the file.
+  expect((await imported(await rebuilt(path, (all) => { all.results[1].cameFrom.resultId = 'x' })))[1]!.cameFrom).toBeNull()
+  for (const cameFrom of [{ resultId: 5 }, { resultId: 'x', moment: -1 }, { resultId: 'x', view: { turn: 90 } }, { resultId: 'x', path: '/etc/hosts' }, 'x']) {
+    const wrong = await rebuilt(path, (all) => { all.results[1].cameFrom = cameFrom })
+    expect(await refused(core, 'import_project', { path: wrong })).toMatch(/is damaged or is not a HiggsFlow Project file/)
+  }
+})
+
 it('still opens a file of version 1, in which everything generated was practice', async () => {
   const { core } = await anotherMac()
   const madeFrom = '["gpt_image_2_5",{"prompt":"red coat"}]'
@@ -322,16 +351,19 @@ it('still opens a file of version 1, in which everything generated was practice'
   expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
 })
 
-it('still opens files of versions 2 to 4, from before Results could have several files and Nodes a voice', async () => {
+it('still opens files of versions 2 to 5, from before Results could have several files or be made out of others, and Nodes a voice', async () => {
   const { core, film, path } = await exportedFilm()
   // Importing ends what was still running.
   const now = { ...await contentOf(core, film.id), runs: [], jobs: [] }
   const { core: other } = await anotherMac()
-  for (const version of [2, 3, 4]) {
+  for (const version of [2, 3, 4, 5]) {
     const old = await rebuilt(path, (all) => {
       all.version = version
-      if (version < 4) for (const result of all.results) delete result.parts
-      for (const node of all.nodes) delete node.voice
+      for (const result of all.results) {
+        delete result.cameFrom
+        if (version < 4) delete result.parts
+      }
+      if (version < 5) for (const node of all.nodes) delete node.voice
     })
     expect({ ...await contentOf(other, await importFrom(other, old)), runs: [], jobs: [] }, `${version}`).toEqual(now)
   }

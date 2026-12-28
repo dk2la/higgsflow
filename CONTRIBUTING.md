@@ -166,8 +166,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 
 - A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
   `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
-  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
-  Mac whether it accepts them, which it never does without a certificate.
+  that reads the secrets. It has to put that keychain on the Mac's list, which belongs to the home folder in `HOME`. So it runs only at
+  GitHub and in the made-up home folder of a test, and refuses yours. `build/downloads.mjs <app> <folder>` makes the files of a
+  release, and `build/check.mjs <folder>` asks the Mac whether it accepts them, which it never does without a certificate.
 - The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
   fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
@@ -210,6 +211,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
   is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
   does not turn a photo the way the camera held it.
+- The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
+  refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
+  before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
+  writes the file, it has to say `isDone`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -218,10 +223,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
   security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
   the decoders for compressed models.
-- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
-  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
+- The core cannot draw, and only the window can read a frame out of a video. When an Action needs a picture of a Result, it asks for
+  it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
+  `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
-  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
+  what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
@@ -234,20 +241,30 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
-  by itself, and one that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`.
+- An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
+  Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
+  the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
+  ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
+  App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
-  with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
-  `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Nothing it asks for over https leaves the Mac:
-  `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and everything else is not found. Agents
-  then connect at a free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
-  also saves the screenshot of a failure and cleans up.
+  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli) and [Claude Code](#the-stand-in-for-claude-code). It
+  refuses to start without them, and with a `higgsfield` or `claude` in that folder that is not ours. Nothing it asks for over https
+  leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and everything else is not
+  found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or shown as a
+  notification. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also saves the
+  screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
+- A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
+  shows nothing. One that begins with something missing meets "Welcome to HiggsFlow" and skips it, as a user would.
+- What is missing or wrong with Higgsfield, and what the user can do about it, is one part in `components/Higgsfield.tsx`. The first
+  start and the place for problems both show it. A new kind of problem is added there and to `PROBLEM_NAMES`, never to one of them.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the

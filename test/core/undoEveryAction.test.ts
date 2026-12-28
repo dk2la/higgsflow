@@ -3,7 +3,7 @@ import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { accepted, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures } from './helper'
+import { AGENT, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures, USER, videoFile } from './helper'
 import { recordedModel } from '../standIn'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 type Full = Awaited<ReturnType<typeof fullProject>>
@@ -43,6 +43,10 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   trash_result: ({ portrait }) => ({ id: portrait }),
   restore_result: ({ portrait }) => ({ id: portrait }),
   put_result_on_board: ({ portrait }) => ({ id: portrait, x: 1, y: 2 }),
+  save_frame: async ({ film }) => {
+    const { id } = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
+    return { resultId: id, moment: 2 }
+  },
   save_view: async ({ film }) => {
     const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
     return { resultId: id, view: { turn: 90 } }
@@ -53,12 +57,13 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   delete_model_group: () => ({ id: 'videos' }),
 }
 
-it.each(listActions())('takes back and brings back exactly what $name changed, or leaves it alone', async ({ name, undoable, needsApproval }) => {
+it.each(listActions())('asks before an Agent does $name if that spends Credits or deletes a Project, and takes back and brings back exactly what it changed, or leaves it alone', async ({ name, undoable, needsApproval, userOnly }) => {
   const prepare = CASES[name as keyof typeof CASES]
   expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
   const folder = await newDataFolder()
+  const fake = testGenerator()
   const options = {
-    generator: testGenerator().generator,
+    generator: fake.generator,
     pictures: testPictures().pictures,
     models: { list: () => Promise.reject(new Error('offline')), get: async (id: string) => recordedModel(id) },
     voices: async () => ['alder', 'birch'].map((id) => ({ id, name: id, type: 'preset', example: null })),
@@ -69,13 +74,19 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const full = await fullProject(core)
   const input = await prepare(full)
   const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]
-  await accepted(core, name, input)
+  const outcome = await core.run(userOnly ? USER : AGENT, name, input)
+  const approval = outcome.ok ? undefined : outcome.approval
+  if (approval) {
+    expect([await rowsOf(core), fake.sent]).toEqual([before, []])
+    expect(await core.approve(USER, approval.id)).toEqual({ ok: true })
+  } else expect(outcome).toMatchObject({ ok: true })
   const after = await rowsOf(core)
   if (name === 'export_project') expect(after).toEqual(before)
   else expect(after).not.toEqual(before)
   const [spends, deletes] = [after.runs.some(({ state }) => state === 'running'), after.projects.length < before.projects.length]
   expect(needsApproval, `Give "${name}" the \`needsApproval\` that fits: Agents may not do such a thing by themselves`)
     .toBe(spends ? 'credits' : deletes ? 'deletion' : undefined)
+  expect(approval !== undefined, `An Agent did "${name}" without asking the user, or asked for nothing`).toBe(!userOnly && (spends || deletes))
   if (!undoable) {
     // Nothing can be undone in a Project that is gone.
     expect(await next(core, full.film.id)).toEqual(name === 'delete_project' ? [null, null] : waiting)

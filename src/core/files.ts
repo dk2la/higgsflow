@@ -305,6 +305,13 @@ export class Files {
     }
   }
 
+  /** Tells the content of a staged file from any other. */
+  async contentOf({ path, placed }: Staged): Promise<string> {
+    const hash = createHash('sha256')
+    await pipeline(createReadStream(placed?.path ?? path), hash)
+    return hash.digest('hex')
+  }
+
   /** Removes the content of what was staged and is not placed. */
   async discard(all: Staged[]): Promise<void> {
     for (const { path } of all) await rm(path, { recursive: true, force: true }).catch(() => {})

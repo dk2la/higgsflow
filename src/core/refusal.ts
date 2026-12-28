@@ -1,15 +1,19 @@
 import type { Outcome } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
+import type { HiggsfieldProblem } from '../shared/higgsfield'
 import type { ActionName } from './actions'
 
 /** Thrown when an Action may not be done. Its message is a sentence the user understands. */
 export class Refusal extends Error {
   /** The sentences one by one, when there are several. */
   readonly reasons?: string[]
+  /** How things stand with Higgsfield, when that is the reason. The user can put it right and try again. */
+  readonly problem?: HiggsfieldProblem['kind']
 
-  constructor(reason: string | string[], options?: ErrorOptions) {
+  constructor(reason: string | string[], { problem, ...options }: ErrorOptions & { problem?: HiggsfieldProblem['kind'] | undefined } = {}) {
     super(Array.isArray(reason) ? reason.join(' ') : reason, options)
     if (Array.isArray(reason)) this.reasons = reason
+    if (problem) this.problem = problem
   }
 }
 
@@ -34,5 +38,6 @@ export function failedOutcome(
 ): Extract<Outcome, { ok: false }> {
   if (somethingBroke(error)) noteError('An Action was not done', error, { action })
   const which = refusedAt === undefined ? {} : { refusedAt }
-  return { ok: false, reason: reasonOf(error), ...(error instanceof Refusal && error.reasons && { reasons: error.reasons }), ...which }
+  const { reasons, problem } = error instanceof Refusal ? error : {}
+  return { ok: false, reason: reasonOf(error), ...(reasons && { reasons }), ...(problem && { problem }), ...which }
 }

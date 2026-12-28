@@ -210,7 +210,7 @@ it('puts a result straight into a port, by choosing it and by dragging it', asyn
   await shot('7-asset-picker')
   await scene.getByRole('dialog').locator('.thumb').first().click()
   await scene.getByTitle(/^Remove .* from first frame/).waitFor()
-  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'))
+  await card('Anna').locator('.result').first().dragTo(scene.locator('[data-port="end_image"]'), { steps: 10 })
   await scene.getByTitle('Remove Anna from last frame').waitFor()
   await shot('8-attached')
   await scene.getByTitle('Remove Anna from last frame').click()
@@ -221,7 +221,7 @@ it('makes a node by dragging an asset to the board', async () => {
   const before = await page.locator('.react-flow__node').count()
   await page.getByRole('button', { name: /^Assets/ }).click()
   const panel = page.getByRole('complementary', { name: 'Assets' })
-  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 } })
+  await panel.locator('.result').first().dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 30, y: 30 }, steps: 10 })
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
   // The new Node is selected from the moment it is there, and not the one selected before.
   await page.keyboard.press('Backspace')
@@ -447,7 +447,7 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user, without a stand-in for the CLI, or with a real Claude Code', async () => {
+it('does not start unseen with the folder of the user, or with the real CLI or Claude Code', async () => {
   // Never started: the app only looks at it.
   const real = join(profile, 'real programs')
   await mkdir(real)
@@ -457,15 +457,12 @@ it('does not start unseen with the folder of the user, without a stand-in for th
   const DATA = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA'
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
-  const empty = join(profile, 'no programs')
-  await mkdir(empty)
   await Promise.all([
     // Beside the data of the user, in case the app does start.
     [{ HIGGSFLOW_USER_DATA: join(homedir(), 'Library', 'HiggsFlow test') }, DATA],
     [{ HIGGSFLOW_FILES: undefined }, FILES],
     [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
-    [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: realClaude }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {

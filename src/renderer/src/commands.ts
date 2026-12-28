@@ -9,10 +9,12 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
+import { letAgentContinue, stopAgent, useAgents } from './agents'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
 import { useView, type Panel } from './view'
+import { stopFollowing } from './watching'
 
 export interface Command {
   name: string
@@ -35,7 +37,8 @@ const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: '
 /** What the keys do while a Result is shown large, besides K and X. */
 const LARGE_VIEW = [
   ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
-  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'],
+  ['Save the frame', 's'], ['Save the last frame', 'shift+s'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
   ['Turn a 3D model to its right', 'arrowleft'], ['Turn a 3D model to its left', 'arrowright'], ['Zoom in', '+'], ['Zoom out', '-'],
   ['Whole 3D model', 'home'], ['Colours of a 3D model', 'c'], ['Save the view of a 3D model', 's'],
 ] as const
@@ -146,20 +149,24 @@ export function commands(flow: ReactFlowInstance): Command[] {
     },
     ...LARGE_VIEW.map(([name, keys]): Command => ({ name, group: 'Large view', keys, elsewhere: true })),
     { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
-    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
+    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => { stopFollowing(); void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) } },
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
+    { name: 'Activity', group: 'Go to', keys: 'g y', run: toggle('activity') },
     { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
     { name: 'New conversation', group: 'Go to', keys: 'g n', run: () => newConversation(currentProject().id) },
     { name: 'Earlier conversations', group: 'Go to', run: showConversations },
+    ...(useAgents.getState().access?.agents ?? []).map(({ name, stopped }): Command => (stopped
+      ? { name: `Let ${name} continue`, group: 'Go to', run: () => void letAgentContinue(name) }
+      : { name: `Stop ${name}`, group: 'Go to', run: () => void stopAgent(name) })),
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
     { name: 'Import project', group: 'Go to', run: () => void importProject() },
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
-    { name: 'Higgsfield: signing in and workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
+    { name: 'Set up Higgsfield: CLI, signing in, workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
     { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },

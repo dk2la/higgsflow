@@ -104,7 +104,7 @@ same again by asking an Agent, while watching it work.
   another MCP client. Only the user can connect and remove Agents, so that is no Action.
 - Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
   that restoring a backup does not bring back access that was taken away. The screen says when each Agent was last active, and
-  removing one does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
+  removing one declines what it waits for and does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
 - Agents reach the app at `http://127.0.0.1:43569/mcp`, only from this computer and only while it is open. It refuses a missing or
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
@@ -125,13 +125,47 @@ same again by asking an Agent, while watching it work.
   and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
-- The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
-  name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
-- The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
-- **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
-  price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
-  approve its own request or change its Budget. Deleting a Project always waits for the user. Until the app can ask the user,
-  an Agent is refused both.
+- The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
+  Node carries the name of the Agent that changed it last for a few seconds, and for as long as a Run goes on there that an
+  Agent started, or an Agent asks the user about it.
+- The view, the selection and the cursor stay with the user. They can choose to follow an Agent: then the view goes to what it
+  changes, except while the user types in a Node or holds something, until they move the view themselves.
+- The Agents at work stand at the top of the Board, from the first thing they ask for until a minute after the last, and for as
+  long as they wait for the user. One that works in another Project than the open one is shown with the name of that Project,
+  which one press opens. Following an Agent does not open another Project by itself, because `⌘Z` would then mean something else
+  from one moment to the next.
+- Which Agent is at work, its name on a Node, and following are neither saved nor Actions.
+- **The user can stop an Agent** with one press: at the top of the Board where it stands while it works, in the list on the "Connect
+  an agent" screen, or with `⌘K`. What it did can be undone (see [Undo](#undo)).
+  - Everything it asks for is refused from then on, reading included, and what waits for an Approval is declined. If it is waiting
+    for something, that ends at once. It is told that the user stopped it, and to wait until they say that it may go on.
+  - An Action that is being saved at that moment is done completely, and any other is not done at all. Runs that began go on, because
+    their Credits are spent. Other Agents notice nothing, not even another one of the same program.
+  - It stays stopped until the user lets it continue, also after a restart. It then stands at the top of the Board for as long as it
+    is stopped. This is kept with its access, beside the database, so that restoring a backup does not let it continue. If it
+    cannot be saved, the Agent is stopped all the same and the user is told.
+  - Letting it continue brings nothing back that was declined or given up. The Agent does not hear of it by itself, so HiggsFlow
+    asks the user to tell it.
+  - Stopping changes nothing in a Project, so it is no Action. No Agent can stop another one or let itself continue.
+- **Credits need Approval**, and so does deleting a Project. What the user would be refused as well is refused at once. Everything
+  else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
+  - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes
+    carries the name of the Agent. A press on a Node leads to it, also in another Project.
+  - The Credits are what Higgsfield asks for these Runs at that moment. If it names none, or not enough Credits are left for all of
+    them together, the Agent is refused with the reason and the user is not asked.
+  - One press approves or declines. The user can write why not, and the Agent is told.
+  - It never takes the focus, and no shortcut answers it. For a moment after one appears or goes, no press counts, because it was
+    meant for what was there before.
+  - If HiggsFlow is not in front, the Mac shows a notification. A click on it leads to the Nodes.
+  - The Agent gets the id of the Approval at once and waits for the answer as long as it wants, 45 seconds at a time.
+  - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
+    nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
+    If too few Credits are left by then, nothing is sent and both are told.
+  - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
+    takes the place of what waited.
+  - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
+- A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
+  a Project always waits for the user.
 - An Agent can also be talked to inside the app (see [Chat](#chat)).
 
 ## Chat
@@ -216,7 +250,21 @@ same again by asking an Agent, while watching it work.
 - From there the user goes from variant to variant, which are the Results of the same Node that are not in the Trash. While one
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
-- A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
+- A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
+  that it gives no frames.
+
+### Saving a frame
+
+- The large view saves the frame that is shown as a picture, and the last frame with one press, wherever the user is. While the
+  video plays, it stops at the frame that is saved.
+- The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
+  put into a Port or on the Board like any other. It costs no Credits and can be undone.
+- It remembers its video and the moment, which its large view shows. It stays when the video is gone.
+- It has the colours the video was made with. A video that plays may look a little lighter or paler, because macOS and the
+  browser inside the app adapt it to the screen. That is not saved: a clip that goes on from such a picture would become a
+  little lighter each time.
+- Agents save frames with the same Action. The app's window draws the picture, so it has to be open, but may be covered or
+  minimised.
 
 ## Playing sounds
 
@@ -239,7 +287,8 @@ same again by asking an Agent, while watching it work.
 - How the model is turned is only about looking. It is neither saved nor an Action, and opening it again starts from the same side.
 - **Save view** saves what is seen as a picture of 1920 × 1080, without the controls. It is an Asset of the Project right away, can
   be put into a Port as a frame or reference, and belongs to no Node. This is an Action, so it can be undone, and an Agent can do
-  it from any side without the user looking at the model. The window draws the picture, so the app has to be open.
+  it from any side without the user looking at the model. The window draws the picture, so it has to be open, but may be covered
+  or minimised. The picture remembers its 3D model and the side, as a saved frame remembers its video.
 - The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
   colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
 - Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
@@ -315,10 +364,24 @@ same again by asking an Agent, while watching it work.
 - Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
   another account a cloned one is shown as missing.
 
+## The first start
+
+- A new user is told in one sentence what HiggsFlow needs: Higgsfield's CLI and a subscription there. It also says that HiggsFlow
+  is not made by Higgsfield, and so does the place where problems with Higgsfield are put right.
+- The steps are the CLI, signing in, and the workspace. Only what is missing is shown, the first of it with what to do. A step goes
+  by itself when it is done, and after the last one the Board is there. Whoever has everything already sees nothing of this.
+- Each step is the same part that shows this problem later, under [Higgsfield](#higgsfield).
+- The user can skip it and look at the example Project. A click beside it or Esc does not count as that.
+- It never comes again once it was skipped or nothing was missing, also not when the user is signed out later. Pressing Generate, or
+  "Set up Higgsfield" in the command menu or under Help, then leads to what is still missing.
+- That it is over is remembered on this Mac, outside the database, so restoring a backup does not bring it back. If the app is quit
+  in the middle, the next start goes on with what is missing by then.
+
 ## Higgsfield
 
 - The top of the window says in a few words how things stand with Higgsfield: how many Models were read from it, or what is wrong.
-  Pressing that, or "Higgsfield: signing in and workspace" in the command menu, opens the one place that says more and helps.
+  Pressing that, or "Set up Higgsfield" in the command menu or under Help in the menu of the Mac, opens the one place that says more
+  and helps. Generate opens it too, when a problem listed there is why nothing was sent.
 - It shows the first thing to put right, and the next one when that is done: no CLI, a version Higgsfield does not take any more,
   signed out, no workspace, no connection. What the app does not know is shown in Higgsfield's own words. The Board works meanwhile.
 - A problem goes by itself when it is solved, wherever that was done: the app looks again when the user comes back to it, and every
@@ -328,8 +391,10 @@ same again by asking an Agent, while watching it work.
 - Signing in starts the CLI's own sign-in, which opens the browser. The app never sees the password or the token, and drops what the
   CLI prints. It waits ten minutes at most, and the user can cancel.
 - Higgsfield takes the Credits from the workspace the user chose. The CLI remembers it, so it also applies in the terminal, and one
-  chosen there applies here. The app says so, and another one can be chosen at any time.
-- Without the CLI the app shows the commands to install it, but does not install it.
+  chosen there applies here. The app says so, and another one can be chosen at any time. If there is only one, the app chooses it
+  and does not ask.
+- Without the CLI the app shows the commands to install it, ready to copy, but does not install it. When the user comes back to the
+  window, it looks for the CLI again and asks the shell anew.
 - The app says when it was not tested with this version of the CLI, older or newer, and works with it all the same.
 - Signing in and choosing a workspace change nothing in a Project. They are not Actions, and Agents cannot do them.
 
@@ -340,7 +405,7 @@ same again by asking an Agent, while watching it work.
 - It looks in the usual folders first. For a command that is not there it asks the user's shell for its folders, once, and
   gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder.
 - "Installed programs" in the command menu shows where each one is. The user can choose another place, or have the app look again,
-  which asks the shell anew.
+  which asks the shell anew. So does coming back to the window while it shows how to install Higgsfield's CLI.
 - A place the user chose is remembered on this Mac, outside the database, so restoring a backup does not change it. When nothing is
   there any more, the app says so at start and does not start another one instead. It works again when the program is put back.
 - Choosing a program is not an Action, and Agents cannot do it, because the app starts what is at that place.
@@ -391,6 +456,15 @@ same again by asking an Agent, while watching it work.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## Activity
+
+- The Activity panel lists what was done in the open Project, newest first, and says who did it and when. What was undone stays in
+  the list, crossed out, with who undid it. Older entries come page by page.
+- Changes to Model groups belong to no Project, so the panel shows them apart.
+- Pressing an entry selects the Nodes it changed and brings them into view. When only a Link, a Port or a Result was changed,
+  these are the Nodes it is on. An entry whose Nodes are all gone leads nowhere.
+- The list follows what happens while it is open, also when an entry changes: by undo, by redo, or by more typing in the same field.
 
 ## The app on the Mac
 

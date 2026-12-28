@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PGlite, Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Rows, Table, WrittenRow } from '../shared/changes'
-import { endRedo, isInActivity, isLeftByUndo, joinEntry, newestEntry, readSteps, writeActivity, type ActivityEntry } from './activity'
+import { endRedo, isInActivity, isLeftByUndo, joinEntry, newestEntry, nodesOf, readSteps, writeActivity, type ActivityEntry } from './activity'
 import { needSpace } from './diskSpace'
 import { Refusal } from './refusal'
 import { RowStore, type RowChange } from './rows'
@@ -93,14 +93,14 @@ export async function transact<Result>(
     const concerned = changes.length || isNews ? await record(changes, revision) : undefined
     const written = changes.map(({ table, id, after }) => ({ table, id, row: after }) as WrittenRow)
     return {
-      change: { revision, actor, written, ...(concerned !== undefined && { steps: await readSteps(sql, concerned) }) },
+      change: { revision, actor, written, nodeIds: nodesOf(changes), ...(concerned !== undefined && { steps: await readSteps(sql, concerned) }) },
       result,
     }
   })
 }
 
-/** The one Project the changes belong to, or `null` for Model groups. Undo goes through one Project at a time. */
-function projectOf(changes: RowChange[]): string | null {
+/** The one Project the changes belong to, or `null` for Model groups. Refuses more than one, because undo goes through one at a time. */
+export function projectOf(changes: RowChange[]): string | null {
   const projects = new Set(changes.map(({ table, id, before, after }) => {
     if (table === 'projects') return id
     const row = (after ?? before) as Rows[Table]

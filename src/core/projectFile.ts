@@ -16,6 +16,7 @@ import { alike } from '../shared/parts'
 import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
+import type { View3d } from '../shared/view3d'
 import { needRoom } from './diskSpace'
 import { folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
 import { wasPractice } from './practice'
@@ -34,9 +35,9 @@ import type { RowStore } from './rows'
 const FORMAT = 'higgsflow-project'
 /**
  * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
- * `location_image`. 4: a Result can have several files. 5: a Node has a voice.
+ * `location_image`. 4: a Result can have several files. 5: a Node has a voice. 6: which Result another one was made out of.
  */
-const VERSION = 5
+const VERSION = 6
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -85,12 +86,16 @@ const job = z.strictObject({
   id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
   sentAt: z.int().nullable(),
 }) satisfies z.ZodType<PackedJob>
+const view = z.strictObject({
+  turn: z.number(), tilt: z.number(), zoom: z.number(), centre: z.tuple([z.number(), z.number(), z.number()]), colours: z.boolean(),
+}) satisfies z.ZodType<View3d>
 const result = z.strictObject({
   id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
   status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
   parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
   madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
+  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional(), view: view.optional() }).nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
@@ -104,15 +109,17 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
+/** From before a Result could be made out of another one. */
+const dataOfVersion5 = projectData.extend({ version: z.literal(5), results: z.array(result.omit({ cameFrom: true })) })
 /** From before a Node could have a voice. */
-const dataOfVersion4 = projectData.extend({ version: z.literal(4), nodes: z.array(node.omit({ voice: true })) })
+const dataOfVersion4 = dataOfVersion5.extend({ version: z.literal(4), nodes: z.array(node.omit({ voice: true })) })
 /** From before a Result could have several files. Version 2 looks the same as 3, only with fewer Ports. */
-const dataOfVersion3 = dataOfVersion4.extend({ version: z.int().min(2).max(3), results: z.array(result.omit({ parts: true })) })
+const dataOfVersion3 = dataOfVersion4.extend({ version: z.int().min(2).max(3), results: z.array(result.omit({ parts: true, cameFrom: true })) })
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = dataOfVersion3.omit({ jobs: true }).extend({
   version: z.literal(1),
   runs: z.array(run.omit({ practice: true })),
-  results: z.array(result.omit({ parts: true, jobId: true, practice: true })),
+  results: z.array(result.omit({ parts: true, cameFrom: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
 export type ProjectData = z.infer<typeof projectData>
@@ -353,7 +360,7 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === VERSION ? projectData.parse(json) : fromVersion4(json, version)
+  const data = version === VERSION ? projectData.parse(json) : fromVersion5(json, version)
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
@@ -383,9 +390,14 @@ function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
 }
 
 /** Reads this version, or one before it with the functions below. */
-function fromVersion4(json: unknown, version: number): ProjectData {
+function fromVersion5(json: unknown, version: number): ProjectData {
+  const data = version === 5 ? dataOfVersion5.parse(json) : fromVersion4(json, version)
+  return { ...data, version: VERSION, results: data.results.map((result) => ({ ...result, cameFrom: null })) }
+}
+
+function fromVersion4(json: unknown, version: number): z.infer<typeof dataOfVersion5> {
   const data = version === 4 ? dataOfVersion4.parse(json) : fromVersion3(json, version)
-  return { ...data, version: VERSION, nodes: data.nodes.map((each) => ({ ...each, voice: null })) }
+  return { ...data, version: 5, nodes: data.nodes.map((each) => ({ ...each, voice: null })) }
 }
 
 function fromVersion3(json: unknown, version: number): z.infer<typeof dataOfVersion4> {

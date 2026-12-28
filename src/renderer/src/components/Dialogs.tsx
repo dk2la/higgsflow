@@ -12,7 +12,7 @@ import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
 import { ConnectAgent } from './ConnectAgent'
-import { HiggsfieldNow } from './Higgsfield'
+import { FirstStart, HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { SearchList, type Section } from './SearchList'
@@ -164,19 +164,28 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
   )
 }
 
-export function DeleteProject({ id }: { id: string }) {
-  const project = useProjects().find((each) => each.id === id)
+/** What the user should know before a Project is deleted. */
+export function BeforeDeleting({ id }: { id: string }) {
   const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
-  if (!project) return null
-  const name = project.name || 'Untitled project'
   return (
-    <Modal label="Delete project">
-      <header>Delete “{name}”?</header>
+    <>
       <p className="hint">
         Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
         before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+    </>
+  )
+}
+
+export function DeleteProject({ id }: { id: string }) {
+  const project = useProjects().find((each) => each.id === id)
+  if (!project) return null
+  const name = project.name || 'Untitled project'
+  return (
+    <Modal label="Delete project">
+      <header>Delete “{name}”?</header>
+      <BeforeDeleting id={id} />
       <div className="answer">
         <button className="secondary" autoFocus onClick={close}>Cancel</button>
         <button className="secondary danger" onClick={() => { close(); void deleteProject(id) }}><Trash2 />Delete project</button>
@@ -185,15 +194,22 @@ export function DeleteProject({ id }: { id: string }) {
   )
 }
 
+/** The dialogs that need no Project, so they can also open while there is none. */
+export function AppDialog() {
+  const open = useView((state) => state.dialog?.type)
+  const firstStart = useView((state) => state.firstStart)
+  if (open === 'agents') return <ConnectAgent />
+  if (open === 'higgsfield') return <Higgsfield />
+  if (open === 'programs') return <InstalledPrograms />
+  return !open && firstStart ? <FirstStart /> : null
+}
+
 export function OpenDialog() {
   const dialog = useView((state) => state.dialog)
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
-  if (dialog?.type === 'agents') return <ConnectAgent />
-  if (dialog?.type === 'higgsfield') return <Higgsfield />
-  if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
-  return group ? <ModelBrowser group={group} /> : null
+  return group ? <ModelBrowser group={group} /> : <AppDialog />
 }

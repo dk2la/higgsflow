@@ -1,14 +1,16 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
+import type { Answered, Approval, ApprovalState } from '../shared/approvals'
+import { madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Rows, type Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { Model } from '../shared/types'
-import { StageAgain, type Staging } from './actions/action'
+import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { acceptedJobs } from './afterOpening'
+import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { conversationsIn, type Conversations } from './conversations'
 import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
@@ -27,16 +29,17 @@ import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
-import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
+import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
+import { BEFORE_IT_WAS_DONE, refusedByStop, Stops, type Stop } from './stopping'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
+export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
-export type { ActivityEntry } from './activity'
 export type { Conversations } from './conversations'
 export { Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
@@ -93,6 +96,35 @@ export interface Core {
    * To use in one what another creates, choose its `id` yourself.
    */
   runTogether(actor: Actor, asked: Asked[]): Promise<Outcome>
+  /**
+   * What Agents asked for and the user has to decide, or has approved and is being done now, in the order it was asked. An Action
+   * of an Agent that spends Credits or deletes a Project gets there in place of being done.
+   */
+  approvals(): Approval[]
+  /** Calls the listener with all of them each time something about them is different. Returns a function that stops it. */
+  onApprovals(listener: (approvals: Approval[]) => void): () => void
+  /**
+   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, or would be made
+   * from something else, nothing is done and the user is asked anew. Only for the user.
+   */
+  approve(actor: Actor, id: string): Promise<Answered>
+  /** Does nothing of it, and tells the Agent `why`, if the user says so. Only for the user. */
+  decline(actor: Actor, id: string, why: string | null): Answered
+  /**
+   * How it stands with what this Agent asked for, for it alone. If the user was asked anew, that is what it tells of. `null` if
+   * nothing is known about it: nothing that waited is kept when the app closes.
+   */
+  approval(agent: ActingAgent, id: string): ApprovalState | null
+  /**
+   * Stops an Agent, given by its name: whatever it asks for from now on is refused, what it asked for and is not saved yet is not
+   * done, and what waits for the user is declined. Runs that began go on, because their Credits are spent. Holds at once, and
+   * answers when nothing of the Agent is being saved any more. Not for Agents, and not saved: see `AgentServer.stop`.
+   */
+  stopAgent(name: string): Promise<void>
+  /** Does again what this Agent asks for. What was given up when it was stopped stays so. Not for Agents. */
+  letAgentContinue(name: string): void
+  /** Aborted when this Agent is stopped, with the `Refusal` for it as the reason. For what only reads, which asks nobody else. */
+  untilStopped(name: string): AbortSignal
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
@@ -270,7 +302,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   const closing = new AbortController()
-  const stopped = new Promise<void>((resolve) => { closing.signal.addEventListener('abort', () => resolve(), { once: true }) })
+  const isClosing = new Promise<void>((resolve) => { closing.signal.addEventListener('abort', () => resolve(), { once: true }) })
+  const approvals = new Approvals(now)
+  const stops = new Stops()
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
   const staging: Omit<Staging, 'actor'> = {
@@ -337,7 +371,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const prices = new Prices(generator, now, (order) => knownFiles.known(order))
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
-    Promise.race([price, stopped.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
+    Promise.race([price, isClosing.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
 
   /** Jobs that are being sent. */
   const beingSent = new Set<Promise<unknown>>()
@@ -354,37 +388,80 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
   const beforeRun: Questions = {
     price: (order) => untilClosed(prices.now(order)),
-    creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), stopped.then(() => null)]),
+    creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), isClosing.then(() => null)]),
   }
 
-  /** Does the work again with every description of a Model that it turns out to need, or without the `unavailable` ones. */
-  async function withDescriptions<Result>(work: () => Promise<Result>, unavailable: Set<string>): Promise<Result> {
+  /**
+   * Does the work again with every description of a Model that it turns out to need, or without the `unavailable` ones. Waits for
+   * none of them after a `stop`.
+   */
+  async function withDescriptions<Result>(work: () => Promise<Result>, unavailable: Set<string>, stop?: Stop): Promise<Result> {
     for (;;) {
       try {
         return await work()
       } catch (error) {
         if (!(error instanceof ModelNeeded)) throw error
         // Higgsfield may take half a minute, and quitting does not wait for that.
-        await Promise.race([reader.read(error.id, true), stopped])
+        await Promise.race([reader.read(error.id, true), isClosing, stop?.come])
         // If it is still not known, the work has to do without.
         unavailable.add(error.id)
       }
     }
   }
 
-  function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
-    const work = runUntilDone(actor, asked)
+  /** What closing waits for. */
+  function finishing<Result>(work: Promise<Result>): Promise<Result> {
     working.add(work)
     return work.finally(() => working.delete(work))
   }
 
-  async function runUntilDone(actor: Actor, asked: Asked[]): Promise<Outcome> {
+  async function runTogether(actor: Actor, asked: Asked[]): Promise<Outcome> {
+    const kept = asked.map(({ action, input }): Kept => ({ action, input, ids: [] }))
+    const stop = stops.of(actor)
+    if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null, stop))
+    try {
+      return await finishing(runUntilDone(actor, kept, { approved: null }, stop))
+    } catch (error) {
+      if (!(error instanceof ApprovalNeeded)) throw error
+      if (stop.signal.aborted) return refusedByStop(stop)
+      return { ok: false, reason: 'The user was asked for their Approval. Nothing is done before they answer.', approval: approvals.ask(actor, kept, error.wanted) }
+    }
+  }
+
+  const notAsked: Answered = { ok: false, reason: 'No Agent waits for this any more.' }
+
+  async function approve(actor: Actor, id: string): Promise<Answered> {
+    if (actor.kind !== 'user') return { ok: false, reason: ONLY_THE_USER }
+    const request = closed ? null : approvals.approve(id)
+    if (!request) return notAsked
+    const stop = stops.of(request.agent)
+    let outcome: Outcome
+    try {
+      outcome = await finishing(runUntilDone(request.agent, request.asked, { approved: request.wanted }, stop))
+    } catch (error) {
+      if (!(error instanceof ApprovalNeeded)) throw error
+      if (!stop.signal.aborted) return { ok: false, reason: error.again!, approval: approvals.askAnew(request, error) }
+      outcome = refusedByStop(stop)
+    }
+    if (!outcome.ok && stop.signal.aborted) {
+      approvals.finish(request, { state: 'declined', why: BEFORE_IT_WAS_DONE })
+      return { ok: false, reason: `${request.agent.name} was stopped before it was done, so nothing was changed.` }
+    }
+    approvals.finish(request, outcome.ok
+      ? { state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) }
+      : { state: 'refused', reason: outcome.reason })
+    return outcome.ok ? { ok: true } : outcome
+  }
+
+  /** Rejects only with `ApprovalNeeded`, and only if there is a `gate`. */
+  async function runUntilDone(actor: Actor, asked: Kept[], gate: Gate | null, stop: Stop): Promise<Outcome> {
     for (let tries = 1; ; tries++) {
-      const prepared = await prepare({ ...staging, actor }, asked)
+      const signal = AbortSignal.any([closing.signal, stop.signal])
+      const prepared = await prepare({ ...staging, actor, signal }, asked, !gate || gate.approved !== null, stop)
       if ('refused' in prepared) return prepared.refused
       let outcome: Outcome | undefined
       try {
-        outcome = await attemptTogether(actor, prepared)
+        outcome = await attemptTogether(actor, prepared, gate, stop)
         if (outcome.ok) return outcome
       } catch (error) {
         if (!(error instanceof StageAgain)) throw error
@@ -401,23 +478,25 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  async function attemptTogether(actor: Actor, asked: Prepared[]): Promise<Outcome> {
-    const runs = new PlannedRuns()
+  async function attemptTogether(actor: Actor, asked: Prepared[], gate: Gate | null, stop: Stop): Promise<Outcome> {
+    const runs = new PlannedRuns(Boolean(gate?.approved))
     const unavailable = new Set<string>()
     const attempt = async (): Promise<Attempt> => {
-      const done = await runActions(surroundings, actor, asked, runs, unavailable)
+      // Not earlier, because what comes before may take long. From here on they are done completely.
+      if (stop.signal.aborted && !asked.some(({ isDone }) => isDone)) return { outcome: refusedByStop(stop), wanted: [] }
+      const done = await runActions(surroundings, actor, asked, runs, unavailable, gate)
       if (done.outcome.ok) tell(done.outcome.change)
       return done
     }
     for (;;) {
       try {
-        const { outcome, wanted } = await withDescriptions(() => inTurn(attempt), unavailable)
+        const { outcome, wanted } = await withDescriptions(() => inTurn(attempt), unavailable, stop)
         for (const id of wanted) void reader.read(id)
         if (outcome.ok) sendJobs(actor, outcome.change)
         return outcome
       } catch (error) {
         if (!(error instanceof PriceNeeded)) throw error
-        await runs.askPrices(beforeRun)
+        await Promise.race([runs.askPrices(beforeRun), stop.come])
       }
     }
   }
@@ -437,8 +516,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const atStart = backedUp ? Promise.resolve() : inTurn(() => backups.make(lastBackup))
   backUp(() => atStart)
 
-  const step = (what: 'undo' | 'redo', actor: Actor, work: () => ReturnType<typeof redoNext>): Promise<Outcome> =>
-    inTurn(async () => {
+  function step(what: 'undo' | 'redo', actor: Actor, work: () => ReturnType<typeof redoNext>): Promise<Outcome> {
+    const stop = stops.of(actor)
+    return inTurn(async () => {
+      if (stop.signal.aborted) return refusedByStop(stop)
       try {
         const { change, result } = await work()
         tell(change)
@@ -450,6 +531,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return failedOutcome(error, what)
       }
     })
+  }
 
   return {
     async run(actor, action, input) {
@@ -457,6 +539,22 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return outcome.ok ? { ...outcome, result: (outcome.result as unknown[])[0] } : outcome
     },
     runTogether,
+    approvals: () => approvals.open,
+    onApprovals: (listener) => approvals.onChange(listener),
+    approve,
+    decline(actor, id, why) {
+      if (actor.kind !== 'user') return { ok: false, reason: ONLY_THE_USER }
+      return approvals.decline(id, why) ? { ok: true } : notAsked
+    },
+    approval: (agent, id) => approvals.find(agent, id),
+    async stopAgent(name) {
+      stops.stop(name)
+      for (const { id, agent } of approvals.open) if (agent === name) approvals.decline(id, BEFORE_IT_WAS_DONE)
+      // What is being saved just now is saved completely.
+      await inTurn(async () => {})
+    },
+    letAgentContinue: (name) => stops.letContinue(name),
+    untilStopped: (name) => stops.of({ kind: 'agent', name }).signal,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),

@@ -4,6 +4,7 @@ import type { ChatMessage, ListedConversation } from '../../../shared/chat'
 import { followChat, newConversation, openConversation, openLast, sendAgain, sendDraft, showConversations, useChat, write } from '../chat'
 import { useProject } from '../copy'
 import { findProgram, usePrograms } from '../programs'
+import { timeOf } from '../time'
 import { useView } from '../view'
 import { Markdown } from './Markdown'
 import { Panel } from './Panel'
@@ -105,13 +106,6 @@ function useStayAtEnd(content: unknown, of: unknown): ComponentProps<'div'> {
     return () => size.disconnect()
   }, [content])
   return { ref: box, onScroll: look }
-}
-
-/** In the words of a clock, with the day if it is not today. */
-function timeOf(at: number): string {
-  const date = new Date(at)
-  if (date.toDateString() === new Date().toDateString()) return `at ${date.toLocaleTimeString('en-GB', { timeStyle: 'short' })}`
-  return `on ${date.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
 }
 
 /** Short: the time if it was today, else the day. */

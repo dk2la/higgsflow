@@ -12,5 +12,7 @@ const exact = (amount: number): number => Math.round(amount * 1e6) / 1e6
 export const creditsFor = (each: number, count: number): number => exact(each * count)
 export const sumOfCredits = (amounts: number[]): number => exact(amounts.reduce((sum, amount) => sum + amount, 0))
 export const inCredits = (amount: number): string => `${amount} ${amount === 1 ? 'credit' : 'credits'}`
+/** For what generating takes. Higgsfield names 0 for what a plan has for free. */
+export const inCreditsOrFree = (amount: number): string => (amount === 0 ? 'free' : inCredits(amount))
 /** For what is left, which Higgsfield counts with many decimals. Never says more than there is. */
 export const inCreditsLeft = (amount: number): string => inCredits(Math.floor(exact(amount * 100)) / 100)
