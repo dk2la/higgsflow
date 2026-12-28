@@ -62,6 +62,14 @@ import {
   PROGRAMS_GONE,
   PROGRAMS_LOOK_AGAIN,
   TEXT_COPY,
+  UPDATES_CHANGE,
+  UPDATES_INSTALL,
+  UPDATES_LOOK,
+  UPDATES_LOOK_BY_ITSELF,
+  UPDATES_RESTART,
+  UPDATES_SHOW,
+  UPDATES_STATE,
+  UPDATES_STOP,
   WINDOW_CLOSING,
   WINDOW_READY_TO_CLOSE,
   type AgentsAnswer,
@@ -76,6 +84,7 @@ import {
 import type { ErrorNote } from '../shared/errorNotes'
 import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
+import type { UpdateState } from '../shared/updates'
 
 const api = {
   /** Answers when it is clear whether the data opens. `null` if it does. */
@@ -215,6 +224,20 @@ const api = {
     return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
   },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
+  /** Which version runs, and what is known about newer ones. */
+  updates: (): Promise<UpdateState> => ipcRenderer.invoke(UPDATES_STATE),
+  onUpdates: (listener: (state: UpdateState) => void): void => { ipcRenderer.on(UPDATES_CHANGE, (_event, state: UpdateState) => listener(state)) },
+  /** The user wants to see that, from the menu of the Mac. */
+  onShowUpdates: (listener: () => void): void => { ipcRenderer.on(UPDATES_SHOW, listener) },
+  /** Looks for a newer version now. What comes of it, here and with the others, is told to `onUpdates`. */
+  lookForUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK),
+  lookForUpdatesByItself: (on: boolean): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK_BY_ITSELF, on),
+  /** Downloads the newer version, which is installed when the app ends. */
+  installUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_INSTALL),
+  /** Ends the app as soon as nothing would be broken off, and starts the new version. */
+  restartToUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_RESTART),
+  /** Gives up the download, or the wait for the restart. */
+  stopUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_STOP),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {
     ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))

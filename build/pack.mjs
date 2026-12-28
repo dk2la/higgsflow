@@ -23,6 +23,8 @@ const [folder] = await packager({
   // Only what was built, and what it needs at run time: the `dependencies`. PGlite brings extensions we do not use.
   ignore: [/^\/(?!(out|node_modules|package\.json)(\/|$))/, /^\/node_modules\/\.vite/, /\.(map|d\.c?ts)$/, /\/pglite\/dist\/.*\.tar\.gz$/],
   extendInfo: {
+    // Electron's updater then refuses an older version, which might not open the data any more.
+    ElectronSquirrelPreventDowngrades: true,
     CFBundleDocumentTypes: [{
       CFBundleTypeName: 'HiggsFlow Project',
       CFBundleTypeRole: 'Editor',

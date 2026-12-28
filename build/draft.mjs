@@ -12,10 +12,15 @@ const [tag, folder] = process.argv.slice(2)
 const names = (await readdir(folder)).sort()
 const files = names.map((name) => resolve(folder, name))
 
-/** What people read before they download. `test/packed/bundle.test.ts` compares the version of macOS with the app. */
+/**
+ * What people read before they download. `test/packed/bundle.test.ts` compares the version of macOS with the app. An app that is
+ * installed already shows only what comes after the heading: `src/main/updates.ts`.
+ */
 const intro = `**For Macs with Apple silicon (M1 or newer) and macOS 13 or newer.** Intel Macs are not supported.
 
 Download \`${names.find((name) => name.endsWith('.dmg'))}\`, open it, and drag HiggsFlow to Applications. The other files are for updates of the app.
+
+## What is new
 `
 
 /** The description of the pull request that was merged into `master` with this commit. */

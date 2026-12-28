@@ -45,11 +45,13 @@ new features (while the major version is 0, a minor bump may also break things).
    `package.json` or is not on `master`. Then it packs the app, signs it, has Apple notarise it, asks the Mac's own programs
    whether they accept it, takes the walk through the signed app, and attaches the files to a **draft** of the GitHub Release.
    Only those who may write to the repository see the draft.
-4. Edit the text of the draft. It begins with the Macs it is for, which stays, followed by the release pull request's
-   description. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
+4. Edit the text of the draft. It begins with the Macs it is for, which stays. After the heading "What is new", which stays too,
+   comes the release pull request's description. Installed apps show what is after that heading, so write it for users. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
 5. Download the disk image from the draft with a browser, move the app to Applications and open it. The Mac may ask whether to open
    an app from the internet, but must not warn of an unknown developer or a damaged app.
-6. The maintainer publishes the draft, because from then on it is offered to everybody. Agents do not.
+6. [Try the update](#trying-an-update-before-it-is-published) from the previous release to this one. Publish nothing that does not
+   pass.
+7. The maintainer publishes the draft, because from then on every installed app offers it to its user. Agents do not.
 
    ```sh
    gh release edit vX.Y.Z --draft=false --latest
@@ -64,7 +66,36 @@ version. The tag without a release stays; delete its draft if there is one.
 |---|---|
 | `HiggsFlow-X.Y.Z-apple-silicon.dmg` | People |
 | `HiggsFlow-X.Y.Z-apple-silicon.zip` | Updates: the same app |
-| `update.json` | Electron's updater (`serverType: 'json'`), which finds the archive with it and compares its size and `sha256` |
+| `update.json` | Installed apps, which find the archive with it and compare its size and `sha256` |
+
+### Trying an update before it is published
+
+Tests replace the app only with certificates of nobody. That the real one is accepted, that Apple's check lets the new version start,
+and that it finds the data of the old one shows only here. The previous release has to be one that has updates, so the first that has
+them cannot be tried this way.
+
+1. Offer the files of the draft on this Mac only. The script prints an address, and goes on until you stop it:
+
+   ```sh
+   gh release download vX.Y.Z --dir try/new
+   gh release view vX.Y.Z --json body --jq .body > try/new/notes.md
+   node build/offer.mjs try/new
+   ```
+
+2. Copy the app of the **previous** release from its disk image into the folder `try`, not over the one you use. Start it from
+   another terminal, with data of its own and the address from the script:
+
+   ```sh
+   HIGGSFLOW_UPDATES=<address> HIGGSFLOW_USER_DATA=$PWD/try/data HIGGSFLOW_FILES=$PWD/try/files try/HiggsFlow.app/Contents/MacOS/HiggsFlow
+   ```
+
+3. Change something on the Board. Press "Version X.Y.Z is available", read what is new as users will, and press "Download and
+   install".
+4. **Quit** when it is ready, wait a few seconds, and start it with the same line. "Version and updates" shows the new version, and the
+   Board is as you left it. If the form of the data changed, `try/data/data/backups` has one "before an upgrade".
+5. "Restart now" has the Mac start the new version, without the variables: it opens the data of whoever is signed in to the Mac. So
+   try that in another user account of the Mac, with a fresh copy of the previous release and only `HIGGSFLOW_UPDATES`.
+6. Delete `try`, after the Mac has forgotten the copy in it: `lsregister -u`, as `test/packed/finder.ts` does.
 
 ### Trying the workflow without a release
 
@@ -178,6 +209,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `build/icon.svg` is the icon. After a change, `node build/icon.mjs` makes `icon.icns` from it.
 - `HIGGSFLOW_APP=<path of an app>` has the tests in `test/app` start that app instead of what was built, and those in `test/packed`
   need it. It has to be packed again after every change.
+- `src/main/updates.ts` finds a new version, downloads it and compares it with what the release says. It knows nothing of Electron.
+  `src/main/installer.ts` gives the file to Electron's updater, which compares the signature and replaces the app. The updater never
+  asks a server itself, because its requests name the version of macOS and keep cookies.
+- `HIGGSFLOW_UPDATES=<address>` has the app look there instead of at GitHub. **No test asks GitHub:** an unseen app without it never
+  looks. `test/standIn/releases.ts` stands in for GitHub at this computer.
+- `test/packed/updates.test.ts` replaces copies of the app. The new versions there are programs that do nothing: the Mac starts them
+  without the variables of the test, and a real one would open your data.
 - A test that opens a file as Finder does gives the app a copy of its own, or the Mac may hand the file to the copy of another test.
 
 ## Rules for a change
