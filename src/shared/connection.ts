@@ -31,12 +31,12 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
-/** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
-export const PICTURES_DRAW = 'pictures:draw'
 export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+/** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
+export const PICTURES_DRAW = 'pictures:draw'
 /** Hands over a note about an error in the window. */
 export const ERRORS_KEEP = 'errors:keep'
 /** Shows the file with the notes about errors in Finder. */
