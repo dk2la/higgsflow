@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { ModelSource } from '../../src/core'
 import type { Model } from '../../src/shared/types'
 import { inputPorts } from '../../src/shared/ports'
-import { accepted, newDataFolder, newProject, openTestCore, refused, USER } from './helper'
+import { accepted, ENOUGH, newDataFolder, newProject, openTestCore, refused, USER } from './helper'
 
 const veo = (more: Partial<Model> = {}): Model => ({
   id: 'veo3_1', name: 'Veo 3.1', kind: 'video', rules: [],
@@ -76,7 +76,7 @@ it('adds a Node at once and reads the description of its Model afterwards', asyn
   const scene = await film.add('video', 'Scene')
   expect((await film.node(scene)).modelId).toBe('veo3_1')
   expect(await params()).toBeNull()
-  expect(await refused(core, 'generate', { id: scene })).toBe(
+  expect(await refused(core, 'generate', { id: scene, credits: ENOUGH })).toBe(
     'The settings of Veo 3.1 could not be read from Higgsfield. Check your connection and try again.',
   )
   higgsfield.state.online = true
@@ -143,7 +143,7 @@ it('saves the choice of a Model when the app quits while its description is read
   const together = core.runTogether(USER, [
     { action: 'choose_model', input: { id: other, modelId: 'veo3_1' } }, { action: 'link', input: { from: anna, to: other, port: 'start_image' } },
   ])
-  const generated = core.runTogether(USER, [{ action: 'choose_model', input: { id: other, modelId: 'veo3_1' } }, { action: 'generate', input: { id: other } }])
+  const generated = core.runTogether(USER, [{ action: 'choose_model', input: { id: other, modelId: 'veo3_1' } }, { action: 'generate', input: { id: other, credits: ENOUGH } }])
   await accepted(core, 'rename_node', { id: anna, name: 'Hanna' })
   const begun = Date.now()
   await core.close()

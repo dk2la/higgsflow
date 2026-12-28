@@ -2,11 +2,11 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflo
 import { ChevronRight, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
+import { inCredits } from '../../../shared/credits'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
 import type { BoardNode, Model, Param } from '../../../shared/types'
-import { fakeCredits } from '../../../shared/fake'
-import { generate, waitingFor } from '../actions/generate'
+import { generate, shownCredits, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
@@ -68,7 +68,6 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const rest = settings.filter((param) => !main.includes(param))
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const next = results.findLast((result) => result.status === 'new')
-  const credits = fakeCredits(model.kind, params) * node.variants
   const field = (param: Param) => (
     <label key={param.name}>
       {label(param.name)}
@@ -98,7 +97,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
-          {running ? 'Generating…' : `Generate · ${credits} ${credits === 1 ? 'credit' : 'credits'}`}
+          {running ? 'Generating…' : `Generate · ${inCredits(shownCredits(node, model, params))}`}
         </button>
         {own && (
           <>

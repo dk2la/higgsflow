@@ -19,6 +19,7 @@ interface Look {
   project: { id: string; name: string; open?: true }
   board: BoardOfRows
   runs: Rows['runs'][]
+  jobs: Rows['jobs'][]
   models: Map<string, Rows['models']>
   /** The Results whose files are not there. */
   missing: ReadonlySet<string>
@@ -34,6 +35,7 @@ async function lookAt(core: Core, find: (snapshot: Snapshot) => string): Promise
     project: { ...named(project), ...(id === shownProject(rows, lastProjectId)?.id && { open: true }) },
     board: boardOf(rows, id),
     runs: rows.runs.filter((run) => run.projectId === id),
+    jobs: rows.jobs.filter((job) => job.projectId === id),
     models: new Map(rows.models.map((model) => [model.id, model])),
     missing: new Set(await core.missingFiles(id)),
   }
@@ -60,9 +62,9 @@ function wrong({ board, models, missing }: Look, node: Node, model: Model | null
 
 /** What the forms of a Node have in common. */
 function basics(look: Look, node: Node) {
-  const { board, runs, models } = look
+  const { board, runs, jobs, models } = look
   const model = describedModel(node.modelId ? models.get(node.modelId) : null)
-  const generating = waitingResults(runs, board.results, node.id)
+  const generating = waitingResults(runs, jobs, node.id)
   const lastRun = unfinished(runs, board.results, node.id)
   return {
     model,
@@ -176,7 +178,7 @@ export const readBoard = defineReading({
 
 export const readNode = defineReading({
   name: 'read_node',
-  description: 'Reads everything about one Node: its own text, the texts passed down to it, which come before that, its settings, what its Ports get, its Links, all its Results, and what keeps it from generating.',
+  description: 'Reads everything about one Node: its own text, the texts passed down to it, which come before that, its settings, what its Ports get, its Links, all its Results, and what keeps it from generating. A Result with "practice" is a placeholder that was made without Higgsfield and took no Credits.',
   input: z.strictObject({
     id: z.string().describe('The id of the Node.'),
     textFrom: goOnFrom.optional().describe('For a text that did not fit: where to go on, as the answer before said. Gives only text.'),
@@ -213,7 +215,9 @@ export const readNode = defineReading({
     }
     const { shown, next: nextResult } = new Room(MOST_BYTES - bytesOf(answer) - 500).fill(results, (result) => ({
       ...lookOf(look, result), madeAt: new Date(result.createdAt).toISOString(),
-      ...(result.origin === 'generated' ? { model: nameOf({ name: result.modelName ?? '' }), credits: result.credits } : { origin: 'a file of the user' }),
+      ...(result.origin === 'generated'
+        ? { model: nameOf({ name: result.modelName ?? '' }), ...(result.practice ? { practice: true } : { credits: result.credits }) }
+        : { origin: 'a file of the user' }),
     }), resultsFrom)
     return {
       ...answer,

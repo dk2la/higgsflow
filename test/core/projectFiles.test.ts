@@ -40,8 +40,8 @@ async function exportedFilm() {
   await film.act('trash_result', { id: gone })
   await film.act('change_variants', { id: anna, variants: 2 })
   const finish = async (id: string, name: string, times: number) => {
-    await film.act('generate', { id })
-    for (let made = 0; made < times; made++) fake.finish(name, `${name} ${made}`)
+    await film.generate(id)
+    for (let made = 0; made < times; made++) await fake.finish(name, `${name} ${made}`)
     await expect.poll(async () => (await core.snapshot()).rows.runs.at(-1)!.state).toBe('done')
   }
   await finish(anna, 'Anna', 2)
@@ -53,8 +53,8 @@ async function exportedFilm() {
   await finish(draft, 'Draft', 1)
   await film.act('delete_nodes', { ids: [draft] })
   // Still running when it is exported, with one Result of two.
-  await film.act('generate', { id: anna })
-  fake.finish('Anna', 'late')
+  await film.generate(anna)
+  await fake.finish('Anna', 'late')
   await expect.poll(async () => (await film.board()).results.length).toBe(9)
   await film.act('write_text', { id: scene, text: 'Anna misses the tram' })
   const path = join(await emptyFolder(), 'Film.higgsflow')
@@ -67,8 +67,8 @@ async function contentOf(core: Core, projectId: string) {
   const { rows } = await core.snapshot()
   const ownOf = <Row extends { projectId: string; position: number }>(all: Row[]) =>
     all.filter((row) => row.projectId === projectId).map((each) => { const { position: _, projectId: __, ...row } = each; return row })
-  const { nodes, links, attachedAssets, runs, results } = rows
-  const own = { nodes: ownOf(nodes), links: ownOf(links), attachedAssets: ownOf(attachedAssets), runs: ownOf(runs), results: ownOf(results) }
+  const { nodes, links, attachedAssets, runs, jobs, results } = rows
+  const own = { nodes: ownOf(nodes), links: ownOf(links), attachedAssets: ownOf(attachedAssets), runs: ownOf(runs), jobs: ownOf(jobs), results: ownOf(results) }
   const numbers = new Map<string, number>()
   const text = JSON.stringify(own).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, (id) => {
     if (!numbers.has(id)) numbers.set(id, numbers.size)
@@ -96,7 +96,12 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
   await rm(path)
   await other.close()
   const again = await openAgain()
-  const expected = { ...original, runs: original.runs.with(3, { ...original.runs[3]!, state: 'interrupted' }) }
+  expect(original.jobs.map(({ state }) => state)).toEqual([...Array(5).fill('arrived'), 'accepted'])
+  const expected = {
+    ...original, runs: original.runs.with(3, { ...original.runs[3]!, state: 'interrupted' }),
+    // Nobody can ask for the Result that was still to come: the id of its Job belongs to the account it was sent from.
+    jobs: original.jobs.map((job, index) => ({ ...job, higgsfieldId: null, ...(index === 5 && { state: 'failed' }) })),
+  }
   for (const id of [one, two]) expect(await contentOf(again, id)).toEqual(expected)
   expect(await visible(files)).toEqual(expect.arrayContaining(['Film rain', 'Film rain 2']))
   expect(await readdir(join(files, '.unfinished')).catch(() => [])).toEqual([])
@@ -110,7 +115,7 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
     return {
       outdated: board.nodes.filter((node) => node.modelId && isOutdated(board, node, model(node.modelId))).map(({ name }) => name),
       missing: board.results.filter((result) => missing.includes(result.id)).map(({ name, file }) => [name, file]),
-      credits: creditsUsed(rows.runs.filter((run) => run.projectId === id), board.results),
+      credits: creditsUsed(rows.runs.filter((run) => run.projectId === id), rows.jobs),
     }
   }
   expect(await look(core, film.id)).toEqual({ outdated: ['Scene'], missing: [['gone.png', 'Anna 2.png']], credits: 12 })
@@ -127,6 +132,20 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
   expect((await again.snapshot()).rows.results.at(-1)!.file).toBe('Anna 6.png')
 })
 
+it('sends no Job that comes with an import', async () => {
+  const { path } = await exportedFilm()
+  const file = await rebuilt(path, (all) => { Object.assign(all.jobs.at(-1), { state: 'waiting', sentAt: null }) })
+  const fake = testGenerator()
+  const { core } = await anotherMac({ generator: fake.generator })
+  const id = await importFrom(core, file)
+  expect((await contentOf(core, id)).jobs.at(-1)).toMatchObject({ state: 'waiting', sentAt: null })
+  const anna = (await core.snapshot()).rows.nodes.find(({ projectId, name }) => projectId === id && name === 'Anna')!
+  await accepted(core, 'generate', { id: anna.id, credits: 100 })
+  // Only those of the new Run.
+  await expect.poll(async () => (await contentOf(core, id)).jobs.slice(-3).map(({ state }) => state)).toEqual(['waiting', 'accepted', 'accepted'])
+  expect(fake.sent).toHaveLength(2)
+})
+
 it('keeps what is Outdated the same when a linked Asset is an input', async () => {
   const fake = testGenerator()
   const { core } = await anotherMac({ generator: fake.generator })
@@ -136,8 +155,8 @@ it('keeps what is Outdated the same when a linked Asset is an input', async () =
   await film.act('link', { from: anna, to: scene, port: 'image_references' })
   // A text that looks like an id stays a text.
   await film.act('write_text', { id: scene, text: portrait })
-  await film.act('generate', { id: scene })
-  fake.finish('Scene')
+  await film.generate(scene)
+  await fake.finish('Scene')
   await expect.poll(async () => (await film.board()).results.length).toBe(2)
   const path = join(await emptyFolder(), 'Film.higgsflow')
   await film.act('export_project', { id: film.id, path })
@@ -169,11 +188,11 @@ it('exports and imports a Project that never had a file, and the example', async
 it('puts nothing about the user, their Mac or the Activity into the file', async () => {
   const { core, path, files } = await exportedFilm()
   const bytes = (await readFile(path)).toString('latin1')
-  for (const secret of [homedir(), files, '/Users/', '/var/', 'activity', 'actor', 'Claude Code', 'create_project', 'projectId', 'apiKey', 'email']) {
+  for (const secret of [homedir(), files, '/Users/', '/var/', 'activity', 'actor', 'Claude Code', 'create_project', 'projectId', 'apiKey', 'email', 'higgsfieldId', 'job-1']) {
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":1')
+  expect(bytes).toContain('"format":"higgsflow-project","version":2')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -182,7 +201,7 @@ it('records an import with who did it, and tells listeners once', async () => {
   const heard: number[] = []
   core.onChange(({ revision, written }) => heard.push(revision, written.length))
   const { id } = await accepted<{ id: string }>(core, 'import_project', { path }, AGENT)
-  expect(heard).toEqual([1, 1 + 4 + 3 + 1 + 4 + 9])
+  expect(heard).toEqual([1, 1 + 4 + 3 + 1 + 4 + 6 + 9])
   expect(await core.activity(1)).toMatchObject([{ projectId: id, actor: AGENT, actions: ['import_project'], summary: 'import Film: rain' }])
 })
 
@@ -246,7 +265,7 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   const data = (change: (data: Data) => void) => rebuilt(path, change)
   const withPart = (part: Part) => archiveOf([...parts, part])
 
-  await check('newer', await data((all) => { all.version = 2; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
+  await check('newer', await data((all) => { all.version = 3; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
   await check('missing', join(files, 'none.higgsflow'), '"none.higgsflow" could not be read.')
   await check('a folder', files, '"files" could not be read.')
   await check('empty', await written(Buffer.alloc(0)))
@@ -286,6 +305,9 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
     ['a Link to itself', (all) => { all.links.push({ id: 'l', port: 'text', from: all.nodes[0].id, to: all.nodes[0].id }) }],
     ['an Asset that is not there', (all) => { all.attachedAssets[0].resultId = 'x' }],
     ['a Run that is not there', (all) => { all.results[0].runId = 'x' }],
+    ['a Job without its Run', (all) => { all.jobs[0].runId = 'x' }],
+    ['a Job that is not there', (all) => { all.results.at(-1).jobId = 'x' }],
+    ['a state nobody knows', (all) => { all.jobs[0].state = 'done' }],
     ['inputs that cannot be read', (all) => { all.runs[0].madeFrom = 'x' }],
     ...['../../.zshrc', '/etc/hosts.png', 'a/b.png', '..', '.hidden.png', 'Run me.command', 'Anna.app', 'Anna.PNG', 'x'.repeat(300) + '.png'].map(
       (file): [string, (all: Data) => void] => [file, (all) => { all.results[0].file = file }]),
@@ -295,6 +317,34 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   expect(await core.snapshot()).toEqual(before)
   // The file as it was is still fine.
   await importFrom(core, path)
+})
+
+it('still opens a file of version 1, in which everything generated was practice', async () => {
+  const { core } = await anotherMac()
+  const madeFrom = '["gpt_image_2_5",{"prompt":"red coat"}]'
+  const made = {
+    nodeId: 'n', kind: 'image', status: 'kept', name: 'Anna', seed: 7, prompt: 'red coat', modelId: 'gpt_image_2_5', modelName: 'GPT Image 2.5',
+    settings: { prompt: 'red coat' }, credits: 2, madeFrom, createdAt: 1_798_000_000_000,
+  }
+  const file = await archiveOf([{ name: 'media/Anna.png', content: PNG }, { name: 'project.json', content: Buffer.from(JSON.stringify({
+    format: 'higgsflow-project', version: 1, name: 'Old film',
+    nodes: [{ id: 'n', kind: 'image', name: 'Anna', text: 'red coat', modelId: 'gpt_image_2_5', settings: {}, variants: 1, x: 0, y: 0 }],
+    links: [], attachedAssets: [],
+    runs: [{
+      id: 'r', nodeId: 'n', state: 'running', kind: 'image', name: 'Anna', prompt: 'red coat', modelId: 'gpt_image_2_5', modelName: 'GPT Image 2.5',
+      settings: { prompt: 'red coat' }, credits: 2, madeFrom, count: 2, startedAt: 1_798_000_000_000,
+    }],
+    results: [
+      { id: 'made', runId: 'r', origin: 'generated', file: 'Anna.png', ...made },
+      { id: 'copy', runId: null, origin: 'file', file: 'Anna.png', ...made, credits: 0 },
+      { id: 'own', runId: null, origin: 'file', file: null, ...made, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null },
+    ],
+  })) }])
+  const { runs, jobs, results, files } = await contentOf(core, await importFrom(core, file))
+  expect(runs).toMatchObject([{ state: 'interrupted', count: 2, practice: true }])
+  expect(jobs).toEqual([])
+  expect(results.map(({ practice, jobId }) => [practice, jobId])).toEqual([[true, null], [true, null], [false, null]])
+  expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
 })
 
 it('refuses texts that grow too long along the Links, and more Models than there are', async () => {
