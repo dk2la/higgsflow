@@ -4,6 +4,7 @@ import { whileDeleting } from './actions/deleteProject'
 import { openProject } from './actions/projects'
 import { findProject, useCopy } from './copy'
 import { tell } from './core'
+import { lookAgain } from './prices'
 import { saveNow } from './unsaved'
 import { useView } from './view'
 import { showNodes } from './watching'
@@ -37,13 +38,14 @@ export function followApprovals(): void {
 const answered = (asking: Promise<Answered>): Promise<Answered> =>
   asking.catch((error: unknown) => ({ ok: false, reason: error instanceof Error ? error.message : String(error) }))
 
-export async function approve({ id, about, project }: Approval): Promise<void> {
+export async function approve({ id, about, project, runs }: Approval): Promise<void> {
   const doIt = async () => {
     // What the user typed a moment ago goes into it.
     await saveNow()
     const answer = await answered(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
     tell(answer.ok || answer.approval ? null : [answer.reason])
+    if (!answer.ok && about === 'credits') lookAgain(...runs.map(({ nodeId }) => nodeId))
     return answer.ok
   }
   const isThere = useCopy.getState().rows?.projects.some((each) => each.id === project.id)

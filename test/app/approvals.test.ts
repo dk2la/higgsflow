@@ -1,11 +1,12 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
 
 /** An Agent asks for what only the user can decide, while the user works. The steps share one window and depend on each other. */
 let app: ElectronApplication
 let page: Page
+let cli: StandIn
 let agent: Awaited<ReturnType<typeof enterAt>>
 let access: { address: string; secret: string }
 let projectId: string
@@ -19,7 +20,7 @@ const canAnswer = () => cards().getByRole('button', { name: 'Decline' }).click({
 const focused = () => page.evaluate(() => document.activeElement?.getAttribute('placeholder') ?? document.activeElement?.tagName)
 
 interface Asked { approval: { id: string; credits: number }; next: string }
-interface Stands { state: string; why?: string; askedAnew?: string; results?: { id: string }[] }
+interface Stands { state: string; why?: string; reason?: string; askedAnew?: string; results?: { id: string }[] }
 const waitFor = (id: string, seconds = 20) => agent.read<Stands>('wait_for_approval', { id, seconds })
 /** Makes an Image Node beside the others, like an Agent that builds something. */
 async function addImage(name: string, x: number): Promise<string> {
@@ -47,8 +48,9 @@ const setInFront = (isInFront: boolean) => app.evaluate(({ BrowserWindow }, focu
 }, isInFront)
 
 beforeAll(async () => {
-  const { profile } = await newProfile()
-  ;({ app, page } = await openApp(profile, errors))
+  const made = await newProfile()
+  cli = made.cli
+  ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
   // Let in as the "Connect an agent" screen does it.
   const answer = await page.evaluate(() => window.higgsflow.connectAgent('Claude Code'))
@@ -131,6 +133,41 @@ it('asks anew when the user changed what would be generated', async () => {
   expect(await waitFor(approval.id)).toMatchObject({ state: 'declined' })
 })
 
+it('follows what Higgsfield takes and what is left, before and after the user approves', async () => {
+  const node = cardOf(page, 'Rain on Max')
+  const approveFor = (amount: string) => cards().getByRole('button', { name: `Approve · ${amount}`, exact: true })
+  const asked = await generate(max)
+  await approveFor('0.25 credits').waitFor()
+  await cli.answer('generate cost', { json: { credits: 1.5 } })
+  await canAnswer()
+  await approveFor('0.25 credits').click()
+  await cards().getByText('It takes 1.5 credits now, not 0.25.').waitFor()
+  // The button of the user names the same.
+  await node.getByRole('button', { name: 'Generate · 1.5 credits', exact: true }).waitFor()
+  await shot('5 dearer')
+
+  await cli.answer('workspace list', workspace(1))
+  await canAnswer()
+  await approveFor('1.5 credits').click()
+  const tooFew = '"Rain on Max" takes 1.5 credits, but you have only 1 credit left for it. Nothing was sent.'
+  await page.locator('.notice').getByText(tooFew).waitFor()
+  await page.locator('.status').getByRole('button', { name: '1 credit left', exact: true }).waitFor()
+  expect(await waitFor(asked.approval.id)).toMatchObject({ state: 'refused', reason: tooFew })
+  // Asked again, the Agent hears it at once, and the user nothing.
+  expect(await agent.refused('generate', { id: max, credits: 1.5 })).toContain(tooFew)
+  expect(await cards().count()).toBe(0)
+  expect(await node.locator('.result').count()).toBe(1)
+
+  await cli.answer('generate cost', { json: { credits: 0 } })
+  const free = await generate(max)
+  await canAnswer()
+  await approveFor('free').click()
+  expect(await waitFor(free.approval.id)).toMatchObject({ state: 'done' })
+  await node.locator('.result').nth(1).waitFor()
+  expect(await page.locator('.notice').count()).toBe(0)
+  for (const command of ['generate cost', 'workspace list']) await cli.answer(command, null)
+})
+
 it('has the Mac tell a user who is in another program, and leads from there to the Node', async () => {
   await setInFront(false)
   // Another Project is open.
@@ -139,9 +176,8 @@ it('has the Mac tell a user who is in another program, and leads from there to t
   const { approval } = await generate(anna)
   await cards().getByText('In “').waitFor()
   await canAnswer()
-  await shot('5 for another Project')
-  const credits = `${approval.credits} ${approval.credits === 1 ? 'credit' : 'credits'}`
-  expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: `${credits} for Rain on Anna`, closed: false }])
+  await shot('6 for another Project')
+  expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: 'Rain on Anna · 0.25 credits', closed: false }])
   await app.evaluate(() => (globalThis as Test).notifications![0]!.click())
   await expect.poll(() => page.locator('.react-flow__node.selected input[aria-label="Node name"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value)))
     .toEqual(['Rain on Anna'])
@@ -160,7 +196,7 @@ it('lets the user say why while a Result is shown large', async () => {
   await page.keyboard.type('kx more fog')
   expect(await cards().getByPlaceholder('If not, why?').inputValue()).toBe('kx more fog')
   await canAnswer()
-  await shot('6 over the large view')
+  await shot('7 over the large view')
   await page.keyboard.press('Escape')
   expect(await page.getByRole('dialog').count()).toBe(1)
   await cards().getByRole('button', { name: 'Decline' }).click()
@@ -174,7 +210,7 @@ it('deletes a Project only after the user approves', async () => {
   const name = await page.getByLabel('Project name').inputValue()
   await card(`Claude Code wants to delete “${name}”`).waitFor()
   await canAnswer()
-  await shot('7 a deletion')
+  await shot('8 a deletion')
   expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(0)
   await cards().getByRole('button', { name: 'Delete project' }).click()
   await page.getByRole('status').filter({ hasText: `“${name}” is in the Trash of your Mac.` }).waitFor()

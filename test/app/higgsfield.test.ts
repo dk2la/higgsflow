@@ -84,7 +84,7 @@ it('has the user choose a workspace, and says that it also applies in the termin
   const before = await activity()
   await status('No workspace chosen').waitFor()
   const radio = (name: string) => place().getByRole('radio', { name })
-  expect(await place().getByRole('radio').allInnerTexts()).toEqual(['Studio Fox team', 'Workspace without a name free'])
+  expect(await place().getByRole('radio').allInnerTexts()).toEqual([expect.stringMatching(/^Studio Fox team\s+10 credits left$/), expect.stringMatching(/^Workspace without a name free\s+10 credits left$/)])
   expect(await place().getByRole('radio', { checked: true }).count()).toBe(0)
   await place().getByText('also applies when you use it in the terminal').waitFor()
   await shot('4-workspaces')
