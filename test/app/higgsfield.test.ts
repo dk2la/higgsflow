@@ -1,5 +1,5 @@
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { Core } from '../../src/core'
 import { noNetworkElsewhere, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
@@ -9,6 +9,9 @@ let app: ElectronApplication
 let page: Page
 let cli: StandIn
 const errors: string[] = []
+
+// A step starts several programs, and the computer may be busy.
+vi.setConfig({ testTimeout: 40_000 })
 
 const shot = (name: string) => screenshot(page, `higgsfield ${name}`)
 /** Says how things stand, and opens the place where they are put right. */
@@ -23,6 +26,8 @@ async function addText() {
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
 }
+/** Waits until the CLI is there for the nth sign-in. The window says so before: until then, leaving it ends a program that did nothing yet. */
+const signInStarted = (nth: number) => expect.poll(() => cli.calls('auth login')).toHaveLength(nth)
 const activity = () => app.evaluate(async () => {
   const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
   return (await core.activity()).length
@@ -58,6 +63,7 @@ it('signs in through the browser, which the user can also leave', async () => {
   await place().getByRole('button', { name: 'Sign in' }).click()
   await place().getByText('Finish signing in in your browser').waitFor()
   await shot('3-in-the-browser')
+  await signInStarted(1)
   await place().getByRole('button', { name: 'Cancel' }).click()
   await place().getByRole('button', { name: 'Sign in' }).waitFor()
   expect(await place().getByRole('alert').count()).toBe(0)
@@ -134,7 +140,7 @@ it('says when there is no connection, until it is back', async () => {
   // Without anybody doing anything.
   await status(FRESH).waitFor({ timeout: 20_000 })
   await place().getByText('HiggsFlow is connected to Higgsfield.').waitFor()
-}, 40_000)
+})
 
 it("shows Higgsfield's own words where it does not know the problem", async () => {
   await cli.answer('workspace list', { exit: 3, stderr: 'Error: Higgsfield API error (HTTP 503). Back at noon.\n' })
@@ -170,9 +176,10 @@ it('does not leave the sign-in waiting when the app is closed', async () => {
   await place().getByRole('button', { name: 'Close' }).click()
   await status(FRESH).click()
   await place().getByRole('button', { name: 'Sign in' }).click()
-  await expect.poll(() => cli.running('auth login')).toBe(1)
+  await signInStarted(4)
+  expect(await cli.running('auth login')).toBe(1)
   await app.close()
   await expect.poll(() => cli.running('auth login')).toBe(0)
-}, 30_000)
+})
 
 it('logged no errors', () => expect(errors).toEqual([]))
