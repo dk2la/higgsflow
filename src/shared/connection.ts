@@ -30,15 +30,20 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+export const HIGGSFIELD_STATE = 'higgsfield:state'
+export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
+export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
+export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
 /** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
 export const PICTURES_DRAW = 'pictures:draw'
 /** Hands over a note about an error in the window. */
 export const ERRORS_KEEP = 'errors:keep'
 /** Shows the file with the notes about errors in Finder. */
 export const ERRORS_SHOW = 'errors:show'
+export const CHAT_CONVERSATIONS = 'chat:conversations'
 export const CHAT_MESSAGES = 'chat:messages'
 export const CHAT_SEND = 'chat:send'
-/** Sends the newest message once more, after it failed. */
+/** Sends the newest message once more, if it got no whole answer. */
 export const CHAT_AGAIN = 'chat:again'
 export const CHAT_STOP = 'chat:stop'
 /** Tells the window a message that is new or different. */

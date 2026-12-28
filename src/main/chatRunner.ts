@@ -19,8 +19,8 @@ export type AgentEvent =
   | { type: 'action begun'; id: string; name: string; input: unknown }
   | { type: 'action ended'; id: string; failed: boolean }
 
-/** How an answer ends. */
-export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'failed'; problem: string; until: number | null }
+/** How an answer ends. `forgotten` when the program no longer knows the session it should go on with, so that nothing was asked. */
+export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'forgotten' } | { state: 'failed'; problem: string; until: number | null }
 
 /** One start of an Agent's program, which answers one message. */
 export interface Start {
@@ -30,6 +30,8 @@ export interface Start {
   env: NodeJS.ProcessEnv
   /** Told every line the program prints, as far as it is JSON. The ending is the last thing it says. */
   read(line: unknown): (AgentEvent | Ending)[]
+  /** What it means that the program did not answer and printed this as an error, if there is more to it than those words. */
+  readErrors(errors: string): Ending | undefined
 }
 
 /** There is one for each program. Only it knows the program's options and what the program prints. */
@@ -84,7 +86,7 @@ export function ask(
     found = true
     await mkdir(folder, { recursive: true })
     if (stopped) return { state: 'stopped' }
-    const { args, input, env: own, read } = start(question, env)
+    const { args, input, env: own, read, readErrors } = start(question, env)
     // In a group of its own it can be ended with everything it started.
     let running: ChildProcessWithoutNullStreams
     try {
@@ -107,8 +109,8 @@ export function ask(
           if (!stopped) hear(event)
         } else {
           ending = event
-          if (event.state === 'failed') endGroup(running, stop)
-          else setTimeout(() => endGroup(running, 0), end).unref()
+          if (event.state === 'done') setTimeout(() => endGroup(running, 0), end).unref()
+          else endGroup(running, stop)
         }
       }
     }
@@ -132,6 +134,7 @@ export function ask(
     clearTimeout(giveUp)
     if (problem) return couldNotStart(problem)
     take(rest)
+    if (ending?.state !== 'done') ending = readErrors(errors) ?? ending
     if (ending) return ending
     // What it printed is not noted, not even its errors: they can repeat the message.
     if (!stopped) noteError("An Agent's program ended without an answer", null, { program: id, silent, exit: running.exitCode, signal: running.signalCode })

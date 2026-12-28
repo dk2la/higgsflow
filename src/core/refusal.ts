@@ -16,8 +16,9 @@ export class Refusal extends Error {
 /** Said by the database and by the file system. */
 export const diskIsFull = (error: unknown): boolean => ['53100', 'ENOSPC'].includes(String((error as { code?: unknown } | null)?.code))
 
-/** What the user is told when saving failed, whatever the cause. */
-function notSaved(error: unknown): string {
+/** What the user is told when something was refused or could not be saved, whatever the cause. */
+export function reasonOf(error: unknown): string {
+  if (error instanceof Refusal) return error.message
   if (diskIsFull(error)) {
     return 'The change was not saved because the disk is full. Free some space and try again.'
   }
@@ -33,6 +34,5 @@ export function failedOutcome(
 ): Extract<Outcome, { ok: false }> {
   if (somethingBroke(error)) noteError('An Action was not done', error, { action })
   const which = refusedAt === undefined ? {} : { refusedAt }
-  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }), ...which }
-  return { ok: false, reason: notSaved(error), ...which }
+  return { ok: false, reason: reasonOf(error), ...(error instanceof Refusal && error.reasons && { reasons: error.reasons }), ...which }
 }

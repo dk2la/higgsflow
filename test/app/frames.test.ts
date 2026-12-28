@@ -5,7 +5,7 @@ import { beforeAll, expect, it, vi } from 'vitest'
 import type { Core } from '../../src/core'
 import type { Actor } from '../../src/shared/changes'
 import { frameOf, savedFrame } from './clip'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
 
 /** Saves frames of small real videos like a user and like an Agent. The steps share one window and depend on each other. */
 let app: ElectronApplication
@@ -32,7 +32,7 @@ const act = <Result = { id: string }>(action: string, input: unknown, actor: Act
 async function fit() {
   await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await boardStill(page)
 }
 async function addVideo(node: string, file: string, name: string, x: number): Promise<string> {
   const { id } = await act('add_node', { projectId, kind: 'video', name: node, x, y: 0 })

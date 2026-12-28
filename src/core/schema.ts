@@ -8,14 +8,15 @@ import { deletions } from './migrations/6-deletions'
 import { turns } from './migrations/7-turns'
 import { jobs } from './migrations/8-jobs'
 import { parts } from './migrations/9-parts'
-import { cameFrom } from './migrations/10-came-from'
+import { conversations } from './migrations/10-conversations'
+import { cameFrom } from './migrations/11-came-from'
 import { Refusal } from './refusal'
 
 /**
  * The steps from an empty database to the current schema. The version of a database is how many of them it has had,
  * so a step that has reached a user is never changed: add another one at the end.
  */
-const MIGRATIONS = [modelGroups, board, files, prototype, undo, deletions, turns, jobs, parts, cameFrom]
+const MIGRATIONS = [modelGroups, board, files, prototype, undo, deletions, turns, jobs, parts, conversations, cameFrom]
 export const LATEST_VERSION = MIGRATIONS.length
 
 /** 0 for a database that was just created. */
