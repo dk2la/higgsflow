@@ -1,5 +1,5 @@
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { noNetworkElsewhere, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
@@ -9,9 +9,6 @@ let app: ElectronApplication
 let page: Page
 let cli: StandIn
 const errors: string[] = []
-
-// A step starts several programs, and the computer may be busy.
-vi.setConfig({ testTimeout: 40_000 })
 
 const shot = (name: string) => screenshot(page, `higgsfield ${name}`)
 /** Says how things stand, and opens the place where they are put right. */
@@ -44,7 +41,7 @@ beforeAll(async () => {
   await cli.answer('workspace list', signedOutElsewhere)
   ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
-}, 60_000)
+})
 
 it('opens the Board while the user is signed out, and says so', async () => {
   await status('Signed out of Higgsfield').waitFor()
