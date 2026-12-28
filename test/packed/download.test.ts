@@ -65,4 +65,6 @@ it('is a disk image for people and an archive for updates, which are refused wit
     `REFUSED  ${NAME}.zip, HiggsFlow.app: spctl`,
     `REFUSED  ${NAME}.zip, HiggsFlow.app: stapler`,
   ])
+  // On a Mac where its check is switched off, a release would not be checked either.
+  expect(said).toContain('HiggsFlow.app: rejected')
 }, 180_000)
