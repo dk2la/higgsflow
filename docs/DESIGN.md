@@ -231,12 +231,15 @@ same again by asking an Agent, while watching it work.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
-  that it gives no frames.
+  that it gives no frames. If it did not open for another reason, such as a graphics card that failed, the app tries three times,
+  says the same, and looks again when the user opens it later.
 
 ### Saving a frame
 
 - The large view saves the frame that is shown as a picture, and the last frame with one press, wherever the user is. While the
   video plays, it stops at the frame that is saved.
+- It is always the frame that was asked for. When the app cannot be certain, it says that the frame could not be read and saves
+  nothing.
 - The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
   put into a Port or on the Board like any other. It costs no Credits and can be undone.
 - It remembers its video and the moment, which its large view shows. It stays when the video is gone.

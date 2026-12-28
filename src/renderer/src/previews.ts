@@ -1,13 +1,14 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { mediaUrl } from '../../shared/connection'
+import { noteError } from '../../shared/errorNotes'
 import { isPlaceholder, isSound, isVideo } from '../../shared/media'
 import type { SoundShape } from '../../shared/sounds'
 import type { Result } from '../../shared/types'
 import { checkFiles, isMissing, useIsMissing } from './files'
 import { stillOf3d } from './pictures3d'
 import { shapeOf } from './sounds'
-import { stillOf } from './videos'
+import { NotNow, stillOf } from './videos'
 
 /** What stands for a Result until it is opened, such as the still picture of a video or the shape of a sound. */
 interface Preview {
@@ -17,16 +18,22 @@ interface Preview {
   sound?: SoundShape
 }
 
-/** How the preview of a Result is made from its file, given the address of that. `null` for one that needs none: it is shown as it is. */
+/**
+ * How the preview of a Result is made from its file, given the address of that. It is `null` if the app can never show this kind of
+ * file, and rejects if anything else went wrong. No maker for a Result that needs no preview: it is shown as it is.
+ */
 function makerFor(result: Result): ((url: string) => Promise<Blob | null>) | null {
   if (isVideo(result)) return stillOf
   if (isSound(result)) return shapeOf
   return result.kind === '3d' && !isPlaceholder(result) ? () => stillOf3d(result) : null
 }
 
-/** By Result. `unreadable` when the window can make nothing of the file. Asked for again after a restart. */
+/** By Result. `unreadable` when the window could make nothing of the file. */
 const usePreviews = create<Record<string, Preview | 'unreadable' | undefined>>(() => ({}))
+/** Which ones are not to be made again. A file the app can never show is only looked at again after a restart. */
 const asked = new Set<string>()
+/** How soon a Result that could not be shown is looked at again, if somebody wants to see it then. */
+const REST_MS = 2000
 
 /** `undefined` while it is being made, and for a Result that needs none. */
 export function usePreview(result: Result): Preview | 'unreadable' | undefined {
@@ -63,10 +70,19 @@ async function load(result: Result): Promise<void> {
   asked.add(id)
   const kept = await window.higgsflow.readPreview(id).catch(() => null)
   if (kept) return show(result, new Blob([kept]))
-  const made = making.then(() => make(mediaUrl(id))).catch(() => null)
-  making = made
-  const content = await made
-  if (!content) return void (await notRead(id))
+  const made = making.then(() => {
+    // Known by now, and trying to open it would keep the others waiting.
+    if (isMissing(id)) throw new Error('A file is missing')
+    return make(mediaUrl(id))
+  })
+  making = made.catch(() => {})
+  let content: Blob | null
+  try {
+    content = await made
+  } catch (error) {
+    return notRead(id, error)
+  }
+  if (!content) return void usePreviews.setState({ [id]: 'unreadable' })
   await show(result, content)
   await window.higgsflow.keepPreview(id, new Uint8Array(await content.arrayBuffer()))
 }
@@ -76,10 +92,16 @@ async function show(result: Result, content: Blob): Promise<void> {
   usePreviews.setState({ [result.id]: { content, url: URL.createObjectURL(content), ...(sound && { sound }) } })
 }
 
-/** For when the file of a Result could not be shown: it is missing, or of a kind the app cannot show. */
-export async function notRead(id: string): Promise<void> {
+/**
+ * For when the file of a Result could not be shown: it is missing, damaged, or fine and something else went wrong. It is looked at again,
+ * or one bad moment would hide a good file until the app is started again.
+ */
+export async function notRead(id: string, error?: unknown): Promise<void> {
   await checkFiles()
-  // It may come back, and is then looked at again.
   if (isMissing(id)) asked.delete(id)
+  else {
+    if (error instanceof NotNow) noteError('A video or sound could not be shown', error, { reason: error.reason })
+    setTimeout(() => asked.delete(id), REST_MS)
+  }
   usePreviews.setState({ [id]: isMissing(id) ? undefined : 'unreadable' })
 }
