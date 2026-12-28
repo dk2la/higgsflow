@@ -53,6 +53,10 @@ _Avoid_: bot, assistant, AI
 The panel beside the Board in which the user talks to an Agent whose program HiggsFlow starts for them.
 _Avoid_: terminal, prompt, console
 
+**Conversation**:
+What the user and an Agent say to each other in the Chat, from a first message on. A Project can have several.
+_Avoid_: session (an Agent's program uses it for its own record), thread, chat history
+
 **Activity**:
 The list of Actions done in a Project and who did them: the user or a named Agent.
 _Avoid_: log, history
@@ -96,6 +100,11 @@ _Avoid_: archive, deleted
 **Model**:
 One generator offered by Higgsfield, such as Kling v3.0, with its own settings and rules.
 _Avoid_: endpoint, job type
+
+**Voice**:
+Who speaks a text: one built into Higgsfield, or one the user cloned there. It is chosen on a Node by its name and belongs to
+no Project.
+_Avoid_: speaker, narrator, sound
 
 **Model group**:
 A named list of favourite Models made by the user and shared by all Projects.

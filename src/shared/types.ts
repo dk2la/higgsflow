@@ -32,6 +32,14 @@ export interface Model extends ModelSummary {
 
 export type Setting = string | number | boolean
 
+/** Somebody who can speak a text: built into Higgsfield, or cloned by the user there. */
+export interface Voice {
+  id: string
+  name: string
+  /** What Higgsfield calls its kind: `preset` for a built-in one, `element` for a cloned one. Models ask for it beside the id. */
+  type: string
+}
+
 export interface BoardNode {
   id: string
   kind: Kind
@@ -41,6 +49,8 @@ export interface BoardNode {
   modelId: string | null
   /** Only what the user changed; everything else follows the Model's defaults. */
   settings: Record<string, Setting>
+  /** Who speaks its text. It stays when the Model changes, also to one that takes none. */
+  voice: Voice | null
   variants: number
   /** Assets put straight into a Port, without a Link: Result ids by Port. */
   attached?: Record<string, string[]>
@@ -70,7 +80,9 @@ export interface Result {
    * their own: "Robot/scene.gltf" with "Robot/textures/wood.png". Empty for a Result of one file.
    */
   parts: string[]
-  /** 3D is drawn from it until there is a viewer. */
+  /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
+  practice: boolean
+  /** What stands for a 3D model is drawn from it. */
   seed: number
   prompt: string
   modelName: string | null

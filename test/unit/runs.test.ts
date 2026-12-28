@@ -81,6 +81,6 @@ it('tells what a Node is still waiting for, first what was sent', () => {
 it('shows only the settings that are single values, not what came through Ports', () => {
   expect(shownSettings({
     prompt: 'red coat', image_references: ['a'], start_image: 'b', aspect_ratio: '16:9', seed: null, duration: 5, sound: false, folder_id: 'x', extra: {},
-  })).toEqual([['aspect ratio', '16:9'], ['duration', '5'], ['sound', 'off']])
-  expect(shownSettings(null)).toEqual([])
+  }, () => undefined)).toEqual([['aspect ratio', '16:9'], ['duration', '5'], ['sound', 'off']])
+  expect(shownSettings(null, () => undefined)).toEqual([])
 })

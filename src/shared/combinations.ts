@@ -1,7 +1,7 @@
-import { isEmpty, label, settingParams, unsupportedParams } from './params'
+import { isEmpty, isOfVoice, label, settingParams, takesVoice, unsupportedParams } from './params'
 import { isPortName, mediaPorts, portLabel, type Port } from './ports'
 import { brokenRules, paramsIn } from './rules'
-import type { MediaKind, Model, Param, Rule } from './types'
+import type { MediaKind, Model, Param, Rule, Voice } from './types'
 
 /**
  * What a Model takes together, going by its rules. No Model is named here: whatever Higgsfield says about one is in its description.
@@ -9,13 +9,13 @@ import type { MediaKind, Model, Param, Rule } from './types'
 
 type Values = Record<string, unknown>
 
-/** The rules about what is in the Ports for media, each with whether a setting other than the mode plays a part. */
+/** The rules about what is in the Ports for media, each with whether a setting other than the mode, or the voice, plays a part. */
 function rulesOfPorts(model: Model): { rule: Rule; names: Set<string>; withSettings: boolean }[] {
   const ports = mediaPorts(model).map(({ id }) => id)
-  const others = [...settingParams(model).flatMap(({ name }) => (name === 'mode' ? [] : [name])), 'prompt']
+  const others = new Set([...settingParams(model).flatMap(({ name }) => (name === 'mode' ? [] : [name])), 'prompt'])
   return model.rules.flatMap((rule) => {
     const names = paramsIn(rule)
-    return ports.some((name) => names.has(name)) ? [{ rule, names, withSettings: others.some((name) => names.has(name)) }] : []
+    return ports.some((name) => names.has(name)) ? [{ rule, names, withSettings: [...names].some((name) => others.has(name) || isOfVoice(name)) }] : []
   })
 }
 
@@ -93,6 +93,7 @@ export function ruleMisfits(model: Model, values: Values, counts: Counts, modeIs
     const others = [
       ...toTakeOut(about.filter(({ id }) => counts[id]), counts, mended),
       ...toSet(settingParams(model).filter(({ name }) => names.has(name) && name !== ownMode?.name), values, mended),
+      ...(takesVoice(model) === 'possible' && !isEmpty(values.voice_id) && mended({}, { voice_id: null, voice_type: null }) ? ['choose no voice'] : []),
     ]
     return {
       message: [said, oneOf([...adding.slice(0, others.length ? MOST_WAYS - 1 : MOST_WAYS), ...others].slice(0, MOST_WAYS))].filter(Boolean).join(' '),
@@ -116,10 +117,11 @@ export const isOnlyAbout = (names: ReadonlySet<string>, all: ReadonlySet<string>
 export const neededSettings = (model: Model): Param[] =>
   settingParams(model).filter((param) => param.required && isEmpty(param.default) && param.name !== modeOfPorts(model)?.name)
 
-/** Which of them are not set. `null` if there is nothing to say. */
-export function missingSettings(model: Model, values: Values): string | null {
-  const missing = neededSettings(model).filter(({ name }) => isEmpty(values[name]))
-  return missing.length ? `Set ${listed(missing.map(({ name }) => `"${label(name)}"`), 'and')} first.` : null
+/** Which of them are not set, and whether the voice is not chosen. `null` if there is nothing to say. */
+export function missingSettings(model: Model, values: Values, voice: Voice | null): string | null {
+  const missing = neededSettings(model).filter(({ name }) => isEmpty(values[name])).map(({ name }) => label(name))
+  if (!voice && takesVoice(model) === 'needed') missing.unshift('voice')
+  return missing.length ? `Set ${listed(missing.map((name) => `"${name}"`), 'and')} first.` : null
 }
 
 /** What the Model requires that the app cannot give it. `null` if there is nothing. */

@@ -3,7 +3,8 @@ import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { accepted, emptyFolder, newDataFolder, openTestCore, pictureFile, testGenerator } from './helper'
+import { accepted, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures } from './helper'
+import { recordedModel } from '../standIn'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 type Full = Awaited<ReturnType<typeof fullProject>>
 
@@ -26,6 +27,12 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   write_text: ({ text }) => ({ id: text, text: 'snow' }),
   choose_model: ({ anna }) => ({ id: anna, modelId: 'z_image', groupId: 'anime' }),
   change_setting: ({ anna }) => ({ id: anna, name: 'aspect_ratio', value: '16:9' }),
+  choose_voice: async ({ film }) => {
+    const id = await film.add('audio', 'Line', 'Hello', 'qwen_audio_tts')
+    // It was used before, or what is remembered of that would differ after undo.
+    for (const voiceId of ['alder', 'birch']) await film.act('choose_voice', { id, voiceId })
+    return { id, voiceId: 'alder' }
+  },
   change_variants: ({ anna }) => ({ id: anna, variants: 3 }),
   link: ({ max, scene }) => ({ from: max, to: scene, port: 'end_image' }),
   unlink: ({ link }) => ({ ids: [link] }),
@@ -36,6 +43,10 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   trash_result: ({ portrait }) => ({ id: portrait }),
   restore_result: ({ portrait }) => ({ id: portrait }),
   put_result_on_board: ({ portrait }) => ({ id: portrait, x: 1, y: 2 }),
+  save_view: async ({ film }) => {
+    const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+    return { resultId: id, view: { turn: 90 } }
+  },
   generate: ({ anna }) => ({ id: anna, credits: 2 }),
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
@@ -46,8 +57,15 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const prepare = CASES[name as keyof typeof CASES]
   expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
   const folder = await newDataFolder()
-  const options = { generator: testGenerator().generator, moveToTrash: (path: string) => rename(path, `${path} in the Trash`) }
+  const options = {
+    generator: testGenerator().generator,
+    pictures: testPictures().pictures,
+    models: { list: () => Promise.reject(new Error('offline')), get: async (id: string) => recordedModel(id) },
+    voices: async () => ['alder', 'birch'].map((id) => ({ id, name: id, type: 'preset', example: null })),
+    moveToTrash: (path: string) => rename(path, `${path} in the Trash`),
+  }
   let core = await openTestCore(folder, options)
+  await core.refreshVoices()
   const full = await fullProject(core)
   const input = await prepare(full)
   const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]

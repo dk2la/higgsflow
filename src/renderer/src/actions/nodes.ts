@@ -37,4 +37,7 @@ export const chooseModel = (id: string, modelId: string, group?: ModelGroup): Pr
 export const changeSetting = (id: string, name: string, value: Setting | null): Promise<boolean> =>
   act('change_setting', { id, name, value }, id)
 
+/** `null` takes the voice away. */
+export const chooseVoice = (id: string, voiceId: string | null): Promise<boolean> => act('choose_voice', { id, voiceId }, id)
+
 export const changeVariants = (id: string, variants: number): Promise<boolean> => act('change_variants', { id, variants }, id)

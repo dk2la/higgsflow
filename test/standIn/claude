@@ -39,6 +39,21 @@ process.on('SIGTERM', () => process.exit(143))
 // So that no test leaves it behind.
 setTimeout(() => process.exit(70), 60_000).unref()
 
+/**
+ * As the real one does with `--resume` when it no longer has that session. Its words are known, but not whether they come with the
+ * result or as an error, so a test says which.
+ */
+const forgotten = join(folder, 'claude-forgotten.json')
+if (resumed && existsSync(forgotten)) {
+  const { session, saysSo } = JSON.parse(readFileSync(forgotten, 'utf8'))
+  if (session === resumed) {
+    const words = `No conversation found with session ID: ${resumed}`
+    if (saysSo === 'as an error') writeSync(2, `${words}\n`)
+    else await print(`${JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, session_id: resumed, errors: [words] })}\n`)
+    process.exit(1)
+  }
+}
+
 for (const step of stepsToPlay()) {
   if (step.type) await print(`${JSON.stringify(resumed && step.session_id ? { ...step, session_id: resumed } : step)}\n`)
   else if ('print' in step) await print(step.print)

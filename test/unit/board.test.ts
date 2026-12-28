@@ -6,11 +6,11 @@ import type { Board, BoardNode, Kind, Link, Model, Result } from '../../src/shar
 
 const model = (id: string): Model => SAMPLE_MODELS.find((candidate) => candidate.id === id)!
 const node = (id: string, kind: Kind, more: Partial<BoardNode> = {}): BoardNode => ({
-  id, kind, name: id, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0, ...more,
+  id, kind, name: id, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0, ...more,
 })
 const link = (from: string, to: string, port: string): Link => ({ id: `${from}-${to}-${port}`, from, to, port })
 const result = (id: string, nodeId: string, more: Partial<Result> = {}): Result => ({
-  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, parts: [], seed: 1, prompt: '',
+  id, nodeId, kind: 'image', status: 'kept', origin: 'generated', name: id, file: null, parts: [], practice: false, seed: 1, prompt: '',
   modelName: null, credits: 0, madeFrom: null, createdAt: 0, ...more,
 })
 const board = (more: Partial<Board>): Board => ({ nodes: [], links: [], results: [], ...more })

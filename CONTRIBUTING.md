@@ -53,7 +53,7 @@ For an urgent fix to a release: branch off `master` (`hotfix/…`), open a pull 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these on every pull request, `test:app` on a Mac and the others on Linux:
+CI (`.github/workflows/ci.yml`) runs these on every pull request, `test:app` and `test:packed` on Macs and the others on Linux:
 
 ```sh
 npm run typecheck
@@ -61,10 +61,15 @@ npm run lint
 npm test
 npm run test:crash  # kills processes that write to a database, and checks that nothing is lost and that backups open; about a minute
 npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
+npm run test:packed # packs the app, takes the same walk through it, and tests what can only fail there
 ```
 
-When the walk through the app fails in CI, the page of the run has its `screenshots` to download, for a week: those of the steps
-until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>` keeps them too.
+When a walk fails in CI, the page of the run has its `screenshots` to download (`screenshots-packed` for the packed app), for a
+week: those of the steps until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>`
+keeps them too.
+
+CI takes the walk on Linux as well, in two halves at once, because GitHub often has no Mac free for a long time. The required check
+"Tests and typecheck" waits for that one. The Mac shows what is different there: a walk must not depend on how fast the computer is.
 
 After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
 crash test. It makes about 300 kills and takes about ten minutes:
@@ -76,6 +81,20 @@ npm run test:crash:long
 It prints how many kills landed in the first creation, in opening and in writing. If it fails, the message names the
 data folder it kept.
 
+## The packed app
+
+`npm run pack` makes `dist/HiggsFlow-darwin-arm64/HiggsFlow.app`, for Macs with Apple silicon. It has no certificate, so it opens
+without a warning only on the Mac that packed it. Started by hand, it opens your own data, like `npm start`.
+
+- `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
+  into `out`, so libraries only the window uses belong to the `devDependencies`. Otherwise the app has them twice.
+- Never change the id of the app, the folder of its data, or the ending and type of Project files. The Mac or the user's data
+  depend on them once people have the app.
+- `build/icon.svg` is the icon. After a change, `node build/icon.mjs` makes `icon.icns` from it.
+- `HIGGSFLOW_APP=<path of an app>` has the tests in `test/app` start that app instead of what was built, and those in `test/packed`
+  need it. It has to be packed again after every change.
+- A test that opens a file as Finder does gives the app a copy of its own, or the Mac may hand the file to the copy of another test.
+
 ## Rules for a change
 
 - Documents move with the behaviour: update `docs/DESIGN.md`, the README and comments in the same pull
@@ -86,15 +105,18 @@ data folder it kept.
 - Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
   `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
   `src/main/higgsfield.ts`.
-- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
-  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
-  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives, and try by hand
-  with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
+  belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
+  and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
+  written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
+  of the core has no conversations, so a tool that reads them does not compile.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. Each Action is a tool without being added
@@ -108,6 +130,12 @@ data folder it kept.
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
+- The 3D library (three.js) is only used in `src/renderer/src/read3d.ts` and `models3d.ts`, which are loaded when a model is to be
+  shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
+  security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
+  the decoders for compressed models.
+- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
+  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
@@ -128,11 +156,11 @@ data folder it kept.
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
-  folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
-  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a `claude` in that
-  folder that is not [ours](#the-stand-in-for-claude-code). Nothing it asks for over https leaves the Mac: `https://example.com/fox.png`
-  is the file `files/fox.png` in the folder of the stand-in, and everything else is not found. Agents then connect at a free port instead of the user's, and nothing is
-  copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
+  folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
+  with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
+  `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Nothing it asks for over https leaves the Mac:
+  `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and everything else is not found. Agents
+  then connect at a free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
   also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
@@ -144,6 +172,9 @@ data folder it kept.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.
+- `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
+  middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
+  above, cyan below.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
   only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts` hides the credentials.
@@ -177,8 +208,10 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   installed and signed in.
 - **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
-  balances and workspaces it cannot check, so take care of them yourself. `<new id>` in it is another id each time, and `<id>` the
-  one that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
+  balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
+  those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
+  said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
+  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
@@ -193,6 +226,7 @@ const claude = await claudeStandIn(folder)                 // beside the one for
 await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
 await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
 await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+await claude.forgets(session, 'with the result')           // it no longer knows this session; or: 'as an error'
 expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
 ```
 

@@ -1,0 +1,239 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "seed_audio_1_5"
+  ],
+  "json": {
+    "display_name": "Seed Audio 1.5",
+    "job_type": "seed_audio_1_5",
+    "params": [
+      {
+        "name": "audio_references",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "batch_size",
+        "type": "integer",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "custom_subtitle",
+        "type": "object|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "dialogue_enhancement",
+        "type": "string",
+        "default": "off",
+        "required": false,
+        "enum": [
+          "off",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      {
+        "name": "format",
+        "type": "string",
+        "default": "wav",
+        "required": false,
+        "enum": [
+          "wav",
+          "mp3",
+          "pcm",
+          "ogg_opus"
+        ]
+      },
+      {
+        "name": "glossaries",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "include",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "loudness_rate",
+        "type": "integer",
+        "default": 0,
+        "required": false
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "default": "generate",
+        "required": false,
+        "enum": [
+          "generate",
+          "video_translation",
+          "stem_separation"
+        ]
+      },
+      {
+        "name": "pitch_rate",
+        "type": "integer",
+        "default": 0,
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "sample_rate",
+        "type": "integer|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "8000",
+          "16000",
+          "24000",
+          "32000",
+          "44100",
+          "48000"
+        ]
+      },
+      {
+        "name": "speech_rate",
+        "type": "integer",
+        "default": 0,
+        "required": false
+      },
+      {
+        "name": "target_language",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "zh",
+          "en",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "pt-BR",
+          "th",
+          "id",
+          "vi",
+          "ms",
+          "fil",
+          "it",
+          "ru",
+          "nl",
+          "pl",
+          "tr",
+          "sv",
+          "es-ES",
+          "es-MX",
+          "ar",
+          "pt-PT",
+          "fi",
+          "da",
+          "no",
+          "cs",
+          "hu",
+          "el",
+          "ro",
+          "hi"
+        ]
+      },
+      {
+        "name": "video_references",
+        "type": "array",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "voice_id",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "voice_style",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "voice_type",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "preset",
+          "element"
+        ]
+      },
+      {
+        "name": "voices",
+        "type": "array",
+        "default": null,
+        "required": false
+      }
+    ],
+    "rules": [
+      {
+        "cel": "(params.voice_type == null) == (params.voice_id == null)",
+        "message": "voice_type and voice_id must be provided together"
+      },
+      {
+        "cel": "params.voice_id == null || size(params.voices) == 0",
+        "message": "use either a single voice or the voices list"
+      },
+      {
+        "cel": "size(params.voices) + (params.voice_id == null ? 0 : 1) + size(params.audio_references) <= 6",
+        "message": "use at most six voices and audio references combined"
+      },
+      {
+        "cel": "params.mode == \"generate\" || (params.voice_id == null && size(params.voices) == 0)",
+        "message": "voices are only supported for generation"
+      },
+      {
+        "cel": "params.mode == \"video_translation\" ? params.prompt == null : params.prompt != null",
+        "message": "prompt is required for generation and separation and forbidden for translation"
+      },
+      {
+        "cel": "params.mode != \"video_translation\" || (size(params.video_references) == 1 && size(params.audio_references) == 0 && params.target_language != null)",
+        "message": "translation requires one video and a target language, without audio references"
+      },
+      {
+        "cel": "params.mode == \"video_translation\" || (params.target_language == null && size(params.glossaries) == 0 && params.custom_subtitle == null && size(params.include) == 0 && params.dialogue_enhancement == \"off\")",
+        "message": "dubbing settings are only supported for translation"
+      },
+      {
+        "cel": "params.custom_subtitle == null || size(params.glossaries) == 0",
+        "message": "custom subtitles and glossaries cannot be used together"
+      },
+      {
+        "cel": "params.mode == \"generate\" || (params.speech_rate == 0 && params.loudness_rate == 0 && params.pitch_rate == 0)",
+        "message": "voice controls are only supported for generation"
+      },
+      {
+        "cel": "params.mode != \"stem_separation\" || (size(params.audio_references) == 1 && size(params.video_references) == 0 && params.speech_rate == 0 && params.loudness_rate == 0 && params.pitch_rate == 0)",
+        "message": "separation requires one audio, no video and no voice controls"
+      },
+      {
+        "cel": "params.mode == \"generate\" || params.batch_size == 1",
+        "message": "translation and separation support one variation"
+      },
+      {
+        "cel": "params.format != \"ogg_opus\" || type(params.sample_rate) == null_type || params.sample_rate == 48000",
+        "message": "Opus requires a sample rate of 48000 Hz"
+      }
+    ],
+    "type": "audio"
+  }
+}

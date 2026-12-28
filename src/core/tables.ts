@@ -3,6 +3,7 @@ import type { Rows, Table } from '../shared/changes'
 /**
  * Where each table and field is kept in the database. Rows are read ordered by `position`, then `id`.
  * Not here: `projects.folder`, which only `files.ts` and `deleting.ts` write. Undo puts whole rows back, and may not move a Project's files.
+ * Nor are conversations, which only `conversations.ts` reads and writes: what is here gets into the Activity, undo and snapshots.
  */
 export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[T] & string, string> } } = {
   projects: { name: 'projects', columns: { id: 'id', name: 'name', position: 'position' } },
@@ -10,7 +11,7 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     name: 'nodes',
     columns: {
       id: 'id', projectId: 'project_id', kind: 'kind', name: 'name', text: 'text', modelId: 'model_id', settings: 'settings',
-      variants: 'variants', x: 'x', y: 'y', position: 'position',
+      voice: 'voice', variants: 'variants', x: 'x', y: 'y', position: 'position',
     },
   },
   links: {
@@ -49,6 +50,12 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     name: 'models',
     columns: {
       id: 'id', name: 'name', kind: 'kind', listed: 'listed', params: 'params', rules: 'rules', position: 'position',
+    },
+  },
+  voices: {
+    name: 'voices',
+    columns: {
+      id: 'id', name: 'name', type: 'type', example: 'example', listed: 'listed', usedAt: 'used_at', position: 'position',
     },
   },
   modelGroups: {

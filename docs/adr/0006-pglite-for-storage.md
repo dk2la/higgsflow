@@ -18,6 +18,8 @@ What the window works out from such a file to show it, for example the still pic
 
 A Project file, the export this makes necessary, is a ZIP archive with `project.json` and the media, so its content can be reached without the app. Nothing in it is compressed: media would not get smaller, and an archive that cannot expand cannot fill the disk of whoever opens it. It has a version of its own, apart from that of the database. The Models are not in it, because they are the same for everybody and are read again on the other Mac.
 
+The conversations of the chat are in the database too, but outside what the core records of a Project's rows. So they are in backups, and in neither the Activity, undo nor a Project file.
+
 A killed app loses no confirmed change, but PGlite needs help to open again. It leaves its lock file `postmaster.pid` behind and refuses to open when a crash left that file empty, so the core removes it before opening. That is safe only because the app allows one running copy. A new database is created as `database.new` and renamed when complete, so a crash cannot leave half of one under its real name. The crash test (`test/crash`) checks this. It does not cover a power cut: PGlite does not force its data to the disk, so that may lose more.
 
 One thing must survive a power cut too: that a Job is being sent, because a Job that seems not to have been sent could be paid for twice. PGlite was measured not to flush at a commit, and its `fsync` setting is off. Everything saved is in its log first, so the core flushes the files in `pg_wal` itself after a Job was saved as "sending" and before Higgsfield's CLI starts, and again when the Job was accepted. That takes about 50 ms. If it fails, the Job is not sent. All other changes go without it.

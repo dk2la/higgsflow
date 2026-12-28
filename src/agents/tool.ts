@@ -4,9 +4,12 @@ import { checkInput, type ActionDescription, type Core } from '../core'
 import type { Actor } from '../shared/changes'
 import type { DrawPicture } from './pictures'
 
+/** What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. */
+export type CoreForAgents = Omit<Core, 'conversations'>
+
 /** Who calls a tool, and what it works on. */
 export interface Call {
-  core: Core
+  core: CoreForAgents
   /** Named by the secret, not by what the program says about itself. */
   actor: Actor
   /**
@@ -37,7 +40,7 @@ interface Reading<Input extends z.ZodType> {
   description: string
   /** An object that refuses unknown fields. Its messages are sentences, its descriptions are for Agents. */
   input: Input
-  read(input: z.output<Input>, core: Core, call: Call): Promise<unknown>
+  read(input: z.output<Input>, core: CoreForAgents, call: Call): Promise<unknown>
 }
 
 /** An answer in JSON, so that a text on the Board cannot be taken for something the app says. */
@@ -52,3 +55,9 @@ export const defineReading = <Input extends z.ZodType>({ name, description, inpu
 
 /** An input for lists that come in parts. */
 export const goOnFrom = z.int('Give a whole number to go on from.').min(0, 'There is nothing before 0.').describe('Where to go on, as the answer before said.')
+
+/** Whether each of these words is somewhere in a text, as in the lists of the window. Without words, every text will do. */
+export function findsIn(words = ''): (text: string) => boolean {
+  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean)
+  return (text) => wanted.every((word) => text.toLowerCase().includes(word))
+}

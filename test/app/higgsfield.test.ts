@@ -23,6 +23,8 @@ async function addText() {
   await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
   await expect.poll(() => page.locator('.react-flow__node').count()).toBe(before + 1)
 }
+/** Waits until the CLI is there for the nth sign-in. The window says so before: until then, leaving it ends a program that did nothing yet. */
+const signInStarted = (nth: number) => expect.poll(() => cli.calls('auth login')).toHaveLength(nth)
 const activity = () => app.evaluate(async () => {
   const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
   return (await core.activity()).length
@@ -39,7 +41,7 @@ beforeAll(async () => {
   await cli.answer('workspace list', signedOutElsewhere)
   ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
-}, 60_000)
+})
 
 it('opens the Board while the user is signed out, and says so', async () => {
   await status('Signed out of Higgsfield').waitFor()
@@ -58,6 +60,7 @@ it('signs in through the browser, which the user can also leave', async () => {
   await place().getByRole('button', { name: 'Sign in' }).click()
   await place().getByText('Finish signing in in your browser').waitFor()
   await shot('3-in-the-browser')
+  await signInStarted(1)
   await place().getByRole('button', { name: 'Cancel' }).click()
   await place().getByRole('button', { name: 'Sign in' }).waitFor()
   expect(await place().getByRole('alert').count()).toBe(0)
@@ -134,7 +137,7 @@ it('says when there is no connection, until it is back', async () => {
   // Without anybody doing anything.
   await status(FRESH).waitFor({ timeout: 20_000 })
   await place().getByText('HiggsFlow is connected to Higgsfield.').waitFor()
-}, 40_000)
+})
 
 it("shows Higgsfield's own words where it does not know the problem", async () => {
   await cli.answer('workspace list', { exit: 3, stderr: 'Error: Higgsfield API error (HTTP 503). Back at noon.\n' })
@@ -170,9 +173,10 @@ it('does not leave the sign-in waiting when the app is closed', async () => {
   await place().getByRole('button', { name: 'Close' }).click()
   await status(FRESH).click()
   await place().getByRole('button', { name: 'Sign in' }).click()
-  await expect.poll(() => cli.running('auth login')).toBe(1)
+  await signInStarted(4)
+  expect(await cli.running('auth login')).toBe(1)
   await app.close()
   await expect.poll(() => cli.running('auth login')).toBe(0)
-}, 30_000)
+})
 
 it('logged no errors', () => expect(errors).toEqual([]))

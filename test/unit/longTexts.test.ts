@@ -5,7 +5,7 @@ import { inputPorts, isLinkedParam, takesMany } from '../../src/shared/ports'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
 import type { Board, BoardNode } from '../../src/shared/types'
 
-const text = (id: string, own = ''): BoardNode => ({ id, kind: 'text', name: id, text: own, modelId: null, settings: {}, variants: 1, x: 0, y: 0 })
+const text = (id: string, own = ''): BoardNode => ({ id, kind: 'text', name: id, text: own, modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0 })
 
 /** Each layer has two Nodes, both linked to both of the next, so each layer doubles the text. */
 function layers(count: number, own: string): Board {

@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import electron from 'electron'
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright'
 import { afterAll, afterEach, vi } from 'vitest'
 import { standIn } from '../standIn'
@@ -10,9 +11,24 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 90_000 })
 
 export type StandIn = Awaited<ReturnType<typeof standIn>>
 
-/** What the test file that uses this made and opened last. Each file has its own. */
-let made: string | undefined
+/** What the test file that uses this made, and what it opened last. Each file has its own. */
+const made: string[] = []
 let opened: { app: ElectronApplication; page?: Page } | undefined
+
+/** What starts an app, and with which arguments. */
+export interface Program { file: string; args: string[] }
+/** GitHub's Linux machines have no graphics card. Chromium then draws no 3D at all, unless it is told to do so without one. */
+const WITHOUT_CARD = process.platform === 'linux' ? ['--enable-unsafe-swiftshader'] : []
+/** The app as it is started from its source. In Node the package is the path of the program, unlike what its types say. */
+export const FROM_SOURCE: Program = { file: electron as unknown as string, args: [...WITHOUT_CARD, '.'] }
+/** The packed app to walk through, if there is one. It is a folder, whose name ends with `.app`. */
+const packed = process.env.HIGGSFLOW_APP && resolve(process.env.HIGGSFLOW_APP)
+/** For what only the packed app can do. */
+export function packedApp(): string {
+  if (!packed) throw new Error('HIGGSFLOW_APP has to name the packed app. "npm run test:packed" packs it first.')
+  return packed
+}
+export const PROGRAM: Program = packed ? { file: join(packed, 'Contents/MacOS/HiggsFlow'), args: [] } : FROM_SOURCE
 
 const programsOf = (profile: string) => join(profile, 'programs')
 
@@ -22,7 +38,7 @@ const programsOf = (profile: string) => join(profile, 'programs')
  */
 export async function newProfile(): Promise<{ profile: string; cli: StandIn }> {
   const profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
-  made = profile
+  made.push(profile)
   return { profile, cli: await standIn(programsOf(profile)) }
 }
 
@@ -31,9 +47,11 @@ export const unseenEnv = (profile: string) => ({
   ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: programsOf(profile), HIGGSFLOW_UNSEEN: '1',
 }) as Record<string, string>
 
-/** Starts the built app in a folder of `newProfile`. What the page logs as an error is added to `errors`. */
-export async function openApp(profile: string, errors: string[]): Promise<{ app: ElectronApplication; page: Page }> {
-  const app = await _electron.launch({ args: ['.'], env: unseenEnv(profile) })
+/** Starts the app in a folder of `newProfile`. What the page logs as an error is added to `errors`. */
+export async function openApp(
+  profile: string, errors: string[], { program = PROGRAM, env = unseenEnv(profile) } = {},
+): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await _electron.launch({ executablePath: program.file, args: program.args, env })
   opened = { app }
   const page = opened.page = await app.firstWindow()
   page.setDefaultTimeout(15_000)
@@ -46,6 +64,18 @@ export async function openApp(profile: string, errors: string[]): Promise<{ app:
 export async function boardShown(page: Page): Promise<void> {
   await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
+}
+
+/** Waits until the Board has stopped moving, for example after fitting the view. How long that takes depends on the computer. */
+export async function boardStill(page: Page): Promise<void> {
+  const place = () => page.locator('.react-flow__viewport').evaluate((board) => getComputedStyle(board).transform)
+  let before: string
+  let now = await place()
+  do {
+    before = now
+    await page.waitForTimeout(300)
+    now = await place()
+  } while (now !== before)
 }
 
 /** Saves what the window shows, if the test was started with a folder for that. */
@@ -69,7 +99,7 @@ afterAll(async ({}, suite) => {
   // Here it only says so if the first steps, which all others need, failed.
   if (suite.result?.state === 'fail') await failed(`before ${suite.name.split('/').at(-1)}`)
   await opened?.app.close()
-  if (made) await rm(made, { recursive: true, force: true })
+  for (const profile of made) await rm(profile, { recursive: true, force: true })
 }, 30_000)
 
 /** The Node of this name. */

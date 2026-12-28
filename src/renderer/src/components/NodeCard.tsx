@@ -1,20 +1,21 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
-import { ChevronRight, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCredits, inCreditsLeft, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
-import { label, settingParams } from '../../../shared/params'
+import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { heldUp, unfinished } from '../../../shared/runs'
 import type { Rows } from '../../../shared/changes'
-import type { BoardNode, Model, Param } from '../../../shared/types'
+import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
+import { missingVoiceOf } from '../../../shared/voices'
 import { generate, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
-import { useModel, useProject } from '../copy'
+import { useModel, useProject, useVoices } from '../copy'
 import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
@@ -24,10 +25,12 @@ import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
+import { VoiceField } from './VoicePicker'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
 const VARIANTS = [1, 2, 3, 4]
+const OWN_FILE_ICON: Partial<Record<Kind, ReactNode>> = { image: <ImagePlus />, video: <FilePlay />, audio: <FileMusic />, '3d': <FileBox /> }
 
 /** With `follows`, the value fits what is in the Ports until the user chooses one, and can do so again. */
 function SettingField({ node, param, value, follows }: { node: BoardNode; param: Param; value: unknown; follows: boolean }) {
@@ -101,13 +104,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
   const price = usePrice(node.id, useMemo(() => pricedOf(project, node, model), [project, node, model]))
   const errors = reported?.length ? reported : wrong
-  const settings = settingParams(model)
+  // A voice has a field of its own, wherever its list comes from.
+  const settings = settingParams(model).filter((param) => !isOwnVoice(param))
   const usual = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
-  const main = [...new Set([...usual, ...neededSettings(model)])]
+  const main = [...new Set([...usual, ...neededSettings(model).filter((param) => !isOwnVoice(param))])]
   const rest = settings.filter((param) => !main.includes(param))
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
-  const toSet = missingSettings(model, params)
+  const toSet = missingSettings(model, params, node.voice)
   const later = notYet({ kind: model.kind, settings: params })
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
@@ -119,6 +123,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   return (
     <>
       <div className="settings">
+        <VoiceField node={node} model={model} />
         {main.map(field)}
         <label>
           variants
@@ -148,7 +153,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
         {own && (
           <>
             <button className="secondary" title={`Use my own ${own.called}`} onClick={() => ownFile.current?.click()}>
-              {node.kind === 'image' ? <ImagePlus /> : node.kind === 'audio' ? <FileMusic /> : <FilePlay />}
+              {OWN_FILE_ICON[node.kind]}
             </button>
             <input ref={ownFile} type="file" accept={own.accept} hidden onChange={(event) => {
               const file = event.target.files?.[0]
@@ -203,7 +208,8 @@ export function NodeCard({ id }: NodeProps) {
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
-  const wrong = useMemo(() => (node && model ? misfits(project, node, model) : []), [project, node, model])
+  const voices = useVoices()
+  const wrong = useMemo(() => (node && model ? [...misfits(project, node, model), missingVoiceOf(node, model, voices)].filter((each) => each !== null) : []), [project, node, model, voices])
   useEffect(() => refreshHandles(id), [id, portIds, refreshHandles])
   if (!node) return null
 

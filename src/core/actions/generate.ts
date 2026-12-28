@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams } from '../../shared/board'
 import { creditsFor, inCredits, inCreditsLeft } from '../../shared/credits'
+import { voiceIn } from '../../shared/runs'
+import { missingVoiceOf } from '../../shared/voices'
 import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import type { Plan } from '../prices'
@@ -21,6 +23,8 @@ export async function draftRun(
   for (const asset of board.results.filter((result) => needed.has(result.id))) {
     hindrances.push(...(await missing(asset)).map(missingFile))
   }
+  const noVoice = missingVoiceOf(node, model, await rows.all('voices'))
+  if (noVoice) hindrances.push(noVoice)
   const plan = {
     projectId: node.projectId, nodeId: node.id, kind: model.kind, name: node.name, prompt: fullText(board, node), modelId: model.id,
     modelName: model.name, settings: runParams(board, node, model), madeFrom: fingerprint(board, node, model), count: node.variants,
@@ -72,6 +76,8 @@ export const generate = defineAction({
         position: await rows.nextPosition(),
       })
     }
+    const spoken = voiceIn(plan.settings)
+    if (spoken !== null && (await rows.get('voices', spoken))) await rows.update('voices', spoken, { usedAt: now })
     return { summary: `generate ${nameOf(node)}`, result: { id } }
   },
 })

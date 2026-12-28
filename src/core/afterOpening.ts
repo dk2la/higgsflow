@@ -2,6 +2,7 @@ import type { PGlite, Transaction } from '@electric-sql/pglite'
 import type { Actor, Rows } from '../shared/changes'
 import { goesOn, missingResults } from '../shared/runs'
 import { SAMPLE_MODELS } from '../shared/sampleModels'
+import { endInterruptedAnswers } from './conversations'
 import { RowStore } from './rows'
 
 /** Puts right what the last use left behind, before anybody reads. It is not in the Activity: nobody did it. */
@@ -28,6 +29,7 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
       const missing = missingResults(run, await rows.all('results', { runId: run.id }))
       await rows.update('runs', run.id, { state: missing ? 'interrupted' : 'done' })
     }
+    await endInterruptedAnswers(sql)
   })
 }
 

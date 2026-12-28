@@ -22,10 +22,17 @@ function findAnswer() {
   for (const place of [join(folder, 'answers'), join(import.meta.dirname, 'answers')]) {
     for (let length = words.length; length > 0; length--) {
       const file = join(place, `${words.slice(0, length).join('-')}.json`)
-      if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
+      if (existsSync(file)) return pageOf(JSON.parse(readFileSync(file, 'utf8')))
     }
   }
   return { exit: 70, stderr: `Error: The stand-in has no answer for: higgsfield ${args.join(' ')}. CONTRIBUTING.md says how to add one.\n` }
+}
+
+/** The page that was asked for, if the answer has several. */
+function pageOf(answer) {
+  if (!answer.pages) return answer
+  const cursor = args.includes('--cursor') ? args[args.indexOf('--cursor') + 1] : ''
+  return answer.pages[cursor] ?? { exit: 3, stderr: 'Error: invalid cursor\n' }
 }
 
 // The real one waits at times while its standard input is open. This one always does, so that no call can leave it open.

@@ -27,7 +27,7 @@ beforeAll(async () => {
   cli = made.cli
   ;({ page } = await openApp(made.profile, errors))
   await boardShown(page)
-}, 60_000)
+})
 
 it('shows what generating takes for all variants, and what is left', async () => {
   await button('Anna', '0.5 credits').waitFor() // two of them
@@ -75,7 +75,8 @@ it('asks after a pause in typing, and does not show an old number meanwhile', as
   // The user goes on, whatever becomes of the price.
   await page.keyboard.type(' and waits')
   expect(await text.inputValue()).toBe('Max stops at the door and waits')
-  expect((await asked()).length).toBe(before + 1)
+  // Only one question at a time, which has to reach the CLI first.
+  await expect.poll(async () => (await asked()).length).toBe(before + 1)
   await clickBoard()
   await costs(3)
   await button('Max', '3 credits').waitFor()
@@ -95,9 +96,9 @@ it('asks the user again when it takes more than the button showed', async () => 
   // What is left is another number after a Run.
   await cli.answer('workspace list', workspace(1195))
   await button('Max', '5 credits').click()
-  await card('Max').locator('.result').nth(1).waitFor({ timeout: 10_000 })
+  await card('Max').locator('.result').nth(1).waitFor()
   expect(await card('Max').getByRole('alert').count()).toBe(0)
-  await status('1195 credits left').waitFor({ timeout: 10_000 })
+  await status('1195 credits left').waitFor()
 })
 
 it('says before anything is sent that too few Credits are left', async () => {
@@ -130,14 +131,14 @@ it('says why the Credits are not known, and asks again by itself when that is ov
   await costs(6)
   await cli.answer('workspace list', workspace(900))
   // Nobody does anything.
-  await button('Max', '6 credits').waitFor({ timeout: 20_000 })
+  await button('Max', '6 credits').waitFor({ timeout: 40_000 })
   await status('900 credits left').waitFor()
 
   // Some reasons are in the Node, and in the words of Higgsfield.
   await cli.answer('generate cost', outOfRange)
   await card('Max').getByLabel('aspect ratio').selectOption('4:3')
   await card('Max').getByText('Credits not known: duration: Input should be less than or equal to 15').waitFor()
-}, 40_000)
+})
 
 it('asks anew when another workspace pays, and shows what is free there', async () => {
   await costs(0)

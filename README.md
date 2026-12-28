@@ -18,6 +18,9 @@ npm install
 npm start
 ```
 
+To have it as an app of its own, run `npm run pack` and move `dist/HiggsFlow-darwin-arm64/HiggsFlow.app` to Applications. It needs a
+Mac with Apple silicon and shows the same projects as `npm start`.
+
 To generate, also install Higgsfield's CLI:
 
 ```sh
@@ -38,25 +41,29 @@ workspace, or see what to do.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
+- **Choose a voice** by its name on a node whose model speaks. Voices you cloned on Higgsfield are in the same list.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
 - **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
-- **Use any picture, video or sound without a link:** press **+** beside an input such as "first frame", or drag a result or a
-  file onto it.
+- **Turn a 3D model** in the large view: drag to turn, `⇧` drag to move, scroll to zoom. **Save view** makes a picture of what
+  you see, to use as a frame or reference.
+- **Use any picture, video, sound or 3D model without a link:** press **+** beside an input such as "first frame", or drag a
+  result or a file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
 - **Show in Finder** opens the folder with the file of a result, or of the whole project.
 - **Move a project to another Mac:** "Export project" at the top saves it with everything in it as one file, and "Import project"
-  beside the list of projects adds the project from such a file.
+  beside the list of projects adds the project from such a file. With the app, a double-click on the file in Finder does the same.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
-  project back, use "Import project" with that file before the Trash is emptied.
+  project back, use "Import project" with that file before the Trash is emptied. What was said in its chat does not come back.
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
   what failed and where, without your prompts, names or secrets. HiggsFlow sends nothing by itself.
 - **Choose favourite models** under Model groups → Choose models.
 - **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
-  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
+  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you
+  said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models and prices, and look
-  at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
+  look at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
 
 | Keys | |
 |---|---|
@@ -69,12 +76,15 @@ workspace, or see what to do.
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
 | `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `G` then `N` | start a new conversation in the chat |
 | `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |
 | `Space`, `←` `→` | play or pause, one second back or on |
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
 | `L`, `M` | loop, sound |
 | `↑` `↓` | previous or next variant |
+| `←` `→`, `+` `-` | turn a 3D model, zoom |
+| `Home`, `C`, `S` | the whole 3D model, its colours, save the view |
 
 ## Documents
 

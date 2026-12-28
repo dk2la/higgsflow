@@ -2,28 +2,41 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
-import { protocol } from 'electron'
+import { net, protocol } from 'electron'
 import type { Core } from '../core'
-import { MEDIA_SCHEME, resultInUrl } from '../shared/connection'
+import { MEDIA_SCHEME, resultInUrl, voiceInUrl } from '../shared/connection'
 import { mediaType } from '../shared/media'
 
 /** Has to be called before the app is ready. */
 export function allowMediaProtocol(): void {
   // `stream` is what lets a video be played and searched before all of it was read, `corsEnabled` what lets the page take
-  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound.
+  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound or 3D model.
   protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true, supportFetchAPI: true } }])
 }
 
 /**
  * Lets the window show the files of Results, and nothing else on the disk: it names a Result, never a path, and the core
- * says where the file is.
+ * says where the file is. The same goes for the example of a voice, which is on the web.
  */
 export function serveMedia(opening: Promise<Core>): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
+    const voice = voiceInUrl(request.url)
+    if (voice !== null) {
+      const address = await opening.then((core) => core.exampleOf(voice)).catch(() => null)
+      return address === null ? new Response(null, { status: 404 }) : exampleResponse(address).catch(() => new Response(null, { status: 502 }))
+    }
     const asked = resultInUrl(request.url)
     const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
+}
+
+/** Asked for like a file and not by the page, which may not load anything from the web. */
+async function exampleResponse(address: string): Promise<Response> {
+  const answer = await net.fetch(address, { credentials: 'omit' })
+  if (!answer.ok) return new Response(null, { status: 502 })
+  const headers = { 'content-type': answer.headers.get('content-type') ?? 'audio/mpeg', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' }
+  return new Response(answer.body, { headers })
 }
 
 /** The file, or the part of it that is asked for. */

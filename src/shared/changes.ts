@@ -1,4 +1,4 @@
-import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule } from './types'
+import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
@@ -67,8 +67,6 @@ export interface Rows {
     runId: string | null
     /** The Job that brought it. A copy of the Result has the same. */
     jobId: string | null
-    /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
-    practice: boolean
     modelId: string | null
     settings: Record<string, unknown> | null
   }
@@ -79,6 +77,15 @@ export interface Rows {
     /** `null` until its description was read. */
     params: Param[] | null
     rules: Rule[] | null
+  }
+  /** Not part of the Activity. */
+  voices: Row & Voice & {
+    /** The address of an example to listen to, if Higgsfield has one. */
+    example: string | null
+    /** Whether it was in Higgsfield's list when that was last read. The others are only known because they were there before. */
+    listed: boolean
+    /** When it was last chosen or generated with, in any Project. Undo does not change it. */
+    usedAt: number | null
   }
   modelGroups: Row & ModelGroup
 }

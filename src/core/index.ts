@@ -10,6 +10,7 @@ import { draftRun } from './actions/generate'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { acceptedJobs } from './afterOpening'
 import { Backups, CannotOpen, NoRoom } from './backups'
+import { conversationsIn, type Conversations } from './conversations'
 import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
@@ -19,6 +20,7 @@ import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
+import { NO_PICTURES, type Pictures } from './pictures'
 import { Places } from './places'
 import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
@@ -27,15 +29,19 @@ import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
+import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { ActivityEntry } from './activity'
+export type { Conversations } from './conversations'
 export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
+export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
+export type { ListedVoice, VoiceSource } from './voices'
 
 const HOUR = 60 * 60 * 1000
 const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost full. Free some space and start HiggsFlow again.'
@@ -66,9 +72,12 @@ export interface CoreOptions {
   moveToTrash?: (path: string) => Promise<void>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
+  /** Lists the voices. They are remembered too. */
+  voices?: VoiceSource
   generator?: Generator
   /** Fetches the files of Results from the web. Left out, nothing is: no test may reach it by oversight. */
   fetch?: Fetch
+  pictures?: Pictures
 }
 
 /** The only way to read or change the user's data. It knows nothing of Electron, windows or Agents' connections. */
@@ -101,11 +110,15 @@ export interface Core {
   /** Brings back this step and never another one, if it is the one that was undone last. */
   redoStep(actor: Actor, step: number): Promise<Outcome>
   snapshot(): Promise<Snapshot>
+  /** What was said in the chat. Not for Agents. */
+  conversations: Conversations
   /**
    * Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project.
    * For another of its files, give the name by which its files refer to each other, such as "textures/wood.png".
    */
   fileOf(resultId: string, name?: string): Promise<string | null>
+  /** The address of an example of a voice on the web. `null` if Higgsfield has none. */
+  exampleOf(voiceId: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
   /**
@@ -126,6 +139,8 @@ export interface Core {
   describeModel(id: string): Promise<Model | null>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
+  /** Reads the list of voices again. False if Higgsfield did not answer. Asked for twice at once, it is read once. */
+  refreshVoices(): Promise<boolean>
   /**
    * Brings in what the user made in the prototype: `stored` is the text it kept in the browser storage. Once only, whatever
    * became of it since. Listeners hear of its Results before these have files, so take a snapshot afterwards. Never rejects: gives a sentence for the user if it did not work, else `null`.
@@ -188,7 +203,10 @@ export async function restoreBackup(folder: string, at: number, options: Pick<Co
  * Rejects with a `Refusal`, whose message is a sentence for the user; with a `CannotOpen` when a backup may help.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
-  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
+  const {
+    now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, voices = NO_VOICES, generator = NO_GENERATOR,
+    pictures = NO_PICTURES,
+  } = options
   const { moveToTrash = () => Promise.reject(new Error('This core was given no Trash')) } = options
   const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
@@ -255,7 +273,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
   const staging: Omit<Staging, 'actor'> = {
-    files, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
+    files, pictures, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
     write: (work) => inTurn(async () => {
       needSpace(await freeSpace())
@@ -263,14 +281,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }),
   }
 
-  /** Saves what no Action asked for: what becomes of Jobs, and what Higgsfield says about its Models. */
+  /** Saves what no Action asked for: what becomes of Jobs, and what Higgsfield says about its Models and voices. */
   const saveNews = <Result>(actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: Result }>) =>
     inTurn(async () => {
       const { change, result } = await save(surroundings, actor, work)
       tell(change)
       return result
     })
-  const aboutModels = (work: (rows: RowStore) => Promise<void>) =>
+  const aboutHiggsfield = (work: (rows: RowStore) => Promise<void>) =>
     saveNews(null, async (rows) => {
       await work(rows)
       return { actions: [], summary: '', result: null }
@@ -278,8 +296,21 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   const reader = new ModelReader(async (id) => {
     const model = await models.get(id)
-    await aboutModels((rows) => rememberModel(rows, model))
+    await aboutHiggsfield((rows) => rememberModel(rows, model))
   })
+
+  let readingVoices: Promise<boolean> | undefined
+  async function readVoices(): Promise<boolean> {
+    try {
+      const list = await voices()
+      await aboutHiggsfield((rows) => rememberVoices(rows, list))
+      return true
+    } catch {
+      return false
+    } finally {
+      readingVoices = undefined
+    }
+  }
 
   /**
    * Until the end of a Job is saved, its Node cannot generate again, and a Result that is paid for is not there. So this goes on until
@@ -429,12 +460,17 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
     redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
+    conversations: conversationsIn(staging),
     async fileOf(resultId, name) {
       const found = await inTurn(() => database.query<{ folder: string | null } & Pick<Rows['results'], 'file' | 'parts'>>(
         'SELECT folder, file, parts FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
       ))
       const [result] = found.rows
       return result ? files.find(result.folder, name === undefined ? result.file : fileCalled(result, name)) : null
+    },
+    async exampleOf(voiceId) {
+      const { rows } = await inTurn(() => database.query<{ example: string | null }>('SELECT example FROM voices WHERE id = $1', [voiceId]))
+      return rows[0]?.example ?? null
     },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
     async price(nodeId, { unfinished = false } = {}) {
@@ -474,7 +510,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     async refreshModels() {
       try {
         const list = await models.list()
-        await aboutModels((rows) => rememberList(rows, list))
+        await aboutHiggsfield((rows) => rememberList(rows, list))
       } catch {
         return false
       }
@@ -482,6 +518,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       await Promise.all(rows.map(({ id }) => reader.read(id)))
       return true
     },
+    refreshVoices: () => (readingVoices ??= readVoices()),
     importPrototype: (stored) => inTurn(async () => {
       try {
         if (await isImported(database)) return null
