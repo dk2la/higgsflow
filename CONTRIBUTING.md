@@ -166,8 +166,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 
 - A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
   `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
-  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
-  Mac whether it accepts them, which it never does without a certificate.
+  that reads the secrets. It has to put that keychain on the Mac's list, which belongs to the home folder in `HOME`. So it runs only at
+  GitHub and in the made-up home folder of a test, and refuses yours. `build/downloads.mjs <app> <folder>` makes the files of a
+  release, and `build/check.mjs <folder>` asks the Mac whether it accepts them, which it never does without a certificate.
 - The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
   fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
@@ -222,7 +223,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
   `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
-  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
+  what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
@@ -240,6 +242,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
   their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
   Action inserts its Runs with `budgetId: null`.
+- macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
+  App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.

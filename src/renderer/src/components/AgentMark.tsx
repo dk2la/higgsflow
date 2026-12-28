@@ -11,5 +11,5 @@ export function AgentMark({ nodeId }: { nodeId: string }) {
 function Name({ mark: { agent, why } }: { mark: Mark }) {
   // It can also be read when the whole Board is in view: that is when the user looks for it.
   const scale = Math.min(3, Math.max(1, 0.9 / useViewport().zoom))
-  return <span className="agent-mark" data-why={why} style={{ scale: String(scale) }}><Bot /><span>{agent} · asks you</span></span>
+  return <span className="agent-mark" data-why={why} style={{ scale: String(scale) }}><Bot /><span>{why === 'asking' ? `${agent} · asks you` : agent}</span></span>
 }

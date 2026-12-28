@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { withSteps, type Rows, type Snapshot, type Table } from '../shared/changes'
-import { readSteps } from './activity'
+import { readStartedBy, readSteps } from './activity'
 import { Refusal } from './refusal'
 import { ALL_TABLES, TABLES } from './tables'
 
@@ -110,5 +110,5 @@ export async function readSnapshot(sql: Transaction): Promise<Snapshot> {
   for (const table of ALL_TABLES) read[table] = await rows.all(table)
   let steps = withSteps({}, await readSteps(sql, null))
   for (const { id } of read.projects as Rows['projects'][]) steps = withSteps(steps, await readSteps(sql, id))
-  return { ...state, rows: read as Snapshot['rows'], steps }
+  return { ...state, rows: read as Snapshot['rows'], steps, startedBy: await readStartedBy(sql) }
 }
