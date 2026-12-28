@@ -430,8 +430,8 @@ same again by asking an Agent, while watching it work.
 
 ## Updates
 
-- The app asks GitHub at start and once a day which version is the newest. When there is a newer one, a few words at the top of the
-  window say so. Nothing else happens until the user presses them: they open a dialog with what is new, as the release at GitHub
+- The app asks GitHub at start and once a day which version is the newest. When there is a newer one, a few words at the end of
+  the sidebar say so. Nothing else happens until the user presses them: they open a dialog with what is new, as the release at GitHub
   tells it.
 - "Version and updates" is in the command menu, and under Help in the menu of the Mac, so it is there without a Project and when the
   data does not open. It shows which version runs. There the user looks by hand, and switches off that the app looks by itself. It

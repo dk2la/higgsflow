@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { CircleArrowUp, X } from 'lucide-react'
 import type { Release, UpdateState } from '../../../shared/updates'
 import { showUpdates, useUpdates } from '../updates'
 import { useView } from '../view'
@@ -9,12 +9,12 @@ import { close, Modal } from './Modal'
 export function UpdateStatus() {
   const state = useUpdates((updates) => updates.state)
   if (!state?.release) return null
-  const name = `HiggsFlow ${state.release.version}`
+  const { version } = state.release
   const words = {
-    none: `${name} is available`, looking: `${name} is available`, downloading: `Downloading ${name}…`, checking: `Downloading ${name}…`,
-    ready: `${name} is ready`, waiting: 'Restarting soon…',
+    none: `Version ${version} is available`, looking: `Version ${version} is available`, downloading: `Downloading ${version}…`,
+    checking: `Downloading ${version}…`, ready: `Version ${version} is ready`, waiting: 'Restarting soon…',
   }[state.step]
-  return <button className="update" onClick={showUpdates}>{words}</button>
+  return <button className="row update" onClick={showUpdates}><CircleArrowUp /><span className="grow">{words}</span></button>
 }
 
 const Page = ({ release, children }: { release: Release; children: string }) =>

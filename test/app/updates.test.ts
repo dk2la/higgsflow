@@ -25,7 +25,7 @@ const NEWS = `# What is new
 `
 const dialog = () => page.getByRole('dialog', { name: 'Version and updates' })
 const button = (name: string) => dialog().getByRole('button', { name, exact: true })
-const status = () => page.locator('.status .update')
+const status = () => page.locator('.sidebar .update')
 const open = (env = {}) => openApp(profile, errors, { program: FROM_SOURCE, env: { ...unseenEnv(profile), HIGGSFLOW_UPDATES: github.address, ...env } })
 const asked = () => github.requests.map(({ path }) => path)
 /** What the app was asked to do outside of itself since its start. */
@@ -83,7 +83,7 @@ it('tells what is new, as text and with links that open in the browser', async (
   await button('Its page at GitHub').click()
   await expect.poll(openedLinks).toEqual(['https://example.com/notes', `${new URL(github.address).origin}/v99.1.0`])
   await button('Close').click()
-  await expect.poll(() => status().textContent()).toBe('HiggsFlow 99.1.0 is available')
+  await expect.poll(() => status().textContent()).toBe('Version 99.1.0 is available')
   await screenshot(page, 'updates 4 in the window')
 })
 
@@ -104,7 +104,7 @@ it('downloads a version only when the user agrees, and refuses a damaged one', a
   await dialog().getByRole('alert').getByText('What was downloaded is damaged, so it was not installed.').waitFor()
   await screenshot(page, 'updates 6 damaged')
   // It goes on as it was, and leaves nothing behind.
-  expect(await status().textContent()).toBe('HiggsFlow 99.1.0 is available')
+  expect(await status().textContent()).toBe('Version 99.1.0 is available')
   await expect.poll(() => readdir(profile)).not.toContain('update')
 
   await button('Download and install').click()
@@ -116,7 +116,7 @@ it('downloads a version only when the user agrees, and refuses a damaged one', a
   github.publish('99.1.0', { news: NEWS })
   await button('Download and install').click()
   await button('Restart now').waitFor()
-  expect(await status().textContent()).toBe('HiggsFlow 99.1.0 is ready')
+  expect(await status().textContent()).toBe('Version 99.1.0 is ready')
   await screenshot(page, 'updates 7 ready')
 })
 

@@ -89,7 +89,7 @@ them cannot be tried this way.
    HIGGSFLOW_UPDATES=<address> HIGGSFLOW_USER_DATA=$PWD/try/data HIGGSFLOW_FILES=$PWD/try/files try/HiggsFlow.app/Contents/MacOS/HiggsFlow
    ```
 
-3. Change something on the Board. Press "HiggsFlow X.Y.Z is available", read what is new as users will, and press "Download and
+3. Change something on the Board. Press "Version X.Y.Z is available", read what is new as users will, and press "Download and
    install".
 4. **Quit** when it is ready, wait a few seconds, and start it with the same line. "Version and updates" shows the new version, and the
    Board is as you left it. If the form of the data changed, `try/data/data/backups` has one "before an upgrade".

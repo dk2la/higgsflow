@@ -64,7 +64,7 @@ workspace, or see what to do.
   project back, use "Import project" with that file before the Trash is emptied. What was said in its chat does not come back.
 - **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
   what failed and where, without your prompts, names or secrets. HiggsFlow does not send it to anybody.
-- **Get a newer version** when the top of the window says that there is one: press it, read what is new and choose "Download and install".
+- **Get a newer version** when the sidebar says that there is one: press it, read what is new and choose "Download and install".
   It takes the place of the old one when you quit. "Version and updates" in `⌘K` or under Help shows your version, looks now, and
   switches off that HiggsFlow asks GitHub once a day.
 - **Choose favourite models** under Model groups → Choose models.

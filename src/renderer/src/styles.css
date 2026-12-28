@@ -43,6 +43,7 @@ h2, p { margin: 0; }
 .sidebar .heading { display: flex; justify-content: space-between; align-items: center; padding: 0 4px 4px 8px; color: var(--muted); font-size: 12px; }
 .projects { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
 .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border-radius: 7px; text-align: left; color: var(--muted); }
+.row.update { color: var(--text); }
 .row:hover { background: var(--hover); color: var(--text); }
 .row.active { background: rgb(255 255 255 / 8%); color: var(--text); }
 .row .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,7 +56,7 @@ h2, p { margin: 0; }
 .topbar { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--border); -webkit-app-region: drag; }
 .topbar .title { width: 260px; font-weight: 550; }
 .topbar .status { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
-.topbar .status button:hover, .topbar .status .update { color: var(--text); }
+.topbar .status button:hover { color: var(--text); }
 .demo { color: var(--warning); }
 .bare { width: 100%; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; background: none; text-overflow: ellipsis; }
 .bare:hover { border-color: var(--border); }

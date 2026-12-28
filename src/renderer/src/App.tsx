@@ -57,6 +57,7 @@ function Sidebar() {
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'shortcuts' } })}>
         <Keyboard /><span className="grow">Shortcuts</span><Keys keys="?" />
       </button>
+      <UpdateStatus />
     </nav>
   )
 }
@@ -183,7 +184,6 @@ function Work() {
             <div className="status">
               <Working />
               <span className="demo">Results are placeholders, nothing is spent</span>
-              <UpdateStatus />
               <HiggsfieldStatus />
               <CreditsLeft />
               <span title="In this project">{inCredits(spent)} used</span>
