@@ -298,7 +298,7 @@ it('takes back what was sent together with generating, and leaves the Run and it
   await fake.finish('Max')
   await expect.poll(() => film.results()).toEqual(['Max: new'])
 
-  expect(await core.runTogether(AGENT, [
+  expect(await core.runTogether(USER, [
     { action: 'write_text', input: { id: anna, text: 'blue coat' } }, { action: 'generate', input: { id: anna, credits: ENOUGH } },
     { action: 'change_variants', input: { id: anna, variants: 2 } },
   ])).toMatchObject({ ok: true })
@@ -329,7 +329,7 @@ it('takes a Node away that was added and generated as one, and brings it back wi
   const core = await openTestCore(undefined, { generator: fake.generator })
   const film = await newProject(core)
   const id = crypto.randomUUID()
-  await core.runTogether(AGENT, [
+  await core.runTogether(USER, [
     { action: 'add_node', input: { id, projectId: film.id, kind: 'image', name: 'Anna', x: 0, y: 0 } },
     { action: 'write_text', input: { id, text: 'red coat' } }, { action: 'generate', input: { id, credits: ENOUGH } },
   ])

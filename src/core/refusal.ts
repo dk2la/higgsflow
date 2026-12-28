@@ -23,8 +23,9 @@ function notSaved(error: unknown): string {
 }
 
 /** What the caller gets when `what` was refused or could not be saved. */
-export function failedOutcome(error: unknown, what: string): Extract<Outcome, { ok: false }> {
-  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }) }
+export function failedOutcome(error: unknown, what: string, refusedAt?: number): Extract<Outcome, { ok: false }> {
+  const which = refusedAt === undefined ? {} : { refusedAt }
+  if (error instanceof Refusal) return { ok: false, reason: error.message, ...(error.reasons && { reasons: error.reasons }), ...which }
   console.error(`Not saved: ${what}`, error)
-  return { ok: false, reason: notSaved(error) }
+  return { ok: false, reason: notSaved(error), ...which }
 }
