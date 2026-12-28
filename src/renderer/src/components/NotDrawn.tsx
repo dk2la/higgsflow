@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { askToDelete } from '../actions/deleteProject'
 import { useOpenRow } from '../copy'
 import { useView } from '../view'
+import { BudgetDialog } from './Budget'
 import { DeleteProject } from './Dialogs'
 import { Above, ProjectList, Working } from './Frame'
 
@@ -37,6 +38,7 @@ function NotDrawn({ again }: { again: () => void }) {
         </div>
       </main>
       {dialog?.type === 'delete' && <DeleteProject id={dialog.projectId} />}
+      {dialog?.type === 'budget' && <BudgetDialog id={dialog.projectId} />}
       <Above />
     </div>
   )

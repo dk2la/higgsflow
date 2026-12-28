@@ -41,6 +41,10 @@ it('tells what became of an Action from the answer of our tool', () => {
   expect(became('wait_for_approval', { id: 'approval-1', state: 'done', results: [{ id: 'run-1' }] })).toEqual({ state: 'done', did: 'you approved it', made: ['run-1'] })
   expect(became('wait_for_approval', { id: 'approval-1', state: 'declined', why: 'Too dark' })).toEqual({ state: 'done', did: 'you declined it' })
   expect(became('wait_for_approval', { id: 'approval-1', state: 'waiting' })).toEqual({ state: 'done' })
+  // Nobody was asked about these.
+  expect(became('generate', { done: true, result: { id: 'run-1' }, withinBudget: true, budgetLeft: 3 })).toEqual({ state: 'done', made: ['run-1'], withinBudget: true })
+  expect(became('wait_for_approval', { id: 'approval-1', state: 'done', results: [{ id: 'run-1' }], withinBudget: true }))
+    .toEqual({ state: 'done', did: 'the budget allowed it meanwhile', made: ['run-1'] })
   // What it only read made nothing.
   expect(became('read_board', { project: { id: 'film' }, nodes: [{ id: 'anna' }] })).toEqual({ state: 'done' })
   expect(became('rename_node', 'This Node no longer exists.', true)).toEqual({ state: 'failed' })

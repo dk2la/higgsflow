@@ -39,7 +39,7 @@ const sentAssets = (settings: Record<string, unknown> | null): Named[] =>
     .flatMap((id) => (typeof id === 'string' ? mentions('results', id) : []))
 
 export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
-  projects: { id: changed, position: changed, name: { did: did('renamed') } },
+  projects: { id: changed, position: changed, name: { did: did('renamed') }, budget: { did: did('changed the Budget of') } },
   nodes: {
     id: changed, projectId: changed, kind: changed, position: changed, x: moved, y: moved,
     name: { did: did('renamed') },
@@ -64,6 +64,8 @@ export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
   runs: {
     id: changed, projectId: changed, state: changed, practice: changed, kind: changed, name: changed, prompt: changed, modelId: changed,
     modelName: changed, credits: changed, madeFrom: changed, count: changed, startedAt: changed, position: changed,
+    // It names a Budget, which is no row of its own.
+    budgetId: changed,
     // One that has ended does not need its Node any more. Its Results do.
     nodeId: { did: did('changed'), names: ({ nodeId, state }) => (state === 'running' ? mentions('nodes', nodeId) : []) },
     settings: { did: did('changed'), names: ({ settings }) => sentAssets(settings) },

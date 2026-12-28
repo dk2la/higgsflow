@@ -136,6 +136,45 @@ it('asks for nothing any more once it is stopped', async () => {
   await shot('5 stopped')
 })
 
+it('generates without asking within the Budget the user gives it, also in another conversation, and Stop leaves what is left', async () => {
+  const [results, status] = [cardOf(page, 'Anna').locator('.result'), page.locator('.status')]
+  await say('Another two of her', ...GENERATES, ENDS)
+  await inChat().getByRole('button', { name: 'Give this project a budget…' }).click()
+  await page.getByRole('dialog', { name: 'Budget', exact: true }).getByLabel(/gents may spend/).fill('1.2')
+  await page.keyboard.press('Enter')
+  await status.getByText('Budget: 1.2 credits left').waitFor()
+  // The user was asked before, so they still answer.
+  await inChat().getByText('What you approve here does not lower it.').waitFor()
+  await inChat().getByRole('button', { name: 'Decline' }).click()
+  await answered()
+
+  const [price, generate] = GENERATES as [Step, Step, Step]
+  await say('Now go on', price, generate, writes('There she is.'), ENDS)
+  await answered()
+  expect((await doings().allInnerTexts()).at(-1)).toBe('Generate: Anna\nwithin the budget')
+  await status.getByText('Budget: 0.7 credits left').waitFor()
+  await expect.poll(() => results.count()).toBe(6)
+  expect([await inChat().count(), await above().count()]).toEqual([0, 0])
+  await shot('6 within the budget')
+
+  await chat().getByRole('button', { name: 'New conversation' }).click()
+  await say('And from here', price, generate, { hangs: true })
+  await status.getByText('Budget: 0.2 credits left').waitFor()
+  await chat().getByRole('button', { name: 'Stop' }).click()
+  await last().getByText('You stopped it.').waitFor()
+  // The Run had begun, so it goes on and still counts.
+  await expect.poll(() => results.count()).toBe(8)
+  await status.getByText('Budget: 0.2 credits left').waitFor()
+
+  await say('Once more', ...GENERATES, ENDS)
+  await inChat().getByText('The budget has only 0.2 credits left. What you approve here does not lower it.').waitFor()
+  await page.getByRole('list', { name: 'Agents at work' }).getByRole('button', { name: 'Stop' }).click()
+  await last().getByText('You stopped it.').waitFor()
+  await expect.poll(async () => [await inChat().count(), await above().count()]).toEqual([0, 0])
+  await status.getByText('Budget: 0.2 credits left').waitFor()
+  expect(await results.count()).toBe(8)
+})
+
 it('says of a message which of its Nodes are gone, also to the Agent', async () => {
   await press('Scenario')
   await say('Is this one good?', { waitFor: 'deleted' }, { exit: 1 })
@@ -151,7 +190,7 @@ it('says of a message which of its Nodes are gone, also to the Agent', async () 
   await last().getByText('It is gone.').waitFor()
   await answered()
   expect((await claude.starts()).at(-1)!.data.selectedNodes).toEqual([{ id: 'scenario', name: 'Scenario', deleted: true }])
-  await shot('6 deleted')
+  await shot('7 deleted')
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))
