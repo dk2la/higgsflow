@@ -24,9 +24,10 @@ export function takesVoice(model: Model): 'needed' | 'possible' | null {
 export const hasOwnVoices = (model: Model): boolean => settingParams(model).some(isOwnVoice)
 export const isOwnVoice = ({ name, enum: options }: Param): boolean => name === 'voice' && options !== undefined
 
-const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
+/** A single value that no Link and no voice fills. */
+export const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
 
-/** Parameters shown as settings: single values that no Link fills. */
+/** Parameters shown as settings. */
 export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)
 
 /** Parameters the app cannot give a value. They stay as the Model has them, so one that requires them cannot generate. */

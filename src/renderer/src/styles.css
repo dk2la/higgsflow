@@ -140,6 +140,8 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .secondary:hover { background: var(--hover); }
 .problems { margin: 0; padding: 0; list-style: none; color: oklch(77% 0.12 23); font-size: 12px; }
 .note { color: var(--warning); font-size: 12px; }
+.body .hint { color: var(--muted); font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.body button.hint:hover { color: var(--text); }
 
 /* Results */
 .results { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

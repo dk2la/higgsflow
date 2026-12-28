@@ -3,18 +3,20 @@ import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-re
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
-import { inCredits } from '../../../shared/credits'
+import { inCredits, inCreditsLeft, type Price } from '../../../shared/credits'
 import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
-import { generate, shownCredits, waitingFor } from '../actions/generate'
+import { generate, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
 import { useModel, useProject, useVoices } from '../copy'
+import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
+import { pricedOf, usePrice } from '../prices'
 import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
@@ -62,6 +64,26 @@ function SettingField({ node, param, value, follows }: { node: BoardNode; param:
 const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
   reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
+/** What the button says that generating takes. Higgsfield names 0 for what a plan has for free. */
+function amountOf(price: Price | null): string {
+  if (!price) return '… credits'
+  if ('unknown' in price) return '? credits'
+  return price.credits === 0 ? 'free' : inCredits(price.credits)
+}
+
+/** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
+function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
+  const left = usePayingWorkspace()?.credits ?? null
+  if (!price) return null
+  if ('credits' in price) {
+    return left !== null && price.credits > left ? <div className="note">Not enough credits: you have {inCreditsLeft(left)} left.</div> : null
+  }
+  if (said.some((reason) => price.unknown.includes(reason))) return null
+  const why = `Credits not known: ${price.unknown}`
+  if (!price.problem) return <div className="hint">{why}</div>
+  return <button className="hint" title="Put this right" onClick={() => useView.setState({ dialog: { type: 'higgsfield' } })}>{why}</button>
+}
+
 /** `wrong` is what the Model does not take, whether or not Generate was pressed. */
 function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
@@ -74,6 +96,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
+  const price = usePrice(node.id, useMemo(() => pricedOf(project, node, model), [project, node, model]))
   const errors = reported?.length ? reported : wrong
   // A voice has a field of its own, wherever its list comes from.
   const settings = settingParams(model).filter((param) => !isOwnVoice(param))
@@ -113,9 +136,10 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
+      {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
-          {running ? 'Generating…' : `Generate · ${inCredits(shownCredits(node, model, params))}`}
+          {running ? 'Generating…' : `Generate · ${amountOf(price)}`}
         </button>
         {own && (
           <>

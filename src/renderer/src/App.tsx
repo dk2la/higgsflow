@@ -10,7 +10,7 @@ import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Notice, ProjectList, Working } from './components/Frame'
-import { HiggsfieldStatus } from './components/Higgsfield'
+import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
 import { PlayerControls } from './components/Player'
@@ -180,9 +180,10 @@ function Work() {
             <button className="icon" title="Delete project" onClick={() => askToDelete(project.id)}><Trash2 /></button>
             <div className="status">
               <Working />
-              <span className="demo">Prototype: results and prices are fake</span>
+              <span className="demo">Results are placeholders, nothing is spent</span>
               <HiggsfieldStatus />
-              <span>{inCredits(spent)} used</span>
+              <CreditsLeft />
+              <span title="In this project">{inCredits(spent)} used</span>
             </div>
           </div>
           <Board key={project.id} />

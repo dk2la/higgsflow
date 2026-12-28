@@ -9,12 +9,14 @@ import { OpenedData } from './components/OpenedData'
 import { followCore } from './core'
 import { keepErrors } from './errors'
 import { followHiggsfield } from './higgsfield'
+import { followPrices } from './prices'
 import { tellGonePrograms } from './programs'
 import { drawPictures } from './pictures3d'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
 
 keepErrors()
+followPrices()
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followOpenedFiles()
