@@ -194,10 +194,16 @@ export const missingFile = (file: string): string =>
 export const fingerprint = (board: Board, node: BoardNode, model: Model): string =>
   JSON.stringify([model.id, runParams(board, node, model)])
 
-/** The same inputs in one order: Higgsfield may list the settings of a Model in another one than before. */
-function inOrder(madeFrom: string): string {
-  const [modelId, values] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
-  return JSON.stringify([modelId, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))])
+/**
+ * Whether these are the inputs something was made from. Higgsfield may list the settings of a Model in another order than then, or
+ * new ones: nobody changed those that are as the Model gives them.
+ */
+function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
+  const [modelId, then] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
+  const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+  const isUntouched = (name: string) => isEmpty(values[name]) || same(values[name], model.params.find((param) => param.name === name)?.default)
+  return modelId === model.id
+    && Object.keys({ ...then, ...values }).every((name) => same(then[name], values[name]) || (!(name in then) && isUntouched(name)))
 }
 
 /** Outdated: the inputs have changed since the newest generated Result that is not in the Trash. */
@@ -205,7 +211,5 @@ export function isOutdated(board: Board, node: BoardNode, model: Model): boolean
   const newest = board.results.findLast(
     (result) => result.nodeId === node.id && result.origin === 'generated' && result.status !== 'trashed',
   )
-  if (!newest) return false
-  const now = fingerprint(board, node, model)
-  return newest.madeFrom !== now && (newest.madeFrom === null || inOrder(newest.madeFrom) !== inOrder(now))
+  return newest !== undefined && (newest.madeFrom === null || !isMadeFrom(newest.madeFrom, model, runParams(board, node, model)))
 }

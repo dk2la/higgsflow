@@ -59,7 +59,8 @@ same again by asking an Agent, while watching it work.
 - A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
-- A changed input marks the Node Outdated. It never runs again by itself.
+- A changed input marks the Node Outdated. It never runs again by itself. It is no change that Higgsfield lists the settings of the
+  Model in another order, or new ones.
 - For now only Image and Video Nodes really generate. Audio and 3D Nodes say so and show their real price, but Generate is refused.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
