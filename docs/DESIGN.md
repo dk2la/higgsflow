@@ -118,15 +118,28 @@ same again by asking an Agent, while watching it work.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
 - Stop ends the program at once. What it had written stays, and the conversation goes on with the next message. Quitting ends it
-  as well, and nothing goes on by itself afterwards.
+  as well, and nothing goes on by itself afterwards: the message says that it was interrupted.
 - When it fails, the message says why and what to do, and "Send again" repeats it in its place. That covers a program that is
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
+  A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
   It also ignores what the user has set up for it in a terminal. If a version offers tools all the same, the app stops it. The
   options were tried with one version, and with any other the panel says so.
 - If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
-- Every Project has its own conversation. It lasts until the app quits.
-- Sending a message is not an Action: it changes nothing in the Project, and Agents cannot do it.
+- Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
+  find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
+- One conversation does one message at a time, but the user can go on in another one meanwhile. The list says where an Agent
+  still works.
+- A conversation goes on in the program's own session. A program keeps those for a while only: Claude Code usually for 30 days.
+  If it no longer knows one, it begins a new session with the message, and the chat says there that it no longer remembers the
+  messages above. They stay readable, but are not sent to it again.
+- A message is saved before it is sent. If that is not possible, it is not sent and the chat says why. The answer is saved about
+  once a second while it is written, so a crash takes little of it, and the message then says that it was interrupted.
+- Conversations are left out of a Project file, so that it can be shared. Deleting a Project ends the Agent that works there and
+  removes its conversations from the app. Backups from before still have them, and what the program itself keeps of its session is
+  not HiggsFlow's to delete.
+- Sending a message is not an Action: it changes nothing in the Project. Conversations are not in the Activity and are not undone.
+  Agents can neither read them nor write messages, so that one Agent cannot direct another.
 
 ## Results
 
@@ -184,8 +197,11 @@ same again by asking an Agent, while watching it work.
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
-  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac, except the names and ids of
-  the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's ids for them.
+  media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
+  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's
+  ids for them.
+- Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
+  there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
@@ -203,8 +219,9 @@ same again by asking an Agent, while watching it work.
   A Project that never had a file gets a folder for this.
 - If the export or the move fails, for example because the disk has no room for a second copy of the media, the Project
   stays as it was and the app says why.
-- Everything that is deleted is in the export. If the Project changes while it is written, it is written again, and after
-  five times the app gives up and the Project stays. The user cannot change the Project meanwhile, but can work on others.
+- Everything that is deleted is in the export, except the conversations of the chat, and the question says so. If the Project
+  changes while it is written, it is written again, and after five times the app gives up and the Project stays. The user cannot
+  change the Project meanwhile, but can work on others.
 - A Project can be deleted while something is being generated in it. The question says that Results which have not arrived
   will be lost and that their Credits are used. After importing, such a Run is shown as interrupted.
 - It is an Action with an entry in the Activity, but cannot be undone.
@@ -278,12 +295,14 @@ same again by asking an Agent, while watching it work.
 - If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
   before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
   where the data is and leaves it alone. It never starts with an empty database while there are backups.
-- A backup holds the database only: Projects with their Boards, Results and settings, and Model groups. It does not hold
-  the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
+- A backup holds the database only: Projects with their Boards, Results, settings and conversations, and Model groups. It does not
+  hold the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
-- One copy of the app runs at a time. Starting it again brings the open window forward.
+- One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
+  the open window forward, and a Project file opened with the second copy is imported there. If the copies cannot reach each other,
+  the second one says that HiggsFlow is open already, and ends.
 - Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
   by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays
   in its field and is tried again.
@@ -302,6 +321,15 @@ same again by asking an Agent, while watching it work.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## The app on the Mac
+
+- HiggsFlow is one app for Macs with Apple silicon, which can be moved to any folder. The user's data is not in it, so removing
+  the app leaves the Projects and files, and installing it again finds them.
+- The data is in `~/Library/Application Support/higgsflow`, where it was before there was an app to install, and the app started
+  from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
+- Finder shows Project files as "HiggsFlow Project" and opens them with the app.
+- The icon is two Nodes with the Link between them.
 
 ## Undo
 

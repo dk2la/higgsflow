@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { openChat } from './chat'
@@ -13,6 +13,8 @@ import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { setMenu } from './menu'
+import { isOnlyCopy } from './onlyCopy'
+import { connectOpenedFiles, importOpened, takeOpened } from './openedFiles'
 import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -55,14 +57,24 @@ function createWindow(): void {
   else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
-// Tests start from an empty profile instead of the user's boards.
-if (process.env.HIGGSFLOW_USER_DATA) app.setPath('userData', process.env.HIGGSFLOW_USER_DATA)
-else if (unseen) refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, so that a test never opens the data of the user')
+/** Whether it is this folder or in it. The Mac does not tell large letters from small ones. */
+const isIn = (folder: string, path: string) => (path + sep).toLowerCase().startsWith((folder + sep).toLowerCase())
+
+/**
+ * Where the data is: the app from its source and the installed one share it. Electron would name the folder after the app. It
+ * keeps the name from when the app was called "higgsflow", or the user would start with nothing.
+ */
+const userData = resolve(process.env.HIGGSFLOW_USER_DATA || join(app.getPath('appData'), 'higgsflow'))
+// The home folder of the user, even if a test has given the app another one.
+if (unseen && isIn(join(userInfo().homedir, 'Library'), userData)) {
+  refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_USER_DATA, a folder outside of ~/Library, so that a test never opens the data of the user')
+}
+app.setPath('userData', userData)
 
 /** Where the user finds the files of the Projects. */
 const usersFiles = join(homedir(), 'HiggsFlow')
 const filesFolder = resolve(process.env.HIGGSFLOW_FILES || usersFiles)
-if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).toLowerCase())) {
+if (unseen && isIn(usersFiles, filesFolder)) {
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
@@ -81,7 +93,7 @@ if (unseen && !(standIns && holdsStandIns(standIns))) {
 
 allowMediaProtocol()
 
-/** Shows the open window to a user who started the app a second time. */
+/** Shows the open window to a user who started the app a second time or opened a file with it. */
 function bringForward(): void {
   const [window] = BrowserWindow.getAllWindows()
   if (!window) return createWindow()
@@ -126,10 +138,11 @@ function start(showErrorNotes: () => void): void {
   const chosenFiles = new Set<string>()
   connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
+  connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
-  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
@@ -141,14 +154,42 @@ function start(showErrorNotes: () => void): void {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-  app.on('second-instance', bringForward)
+  app.on('open-file', bringForward)
+  app.on('second-instance', (_event, _args, _folder, opened) => {
+    importOpened(filesOf(opened))
+    bringForward()
+  })
 }
 
-// One copy per user data folder. Two would damage the database, which the core opens as if nobody else had it.
-if (app.requestSingleInstanceLock()) {
+/** What a second copy sends to the open one: the Project files the user started it with. */
+const filesOf = (sent: unknown): string[] => {
+  const files = (sent as { files?: unknown } | null | undefined)?.files
+  return Array.isArray(files) ? files.map(String) : []
+}
+
+/** Shows the user the copy that is open, gives it the files this one was started with, and ends. */
+async function leaveToOpenCopy(): Promise<void> {
+  // Chromium writes something at every start, but the folder of the open copy is in use.
+  app.setPath('sessionData', join(app.getPath('temp'), 'higgsflow-second-copy'))
+  // The Mac has named the files by then. Asked for its lock any earlier, Electron would swallow that message and never be ready.
+  await app.whenReady()
+  if (app.requestSingleInstanceLock({ files: takeOpened() })) {
+    // It was given to this copy only because the other one cannot be reached.
+    // Only the terminal shows this note: the file belongs to the other copy.
+    noteError('HiggsFlow is open already')
+    if (!unseen) dialog.showErrorBox('HiggsFlow is open already', 'Another copy of it is using your Projects. Go on there, or quit that copy first.')
+  }
+  app.quit()
+}
+
+// One copy per user data folder, whether it is the installed app or one started from its source.
+if (!isOnlyCopy(userData)) void leaveToOpenCopy()
+// Versions up to 0.2.0 have only this lock.
+else if (!app.requestSingleInstanceLock()) app.quit()
+else {
   const showErrorNotes = connectErrors(unseen)
   void app.whenReady().then(() => start(showErrorNotes))
-} else app.quit()
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

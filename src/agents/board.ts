@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { Refusal, type Core } from '../core'
+import { Refusal } from '../core'
 import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problems, runParams } from '../shared/board'
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
 import type { Rows, Snapshot } from '../shared/changes'
@@ -11,7 +11,7 @@ import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, partOf, Room, shorten } from './size'
-import { defineReading, goOnFrom } from './tool'
+import { defineReading, goOnFrom, type CoreForAgents } from './tool'
 
 type Node = BoardOfRows['nodes'][number]
 type Link = BoardOfRows['links'][number]
@@ -30,7 +30,7 @@ interface Look {
 }
 
 /** `find` says which Project, or why there is none. */
-async function lookAt(core: Core, find: (snapshot: Snapshot) => string): Promise<Look> {
+async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string): Promise<Look> {
   const snapshot = await core.snapshot()
   const { rows } = snapshot
   const id = find(snapshot)

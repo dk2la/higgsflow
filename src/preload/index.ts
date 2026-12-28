@@ -2,13 +2,14 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
-import type { ChatMessage } from '../shared/chat'
+import type { ChatMessage, ListedConversation } from '../shared/chat'
 import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
-  CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS,
-  CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, ERRORS_KEEP, ERRORS_SHOW,
-  FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET,
-  PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO,
+  CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE,
+  ERRORS_KEEP, ERRORS_SHOW, FILES_CHOOSE, FILES_CHOSEN, FILES_OPENED, FILES_SHOW, FILES_TAKE_OPENED, LINK_OPEN, PREVIEW_KEEP,
+  PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING,
+  WINDOW_READY_TO_CLOSE,
   type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
 import type { ErrorNote } from '../shared/errorNotes'
@@ -52,6 +53,9 @@ const api = {
   keepPreview: (resultId: string, content: Uint8Array): Promise<void> => ipcRenderer.invoke(PREVIEW_KEEP, resultId, content),
   /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
   chooseFile: (what: FileToChoose): Promise<string | null> => ipcRenderer.invoke(FILES_CHOOSE, what),
+  /** The paths of the Project files the user opened in Finder since this was last asked. */
+  takeOpenedFiles: (): Promise<string[]> => ipcRenderer.invoke(FILES_TAKE_OPENED),
+  onOpenedFiles: (listener: () => void): void => { ipcRenderer.on(FILES_OPENED, listener) },
   /** Where one of the programs HiggsFlow starts is now. Can take seconds, because it may have to ask the user's shell. */
   findProgram: (id: ProgramId): Promise<ProgramPlace> => ipcRenderer.invoke(PROGRAMS_FIND, id),
   /** Makes `findProgram` ask the shell again. */
@@ -66,17 +70,20 @@ const api = {
   keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
   /** Shows the file with the notes about errors in Finder. */
   showErrorNotes: (): Promise<void> => ipcRenderer.invoke(ERRORS_SHOW),
-  /** What the user and an Agent said in this Project since the app was opened, oldest first. */
-  chatMessages: (projectId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, projectId),
-  /** False if the Agent is still working on the message before. */
-  sendMessage: (projectId: string, text: string): Promise<boolean> => ipcRenderer.invoke(CHAT_SEND, projectId, text),
-  /** Sends the newest message once more, after it failed. */
-  sendAgain: (projectId: string): Promise<boolean> => ipcRenderer.invoke(CHAT_AGAIN, projectId),
+  /** The conversations of a Project, the one used last first. */
+  conversations: (projectId: string): Promise<ListedConversation[]> => ipcRenderer.invoke(CHAT_CONVERSATIONS, projectId),
+  /** What was said in a conversation, oldest first. */
+  chatMessages: (conversationId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, conversationId),
+  /** With a new id for the conversation, the message begins one. Returns why it was not sent, or `null`. */
+  sendMessage: (projectId: string, conversationId: string, text: string): Promise<string | null> =>
+    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text),
+  /** Sends the newest message once more, if it got no whole answer. Returns why it was not sent, or `null`. */
+  sendAgain: (conversationId: string): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId),
   /** Answers when the Agent's program is gone. */
-  stopAgent: (projectId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, projectId),
+  stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
   /** Hears of each message that is new or different. Returns a function that stops listening. */
-  onChatChange: (listener: (projectId: string, message: ChatMessage) => void): (() => void) => {
-    const hear = (_event: unknown, projectId: string, message: ChatMessage) => listener(projectId, message)
+  onChatChange: (listener: (conversationId: string, message: ChatMessage) => void): (() => void) => {
+    const hear = (_event: unknown, conversationId: string, message: ChatMessage) => listener(conversationId, message)
     ipcRenderer.on(CHAT_CHANGE, hear)
     return () => ipcRenderer.removeListener(CHAT_CHANGE, hear)
   },

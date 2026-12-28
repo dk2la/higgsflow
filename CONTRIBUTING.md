@@ -53,7 +53,7 @@ For an urgent fix to a release: branch off `master` (`hotfix/…`), open a pull 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these on every pull request, `test:app` on a Mac and the others on Linux:
+CI (`.github/workflows/ci.yml`) runs these on every pull request, `test:app` and `test:packed` on Macs and the others on Linux:
 
 ```sh
 npm run typecheck
@@ -61,10 +61,12 @@ npm run lint
 npm test
 npm run test:crash  # kills processes that write to a database, and checks that nothing is lost and that backups open; about a minute
 npm run test:app    # walks through the built app without showing a window; run it before pushing a UI change
+npm run test:packed # packs the app, takes the same walk through it, and tests what can only fail there
 ```
 
-When the walk through the app fails in CI, the page of the run has its `screenshots` to download, for a week: those of the steps
-until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>` keeps them too.
+When a walk fails in CI, the page of the run has its `screenshots` to download (`screenshots-packed` for the packed app), for a
+week: those of the steps until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>`
+keeps them too.
 
 After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
 crash test. It makes about 300 kills and takes about ten minutes:
@@ -75,6 +77,20 @@ npm run test:crash:long
 
 It prints how many kills landed in the first creation, in opening and in writing. If it fails, the message names the
 data folder it kept.
+
+## The packed app
+
+`npm run pack` makes `dist/HiggsFlow-darwin-arm64/HiggsFlow.app`, for Macs with Apple silicon. It has no certificate, so it opens
+without a warning only on the Mac that packed it. Started by hand, it opens your own data, like `npm start`.
+
+- `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
+  into `out`, so libraries only the window uses belong to the `devDependencies`. Otherwise the app has them twice.
+- Never change the id of the app, the folder of its data, or the ending and type of Project files. The Mac or the user's data
+  depend on them once people have the app.
+- `build/icon.svg` is the icon. After a change, `node build/icon.mjs` makes `icon.icns` from it.
+- `HIGGSFLOW_APP=<path of an app>` has the tests in `test/app` start that app instead of what was built, and those in `test/packed`
+  need it. It has to be packed again after every change.
+- A test that opens a file as Finder does gives the app a copy of its own, or the Mac may hand the file to the copy of another test.
 
 ## Rules for a change
 
@@ -91,6 +107,9 @@ data folder it kept.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
+  written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
+  of the core has no conversations, so a tool that reads them does not compile.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. Each Action is a tool without being added
@@ -120,10 +139,10 @@ data folder it kept.
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
-  folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
-  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a `claude` in that
-  folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the user's, and nothing is
-  copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
+  folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
+  with the [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them, and with a
+  `claude` in that folder that is not [ours](#the-stand-in-for-claude-code). Agents then connect at a free port instead of the
+  user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It
   also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
@@ -178,6 +197,7 @@ const claude = await claudeStandIn(folder)                 // beside the one for
 await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
 await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
 await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+await claude.forgets(session, 'with the result')           // it no longer knows this session; or: 'as an error'
 expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
 ```
 
