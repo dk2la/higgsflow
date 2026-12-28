@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { CUBE_IN_FILES, cubeGlb, cubeGltf, onePixel, SQUARE_IN_FILES, TRIANGLES } from '../media/models3d'
 import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
@@ -17,7 +17,6 @@ const errors: string[] = []
 /** The addresses the page asked for. */
 const asked: string[] = []
 
-vi.setConfig({ testTimeout: 40_000 })
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `3d ${name}`)
 const large = () => page.getByRole('dialog')
@@ -121,16 +120,16 @@ it('turns, moves and zooms a model in the large view', async () => {
   await card('Cube').getByTitle('View large').click()
   await canvas().waitFor()
   await large().getByText('12 faces').waitFor()
-  expect(await shown()).toBe('red')
+  await expect.poll(shown).toBe('red')
   await shot('2 large')
   // The first view is 30 degrees to its left already.
   await dragBy(-1 / 6, 0)
-  expect(await shown()).toBe('green')
+  await expect.poll(shown).toBe('green')
   await dragBy(0, 0.3)
-  expect(await shown()).toBe('blue')
+  await expect.poll(shown).toBe('blue')
   await shot('3 from above')
   await large().getByTitle('Whole model (Home)').click()
-  expect(await shown()).toBe('red')
+  await expect.poll(shown).toBe('red')
 
   const corner = async () => nameOf(await middleOf(await page.screenshot({ clip: await canvas().boundingBox().then((box) => ({ x: box!.x + 10, y: box!.y + 10, width: 9, height: 9 })) })))
   expect(await corner()).toBe('grey') // nothing but the background
@@ -139,7 +138,7 @@ it('turns, moves and zooms a model in the large view', async () => {
   await expect.poll(corner).toBe('red')
   await page.keyboard.press('Home')
   await dragBy(0.7, 0, 'Shift')
-  expect(await shown()).toBe('grey')
+  await expect.poll(shown).toBe('grey')
   // Letting go outside does not close it.
   await dragBy(-2, 0)
   await canvas().waitFor()
@@ -148,25 +147,26 @@ it('turns, moves and zooms a model in the large view', async () => {
 it('has keys for the same, which start nothing on the Board', async () => {
   await page.keyboard.press('Home')
   for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowRight')
-  expect(await shown()).toBe('green')
+  await expect.poll(shown).toBe('green')
   await page.keyboard.press('Home')
   for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowLeft')
-  expect(await shown()).toBe('red')
+  await expect.poll(shown).toBe('red')
   for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowLeft')
-  expect(await shown()).toBe('magenta')
+  await expect.poll(shown).toBe('magenta')
   await page.keyboard.press('Home')
   await page.keyboard.press('c')
-  expect(await shown()).toBe('grey')
+  await expect.poll(shown).toBe('grey')
   await shot('4 without colours')
   expect(await large().getByTitle('Colours (C)').getAttribute('aria-pressed')).toBe('false')
   await large().getByTitle('Colours (C)').click()
-  expect(await shown()).toBe('red')
+  await expect.poll(shown).toBe('red')
   expect((await rows()).nodes.filter(({ projectId }) => projectId !== 'example')).toHaveLength(5)
 })
 
 it('saves the view as an Asset, which looks the same, and undo takes it back', async () => {
   await page.keyboard.press('Home')
   for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowRight')
+  await expect.poll(shown).toBe('green')
   const seen = await canvas().screenshot()
   await large().getByRole('button', { name: 'Save view' }).click()
   await large().getByRole('button', { name: 'Saved to Assets' }).waitFor({ timeout: 15_000 })
@@ -225,7 +225,7 @@ it('shows what is inside a file, and loads nothing from outside it', async () =>
   await card('Other').getByTitle('View large').first().click()
   await canvas().waitFor()
   await large().getByText('12 faces · some of its files are missing').waitFor()
-  expect(await shown()).toBe('grey')
+  await expect.poll(shown).toBe('grey')
   await shot('6 incomplete')
   await page.keyboard.press('Escape')
   const own = /^(blob|data):|^higgsflow-media:\/\/result\/[0-9a-f-]{36}$|\/out\/renderer\/assets\//
@@ -246,7 +246,7 @@ it('shows the other formats it knows', async () => {
   for (const faces of ['1 face', '1 face', '1 face', '12 faces']) {
     await large().getByText(faces, { exact: true }).waitFor()
     await canvas().waitFor()
-    expect(await shown()).toBe(faces === '12 faces' ? 'red' : 'grey')
+    await expect.poll(shown).toBe(faces === '12 faces' ? 'red' : 'grey')
     await page.keyboard.press('ArrowDown')
   }
   await shot('7 other formats')
@@ -261,12 +261,12 @@ it('shows a model of several files, and says when one is missing', async () => {
     }
     await choose('Files', `${folder}/${main}`, files[main as keyof typeof files])
     await card('Files').locator(`img[alt="${main}"][src]`).waitFor({ timeout: 15_000 })
-    expect(await stillMiddle('Files')).toBe(colour)
+    await expect.poll(() => stillMiddle('Files')).toBe(colour)
   }
   await card('Files').getByTitle('View large').last().click()
   await canvas().waitFor()
   expect(await large().locator('.about').first().textContent()).toBe('12 faces')
-  expect(await shown()).toBe('blue')
+  await expect.poll(shown).toBe('blue')
   await page.keyboard.press('Escape')
   await shot('8 several files')
 
