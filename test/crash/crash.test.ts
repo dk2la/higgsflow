@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { beforeAll, expect, it } from 'vitest'
 import { CannotOpen, openCore, restoreBackup } from '../../src/core'
-import { applyChange, type Change, type Snapshot } from '../../src/shared/changes'
+import { applyChange, type Change, type Rows, type Snapshot } from '../../src/shared/changes'
 import type { ActivityEntry } from '../../src/core/activity'
 import type { Report } from './worker'
 
 /**
  * Kills processes that run Actions, and checks after each kill that the database opens by itself with every confirmed
- * change and no half ones, and that Runs that were going are interrupted. It kills only processes it started.
+ * change and no half ones, that Runs that were going are interrupted, and that a Job that was being sent is unclear. It kills
+ * only processes it started.
  */
 type Phase = 'creation' | 'opening' | 'writing'
 type Opened = Extract<Report, { kind: 'opened' }>
@@ -92,12 +93,11 @@ async function killed(folder: string, from: 'opening' | 'opened', after: number)
   return { opened, changes }
 }
 
-/** What opening makes of Runs that were going: interrupted, unless all their Results had arrived. */
+/** What opening makes of Runs that were going, and of Jobs that were being sent. */
 function opened(left: Snapshot): Snapshot {
-  const arrived = (id: string) => left.rows.results.filter((result) => result.runId === id).length
-  const runs = left.rows.runs.map((run) =>
-    run.state === 'running' ? { ...run, state: arrived(run.id) === run.count ? 'done' as const : 'interrupted' as const } : run)
-  return { ...left, rows: { ...left.rows, runs } }
+  const runs = left.rows.runs.map((run) => (run.state === 'running' ? { ...run, state: 'interrupted' as const } : run))
+  const jobs = left.rows.jobs.map((job) => (job.state === 'sending' ? { ...job, state: 'unclear' as const } : job))
+  return { ...left, rows: { ...left.rows, runs, jobs } }
 }
 
 /** What a folder must hold after a kill. `null` until its first start was confirmed. */
@@ -106,17 +106,21 @@ type Expected = Snapshot | null
 /**
  * A change writes its rows and its part of the Activity together, also when it joins an entry, undoes or redoes one. So
  * going back through everything that is done has to find each row as the entry left it, and has to end at the first start.
- * Only the status of a Result and the state of a Run do not follow this order: undo moves Results to the Trash that arrived
- * after the change it takes back, and opening ends Runs that were going, without an entry.
+ * Only the status of a Result and how far a Run and its Jobs are do not follow this order: undo moves Results to the Trash that
+ * arrived after the change it takes back, opening ends Runs that were going, and sending a Job makes no entry.
  */
 function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: string): void {
   expect(activity.length, `Activity entries in ${folder}`).toBeLessThanOrEqual(snapshot.revision)
   const rows = new Map<string, unknown>(Object.entries(snapshot.rows).flatMap(([table, all]) => all.map((row) => [`${table} ${row.id}`, row] as const)))
-  const inOrder = (table: string, row: unknown) => (row && table === 'results' ? { ...row, status: null } : row && table === 'runs' ? { ...row, state: null } : row)
+  const inOrder = (table: string, row: unknown) =>
+    row && table === 'results' ? { ...row, status: null }
+    : row && table === 'runs' ? { ...row, state: null }
+    : row && table === 'jobs' ? { ...row, state: null, sentAt: null, higgsfieldId: null }
+    : row
   for (const { id, summary, changes, state } of activity) {
     for (const change of state === 'done' ? changes : []) {
       const key = `${change.table} ${change.id}`
-      if ((change.table === 'results' || change.table === 'runs') && change.before && change.after) continue
+      if (['results', 'runs', 'jobs'].includes(change.table) && change.before && change.after) continue
       expect(inOrder(change.table, rows.get(key) ?? null), `${key} after entry ${id}, "${summary.slice(0, 60)}", in ${folder}`).toEqual(inOrder(change.table, change.after))
       if (change.before) rows.set(key, change.before)
       else rows.delete(key)
@@ -134,12 +138,26 @@ function checkActivity(snapshot: Snapshot, activity: ActivityEntry[], folder: st
 /** Whether the only difference is what one entry changed, by being done, joined, undone or redone. */
 function isOneEntryMore(expected: Snapshot, found: Snapshot, activity: ActivityEntry[]): boolean {
   return activity.some(({ actor, changes, state, turns }) => {
-    // Undo and redo leave Runs alone.
-    const written = changes.filter(({ table }) => table !== 'runs' || !turns.length).map(({ table, id, before, after }) => ({ table, id, row: state === 'undone' ? before : after }) as Change['written'][number])
+    // Undo and redo leave Runs and Jobs alone.
+    const written = changes.filter(({ table }) => !['runs', 'jobs'].includes(table) || !turns.length).map(({ table, id, before, after }) => ({ table, id, row: state === 'undone' ? before : after }) as Change['written'][number])
     const next = applyChange(expected, { revision: found.revision, actor, written })!
     // `checkActivity` compares what can be undone.
     return isDeepStrictEqual({ ...opened(next), steps: null }, { ...found, steps: null })
   })
+}
+
+/** Whether the only difference is that one Job began to be sent, or was accepted. */
+function isOneStepMore(expected: Snapshot, found: Snapshot): boolean {
+  const steps = expected.rows.jobs.flatMap((job, index): Rows['jobs'][] => {
+    const now = found.rows.jobs[index]!
+    if (job.state === 'waiting' && now.sentAt !== null) return [{ ...job, state: 'sending', sentAt: now.sentAt }]
+    if (job.state === 'sending' && now.higgsfieldId !== null) return [{ ...job, state: 'accepted', higgsfieldId: now.higgsfieldId }]
+    return []
+  })
+  const [step] = steps
+  if (steps.length !== 1 || !step) return false
+  const next = applyChange(expected, { revision: found.revision, actor: null, written: [{ table: 'jobs', id: step.id, row: step }] })!
+  return isDeepStrictEqual(opened(next), found)
 }
 
 /** Opens a copy of what a kill left, checks it, and gives what it holds. */
@@ -159,7 +177,7 @@ async function check(folder: string, expected: Expected, writing: boolean): Prom
   if (expected) {
     // The kill may have come after a change was saved and before it was confirmed.
     const unconfirmed = writing && snapshot.revision === expected.revision + 1
-    if (unconfirmed) expect(isOneEntryMore(expected, snapshot, activity), `what ${copy} holds is one whole change more`).toBe(true)
+    if (unconfirmed) expect(isOneEntryMore(expected, snapshot, activity) || isOneStepMore(expected, snapshot), `what ${copy} holds is one whole change more`).toBe(true)
     else expect(snapshot, `what ${copy} holds`).toEqual(opened(expected))
   } else {
     expect(snapshot.revision).toBe(0)
