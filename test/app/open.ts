@@ -1,10 +1,15 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
+import { afterAll, afterEach } from 'vitest'
 import { standIn } from '../standIn'
 
 export type StandIn = Awaited<ReturnType<typeof standIn>>
+
+/** What the test file that uses this made and opened last. Each file has its own. */
+let made: string | undefined
+let opened: { app: ElectronApplication; page?: Page } | undefined
 
 const programsOf = (profile: string) => join(profile, 'programs')
 
@@ -14,6 +19,7 @@ const programsOf = (profile: string) => join(profile, 'programs')
  */
 export async function newProfile(): Promise<{ profile: string; cli: StandIn }> {
   const profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  made = profile
   return { profile, cli: await standIn(programsOf(profile)) }
 }
 
@@ -25,7 +31,8 @@ export const unseenEnv = (profile: string) => ({
 /** Starts the built app in a folder of `newProfile`. What the page logs as an error is added to `errors`. */
 export async function openApp(profile: string, errors: string[]): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({ args: ['.'], env: unseenEnv(profile) })
-  const page = await app.firstWindow()
+  opened = { app }
+  const page = opened.page = await app.firstWindow()
   page.setDefaultTimeout(4000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
@@ -40,8 +47,27 @@ export async function boardShown(page: Page): Promise<void> {
 
 /** Saves what the window shows, if the test was started with a folder for that. */
 export async function screenshot(page: Page, name: string): Promise<void> {
-  if (process.env.HIGGSFLOW_SCREENSHOTS) await page.screenshot({ path: join(process.env.HIGGSFLOW_SCREENSHOTS, `${name}.png`) })
+  // CI does not keep files with one of these in their name.
+  const file = `${name.replace(/["*/:<>?\\|\r\n]/g, '')}.png`
+  if (process.env.HIGGSFLOW_SCREENSHOTS) await page.screenshot({ path: join(process.env.HIGGSFLOW_SCREENSHOTS, file) })
 }
+
+/** Saves what the window shows at a failure. There may be no window, and what failed matters more than that. */
+const failed = async (name: string) => {
+  if (opened?.page && !opened.page.isClosed()) await screenshot(opened.page, `failed ${name}`).catch(console.error)
+}
+
+// Vitest calls these for every file that imports this one.
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') await failed(task.name)
+})
+// oxlint-disable-next-line no-empty-pattern -- Vitest insists on a pattern here.
+afterAll(async ({}, suite) => {
+  // Here it only says so if the first steps, which all others need, failed.
+  if (suite.result?.state === 'fail') await failed(`before ${suite.name.split('/').at(-1)}`)
+  await opened?.app.close()
+  if (made) await rm(made, { recursive: true, force: true })
+}, 30_000)
 
 /** The Node of this name. */
 export const cardOf = (page: Page, name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })
