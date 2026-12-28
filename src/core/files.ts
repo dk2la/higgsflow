@@ -13,6 +13,7 @@ import { download, WrongFile, type Fetch } from './download'
 import type { NamedFile } from './generator'
 import { partsOf } from './parts3d'
 import { diskIsFull, Refusal } from './refusal'
+import { isWholeVideo } from './wholeVideo'
 
 /**
  * The media of all Projects: a folder for each in the HiggsFlow folder, which the user can open without the app.
@@ -50,6 +51,7 @@ const UNFINISHED = '.unfinished'
  * database, which forgets when a backup is restored.
  */
 const TRASHED = '.trashed-folders'
+const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
 const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
@@ -124,7 +126,8 @@ export class Files {
 
   /**
    * Writes what was generated, from the web or from data URLs. Files that belong together get a folder, where they keep their names,
-   * because they refer to each other by them. Stops when the signal says so. A single file from the web has to be of this kind.
+   * because they refer to each other by them. Stops when the signal says so. A single file from the web has to be of this kind, and
+   * a video has to be whole. One that this Mac cannot play is kept as well, because it is paid for: the window says so.
    */
   async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal): Promise<Staged> {
     if (typeof src === 'string') return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
@@ -142,10 +145,11 @@ export class Files {
   async #stageFromWeb(address: string, kind: MediaKind, signal: AbortSignal): Promise<Staged> {
     const staged = await this.#stage(this.#fromWeb(address, signal), '')
     // By what it is: the address and the server may call it something else.
-    const found = await beginningOf(staged.path).catch(() => undefined)
-    if (found?.kind === kind) return { ...staged, extension: found.extension }
+    const found = await (kind === 'video' ? videoIn(staged.path) : beginningOf(staged.path)).catch(() => undefined)
+    if (found?.kind === kind && !found.isCut) return { ...staged, extension: found.extension }
     await this.discard([staged])
-    throw new WrongFile(`What Higgsfield handed out is ${kind === 'image' ? 'no picture' : `not of the kind "${kind}"`} this app can open.`)
+    if (found?.kind === kind) throw new WrongFile(`The ${CALLED[kind]} Higgsfield handed out is not whole.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${CALLED[kind]} this app can open.`)
   }
 
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
@@ -502,6 +506,23 @@ async function beginningOf(path: string): Promise<{ extension: string; kind: Med
   if (!found) return undefined
   const [, extension, kind] = found
   return { extension, kind, isCut: extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8)) }
+}
+
+/** Videos that Higgsfield could hand out and nobody has seen from it: any other MP4, and Matroska. The user cannot add them. */
+const OTHER_VIDEOS: [begins: RegExp, extension: string][] = [
+  [/^[^]{4}ftyp(?!hei|he[vi][cxms]|mif|msf|avi|M4[AB])/, 'mp4'],
+  [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}matroska/, 'mkv'],
+]
+
+/** The same for the file of a video that was generated, and whether all of it is there. `undefined` for one that is something else. */
+async function videoIn(path: string): Promise<Awaited<ReturnType<typeof beginningOf>>> {
+  let found = await beginningOf(path)
+  if (!found) {
+    const text = (await startOf(path)).start.toString('latin1')
+    const other = OTHER_VIDEOS.find(([begins]) => begins.test(text))
+    if (other) found = { extension: other[1], kind: 'video' }
+  }
+  return found?.kind === 'video' ? { ...found, isCut: !(await isWholeVideo(path, found.extension)) } : found
 }
 
 /** Enough to get past the remarks some programs begin a file with. */

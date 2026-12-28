@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { CoreOptions } from '../../src/core'
+import type { MediaKind } from '../../src/shared/types'
 import { emptyFolder, newDataFolder, newProject, openTestCore, PNG, testGenerator } from './helper'
 
 // The pauses between two tries grow up to minutes. Here none is longer than a moment.
@@ -17,8 +18,8 @@ beforeEach(() => {
 const FOX = 'https://example.com/fox.webp?key=secret'
 const picture = Buffer.concat([PNG, Buffer.from('fox')])
 
-/** A Node whose picture is on the web. `web` gives what is found there at each try. */
-async function published(web: (address: string, init: RequestInit) => Promise<Response>, options: CoreOptions = {}) {
+/** A Node whose picture, or something else, is on the web. `web` gives what is found there at each try. */
+async function published(web: (address: string, init: RequestInit) => Promise<Response>, options: CoreOptions = {}, kind: MediaKind = 'image') {
   const fake = testGenerator()
   const folder = await newDataFolder()
   const asked: string[] = []
@@ -26,7 +27,7 @@ async function published(web: (address: string, init: RequestInit) => Promise<Re
   const open = () => openTestCore(folder, { generator: fake.generator, fetch, ...options })
   const core = await open()
   const film = await newProject(core)
-  const anna = await film.add('image', 'Anna', 'red coat')
+  const anna = await film.add(kind, 'Anna', 'red coat')
   return { fake, core, film, anna, asked, open, files: join(folder, 'files'), job: async () => (await core.snapshot()).rows.jobs[0]! }
 }
 
@@ -136,4 +137,76 @@ it('fetches it after the next start when the app quits in between', async () => 
   await expect.poll(() => film.results(again)).toEqual(['Anna: new'])
   expect(await readFile(join(files, 'Film', 'Anna.png'))).toEqual(picture)
   expect(fake.sent).toHaveLength(1)
+})
+
+const media = (name: string) => readFile(join(import.meta.dirname, '..', 'media', name))
+const CLIP = 'https://example.com/clip'
+/** The beginning of such a file, and one part that says it has 258 bytes. */
+const MATROSKA = Buffer.concat([Buffer.from('1a45dfa38b4282886d6174726f736b61', 'hex'), Buffer.from('185380674102', 'hex'), Buffer.alloc(258)])
+/** Something with a name in front and its length before that, as the parts of an MP4 file are. */
+const part = (name: string, content: Uint8Array | string = '') => {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(8 + content.length)
+  return Buffer.concat([length, Buffer.from(name), Buffer.from(content)])
+}
+
+it('saves a video in the folder of its Project once all of it is there, and fetches it again until then', async () => {
+  const clip = await media('clip.mp4')
+  const [list, frames] = [part('moov', 'what is in it'), part('mdat', 'frames')]
+  const notWhole = [
+    clip.subarray(0, clip.length - 1000),
+    // Between two parts, and with a part that says nothing of its length.
+    Buffer.concat([part('ftyp', 'isom'), list]), Buffer.concat([part('ftyp', 'isom'), frames]),
+    Buffer.concat([part('ftyp', 'isom'), list, Buffer.from([0, 0, 0, 1]), Buffer.from('mdat')]),
+    MATROSKA.subarray(0, 200),
+  ]
+  const web = [
+    ...notWhole.map((content) => new Response(content)),
+    // The connection ended early, and nobody said so.
+    new Response(clip.subarray(0, 5000), { headers: { 'content-length': String(clip.length) } }),
+    new Response(clip, { headers: { 'content-length': String(clip.length) } }),
+  ]
+  const { fake, film, anna, files, job } = await published(async () => web.shift()!, {}, 'video')
+  await film.generate(anna)
+  for (let tries = 1; tries <= notWhole.length + 1; tries++) {
+    await fake.finishAt('Anna', CLIP)
+    await expect.poll(() => fake.followed).toHaveLength(tries + 1)
+    await expect.poll(async () => (await job()).reason).toBe(tries <= notWhole.length ? 'The video Higgsfield handed out is not whole.' : 'The file could not be fetched from Higgsfield.')
+    expect(await film.results()).toEqual([])
+    expect(await readdir(join(files, '.unfinished'))).toEqual([])
+  }
+  await fake.finishAt('Anna', CLIP)
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  expect((await film.board()).results).toMatchObject([{ file: 'Anna.mp4', kind: 'video', practice: false }])
+  expect(await readFile(join(files, 'Film', 'Anna.mp4'))).toEqual(clip)
+  expect(fake.sent).toHaveLength(1)
+})
+
+it('keeps a video that is whole although the app may not be able to play it, because it is paid for', async () => {
+  const all: [content: Buffer, file: string][] = [
+    [await media('unplayable.mov'), 'Anna.mov'],
+    [Buffer.concat([part('ftyp', 'dby1'), part('mdat', 'frames'), part('moov', 'list'), Buffer.alloc(20)]), 'Anna.mp4'],
+    [MATROSKA, 'Anna.mkv'],
+  ]
+  const web = all.map(([content]) => content)
+  const { fake, film, anna, files } = await published(async () => new Response(new Uint8Array(web.shift()!)), {}, 'video')
+  for (const [index, [content, file]] of all.entries()) {
+    await film.generate(anna)
+    await fake.finishAt('Anna', CLIP)
+    await expect.poll(async () => (await film.board()).results.map((result) => result.file)).toEqual(all.slice(0, index + 1).map(([, name]) => name))
+    expect(await readFile(join(files, 'Film', file))).toEqual(content)
+  }
+})
+
+it('sends a video only if the disk has room for one, which is more than a picture needs', async () => {
+  const filesFolder = await emptyFolder()
+  const clip = await media('clip.mp4')
+  const { fake, core, film, anna } = await published(async () => new Response(clip), { filesFolder, freeSpace: async (path) => (path === filesFolder ? 900e6 : 1e12) }, 'video')
+  await film.generate(anna)
+  await expect.poll(async () => (await core.snapshot()).rows.jobs).toMatchObject([
+    { state: 'failed', sentAt: null, reason: expect.stringMatching(/^There is not enough space on the disk\. Free \d+ MB and try again\.$/) },
+  ])
+  expect(fake.sent).toEqual([])
+  await film.generate(await film.add('image', 'Max', 'beard'))
+  await expect.poll(() => fake.sent.map(({ name }) => name)).toEqual(['Max'])
 })
