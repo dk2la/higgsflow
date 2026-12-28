@@ -25,7 +25,7 @@ export const addPicture = defineAction({
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      runId: null, jobId: null, practice: false, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }

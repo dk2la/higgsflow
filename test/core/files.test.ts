@@ -2,7 +2,7 @@ import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
-import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
 
 /** A core with its own empty HiggsFlow folder. */
 async function openWithFiles(folder?: string, more = {}) {
@@ -37,9 +37,9 @@ it('writes generated Results as files, each with an extension that says what it 
   const film = await newProject(core)
   const clip = await film.add('video', 'Clip', 'a')
   await film.act('change_variants', { id: clip, variants: 2 })
-  await film.act('generate', { id: clip })
-  fake.finish('Clip', 'one')
-  fake.finish('Clip', 'two')
+  await film.generate(clip)
+  await fake.finish('Clip', 'one')
+  await fake.finish('Clip', 'two')
   await expect.poll(() => fileNames(core)).toEqual(['Clip.png', 'Clip 2.png'])
   const { results } = await film.board()
   const read = await Promise.all(results.map(async ({ id }) => readFile((await core.fileOf(id))!, 'utf8')))
@@ -126,7 +126,7 @@ it('says which files are missing, on the Result and when a Node needs one, until
   await rename(at('Anna.png'), at('elsewhere.png'))
   expect(await core.missingFiles(film.id)).toEqual([portrait])
   expect(await core.fileOf(portrait)).toBeNull()
-  expect(await core.run(USER, 'generate', { id: scene })).toMatchObject({
+  expect(await core.run(USER, 'generate', { id: scene, credits: ENOUGH })).toMatchObject({
     ok: false, reasons: ['The file "Anna.png" is missing from the folder of this Project. Put it back, or use another Asset.'],
   })
   // A new file does not take the place of the missing one.
@@ -136,13 +136,13 @@ it('says which files are missing, on the Result and when a Node needs one, until
 
   await rename(at('elsewhere.png'), at('Anna.png'))
   expect(await core.missingFiles(film.id)).toEqual([])
-  await film.act('generate', { id: scene })
+  await film.generate(scene)
   await rm(join(files, 'Film'), { recursive: true })
   expect(await core.missingFiles(film.id)).toHaveLength(3)
   expect(await core.folderOf(film.id)).toBeNull()
   expect(await core.fileOf(pose)).toBeNull()
   // The next file makes the folder again.
-  fake.finish('Scene')
+  await fake.finish('Scene')
   await expect.poll(() => core.folderOf(film.id)).toMatch(/Film$/)
 })
 

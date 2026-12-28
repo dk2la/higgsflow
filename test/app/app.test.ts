@@ -643,7 +643,7 @@ it('brings in what was made in the prototype, once', async () => {
   await card('Scene 1').waitFor()
 }, 90_000)
 
-it('shows a Run as interrupted after quitting, how a Result was made, and the same Credits used', async () => {
+it('shows a Run as interrupted after quitting, how a Result was made, and no Credits used for practice', async () => {
   const id = '00000000-0000-4000-8000-000000000083'
   const used = async () => Number.parseFloat((await page.locator('.status').getByText(/credits? used/).textContent())!)
   await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
@@ -651,14 +651,13 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   const clip = () => card('Clip') // of the window that is open now
   await clip().getByRole('button', { name: /Generate/ }).waitFor()
   const before = await used()
-  const credits = Number.parseFloat((await clip().getByRole('button', { name: /Generate/ }).textContent())!.split('·')[1]!)
   await clip().getByRole('button', { name: /Generate/ }).click()
   await clip().locator('.waiting').waitFor()
   await app.close() // long before a fake video is ready
   await launch()
   await clip().getByText('Interrupted: HiggsFlow closed before the result arrived. You can generate again.').waitFor()
   expect(await clip().locator('.waiting').count()).toBe(0)
-  expect(await used()).toBe(before + credits)
+  expect(await used()).toBe(before)
   await shot('15-interrupted')
 
   await clip().getByRole('button', { name: /Generate/ }).click()
@@ -675,13 +674,13 @@ it('shows a Run as interrupted after quitting, how a Result was made, and the sa
   expect(await viewer.locator('.prompt').textContent()).toBe('A tram in the rain')
   const facts = await viewer.locator('.facts > div').allInnerTexts()
   expect(facts.map((fact) => fact.split(/\s/)[0])).toEqual(expect.arrayContaining(['model', 'duration', 'used']))
-  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe(`used ${credits} credits`)
+  expect(facts.at(-1)!.replace(/\s+/g, ' ')).toBe('used no credits, only practice')
   await shot('16-details')
 
   await viewer.getByRole('button', { name: 'Trash' }).click()
   await asAgent('delete_nodes', { ids: [id] })
   await clip().waitFor({ state: 'detached' })
-  expect(await used()).toBe(before + 2 * credits)
+  expect(await used()).toBe(before)
 }, 90_000)
 
 it('exports a Project as one file and imports it as another one', async () => {

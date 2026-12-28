@@ -140,24 +140,24 @@ it('deletes nothing that is not in the export, also when it was changed meanwhil
   const film = await newProject(core, 'Film')
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.act('change_variants', { id: anna, variants: 2 })
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   during = async (time) => {
     if (time === 1) await film.act('write_text', { id: anna, text: 'blue coat' })
     if (time !== 2) return
-    fake.finish('Anna', 'late')
+    await fake.finish('Anna', 'late')
     await expect.poll(async () => (await film.board()).results.length).toBe(1)
   }
   await film.act('delete_project', { id: film.id })
   // Its other Result comes too late, and brings nothing back.
-  fake.finish('Anna', 'too late')
+  await fake.finish('Anna', 'too late')
   await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
   expect(await visible(files)).toEqual(['Example rainy city'])
   expect(await visible(join(trash, 'Film'))).toEqual(['Anna.png', 'Film.higgsflow'])
-  const { nodes, results, runs } = await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))
+  const { nodes, results, runs, jobs } = await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))
   expect(nodes).toMatchObject([{ text: 'blue coat' }])
   expect(results).toHaveLength(1)
   expect(runs).toMatchObject([{ state: 'interrupted', count: 2 }])
-  expect(creditsUsed(runs, results)).toBe(4)
+  expect(creditsUsed(runs, jobs)).toBe(4)
 })
 
 it('gives up on a Project that does not stop changing', async () => {
@@ -232,7 +232,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   const film = await newProject(core, 'Film')
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.picture(anna, 'portrait.png')
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   const real = PGlite.prototype.transaction
   const failing = vi.spyOn(PGlite.prototype, 'transaction').mockImplementation(function (this: PGlite, work) {
     return real.call(this, async (sql) => {
@@ -250,7 +250,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
   expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
   expect(await core.undo(USER, film.id)).toMatchObject({ ok: false, reason: REASON })
-  fake.finish('Anna', 'late')
+  await fake.finish('Anna', 'late')
   await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
   expect(await film.results()).toEqual(['portrait.png: kept'])
   expect(await visible(files)).toEqual(['Example rainy city'])

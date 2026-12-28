@@ -6,6 +6,7 @@ import { openCore, type Core, type CoreOptions, type Generator, type Made, type 
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
+import type { Price } from '../../src/shared/credits'
 import type { Kind } from '../../src/shared/types'
 
 /** A real database takes seconds to create when the computer is busy. */
@@ -59,24 +60,41 @@ export async function refused(core: Core, action: string, input: unknown): Promi
   return outcome.reason
 }
 
-/** A generator that waits until the test hands out Results. One Result costs 2 Credits. */
+/** The Credits of a Run that nobody minds: more than any Run of these tests takes. */
+export const ENOUGH = 100
+
+/** Higgsfield in the hands of the test: it takes every Job, and waits until the test hands out Results. A Result costs 2 Credits. */
 export function testGenerator() {
   const waiting: { order: Order; resolve: (made: Made) => void; reject: (error: Error) => void }[] = []
-  const generator: Generator = {
-    credits: () => 2,
-    make: (order) => new Promise((resolve, reject) => { waiting.push({ order, resolve, reject }) }),
+  const asked: Order[] = []
+  const sent: Order[] = []
+  const answers = {
+    price: async (_order: Order): Promise<Price> => ({ credits: 2 }),
+    /** Gives Higgsfield's id for the Job. */
+    send: async (_order: Order): Promise<string> => `job-${sent.length}`,
   }
-  const next = (name: string) => {
-    const index = waiting.findIndex(({ order }) => order.name === name)
-    if (index < 0) throw new Error(`Nothing is being generated for ${name}`)
-    return waiting.splice(index, 1)[0]!
+  const generator: Generator = {
+    price: (order) => { asked.push(order); return answers.price(order) },
+    async send(order) { sent.push(order); return { id: await answers.send(order) } },
+    follow: (_id, order) => new Promise((resolve, reject) => { waiting.push({ order, resolve, reject }) }),
+  }
+  /** Whoever pressed Generate is told before the Jobs are sent, so this waits for them. */
+  const next = async (name: string) => {
+    const find = () => waiting.findIndex(({ order }) => order.name === name)
+    await vi.waitFor(() => { if (find() < 0) throw new Error(`Nothing is being generated for ${name}`) }, { timeout: 10_000 })
+    return waiting.splice(find(), 1)[0]!
   }
   return {
     generator,
-    orders: () => waiting.map(({ order }) => order),
+    /** What it answers. A test may put something else here. */
+    answers,
+    /** Everything whose price was asked for. */
+    asked,
+    /** Every Job that was sent, whatever became of it. */
+    sent,
     /** Finishes the oldest Result a Node of this name waits for. The file holds this text. */
-    finish: (name: string, picture = 'picture') => next(name).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
-    fail: (name: string) => next(name).reject(new Error('no')),
+    finish: async (name: string, picture = 'picture') => (await next(name)).resolve({ src: `data:image/png,${picture}`, seed: 7 }),
+    fail: async (name: string, reason = new Error('no')) => (await next(name)).reject(reason),
   }
 }
 
@@ -98,6 +116,8 @@ export async function newProject(core: Core, name = 'Film') {
     picture: async (nodeId: string, file: string, port?: string) =>
       (await act('add_picture', { nodeId, path: await pictureFile(file), port })).id,
     board: async (from = core) => boardOf((await from.snapshot()).rows, id),
+    /** Presses Generate, by default whatever it takes. */
+    generate: (nodeId: string, credits = ENOUGH) => act('generate', { id: nodeId, credits }),
     async node(nodeId: string) { return (await this.board()).nodes.find((node) => node.id === nodeId)! },
     /** Every Link as "from > port of to". */
     async links(from = core) {

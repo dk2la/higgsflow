@@ -2,7 +2,7 @@ import { readFile, unlink } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { stepsOf } from '../../src/shared/changes'
-import { accepted, AGENT, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator, USER } from './helper'
+import { accepted, AGENT, ENOUGH, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator, USER } from './helper'
 import { fullProject, inDatabase, next, redo, rowsOf, undo } from './undoing'
 
 const reason = async (outcome: ReturnType<Core['undo']>) => { const done = await outcome; return done.ok ? 'done' : done.reason }
@@ -104,8 +104,8 @@ it('leaves generated Results in the Project when their Node is taken away, in th
     { action: 'write_text', input: { id, text: 'red coat' } },
     { action: 'change_variants', input: { id, variants: 2 } },
   ])
-  await film.act('generate', { id })
-  fake.finish('Anna')
+  await film.generate(id)
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   // Generating is passed over.
   await undo(core, film.id)
@@ -115,7 +115,7 @@ it('leaves generated Results in the Project when their Node is taken away, in th
   expect(await film.results()).toEqual(['Anna: new'])
   await undo(core, film.id)
   // One that arrives now belongs to a Node that is gone.
-  fake.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: trashed', 'Anna: trashed'])
   // Its arrival does not prevent redoing.
   await redo(core, film.id)
@@ -127,10 +127,10 @@ it('moves a Result that arrived after an undo to the Trash when deleting its Nod
   const core = await openTestCore(undefined, { generator: fake.generator })
   const film = await newProject(core)
   const anna = await film.add('image', 'Anna', 'red coat')
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   await film.act('delete_nodes', { ids: [anna] })
   await undo(core, film.id)
-  fake.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   await redo(core, film.id)
   expect(await film.results()).toEqual(['Anna: trashed'])
@@ -293,13 +293,13 @@ it('takes back what was sent together with generating, and leaves the Run and it
   await film.act('rename_node', { id: max, name: 'Tom' })
   await undo(core, film.id)
   // Generating alone changes nothing on the Board, so what was undone can still be redone.
-  await film.act('generate', { id: max })
+  await film.generate(max)
   expect(await next(core, film.id)).toEqual(['change the text of Max', 'rename Max'])
-  fake.finish('Max')
+  await fake.finish('Max')
   await expect.poll(() => film.results()).toEqual(['Max: new'])
 
   expect(await core.runTogether(AGENT, [
-    { action: 'write_text', input: { id: anna, text: 'blue coat' } }, { action: 'generate', input: { id: anna } },
+    { action: 'write_text', input: { id: anna, text: 'blue coat' } }, { action: 'generate', input: { id: anna, credits: ENOUGH } },
     { action: 'change_variants', input: { id: anna, variants: 2 } },
   ])).toMatchObject({ ok: true })
   expect(await next(core, film.id)).toEqual(['change the text of Anna and 2 more changes', null])
@@ -307,7 +307,7 @@ it('takes back what was sent together with generating, and leaves the Run and it
   expect(await film.node(anna)).toMatchObject({ text: 'red coat', variants: 1 })
   expect((await rowsOf(core)).runs).toMatchObject([{ name: 'Max' }, { name: 'Anna', state: 'running', prompt: 'blue coat' }])
   // What is paid for still arrives, and does not come between undo and redo.
-  fake.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(async () => (await rowsOf(core)).runs.map(({ state }) => state)).toEqual(['done', 'done'])
   expect(await film.results()).toEqual(['Max: new', 'Anna: new'])
   const runs = (await rowsOf(core)).runs
@@ -321,7 +321,7 @@ it('takes back what was sent together with generating, and leaves the Run and it
   expect((await rowsOf(core)).runs).toEqual(runs)
   expect(await film.results(core)).toEqual(['Max: new', 'Anna: new'])
   // Nothing was generated once more.
-  expect(fake.orders()).toEqual([])
+  expect(fake.sent.map(({ name }) => name)).toEqual(['Max', 'Anna'])
 })
 
 it('takes a Node away that was added and generated as one, and brings it back with what arrived', async () => {
@@ -331,9 +331,9 @@ it('takes a Node away that was added and generated as one, and brings it back wi
   const id = crypto.randomUUID()
   await core.runTogether(AGENT, [
     { action: 'add_node', input: { id, projectId: film.id, kind: 'image', name: 'Anna', x: 0, y: 0 } },
-    { action: 'write_text', input: { id, text: 'red coat' } }, { action: 'generate', input: { id } },
+    { action: 'write_text', input: { id, text: 'red coat' } }, { action: 'generate', input: { id, credits: ENOUGH } },
   ])
-  fake.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   await undo(core, film.id)
   expect((await film.board()).nodes).toEqual([])
@@ -372,7 +372,7 @@ it('keeps the file of an added picture for redo, and gives its name to no other 
   let core = await openTestCore(folder, { generator: fake.generator })
   const film = await newProject(core)
   const anna = await film.add('image', 'Anna', 'red coat')
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   const own = await pictureFile('own.png')
   const { id } = await film.act('add_picture', { nodeId: anna, path: own })
   const path = (await core.fileOf(id))!
@@ -385,7 +385,7 @@ it('keeps the file of an added picture for redo, and gives its name to no other 
 
   // Deleted in Finder while undone. What arrives now must not turn up as the user's picture.
   await unlink(path)
-  fake.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   await core.close()
   core = await openTestCore(folder)

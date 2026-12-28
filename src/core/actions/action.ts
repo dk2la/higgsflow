@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Actor, Rows } from '../../shared/changes'
-import type { Generator } from '../generator'
 import type { KnownModels } from '../models'
+import type { PlannedRuns } from '../prices'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Files, Staged } from '../files'
 import { Refusal } from '../refusal'
@@ -24,8 +24,10 @@ export interface Context<Input, Found = unknown> {
   placeFolder(staged: Staged, projectId: string): Promise<void>
   /** Whether the file of a Result is no longer where it should be. */
   isMissing(result: Rows['results']): Promise<boolean>
-  /** The Credits one Result takes. */
-  credits: Generator['credits']
+  /** What Runs are for and take. The only way to a price, which has to be asked for outside the transaction. */
+  runs: PlannedRuns
+  /** Whether what is generated now is only practice. */
+  practice: boolean
   now: number
 }
 
