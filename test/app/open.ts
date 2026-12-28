@@ -17,8 +17,10 @@ let opened: { app: ElectronApplication; page?: Page } | undefined
 
 /** What starts an app, and with which arguments. */
 export interface Program { file: string; args: string[] }
+/** GitHub's Linux machines have no graphics card. Chromium then draws no 3D at all, unless it is told to do so without one. */
+const WITHOUT_CARD = process.platform === 'linux' ? ['--enable-unsafe-swiftshader'] : []
 /** The app as it is started from its source. In Node the package is the path of the program, unlike what its types say. */
-export const FROM_SOURCE: Program = { file: electron as unknown as string, args: ['.'] }
+export const FROM_SOURCE: Program = { file: electron as unknown as string, args: [...WITHOUT_CARD, '.'] }
 /** The packed app to walk through, if there is one. It is a folder, whose name ends with `.app`. */
 const packed = process.env.HIGGSFLOW_APP && resolve(process.env.HIGGSFLOW_APP)
 /** For what only the packed app can do. */

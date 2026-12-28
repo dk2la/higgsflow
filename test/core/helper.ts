@@ -2,12 +2,13 @@ import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
 import type { Price } from '../../src/shared/credits'
 import type { Kind } from '../../src/shared/types'
+import type { PictureSize, View3d } from '../../src/shared/view3d'
 
 /** A real database takes seconds to create when the computer is busy. */
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
@@ -33,7 +34,7 @@ export async function newDataFolder(): Promise<string> {
 /** What every PNG file starts with. */
 export const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
 /** A picture somewhere on the user's disk. Its content is its name unless given. Returns its path. */
-export async function pictureFile(name: string, content = Buffer.concat([PNG, Buffer.from(name)])): Promise<string> {
+export async function pictureFile(name: string, content: Uint8Array = Buffer.concat([PNG, Buffer.from(name)])): Promise<string> {
   const path = join(await emptyFolder(), name)
   await writeFile(path, content)
   return path
@@ -48,6 +49,23 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
 
 /** The same for a sound. */
 export const soundFile = (name: string): Promise<string> => videoFile(name, 'steps.m4a')
+
+/** A 3D file that is nothing but its beginning, which says that this is all of it. */
+export const GLB = Buffer.concat([Buffer.from('glTF'), Buffer.from(new Uint32Array([2, 12]).buffer)])
+
+/** What `testPictures` draws. */
+export const DRAWN = Buffer.concat([PNG, Buffer.from('drawn')])
+/** Stands in for the window: draws the same for every view, and remembers what it was asked for. */
+export function testPictures() {
+  const asked: { resultId: string; views: View3d[]; size: PictureSize }[] = []
+  const pictures: Pictures = {
+    async of3d(resultId, views, size) {
+      asked.push({ resultId, views, size })
+      return views.map(() => DRAWN)
+    },
+  }
+  return { asked, pictures }
+}
 
 /** Opens a core on a real database. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestCore(folder?: string, options: CoreOptions = {}): Promise<Core> {

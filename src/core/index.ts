@@ -18,6 +18,7 @@ import { carryOut, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator } from './generator'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
+import { NO_PICTURES, type Pictures } from './pictures'
 import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
@@ -34,6 +35,7 @@ export type { ActivityEntry } from './activity'
 export type { Conversations } from './conversations'
 export type { Generator, Made, NamedFile, Order } from './generator'
 export type { ModelSource } from './models'
+export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
 
 const HOUR = 60 * 60 * 1000
@@ -58,6 +60,7 @@ export interface CoreOptions {
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
   generator?: Generator
+  pictures?: Pictures
 }
 
 /** The only way to read or change the user's data. It knows nothing of Electron, windows or Agents' connections. */
@@ -176,7 +179,7 @@ export async function restoreBackup(folder: string, at: number, options: Pick<Co
  * Rejects with a `Refusal`, whose message is a sentence for the user; with a `CannotOpen` when a backup may help.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
-  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
+  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR, pictures = NO_PICTURES } = options
   const { moveToTrash = () => Promise.reject(new Error('This core was given no Trash')) } = options
   const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
@@ -241,7 +244,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
   const staging: Omit<Staging, 'actor'> = {
-    files, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
+    files, pictures, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
     write: (work) => inTurn(async () => {
       needSpace(await freeSpace())

@@ -67,8 +67,6 @@ export interface Rows {
     runId: string | null
     /** The Job that brought it. A copy of the Result has the same. */
     jobId: string | null
-    /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
-    practice: boolean
     modelId: string | null
     settings: Record<string, unknown> | null
   }
