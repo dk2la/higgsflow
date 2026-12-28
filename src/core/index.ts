@@ -4,9 +4,10 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, MissingFiles, Outcome, Rows, Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
+import type { Model } from '../shared/types'
 import { StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
-import { readActivity, type ActivityEntry } from './activity'
+import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
@@ -28,6 +29,7 @@ export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
+export type { ActivityEntry } from './activity'
 export type { Generator, Made, NamedFile, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
@@ -102,6 +104,8 @@ export interface Core {
   missingFiles(projectId: string): Promise<MissingFiles[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
   useProject(id: string): Promise<void>
+  /** What a Model takes, read from Higgsfield if that was never done. `null` if it cannot be read, or there is no such Model. */
+  describeModel(id: string): Promise<Model | null>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
   /**
@@ -111,6 +115,11 @@ export interface Core {
   importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
+  /**
+   * One page of what was done in a Project, or with `null` to the Model groups, newest first. For the next page give the id of the
+   * last entry as `before`: it stays right when something is done meanwhile.
+   */
+  activityOf(projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
@@ -406,6 +415,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       needSpace(await freeSpace())
       await database.query('UPDATE app_state SET last_project_id = id FROM projects WHERE id = $1', [id])
     }),
+    async describeModel(id) {
+      const unavailable = new Set<string>()
+      return withDescriptions(() => inTurn(() => database.transaction((sql) => new KnownModels(new RowStore(sql), unavailable).describe(id))), unavailable)
+    },
     async refreshModels() {
       try {
         const list = await models.list()
@@ -430,6 +443,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
+    activityOf: (projectId, limit, before) => inTurn(() => database.transaction((sql) => readActivityOf(sql, projectId, limit, before))),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
