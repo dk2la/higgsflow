@@ -113,8 +113,8 @@ export interface Core {
   /** Calls the listener with all of them each time something about them is different. Returns a function that stops it. */
   onApprovals(listener: (approvals: Approval[]) => void): () => void
   /**
-   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, or would be made
-   * from something else, nothing is done and the user is asked anew. If nothing can be done because of how things stand with
+   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, would be made from
+   * something else, or would overwrite what was changed since, nothing is done and the user is asked anew. If nothing can be done because of how things stand with
    * Higgsfield, it goes on waiting. Only for the user.
    */
   approve(actor: Actor, id: string): Promise<Answered>

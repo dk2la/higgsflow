@@ -3,9 +3,8 @@ import { tooLong } from '../shared/board'
 import type { Actor, Rows } from '../shared/changes'
 import { portLabel, reaches, takesMany } from '../shared/ports'
 import { nameOf } from './actions/board'
-import { isInActivity, isLeftByUndo, undidPart, type ActivityEntry } from './activity'
+import { isInActivity, isLeftByUndo, undidPart, type ActivityEntry, type Wrote } from './activity'
 import { fieldOf, namedIn, type Recorded } from './fields'
-import type { RowChange } from './rows'
 
 /**
  * Works out what of the Activity can be undone although other things were done since, and what stays because something was built on
@@ -16,11 +15,9 @@ import type { RowChange } from './rows'
 /** A row where it belongs. */
 export type Held = { [T in Recorded]: { table: T; id: string; row: Rows[T] } }[Recorded]
 type Place = Pick<Held, 'table' | 'id'>
-/** A row before and after something. */
-type Wrote = Extract<RowChange, { table: Recorded }>
 
 const keyOf = ({ table, id }: Place) => `${table} ${id}`
-const wroteIn = ({ changes }: ActivityEntry) => changes.filter(isInActivity) as Wrote[]
+const wroteIn = ({ changes }: ActivityEntry) => changes.filter(isInActivity)
 
 /** The rows of a Project, or the Model groups, to try changes on. */
 class Rehearsal {
@@ -65,7 +62,7 @@ class Rehearsal {
  * The names of the values that differ. A value is a field, or each setting in one: "settings duration". A field that did not exist
  * yet when one of the rows was written says nothing.
  */
-function differing(table: Recorded, before: Held['row'], after: Held['row']): string[] {
+export function differing(table: Recorded, before: Held['row'], after: Held['row']): string[] {
   const [a, b] = [before, after] as unknown as Record<string, unknown>[]
   return Object.keys(a!).flatMap((field) => {
     const [old, now] = [a![field], b![field]]
@@ -76,13 +73,18 @@ function differing(table: Recorded, before: Held['row'], after: Held['row']): st
   })
 }
 /** The names of all values of a row. */
-const valuesOf = (table: Recorded, row: Held['row']): string[] => Object.entries(row).flatMap(([field, value]) => (
+export const valuesOf = (table: Recorded, row: Held['row']): string[] => Object.entries(row).flatMap(([field, value]) => (
   fieldOf(table, field)?.byName ? Object.keys(value as object).map((name) => `${field} ${name}`) : [field]
 ))
 /** The field a value is in, and the name it has there. */
 function placeOf(value: string): [field: string, name: string] {
   const [field] = value.split(' ', 1) as [string]
   return [field, value.slice(field.length + 1)]
+}
+export function valueIn(table: Recorded, row: Held['row'], value: string): unknown {
+  const [field, name] = placeOf(value)
+  const held = (row as unknown as Record<string, unknown>)[field]
+  return fieldOf(table, field)?.byName ? (held as Record<string, unknown>)[name] : held
 }
 
 /** The row, but with these values as they are in the other one. */

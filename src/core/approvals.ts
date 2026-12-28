@@ -3,6 +3,7 @@ import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/a
 import type { ActingAgent } from '../shared/changes'
 import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
 import { nameOf } from './actions/board'
+import { lostSince, type Overwritten } from './overwritten'
 import type { Plan, PlannedRuns } from './prices'
 import type { Kept } from './run'
 
@@ -15,6 +16,8 @@ export interface Wanted {
   others: number
   /** What is in the files that are added, because the Runs may be made from them. */
   files: string[]
+  /** What the Actions would overwrite or delete, as it was when the user was asked. */
+  overwritten: Overwritten
 }
 
 export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ credits }) => credits))
@@ -47,16 +50,22 @@ export function needApproved(wanted: Wanted, approved: Wanted | null): void {
   if (!approved) throw new ApprovalNeeded(wanted, null)
   const madeFrom = (each: Wanted) => [each.about, each.project.id, each.files, each.runs.map((run) => [run.nodeId, run.madeFrom])]
   const [now, before] = [creditsOf(wanted), creditsOf(approved)]
+  // The Actions are done already, so what somebody wrote in a Node meanwhile no longer shows in what the Run is made from.
+  const lost = lostSince(wanted.overwritten, approved.overwritten)
   const again = [
     ...(isDeepStrictEqual(madeFrom(wanted), madeFrom(approved)) ? [] : ['What would be generated has changed since you were asked.']),
+    ...(lost === null ? [] : [lost]),
     ...(now > before ? [`It takes ${inCredits(now)} now, not ${before}.`] : []),
   ]
   if (again.length) throw new ApprovalNeeded(wanted, again.join(' '))
 }
 
-/** The same text for the same Actions with the same Runs, although each time other ids were given to what they make. */
+/**
+ * The same text for the same Actions with the same Runs, although each time other ids were given to what they make. What they would
+ * overwrite may be another thing by then: the user was asked before that, so they are asked anew once they approve.
+ */
 function plain({ asked, wanted }: Pick<Request, 'asked' | 'wanted'>): string {
-  const text = JSON.stringify([asked.map(({ action, input }) => [action, input]), wanted])
+  const text = JSON.stringify([asked.map(({ action, input }) => [action, input]), { ...wanted, overwritten: null }])
   return asked.flatMap(({ ids }) => ids).reduce((rest, id, index) => rest.replaceAll(id, `made ${index}`), text)
 }
 
@@ -102,8 +111,13 @@ export class Approvals {
    * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node: what it asked for before on one
    * of them gives way to this.
    */
-  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null = null): Approval {
-    const own = [...this.#all.values()].filter(({ end, next, agent: { name } }) => !end && !next && name === agent.name)
+  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted): Approval {
+    return this.#ask(agent, asked, wanted, null)
+  }
+
+  /** `instead` is what the user approved, if they are asked `again` about that. */
+  #ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null, instead?: Request): Approval {
+    const own = [...this.#all.values()].filter((each) => each !== instead && !each.end && !each.next && each.agent.name === agent.name)
     const same = own.find((each) => plain(each) === plain({ asked, wanted }))
     if (same) return same.approval
     const { about, project, runs, others } = wanted
@@ -119,7 +133,7 @@ export class Approvals {
 
   /** Asks the user once more about what they approved, because it became something else. */
   askAnew(request: Request, { wanted, again }: ApprovalNeeded): Approval {
-    const approval = this.ask(request.agent, request.asked, wanted, again)
+    const approval = this.#ask(request.agent, request.asked, wanted, again, request)
     request.next = this.#all.get(approval.id)!
     this.#tell()
     return approval
@@ -183,8 +197,9 @@ export class Approvals {
 
   finish(request: Request, end: ApprovalEnd): void {
     request.end = end
-    // It may hold long texts.
+    // They may hold long texts.
     request.asked = []
+    request.wanted = { ...request.wanted, overwritten: new Map() }
     this.#tell()
   }
 

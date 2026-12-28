@@ -225,6 +225,9 @@ same again by asking an Agent, while watching it work.
   - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
     nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
     If too few Credits are left by then, nothing is sent and both are told.
+  - The user can go on working while an Agent waits. What was changed on the Board since they were asked is never lost by approving: if
+    one of the other changes of the Agent would overwrite or delete it, on whichever Node, nothing is done and the user is asked anew,
+    with the names of these Nodes. Approving that is what puts the Agent's version in its place.
   - If nothing can be sent at that moment because of something the user can put right, such as being signed out, no chosen workspace,
     a missing CLI or no connection, the place that says how things stand with Higgsfield opens, as after Generate. The Approval goes on
     waiting and says why, so that one more press is enough once it is solved.

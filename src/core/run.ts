@@ -8,6 +8,7 @@ import { projectName } from './deleting'
 import { missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
+import { overwrittenBy } from './overwritten'
 import { PriceNeeded, type PlannedRuns } from './prices'
 import { failedOutcome, Refusal } from './refusal'
 import type { RowStore } from './rows'
@@ -99,7 +100,7 @@ export async function runActions(
         at = index
         if (gate && !gate.approved && action.needsApproval === 'deletion') {
           const { id, name } = await existing(rows, 'projects', (input as { id: string }).id)
-          needApproved({ about: 'deletion', project: { id, name: projectName(name) }, runs: [], others: 0, files: [] }, null)
+          needApproved({ about: 'deletion', project: { id, name: projectName(name) }, runs: [], others: 0, files: [], overwritten: new Map() }, null)
         }
         let made = 0
         const done = await action.run({
@@ -151,6 +152,7 @@ async function wantedBy(rows: RowStore, asked: Prepared[], runs: PlannedRuns, fi
     about: 'credits', project: { id: project.id, name: projectName(project.name) }, runs: wantedRuns(runs),
     others: asked.length - runs.begun.length,
     files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.contentOf(each))),
+    overwritten: await overwrittenBy(rows, rows.changes),
   }
 }
 

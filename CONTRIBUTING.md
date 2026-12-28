@@ -314,6 +314,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+  What such Actions would overwrite or delete is compared with what was there when the user was asked (`src/core/overwritten.ts`), from
+  the rows alone, so that no Action has to do anything for it.
 - Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
   their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
   Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state

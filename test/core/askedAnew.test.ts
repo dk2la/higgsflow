@@ -37,6 +37,59 @@ it('asks anew when it takes more Credits or would be made from something else, a
   expect(stands(core, first)).toMatchObject({ approval: { id: more.id }, end: { state: 'done' } })
 })
 
+it('asks anew before it overwrites or deletes what was changed since the user was asked, on whichever Node', async () => {
+  const { fake, core, film, anna } = await filmWithAnna()
+  const [max, tom] = [await film.add('image', 'Max', 'beard'), await film.add('image', 'Tom', 'hat')]
+  const generate: [string, unknown] = ['generate', { id: anna, credits: 6 }]
+  const first = await ask(core, [
+    ['write_text', { id: anna, text: 'blue coat' }], ['change_variants', { id: anna, variants: 3 }],
+    ['write_text', { id: max, text: 'long beard' }], ['change_setting', { id: max, name: 'aspect_ratio', value: '1:1' }],
+    ['delete_nodes', { ids: [tom] }], generate,
+  ])
+  const texts = async () => (await film.board()).nodes.map(({ name, text, variants }) => [name, text, variants])
+  /** Changes this meanwhile, which has to be there after the user approved, and gives what they are asked then. */
+  async function changed(before: Approval, change: () => Promise<unknown>): Promise<Approval> {
+    await change()
+    const now = await texts()
+    const next = await askedAnew(core, before)
+    expect(await texts()).toEqual(now)
+    expect([await runs(core), fake.sent]).toEqual([[], []])
+    return next
+  }
+  const second = await changed(first, () => film.act('write_text', { id: anna, text: 'green coat' }))
+  expect(second.again).toBe('"Anna" was changed since you were asked, and that would be lost.')
+  const third = await changed(second, () => film.act('change_variants', { id: anna, variants: 2 }))
+  expect(third.again).toBe('"Anna" was changed since you were asked, and that would be lost.')
+  const fourth = await changed(third, async () => {
+    await film.act('write_text', { id: max, text: 'what the user wrote for an hour' })
+    await film.act('write_text', { id: tom, text: 'a tall hat' })
+  })
+  expect(fourth.again).toBe('"Max" and "Tom" were changed since you were asked, and that would be lost.')
+  // A Link to a Node that goes would go with it.
+  const fifth = await changed(fourth, () => film.act('link', { from: max, to: tom }))
+  expect(fifth.again).toBe('"Tom" was changed since you were asked, and that would be lost.')
+
+  // What stays as the user left it is no reason to ask, nor is what they did in the way the Agent wants it.
+  await film.act('rename_node', { id: max, name: 'Maximilian' })
+  await film.act('change_setting', { id: max, name: 'resolution', value: '2k' })
+  await film.act('move_nodes', { nodes: [{ id: tom, x: 7, y: 7 }] })
+  await film.act('write_text', { id: max, text: 'long beard' })
+  expect(await core.approve(USER, fifth.id)).toEqual({ ok: true })
+  expect(await texts()).toEqual([['Anna', 'blue coat', 3], ['Maximilian', 'long beard', 1]])
+  expect((await film.node(max)).settings).toEqual({ aspect_ratio: '1:1', resolution: '2k' })
+  expect(await runs(core)).toMatchObject([{ prompt: 'blue coat', count: 3 }])
+})
+
+it('asks anew about what was changed also when the Agent asked for the same again meanwhile', async () => {
+  const { core, film, anna } = await filmWithAnna()
+  const asked: [string, unknown][] = [['write_text', { id: anna, text: 'blue coat' }], ['generate', { id: anna, credits: 2 }]]
+  const first = await ask(core, asked)
+  await film.act('write_text', { id: anna, text: 'green coat' })
+  expect(await ask(core, asked)).toEqual(first)
+  expect((await askedAnew(core, first)).again).toBe('"Anna" was changed since you were asked, and that would be lost.')
+  expect((await film.node(anna)).text).toBe('green coat')
+})
+
 it('says so when what was approved cannot be done any more, and asks nobody anew', async () => {
   const { core, film, anna } = await filmWithAnna()
   const max = await film.add('image', 'Max', 'beard')

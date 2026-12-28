@@ -1,5 +1,6 @@
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Rows, ShownEntry, StartedBy, Steps, Turn } from '../shared/changes'
+import type { Recorded } from './fields'
 import type { RowChange } from './rows'
 
 /**
@@ -33,7 +34,9 @@ export interface ActivityEntry {
 export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs' || table === 'jobs'
 
 /** What Higgsfield says about its Models and voices, and when a voice was used, is nobody's work: undo leaves it alone too. */
-export const isInActivity = ({ table }: RowChange): boolean => table !== 'models' && table !== 'voices'
+export const isInActivity = (change: RowChange): change is Wrote => change.table !== 'models' && change.table !== 'voices'
+/** A row before and after something that somebody did. */
+export type Wrote = Extract<RowChange, { table: Recorded }>
 
 /** The changes that take these back, in the same order. */
 export const reversed = (changes: RowChange[]): RowChange[] =>

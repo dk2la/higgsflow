@@ -57,7 +57,7 @@ export const decline = (approval: Approval): void => answer(approval, () => doDe
 
 async function doApprove({ id, about, project, runs }: Approval): Promise<void> {
   const doIt = async () => {
-    // What the user typed a moment ago goes into it.
+    // What the user typed a moment ago counts too. If it would be overwritten, they are asked anew.
     await saveNow()
     const answer = await answered(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
