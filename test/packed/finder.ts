@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { onTestFinished } from 'vitest'
@@ -10,13 +11,16 @@ const run = promisify(execFile)
  * the one of another test or of the user. After the test the copy is ended, and forgotten by the Mac.
  */
 export async function copyWithOwnId(app: string, folder: string): Promise<string> {
-  const copy = join(folder, 'HiggsFlow.app')
+  // The Mac knows an app that is gone only by its real path.
+  const copy = join(await realpath(folder), 'HiggsFlow.app')
   await run('cp', ['-Rc', app, copy])
   await run('plutil', ['-replace', 'CFBundleIdentifier', '-string', 'io.github.dk2la.higgsflow.test', join(copy, 'Contents/Info.plist')])
   await run('codesign', ['--force', '--sign', '-', copy])
   onTestFinished(async () => {
     // It fails if none is open any more, which is usual.
     await run('pkill', ['-KILL', '-f', copy]).catch(() => {})
+    // Deleted first: a copy that the Mac was still starting would make itself known again.
+    await rm(copy, { recursive: true, force: true })
     await run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-u', copy])
   })
   return copy
