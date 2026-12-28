@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
+import { inCredits } from '../../shared/credits'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
@@ -58,14 +59,12 @@ const close = () => useView.setState({ viewing: null })
 const go = (variant: { id: string } | undefined) => { if (variant) viewLarge(variant.id) }
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
-const credits = (amount: number) => `${amount} ${amount === 1 ? 'credit' : 'credits'}`
-
 /** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
   const facts: [name: string, value: string][] = [
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings),
-    ...(result.origin === 'generated' ? [['used', credits(result.credits)] as [string, string]] : []),
+    ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (
     <>
@@ -155,7 +154,7 @@ function Shortcuts() {
 function Work() {
   const project = useProject()
   useFileChecks()
-  const spent = creditsUsed(project.runs, project.results)
+  const spent = creditsUsed(project.runs, project.jobs)
   return (
     <ReactFlowProvider>
       <div className="app">
@@ -170,7 +169,7 @@ function Work() {
               <Working />
               <span className="demo">Prototype: results and prices are fake</span>
               <HiggsfieldStatus />
-              <span>{credits(spent)} used</span>
+              <span>{inCredits(spent)} used</span>
             </div>
           </div>
           <Board key={project.id} />
