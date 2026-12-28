@@ -195,6 +195,9 @@ it('saves the view as an Asset, which looks the same, and undo takes it back', a
   await asset.waitFor({ state: 'detached' })
   await page.keyboard.press('ControlOrMeta+Shift+Z')
   await asset.waitFor()
+  await page.locator('.result:has([alt="cube view"])').getByTitle('View large').click()
+  await page.getByRole('dialog', { name: 'cube view' }).locator('.facts').getByText('cube.glb').waitFor()
+  await page.keyboard.press('Escape')
   await page.getByTitle('Close').click()
 })
 

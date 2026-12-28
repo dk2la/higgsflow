@@ -1,5 +1,6 @@
 import type { Approval } from './approvals'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
+import type { View3d } from './view3d'
 
 /** An Agent that does an Action, by the name the user gave it. */
 export interface ActingAgent {
@@ -15,6 +16,15 @@ export type Actor = { kind: 'user' } | ActingAgent
  * Higgsfield took it. No Job is ever sent twice.
  */
 export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+
+/** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
+export interface CameFrom {
+  resultId: string
+  /** In a video: when the frame begins, in seconds. */
+  moment?: number
+  /** Of a 3D model: from where it was seen. */
+  view?: View3d
+}
 
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
 interface Row {
@@ -73,6 +83,7 @@ export interface Rows {
     runId: string | null
     /** The Job that brought it. A copy of the Result has the same. */
     jobId: string | null
+    cameFrom: CameFrom | null
     modelId: string | null
     settings: Record<string, unknown> | null
   }
