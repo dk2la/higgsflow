@@ -2,10 +2,16 @@
 // HiggsFlow's stand-in for Claude Code: it plays recorded streams, reaches nobody and uses nobody's plan.
 // The app looks for the line above before it starts for a test (src/main/index.ts).
 import { readFileSync } from 'node:fs'
-import { printError, printLine, standInFor } from './playing.mjs'
+import { print, printError, printLine, standInFor } from './playing.mjs'
 
 const { told, recorded, noteStart, play } = standInFor('claude')
 const args = process.argv.slice(2)
+if (args.join(' ') === 'auth status') {
+  // The fields are from its documentation, and what they hold is made up.
+  const status = told('signIn') ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'anna@example.com', subscriptionType: 'pro' }
+  await print(typeof status === 'string' ? status : `${JSON.stringify(status, null, 2)}\n`)
+  process.exit(status.loggedIn === false ? 1 : 0)
+}
 // The real one waits for its standard input to end, too.
 const message = JSON.parse(readFileSync(0, 'utf8')).message.content
 const valueOf = (option) => (args.includes(option) ? args[args.indexOf(option) + 1] : null)

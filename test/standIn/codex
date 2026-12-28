@@ -15,6 +15,12 @@ if (args[0] === '--version') {
   await print(version ?? 'codex-cli 0.180.0\n')
   process.exit(0)
 }
+if (args.join(' ') === 'login status') {
+  // It says so among its errors.
+  const status = told('signIn') ?? 'Logged in using ChatGPT\n'
+  printError(status)
+  process.exit(status.startsWith('Not logged in') ? 1 : 0)
+}
 
 /** What it was told with `-c`, by name. The values are TOML, and those that are used here are JSON as well. */
 const settings = Object.fromEntries(args.flatMap((arg, index) => {

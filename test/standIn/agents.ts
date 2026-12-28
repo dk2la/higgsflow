@@ -77,6 +77,8 @@ export async function putInto(folder: string, id: AgentStandIn['id']) {
     forgets: (session: string, saysSo: 'with the result' | 'as an error') => tell('forgotten', { session, saysSo }),
     /** What it prints from now on when it is asked for its version. Only Codex is. */
     isVersion: (printed: string) => tell('version', printed),
+    /** How it answers from now on when it is asked who is signed in: text, or for Claude Code also what it prints as JSON. */
+    isSignedIn: (status: string | object) => tell('signIn', status),
     /** Lets every start go on that waits for this. */
     goOn: (name: string) => writeFile(join(folder, `${id}-may-${name}`), ''),
     /** How it was started so far, oldest first. `message` is what the user wrote, and `data` what the app says before that. */
@@ -95,7 +97,7 @@ export async function putInto(folder: string, id: AgentStandIn['id']) {
           computer: string
         }
         const [, data, message] = /^<higgsflow>(.*)<\/higgsflow>\n\n([^]*)$/.exec(start.message)!
-        return { ...start, message: message!, data: JSON.parse(data!) as { project: object; selectedNodes: object[] }, line: data! }
+        return { ...start, message: message!, data: JSON.parse(data!) as { project: object; selectedNodes: { id: string }[]; moreSelectedNodes?: string[] }, line: data! }
       })
     },
   }

@@ -4,6 +4,14 @@ import { PROGRAM_NAMES } from './programs'
 export const CHAT_PROGRAMS = ['claude', 'codex'] as const
 export type ChatProgram = (typeof CHAT_PROGRAMS)[number]
 
+/** The sign-in with which a program answers. The user made it in the program itself, and HiggsFlow knows only what the program says of it. */
+export interface SignIn {
+  /** `plan` when its answers count towards the plan of the user, and `use` when somebody charges for each. */
+  paidBy: 'plan' | 'use' | 'unknown'
+  /** The company in whose cloud it is answered, and which charges for that, if it is not the one that made the program. */
+  through?: string
+}
+
 /** What the Agent in the chat is called on the Board and in the Activity, apart from the same program in a terminal. */
 export const nameInChat = (program: ChatProgram): string => `${PROGRAM_NAMES[program]} (chat)`
 
@@ -12,8 +20,11 @@ export type AnswerPart =
   | { kind: 'text'; text: string }
   | {
     kind: 'action'; id: string; name: string; input: unknown
-    /** `asked` when nothing was done yet, because the user has to approve it. */
-    state: 'running' | 'done' | 'failed' | 'asked'
+    /**
+     * `asked` when nothing was done yet, because the user has to approve it. `cut off` when the answer ended first, so that only the
+     * Board shows whether it was done.
+     */
+    state: 'running' | 'done' | 'failed' | 'asked' | 'cut off'
     /** What it did, in the words of undo, such as "rename Anna". */
     did?: string
     /** The ids of what it made or changed, as far as its input does not have them. */
@@ -44,7 +55,7 @@ export interface ChatMessage {
   notes: string[]
   /** The version of the program, if it was not started because HiggsFlow does not know what that one can do. The user may allow it. */
   unknownVersion?: string | undefined
-  /** Whether the program no longer knew what was said before this message, so that its answer does not build on that. */
+  /** Whether the program did not know what was said before this message, so that its answer does not build on that. */
   startsAnew: boolean
 }
 
@@ -65,7 +76,9 @@ export interface ListedConversation extends Pick<ChatMessage, 'sentAt' | 'state'
 }
 
 /** Ends an answer. Nobody knows what became of an Action that was not over by then. */
-export function endAnswer(message: ChatMessage, ending: Pick<ChatMessage, 'state'> & Partial<Pick<ChatMessage, 'problem' | 'until' | 'unknownVersion'>>): void {
-  for (const part of message.answer) if (part.kind === 'action' && part.state === 'running') part.state = 'failed'
-  Object.assign(message, ending)
+export function endAnswer(
+  message: ChatMessage, { state, problem = null, until = null, unknownVersion }: Pick<ChatMessage, 'state'> & Partial<Pick<ChatMessage, 'problem' | 'until' | 'unknownVersion'>>,
+): void {
+  for (const part of message.answer) if (part.kind === 'action' && part.state === 'running') part.state = 'cut off'
+  Object.assign(message, { state, problem, until, unknownVersion })
 }

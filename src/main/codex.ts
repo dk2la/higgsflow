@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { WAIT_SECONDS } from '../shared/agents'
+import type { SignIn } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
-import { failed, firstText, quoted, SECRET, type AgentEvent, type AgentProgram, type Ending, type Question, type Start } from './chatRunner'
+import { failed, firstText, quoted, SECRET, usedItsOwn, type AgentEvent, type AgentProgram, type Ending, type Question, type Start } from './chatRunner'
 import { INSTRUCTION } from './instruction'
 
 /**
@@ -97,8 +98,7 @@ function foreign(item: Item): string | null {
   if (type === 'mcp_tool_call' && HARMLESS.includes(tool) && (server === OUR_SERVER || server === 'codex')) return null
   // One that was never begun, for example because its input was wrong.
   if (type === 'tool_call' && (HARMLESS.includes(tool) || tool.startsWith(`mcp__${OUR_SERVER}`))) return null
-  const name = type === 'mcp_tool_call' ? `${server}: ${tool}` : tool || type
-  return /^[\w.:/ -]{1,80}$/.test(name) ? name : 'unknown'
+  return type === 'mcp_tool_call' ? `${server}: ${tool}` : tool || type
 }
 
 /** It says when the limit ends only in words, by the clock of the Mac: "3:05 PM" today, else "Dec 29th, 2026 3:05 PM". */
@@ -140,10 +140,7 @@ function reader(notes: string[]): Start['read'] {
     if (line.type === 'turn.failed') return [whyFailed(line.error.message)]
     const { item } = line
     const used = foreign(item)
-    if (used !== null) {
-      noteError('Codex used a tool of its own')
-      return [failed(`Codex used something of its own (${used}), which HiggsFlow does not allow, so it was stopped. Look for a new version of HiggsFlow.`)]
-    }
+    if (used !== null) return [usedItsOwn('codex', used)]
     if (line.type === 'item.started') return isOurs(item) ? begins(item) : []
     if (item.type === 'agent_message' && item.text) {
       // Each one comes when it is complete.
@@ -176,8 +173,18 @@ function refusal(version: string | undefined, allowed: ReadonlySet<string>): End
   }
 }
 
+/** These words are in version 0.180.0. */
+function signIn(printed: string, env: NodeJS.ProcessEnv): SignIn {
+  // It says nothing of this key, which takes the place of the sign-in.
+  if (env.CODEX_API_KEY) return { paidBy: 'use' }
+  if (/^Logged in using ChatGPT$/m.test(printed)) return { paidBy: 'plan' }
+  if (/^API key configured\b/m.test(printed)) return { paidBy: 'use' }
+  return /^Logged in using Amazon Bedrock\b/m.test(printed) ? { paidBy: 'use', through: 'Amazon Bedrock' } : { paidBy: 'unknown' }
+}
+
 export const codex: AgentProgram = {
   id: 'codex',
+  signIn: { args: ['login', 'status'], read: signIn },
   saysVersion: ['--version'],
   start(question, env, _file, printed) {
     const version = /\b\d+\.\d+\.\d+(-[\w.]+)?/.exec(printed)?.[0]

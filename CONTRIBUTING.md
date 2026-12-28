@@ -243,9 +243,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/chatRunner.ts` starts the program of the chat, whichever it is. What is particular to one is in `src/main/claudeCode.ts` or
   `src/main/codex.ts`, and what the user has to know of it in `src/renderer/src/components/chatPrograms.ts`. Nothing else asks
   which program it is.
-- The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process. The secret is only in
+- The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process, or at the press on Stop. The secret is only in
   its environment: every program on the Mac can see arguments, and a file may stay behind, so the settings with the server
-  name the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
+  name the variable instead. `src/main/chat.ts` ends the secret first, then the process, then what the Agent had asked
   for. What the app tells the Agent about the Board goes through `asData` there, never between the words of the user.
 - `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
   written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
@@ -413,6 +413,7 @@ const program = await agent.in(folder)                     // beside the one for
 await program.plays(agent.begins(), ...agent.says('A fox'), { waitFor: 'more' }, ...agent.says('in the snow'), agent.ends)
 await program.plays(...agent.notSignedIn.steps)            // also: agent.fails(words), agent.limit(until)
 await codexStandIn(folder).then((codex) => codex.isVersion('codex-cli 0.181.0\n')) // only Codex is asked for its version
+await program.isSignedIn('Not logged in\n')                // what it says of its sign-in; Claude Code says that as JSON
 ```
 
 A test about Claude Code alone can use its lines directly:

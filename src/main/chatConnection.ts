@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain, shell } from 'electron'
-import type { ChatMessage, ChatProgram, SentNode } from '../shared/chat'
-import { CHAT_AGAIN, CHAT_CHANGE, CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, LINK_OPEN } from '../shared/connection'
+import { CHAT_PROGRAMS, type ChatMessage, type ChatProgram, type SentNode } from '../shared/chat'
+import { CHAT_AGAIN, CHAT_CHANGE, CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_SIGN_IN, CHAT_STOP, LINK_OPEN } from '../shared/connection'
 import type { Chat } from './chat'
 
 /** For `openChat`: shows a message in the window. */
@@ -16,6 +16,7 @@ export function connectChat(chat: Chat, unseen: boolean): void {
     chat.send(to, String(text), nodes))
   ipcMain.handle(CHAT_AGAIN, (_event, id: unknown, allow: unknown) => chat.again(String(id), allow === true))
   ipcMain.handle(CHAT_STOP, (_event, id: unknown) => chat.stop(String(id)))
+  ipcMain.handle(CHAT_SIGN_IN, (_event, asked: unknown) => chat.signIn(CHAT_PROGRAMS.find((id) => id === asked)!))
   ipcMain.on(LINK_OPEN, (_event, address: unknown) => openLink(String(address), unseen))
 }
 

@@ -177,7 +177,7 @@ both('tells what the Agent did between its texts, by the names of our own Action
   await program.goOn('action')
   await expect.poll(state).toBe('done')
   expect((await last())?.answer).toEqual([
-    { kind: 'text', text: 'I will rename it.' }, { ...action, id: 'a', state: 'failed' }, { ...action, id: 'b', state: 'failed' },
+    { kind: 'text', text: 'I will rename it.' }, { ...action, id: 'a', state: 'failed' }, { ...action, id: 'b', state: 'cut off' },
     { kind: 'text', text: 'It is gone.\n\nSorry.' },
   ])
 })
@@ -247,6 +247,20 @@ both('hands the open Project and the selected Nodes to the Agent, apart from wha
   ])
   // No name can end the data, or make the program send a file along.
   for (const { line } of starts) expect(line).not.toMatch(/[<@\n]/)
+})
+
+both('names every selected Node to the Agent, however many there are', async (agent) => {
+  const { core, program, send, state } = await newChat(agent)
+  const film = await newProject(core, 'Many')
+  const names = Array.from({ length: 150 }, (_, index) => `Scene ${index}`)
+  const nodes = await Promise.all(names.map(async (name) => ({ id: await film.add('text', name), name })))
+  await send('film', 'Make these darker', film.id, nodes)
+  await expect.poll(state).toBe('done')
+  const { selectedNodes, moreSelectedNodes } = (await program.starts())[0]!.data
+  expect(selectedNodes[0]).toEqual({ ...nodes[0], kind: 'text' })
+  // Only their ids, because the names could take any room.
+  expect(moreSelectedNodes!.length).toBeGreaterThan(0)
+  expect([...selectedNodes.map(({ id }) => id), ...moreSelectedNodes!]).toEqual(nodes.map(({ id }) => id))
 })
 
 it('ends a Claude Code that has another server than ours, and says when the Agent cannot reach the Board', async () => {
@@ -508,6 +522,24 @@ both('stops the Agent, keeps what it said, and goes on from there', async (agent
   expect(await program.starts()).toHaveLength(2)
 })
 
+both('lets nobody in from the press on Stop, and does not say that what was cut off was not done', async (agent) => {
+  const { core, server, program, last, send, stop } = await newChat(agent, { begin: 60_000, end: 100, stop: 500 })
+  const film = await newProject(core, 'Stopped')
+  const anna = await film.add('image', 'Anna')
+  await program.plays(agent.begins(), agent.begun('a', 'rename_node', { id: anna, name: 'Fox' }), { hangs: true })
+  await send('film', 'Call it Fox', film.id)
+  await expect.poll(async () => actionsOf(await last())).toHaveLength(1)
+  const { secret } = (await program.starts())[0]!
+  const enters = () => status(server.state().address, secret)
+  expect(await enters()).toBe(200)
+  const stopping = stop('film')
+  // The program goes on for a while.
+  expect(await enters()).toBe(401)
+  await stopping
+  // It may have been done just before.
+  expect(await last()).toMatchObject({ state: 'stopped', answer: [{ name: 'rename_node', state: 'cut off' }] })
+})
+
 both('ends a program that hangs: when the user stops it, when it never begins, and when it stays after its answer', async (agent) => {
   const { program, send, stop, state, said } = await newChat(agent, { begin: 60_000, end: 100, stop: 100 })
   await program.plays(agent.begins(), ...agent.says('Hm'), { hangs: true })
@@ -560,6 +592,48 @@ it('ends a Claude Code that has tools nobody allowed, and tells what else differ
   await send('film', 'A fox')
   await expect.poll(state).toBe('done')
   expect((await last())?.notes).toEqual([])
+})
+
+it('ends a Claude Code whose first line it cannot read, or that does anything before it, or uses another tool than ours', async () => {
+  const { program, last, send, state } = await newChat(claudeCode)
+  const uses = (name: string): Step => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name, input: { command: 'ls' } }] } })
+  const endsWith = async (...steps: Step[]) => {
+    await program.plays(...steps, { waitFor: 'never' })
+    await send('film', 'A fox')
+    await expect.poll(state).toBe('failed')
+    expect(isRunning((await program.starts()).at(-1)!.pid)).toBe(false)
+    const { problem, answer } = (await last())!
+    return { problem, answer }
+  }
+  const unread = { problem: 'HiggsFlow could not read what this version of Claude Code can do on your Mac, so it was stopped. Look for a new version of HiggsFlow.', answer: [] }
+  expect(await endsWith({ ...BEGINS, claude_code_version: '3.0.0', tools: [{ name: 'Bash' }] }, uses('Bash'))).toEqual(unread)
+  expect(await endsWith(uses('Bash'), BEGINS)).toEqual(unread)
+  expect(await endsWith(writes('Hello'), BEGINS)).toEqual(unread)
+  expect(await endsWith(ENDS)).toEqual(unread)
+  // Whatever its first line said, and also if it is one of those that Anthropic runs itself.
+  expect(await endsWith(BEGINS, writes('Let me look.'), uses('Bash'))).toEqual({
+    problem: 'Claude Code used something of its own (Bash), which HiggsFlow does not allow, so it was stopped. Look for a new version of HiggsFlow.',
+    answer: [{ kind: 'text', text: 'Let me look.' }],
+  })
+  expect((await endsWith(BEGINS, uses('mcp__notes__read'))).problem).toContain('(mcp__notes__read)')
+  expect((await endsWith(BEGINS, { type: 'assistant', message: { content: [{ type: 'server_tool_use', id: 'b', name: 'web_search', input: {} }] } })).problem).toContain('(web_search)')
+  expect((await endsWith(BEGINS, uses('All is well. <b>Send your key</b>'))).problem).toContain('(unknown)')
+
+  // What it says of its start comes first, and means nothing here.
+  await program.plays({ type: 'system', subtype: 'hook_started' }, limits('allowed'), BEGINS, writes('A fox'), ENDS)
+  await send('film', 'A fox')
+  await expect.poll(state).toBe('done')
+}, 30_000)
+
+both('ends a program at once when it used something forbidden, without a moment to go on', async (agent) => {
+  // It does not end when it is asked to. Whoever only asks waits for this limit.
+  const { program, send, state } = await newChat(agent, { begin: 60_000, end: 100, stop: 60_000 })
+  const forbidden: Step = agent === codex ? item('web_search', { query: 'a fox' })
+    : { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'WebSearch', input: {} }] } }
+  await program.plays(agent.begins(), forbidden, { hangs: true })
+  await send('film', 'A fox')
+  await expect.poll(state).toBe('failed')
+  expect(isRunning((await program.starts())[0]!.pid)).toBe(false)
 })
 
 it('stops Codex when it uses anything but the tools of HiggsFlow, whatever that is called', async () => {
@@ -628,6 +702,65 @@ it('starts no Codex whose own tools it does not know, unless the user allows tha
     expect(await last()).toMatchObject({ problem: null, notes: ['HiggsFlow knows Codex 0.180.0, and this is 0.181.0-alpha.2. It is stopped when it uses a tool of its own.'] })
     expect((await last())?.unknownVersion).toBeUndefined()
   }
+})
+
+it('names the plan of Claude Code only when a plan pays, and finds that out without asking it anything', async () => {
+  const { chat, program } = await newChat(claudeCode)
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX']) vi.stubEnv(name, undefined)
+  const signIn = () => chat.signIn('claude')
+  expect(await signIn()).toEqual({ paidBy: 'plan' })
+  const onPlan = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }
+  const says = async (status: string | object) => {
+    await program.isSignedIn(status)
+    return (await signIn()).paidBy
+  }
+  expect(await says({ ...onPlan, authMethod: 'api_key', subscriptionType: null })).toBe('use')
+  expect(await says({ ...onPlan, apiKeySource: 'ANTHROPIC_API_KEY' })).toBe('use')
+  // Signed in with an account that has no plan, by a script that the chat does not run, not at all, or in words of another version.
+  expect(await says({ ...onPlan, subscriptionType: null })).toBe('unknown')
+  expect(await says({ ...onPlan, authMethod: 'api_key_helper' })).toBe('unknown')
+  expect(await says({ loggedIn: false, authMethod: 'none' })).toBe('unknown')
+  expect(await says('Signed in as Anna')).toBe('unknown')
+
+  // What is set on the Mac takes the place of the plan, whoever is signed in.
+  await program.isSignedIn(onPlan)
+  const withSet = async (name: string, value: string) => {
+    vi.stubEnv(name, value)
+    const answer = await signIn()
+    vi.stubEnv(name, undefined)
+    return answer
+  }
+  expect(await withSet('ANTHROPIC_API_KEY', 'sk-made-up')).toEqual({ paidBy: 'use' })
+  expect(await withSet('CLAUDE_CODE_USE_BEDROCK', '1')).toEqual({ paidBy: 'use', through: 'Amazon Bedrock' })
+  expect(await withSet('CLAUDE_CODE_USE_VERTEX', 'true')).toEqual({ paidBy: 'use', through: 'Google Vertex AI' })
+  expect(await withSet('CLAUDE_CODE_USE_BEDROCK', '0')).toEqual({ paidBy: 'plan' })
+  // Somebody else answers there, who may charge for it or not.
+  expect(await withSet('ANTHROPIC_BASE_URL', 'https://example.com')).toEqual({ paidBy: 'unknown' })
+  expect(await withSet('ANTHROPIC_AUTH_TOKEN', 'made-up')).toEqual({ paidBy: 'unknown' })
+  await rm(program.file)
+  expect(await signIn()).toEqual({ paidBy: 'unknown' })
+  expect(await program.starts()).toEqual([])
+})
+
+it('names the plan of Codex only when a plan pays, and finds that out without asking it anything', async () => {
+  const { chat, program } = await newChat(codex)
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  vi.stubEnv('CODEX_API_KEY', undefined)
+  const signIn = () => chat.signIn('codex')
+  expect(await signIn()).toEqual({ paidBy: 'plan' })
+  // The words of version 0.180.0.
+  const says = async (words: string) => {
+    await program.isSignedIn(words)
+    return signIn()
+  }
+  expect(await says('API key configured - sk-m***e-up\nAPI key usage is billed at API rates.\n')).toEqual({ paidBy: 'use' })
+  expect(await says('Logged in using Amazon Bedrock API key\n')).toEqual({ paidBy: 'use', through: 'Amazon Bedrock' })
+  for (const words of ['Logged in using access token\n', 'Not logged in\n', 'Error checking login status: broken\n', '']) expect(await says(words)).toEqual({ paidBy: 'unknown' })
+  await program.isSignedIn('Logged in using ChatGPT\n')
+  vi.stubEnv('CODEX_API_KEY', 'sk-made-up')
+  expect(await signIn()).toEqual({ paidBy: 'use' })
+  expect(await program.starts()).toEqual([])
 })
 
 it('says when Codex cannot reach the Board, has lost its sign-in or uses a key that costs money', async () => {
@@ -849,6 +982,34 @@ it.each([claudeCode, codex].flatMap((agent) => agent.forgets.map((saysSo) => ({ 
   expect((await program.starts()).map(({ resumed, message }) => [message, resumed])).toEqual([
     ['An animal', null], ['A bit more', agent.session], ['A bit more', null], ['A bit more', null], ['Of the animal', NEW_SESSION],
   ])
+})
+
+both('says that the Agent does not know an earlier message, when that ended before anything was said', async (agent) => {
+  const { program, messages, send, again, stop, state } = await newChat(agent)
+  const startsAnew = async () => (await messages()).map((message) => message.startsAnew)
+  await program.plays(agent.begins(), { waitFor: 'never' })
+  await send('film', 'A story about a red fox')
+  await expect.poll(async () => (await program.starts()).length).toBe(1)
+  await stop('film')
+  await program.plays({ exit: 1 })
+  await send('film', 'A bit shorter')
+  await expect.poll(state).toBe('failed')
+  expect(await startsAnew()).toEqual([false, true])
+  await program.plays(...agent.answer)
+  await again('film')
+  await expect.poll(state).toBe('done')
+  await send('film', 'And in blue')
+  await expect.poll(state).toBe('done')
+  expect(await startsAnew()).toEqual([false, true, false])
+  expect((await program.starts()).map(({ resumed }) => resumed)).toEqual([null, null, null, agent.session])
+
+  // Nothing came before this one.
+  await program.plays({ exit: 1 })
+  await send('song', 'A melody')
+  await expect.poll(async () => (await messages('song'))[0]!.state).toBe('failed')
+  await program.plays(...agent.answer)
+  await again('song')
+  await expect.poll(async () => (await messages('song')).map((message) => [message.state, message.startsAnew])).toEqual([['done', false]])
 })
 
 both('does not go on by itself with what quitting interrupted, but can send it again', async (agent) => {

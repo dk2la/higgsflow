@@ -1,10 +1,10 @@
 import type { AgentServer } from '../agents'
-import { listed, named } from '../agents/size'
+import { named, Room } from '../agents/size'
 import type { Core } from '../core'
-import { endAnswer, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type Conversation, type ListedConversation, type SentNode } from '../shared/chat'
+import { endAnswer, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type Conversation, type ListedConversation, type SentNode, type SignIn } from '../shared/chat'
 import { outcomeOf } from '../shared/chatActions'
 import { noteError } from '../shared/errorNotes'
-import { ask, failed, type AgentEvent, type AgentProgram, type Ending, type Limits, type Running } from './chatRunner'
+import { ask, failed, signInOf, type AgentEvent, type AgentProgram, type Ending, type Limits, type Running } from './chatRunner'
 import { claudeCode } from './claudeCode'
 import { codex } from './codex'
 import type { Programs } from './programs'
@@ -25,6 +25,8 @@ export interface Chat {
    * because HiggsFlow does not know the version of the program, `allow` lets that one answer from now on, until the app is closed.
    */
   again(conversationId: string, allow?: boolean): Promise<string | null>
+  /** With which sign-in this program would answer now. The user can change that at any time, in Terminal. */
+  signIn(program: ChatProgram): Promise<SignIn>
   /** Ends the Agent's program, and then gives up what it asked for. Done when that is so. */
   stop(conversationId: string): Promise<void>
   /** Ends all that is running, and is done when that is saved. Nothing of it continues later. */
@@ -88,7 +90,7 @@ function later(ms: number, work: (conversation: Open, message: ChatMessage) => v
 
 const AGENT_PROGRAMS: Record<ChatProgram, AgentProgram> = { claude: claudeCode, codex }
 
-/** Many can be selected at once. The Agent reads the rest from the Board. */
+/** Many can be selected at once. Of the rest only the ids go along, and the Agent reads their names from the Board. */
 const MOST_BYTES_OF_NODES = 8000
 
 /**
@@ -155,6 +157,8 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
 
   async function answer(conversation: Open, message: ChatMessage): Promise<void> {
     conversation.messages = [...conversation.messages.filter(({ id }) => id !== message.id), message]
+    // The earlier ones ended before anything was said, so no session has them.
+    if (!conversation.session && conversation.messages.length > 1) message.startsAnew = true
     const askAll = async () => {
       let ending = await askOnce(conversation, message)
       // Without a session there is none to forget.
@@ -185,12 +189,14 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     const { rows } = await (await opened).snapshot()
     const project = rows.projects.find(({ id }) => id === projectId)
     const onBoard = new Map(rows.nodes.map((node) => [node.id, node]))
+    const { shown, next } = new Room(MOST_BYTES_OF_NODES).fill(nodes, (node) => {
+      const now = onBoard.get(node.id)
+      return now ? { ...named(now), kind: now.kind } : { ...named(node), deleted: true }
+    })
     return `${asData({
       ...(project && { project: named(project) }),
-      ...listed('selectedNodes', nodes, MOST_BYTES_OF_NODES, (node) => {
-        const now = onBoard.get(node.id)
-        return now ? { ...named(now), kind: now.kind } : { ...named(node), deleted: true }
-      }),
+      ...(nodes.length && { selectedNodes: shown }),
+      ...(next !== null && { moreSelectedNodes: nodes.slice(next).map(({ id }) => id) }),
     })}\n\n${text}`
   }
 
@@ -213,7 +219,7 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
     const access = server.letIn({ name: nameInChat(conversation.program), message: message.id, conversation: conversation.id }, () => stop(conversation))
     const { program } = conversation
     let { session } = conversation
-    conversation.running = ask(AGENT_PROGRAMS[program], programs, folder, { text, session, access, allowed: allowed[program] }, (event) => {
+    const running = ask(AGENT_PROGRAMS[program], programs, folder, { text, session, access, allowed: allowed[program] }, (event) => {
       if (event.type === 'started') ({ session, notes: message.notes } = event)
       else {
         // Not earlier, because the program may not have kept a conversation in which nothing was said.
@@ -222,8 +228,16 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
       }
       changed(conversation, message)
     }, limits)
+    conversation.running = {
+      over: running.over,
+      stop() {
+        // From this moment on it changes nothing more, although it needs a while to end.
+        access.end()
+        return running.stop()
+      },
+    }
     changed(conversation, message)
-    const ending = await conversation.running.over
+    const ending = await running.over
     conversation.running = null
     access.end()
     // The process is gone, but what it asked for just before may still be under way, for example until the price is known.
@@ -254,6 +268,7 @@ export function openChat({ programs, folder, opened, agents, show, limits }: Cha
       if (allow && last.unknownVersion) allowed[conversation!.program].add(last.unknownVersion)
       return handOver(conversation!, { ...last, ...notAnswered() })
     },
+    signIn: (program) => signInOf(AGENT_PROGRAMS[program], programs, folder),
     async stop(id) {
       const conversation = conversations.get(id)
       if (conversation) await stop(conversation)

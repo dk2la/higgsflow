@@ -125,7 +125,7 @@ it('says when the program no longer remembers what was said, and goes on without
   const message = chat().locator('.message').last()
   await message.getByText('Which one?').waitFor()
   await answered()
-  await message.getByRole('note').filter({ hasText: 'Claude Code no longer remembers the messages above.' }).waitFor()
+  await message.getByRole('note').filter({ hasText: 'Claude Code does not remember the messages above.' }).waitFor()
   expect(await chat().getByRole('note').count()).toBe(1)
   await shot('2-no-longer-remembered')
   await say('The fox')

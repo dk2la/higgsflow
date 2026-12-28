@@ -56,10 +56,18 @@ it('opens beside the Board, and says whose plan it uses and what goes to Anthrop
   await page.keyboard.press('c')
   await expect.poll(() => field().evaluate((element) => element === document.activeElement)).toBe(true)
   expect(await field().inputValue()).toBe('')
-  const terms = await chat().locator('footer').innerText()
-  expect(terms).toContain('It uses your Claude plan, not your credits.')
-  expect(terms).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, also pictures, frames of videos and views of 3D models.')
+  const terms = () => chat().locator('footer').innerText()
+  await expect.poll(terms).toContain('It uses your Claude plan, not your credits.')
+  expect(await terms()).toContain('Your messages, the names of this project and of the nodes you select, and what the agent reads on your boards go to Anthropic, also pictures, frames of videos and views of 3D models.')
   await shot('1-empty')
+
+  // The user signs in differently in Terminal, and comes back.
+  await claude.isSignedIn({ loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(terms).toContain('It does not use your Claude plan: Anthropic charges for each answer. It does not use your credits either.')
+  await claude.isSignedIn('Something new')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(terms).toContain('HiggsFlow cannot tell whether your Claude plan pays for the answers, or whether each is charged for. It does not use your credits.')
 })
 
 it('shows the answer while it is written, and leaves the Board and the next message to the user', async () => {

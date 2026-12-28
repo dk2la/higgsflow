@@ -3,7 +3,7 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Part, PartAnswer, PartOutcome, ShownEntry, Snapshot } from '../shared/changes'
-import type { ChatMessage, ChatProgram, ListedConversation, SentNode } from '../shared/chat'
+import type { ChatMessage, ChatProgram, ListedConversation, SentNode, SignIn } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
@@ -26,6 +26,7 @@ import {
   CHAT_CONVERSATIONS,
   CHAT_MESSAGES,
   CHAT_SEND,
+  CHAT_SIGN_IN,
   CHAT_STOP,
   CHAT_UNDOABLE,
   CORE_ACTIVITY,
@@ -194,6 +195,8 @@ const api = {
   sendAgain: (conversationId: string, allow = false): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId, allow),
   /** Answers when the Agent's program is gone. */
   stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
+  /** With which sign-in this program would answer now. Can take seconds, because the program is asked. */
+  signInOf: (program: ChatProgram): Promise<SignIn> => ipcRenderer.invoke(CHAT_SIGN_IN, program),
   /** The ids of the messages of a conversation from which something came that can be undone. */
   undoableMessages: (conversationId: string): Promise<string[]> => ipcRenderer.invoke(CHAT_UNDOABLE, conversationId),
   /** Hears of each message that is new or different. Returns a function that stops listening. */

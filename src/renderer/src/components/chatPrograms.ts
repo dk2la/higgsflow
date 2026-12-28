@@ -2,7 +2,7 @@ import type { ChatProgram } from '../../../shared/chat'
 
 /** What the user has to know of a program before they talk to it, or to get it. */
 interface About {
-  /** Whose limits an answer counts towards. */
+  /** Whose limits an answer counts towards, if the user is signed in with it. */
   plan: string
   /** Who gets what is said. */
   company: string
