@@ -327,7 +327,8 @@ it('is ready to restart once every Job that was being sent has its id or has end
   // The user thinks otherwise, or the new version could not be installed.
   for (const answer of answers.slice(4)) answer.resolve(`later ${answers.indexOf(answer)}`)
   calledOff.abort()
-  await expect.poll(namesSent).toEqual(['Anna', 'Anna', 'Anna', 'Anna', 'Max', 'Max', 'Bea'])
+  // There is a place for all three by now, so they go out side by side.
+  await expect.poll(() => namesSent().slice(4).toSorted()).toEqual(['Bea', 'Max', 'Max'])
   logged.mockRestore()
 })
 
@@ -344,7 +345,7 @@ it('sends nothing after the restart that waited before it, as after quitting, sa
   const { rows: { runs, jobs, results } } = await again.snapshot()
   expect(runs).toMatchObject([{ name: 'Anna', state: 'running' }, { name: 'Max', state: 'interrupted' }])
   const max = runs[1]!.nodeId
-  expect(unfinished(runs, jobs, results, max)).toBe('2 results were not sent: HiggsFlow was closed before that. You can generate again.')
+  expect(unfinished(runs, jobs, results, max)).toBe('2 of 2 results were not sent: HiggsFlow was closed before that. You can generate again.')
   expect(creditsUsed(runs, jobs)).toBe(8)
   for (let result = 0; result < 4; result++) await next.finish('Anna')
   await expect.poll(async () => (await again.snapshot()).rows.runs[0]!.state).toBe('done')
