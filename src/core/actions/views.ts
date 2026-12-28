@@ -8,7 +8,7 @@ import { defineAction } from './action'
 import { existing, idFor, newId, resultId } from './board'
 
 /** An Agent says only what differs from how a model is shown at first. */
-const view = z.strictObject({
+export const view3d = z.strictObject({
   turn: z.number().default(FIRST_VIEW.turn)
     .describe('Degrees around the model: 0 shows its front, 90 its left side, 180 its back, 270 its right side.'),
   tilt: z.number().min(-90).max(90).default(FIRST_VIEW.tilt)
@@ -17,7 +17,8 @@ const view = z.strictObject({
   centre: z.tuple([z.number(), z.number(), z.number()]).default(FIRST_VIEW.centre)
     .describe('What is in the middle of the picture: how far left, up and to the front from the middle of the model, as parts of its size.'),
   colours: z.boolean().default(FIRST_VIEW.colours).describe('False shows only its shape.'),
-}).default(FIRST_VIEW).describe('From where to look at it, and how. Left out, a little from the side and from above, as on its Node.')
+})
+const view = view3d.default(FIRST_VIEW).describe('From where to look at it, and how. Left out, a little from the side and from above, as on its Node.')
 
 export const saveView = defineAction({
   name: 'save_view',

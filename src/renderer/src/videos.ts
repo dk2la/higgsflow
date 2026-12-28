@@ -1,4 +1,5 @@
 import { noteError } from '../../shared/errorNotes'
+import type { FramesToSee } from '../../shared/looks'
 import type { Frame } from '../../shared/media'
 
 /** What the window can do with a video that is not on the screen. What plays it also gives its pictures. */
@@ -52,8 +53,7 @@ export async function stillOf(src: string): Promise<Blob | null> {
   const video = await openVideo(src)
   if (typeof video === 'string') return null
   try {
-    const scale = Math.min(1, STILL_SIZE / Math.max(video.videoWidth, video.videoHeight))
-    return await pictureOf(video, scale).canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
+    return await pictureOf(video, STILL_SIZE).canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
   } finally {
     closeVideo(video)
   }
@@ -70,13 +70,7 @@ export async function framesOf(src: string, moments: number[]): Promise<Frame[] 
   try {
     const frames: Frame[] = []
     for (const each of moments) {
-      // Right where a frame begins, the one before it may be shown.
-      video.currentTime = Math.min(each + 0.001, THE_END)
-      await happens(video, 'seeked')
-      if (video.error) {
-        noteError('A frame of a video could not be read', null, { code: video.error.code })
-        return 'unreadable'
-      }
+      if (!await goTo(video, each)) return 'unreadable'
       const { moment, canvas } = pictureOf(video)
       const file = await canvas.convertToBlob({ type: 'image/png' })
       frames.push({ moment, picture: new Uint8Array(await file.arrayBuffer()) })
@@ -87,9 +81,51 @@ export async function framesOf(src: string, moments: number[]): Promise<Frame[] 
   }
 }
 
-/** The frame a video shows and when it begins, in its full size unless scaled. */
-function pictureOf(video: HTMLVideoElement, scale = 1): { moment: number; canvas: OffscreenCanvas } {
-  const [width, height] = [video.videoWidth, video.videoHeight].map((side) => Math.max(1, Math.round(side * scale))) as [number, number]
+/**
+ * How long a video is, whether there is a sound with it, and some of its frames as small pictures: each once, although a part may
+ * have fewer than were asked for. Where they are is known only once it was opened, so this spreads them.
+ */
+export async function videoFrames(
+  src: string, { from, to, most }: FramesToSee, longest: number,
+): Promise<{ length: number; hasSound: boolean; frames: { moment: number; content: Blob }[] } | 'damaged' | 'unplayable' | 'unreadable'> {
+  const video = await openVideo(src)
+  if (typeof video === 'string') return video
+  try {
+    // One that was written while it was recorded does not say how long it is before its end was seen.
+    if (!Number.isFinite(video.duration) && !await goTo(video, THE_END)) return 'unreadable'
+    const length = Number.isFinite(video.duration) ? video.duration : video.currentTime
+    const hasSound = (video as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().length > 0
+    const [first, last] = [from, to ?? length].map((moment) => Math.min(moment, length)) as [number, number]
+    const frames: { moment: number; content: Blob }[] = []
+    for (let index = 0; index < most; index++) {
+      if (!await goTo(video, first + (most > 1 ? ((last - first) * index) / (most - 1) : 0))) return 'unreadable'
+      const { moment, canvas } = pictureOf(video, longest)
+      if (moment !== frames.at(-1)?.moment) frames.push({ moment, content: await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 }) })
+    }
+    return { length, hasSound, frames }
+  } finally {
+    closeVideo(video)
+  }
+}
+
+/** Has a video show the frame of this moment, or its last one. False if it cannot be read. */
+async function goTo(video: HTMLVideoElement, moment: number): Promise<boolean> {
+  // Right where a frame begins, the one before it may be shown.
+  video.currentTime = Math.min(moment + 0.001, THE_END)
+  await happens(video, 'seeked')
+  if (video.error) noteError('A frame of a video could not be read', null, { code: video.error.code })
+  return !video.error
+}
+
+/** The size something has when its longer side is at most this many pixels. It never gets larger. */
+export function sizeWithin(longest: number, width: number, height: number): [width: number, height: number] {
+  const scale = Math.min(1, longest / Math.max(width, height))
+  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))]
+}
+
+/** The frame a video shows and when it begins, in its full size unless that is too large. */
+function pictureOf(video: HTMLVideoElement, longest = Infinity): { moment: number; canvas: OffscreenCanvas } {
+  const [width, height] = sizeWithin(longest, video.videoWidth, video.videoHeight)
   const canvas = new OffscreenCanvas(width, height)
   // Not the element itself: of a video that is partly transparent it draws nothing.
   const frame = new VideoFrame(video)
