@@ -4,8 +4,11 @@ import { checkInput, type ActionDescription, type Core } from '../core'
 import type { Actor } from '../shared/changes'
 import type { DrawPicture } from './pictures'
 
-/** What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. */
-export type CoreForAgents = Omit<Core, 'conversations'>
+/**
+ * What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. Nor what the
+ * user has on Higgsfield, also made without this app: looking for an unclear Job is for whoever settles it.
+ */
+export type CoreForAgents = Omit<Core, 'conversations' | 'lookForJobs' | 'pictureOfJob'>
 
 /** Who calls a tool, and what it works on. */
 export interface Call {

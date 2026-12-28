@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
-import { creditsUsed, goesOn, heldUp } from '../shared/runs'
+import { creditsUsed, goesOn, heldUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
 import { secondsToWait, waitFor } from './waiting'
@@ -56,6 +56,7 @@ function describe(look: Look) {
   const open = jobs.filter(({ state }) => state !== 'arrived')
   const awaited = over ? [] : open.filter(goesOn)
   const held = heldUp([run], jobs, run.nodeId)
+  const waitsForUser = unsettled([run], jobs, run.nodeId).length > 0
   const notArrived = open.filter((job) => !awaited.includes(job))
   return {
     id: run.id, node: { id: run.nodeId, name: nameOf(run), ...(!isOnBoard && { deleted: true }) }, state: run.state, asked: run.count,
@@ -66,6 +67,7 @@ function describe(look: Look) {
       const why = reason === null ? WHY[state as keyof typeof WHY] : shorten(reason, 600)
       return { state, reason: state === 'failed' && sentAt === null ? `It was not sent and took no Credits. ${why}` : why }
     }),
+    ...(waitsForUser && { waitsForUser: ONLY_USER_SETTLES }),
     ...(run.practice ? { practice: true } : over && { creditsUsed: creditsUsed([run], jobs) }),
     ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),
   }
@@ -73,7 +75,7 @@ function describe(look: Look) {
 
 export const waitForRun = defineReading({
   name: 'wait_for_run',
-  description: 'Waits until a Run is over, and says which Results it brought and why others did not arrive. When the time is up before, it says how the Run stands: then ask again. read_node gives the id of the Run of a Node as "run". A Run with "practice" was made without Higgsfield and took no Credits.',
+  description: 'Waits until a Run is over, and says which Results it brought and why others did not arrive. With "waitsForUser" nobody knows whether Higgsfield took a Job, and only the user can settle it. When the time is up before, it says how the Run stands: then ask again. read_node gives the id of the Run of a Node as "run". A Run with "practice" was made without Higgsfield and took no Credits.',
   input: z.strictObject({ id: z.string().describe('The id of the Run.'), seconds: secondsToWait }),
   read: async ({ id, seconds }, core, { signal }) => describe(await waitFor({
     look: () => lookAt(core, id), isOver, seconds, signal,

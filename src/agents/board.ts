@@ -6,7 +6,7 @@ import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
-import { heldUp, unfinished, waitingResults } from '../shared/runs'
+import { heldUp, ONLY_USER_SETTLES, unfinished, unsettled, waitingResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
@@ -78,18 +78,25 @@ function basics(look: Look, node: Node) {
   const generating = waitingResults(runs, jobs, node.id)
   const held = heldUp(runs, jobs, node.id)
   const lastRun = unfinished(runs, jobs, board.results, node.id)
+  const unclear = unsettled(runs, jobs, node.id)
+  const ofNode = runs.filter((run) => run.nodeId === node.id)
+  // What goes on comes before what is over, and that before what the user has to settle.
+  const run = generating === null ? (lastRun ? ofNode.at(-1) : unclear.at(-1)?.run) : ofNode.find(({ state }) => state === 'running')
   return {
     model,
     /** Newest first. */
     results: board.results.filter((result) => result.nodeId === node.id).toReversed(),
     problems: wrong(look, node, model),
+    /** How many Results only the user can settle. */
+    unclear: unclear.reduce((count, { jobs }) => count + jobs.length, 0),
     state: {
       ...(generating !== null && { generating }),
       ...(held && { heldUp: held }),
       ...(generating === null && model && isOutdated(board, node, model) && { outdated: true }),
       ...(lastRun && { lastRun }),
+      ...(unclear.length && { unclear: `${unclear.map(({ says }) => says).join(' ')} ${ONLY_USER_SETTLES}` }),
       // For whoever wants to wait for it, or to know why something did not arrive.
-      ...((generating !== null || lastRun) && { run: runs.findLast((run) => run.nodeId === node.id)!.id }),
+      ...(run && { run: run.id }),
     },
   }
 }
@@ -138,7 +145,7 @@ function wholeNode(look: Look, node: Node) {
 const wholeLink = (look: Look, { id, from, to, port }: Link) => ({ id, from: nodeIn(look, from), to: nodeIn(look, to), port })
 
 function shortNode(look: Look, node: Node) {
-  const { results, problems, state } = basics(look, node)
+  const { results, problems, state, unclear } = basics(look, node)
   const count = (status: Result['status']) => results.filter((result) => result.status === status).length
   const amounts = Object.entries({ new: count('new'), kept: count('kept') }).filter(([, amount]) => amount)
   return {
@@ -147,6 +154,7 @@ function shortNode(look: Look, node: Node) {
     ...(amounts.length && { results: Object.fromEntries(amounts) }),
     ...('generating' in state && { generating: state.generating }),
     ...('outdated' in state && { outdated: true }),
+    ...(unclear && { unclear }),
     ...(problems.length && { problems: problems.length }),
   }
 }
