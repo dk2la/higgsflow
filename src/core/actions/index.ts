@@ -22,15 +22,18 @@ const ACTIONS = [
 ]
 
 type Listed = (typeof ACTIONS)[number]
+export type ActionName = Listed['name']
+/** One of them, whichever it is. */
+export type KnownAction = Action & { name: ActionName }
 /** What each Action accepts, by its name. */
 export type ActionInputs = { [Each in Listed as Each['name']]: z.input<Each['input']> }
 
 /** Actions to do, in the types of what each accepts. */
 export type AskedAction = { [Name in keyof ActionInputs]: { action: Name; input: ActionInputs[Name] } }[keyof ActionInputs]
 
-const BY_NAME = new Map<string, Action>(ACTIONS.map((action) => [action.name, action]))
+const BY_NAME = new Map<string, KnownAction>(ACTIONS.map((action) => [action.name, action]))
 
-export function findAction(name: string): Action {
+export function findAction(name: string): KnownAction {
   const action = BY_NAME.get(name)
   if (!action) throw new Refusal(`There is no Action called "${name}".`)
   return action

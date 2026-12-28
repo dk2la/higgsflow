@@ -1,6 +1,6 @@
 import type { Actor, Outcome } from '../shared/changes'
-import { findAction } from './actions'
-import { checkInput, StageAgain, type Action, type Ready, type Staging } from './actions/action'
+import { findAction, type KnownAction } from './actions'
+import { checkInput, StageAgain, type Ready, type Staging } from './actions/action'
 import { folderOf, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
@@ -15,7 +15,7 @@ export interface Asked {
 
 /** An Action that may be tried: its input was checked, and the files it adds are staged. */
 export interface Prepared extends Ready {
-  action: Action
+  action: KnownAction
   input: unknown
 }
 
@@ -33,7 +33,7 @@ export async function prepare(staging: Staging, asked: Asked[]): Promise<Prepare
     return prepared
   } catch (error) {
     await staging.files.discard(prepared.flatMap(({ staged }) => staged))
-    return { refused: failedOutcome(error, asked.map(({ action }) => action).join(', ')) }
+    return { refused: failedOutcome(error, prepared[0]?.action.name) }
   }
 }
 
@@ -81,7 +81,7 @@ export async function runActions(
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
     if (error instanceof ModelNeeded || error instanceof StageAgain) throw error
-    return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', ')), wanted: [] }
+    return { outcome: failedOutcome(error, asked[0]?.action.name), wanted: [] }
   }
 }
 

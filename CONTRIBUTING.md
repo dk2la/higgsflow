@@ -88,6 +88,9 @@ data folder it kept.
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+- What goes wrong is noted with `noteError('A sentence about it', error, { exit: 1 })` from `src/shared/errorNotes.ts`, in every
+  process. `console.error` does not reach the user's file. The message of the error is never written there, so pass the error itself.
+  The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening

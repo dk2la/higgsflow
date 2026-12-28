@@ -96,3 +96,9 @@ _Avoid_: category, folder, preset
 **Credits**:
 The unit in which a Higgsfield subscription pays for a Run.
 _Avoid_: price, cost, tokens
+
+### The app
+
+**Error notes**:
+The file in which the app writes down what went wrong, for the user to send to somebody.
+_Avoid_: log, crash report

@@ -1,11 +1,14 @@
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { noteError } from '../shared/errorNotes'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
+import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldModels } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { setMenu } from './menu'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
@@ -82,12 +85,13 @@ function bringForward(): void {
 function closeBeforeQuitting(data: Data): void {
   app.on('will-quit', (event) => {
     event.preventDefault()
-    void data.close().catch((error: unknown) => console.error('The data was not closed', error))
+    void data.close().catch((error: unknown) => noteError('The data was not closed', error))
       .then(() => process.kill(process.pid, 'SIGKILL'))
   })
 }
 
-function start(): void {
+function start(showErrorNotes: () => void): void {
+  setMenu([{ label: 'Show error notes in Finder', click: showErrorNotes }])
   const standIns = process.env.HIGGSFLOW_PROGRAMS
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const data = openData(join(app.getPath('userData'), 'data'), {
@@ -113,8 +117,10 @@ function start(): void {
 }
 
 // One copy per user data folder. Two would damage the database, which the core opens as if nobody else had it.
-if (app.requestSingleInstanceLock()) void app.whenReady().then(start)
-else app.quit()
+if (app.requestSingleInstanceLock()) {
+  const showErrorNotes = connectErrors(unseen)
+  void app.whenReady().then(() => start(showErrorNotes))
+} else app.quit()
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

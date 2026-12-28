@@ -3,9 +3,10 @@ import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
   APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
-  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PROGRAMS_CHOOSE, PROGRAMS_FIND,
+  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, ERRORS_KEEP, ERRORS_SHOW, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PROGRAMS_CHOOSE, PROGRAMS_FIND,
   PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
+import type { ErrorNote } from '../shared/errorNotes'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
 const api = {
@@ -52,6 +53,10 @@ const api = {
   forgetProgram: (id: ProgramId): Promise<string | null> => ipcRenderer.invoke(PROGRAMS_FORGET, id),
   /** A sentence for each program that is not where the user chose it any more. */
   gonePrograms: (): Promise<string[]> => ipcRenderer.invoke(PROGRAMS_GONE),
+  /** Only for `noteError`, which makes such notes. */
+  keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
+  /** Shows the file with the notes about errors in Finder. */
+  showErrorNotes: (): Promise<void> => ipcRenderer.invoke(ERRORS_SHOW),
   /** Remembers which Project to open at the next start. */
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */

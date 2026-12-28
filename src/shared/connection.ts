@@ -22,6 +22,10 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+/** Hands over a note about an error in the window. */
+export const ERRORS_KEEP = 'errors:keep'
+/** Shows the file with the notes about errors in Finder. */
+export const ERRORS_SHOW = 'errors:show'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
