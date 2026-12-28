@@ -37,9 +37,10 @@ export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
 export const ERRORS_KEEP = 'errors:keep'
 /** Shows the file with the notes about errors in Finder. */
 export const ERRORS_SHOW = 'errors:show'
+export const CHAT_CONVERSATIONS = 'chat:conversations'
 export const CHAT_MESSAGES = 'chat:messages'
 export const CHAT_SEND = 'chat:send'
-/** Sends the newest message once more, after it failed. */
+/** Sends the newest message once more, if it got no whole answer. */
 export const CHAT_AGAIN = 'chat:again'
 export const CHAT_STOP = 'chat:stop'
 /** Tells the window a message that is new or different. */

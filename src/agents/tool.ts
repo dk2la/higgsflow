@@ -4,9 +4,12 @@ import { checkInput, type ActionDescription, type Core } from '../core'
 import type { Actor } from '../shared/changes'
 import type { DrawPicture } from './pictures'
 
+/** What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. */
+export type CoreForAgents = Omit<Core, 'conversations'>
+
 /** Who calls a tool, and what it works on. */
 export interface Call {
-  core: Core
+  core: CoreForAgents
   /** Named by the secret, not by what the program says about itself. */
   actor: Actor
   /**
@@ -37,7 +40,7 @@ interface Reading<Input extends z.ZodType> {
   description: string
   /** An object that refuses unknown fields. Its messages are sentences, its descriptions are for Agents. */
   input: Input
-  read(input: z.output<Input>, core: Core, call: Call): Promise<unknown>
+  read(input: z.output<Input>, core: CoreForAgents, call: Call): Promise<unknown>
 }
 
 /** An answer in JSON, so that a text on the Board cannot be taken for something the app says. */
