@@ -33,13 +33,14 @@ async function connect(program: string, name: string) {
   await agentsDialog().getByRole('button', { name: 'Connect', exact: true }).click()
   return agentsDialog().locator('pre').first().innerText()
 }
+const nodeNames = () => page.locator('.react-flow__node').getByLabel('Node name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 /** The address and the secret in what is pasted into Claude Code. */
 const entry = (command: string) => {
   const { url, headers } = JSON.parse(/'(.*)'/.exec(command)![1]!) as { url: string; headers: { Authorization: string } }
   return { address: url, secret: headers.Authorization.replace('Bearer ', '') }
 }
 
-it('lets the user connect an Agent, which then reads the open Board, and takes its access away again', async () => {
+it('lets the user connect an Agent, which then reads and changes the open Board, and takes its access away again', async () => {
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   await shot('1 connect')
   const command = await connect('Claude Code', 'Claude at home')
@@ -50,19 +51,33 @@ it('lets the user connect an Agent, which then reads the open Board, and takes i
 
   const { address, secret } = entry(command)
   const agent = await enterAt(address, secret)
-  const shownNames = await page.locator('.react-flow__node').getByLabel('Node name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
+  const shownNames = await nodeNames()
   const { open } = await agent.read<{ open: { name: string } }>('list_projects')
   expect(open.name).toBe(await page.getByLabel('Project name').inputValue())
-  const { nodes } = await agent.read<{ nodes: { name: string }[] }>('read_board')
+  const { project, nodes } = await agent.read<{ project: { id: string }; nodes: { name: string; x: number; y: number }[] }>('read_board')
   expect(nodes.map((node) => node.name).sort()).toEqual(shownNames.sort())
   await expect.poll(connected).toEqual([expect.stringMatching(/Claude at home\s+active just now/)])
+
+  // What it does appears at once, and so does what it takes back.
+  const id = crypto.randomUUID()
+  const { x, y } = nodes.find(({ name }) => name === 'Scenario')! // There is room below it.
+  const { step } = await agent.read<{ step: { id: number } }>('do_together', {
+    actions: [
+      { action: 'add_node', input: { id, projectId: project.id, kind: 'text', name: 'Harbour', x, y: y + 260 } },
+      { action: 'write_text', input: { id, text: 'Fog over the water' } },
+    ],
+  })
+  await expect.poll(nodeNames).toEqual(expect.arrayContaining(['Harbour']))
+  await shot('3 a Node of an Agent')
+  await agent.read('undo', { step: step.id })
+  await expect.poll(async () => (await nodeNames()).sort()).toEqual(shownNames)
 
   // The secret is shown once, and the first Agent does not notice that another one comes and goes.
   await agentsDialog().getByRole('button', { name: 'Done' }).click()
   expect(await page.content()).not.toContain(secret)
   const settings = await connect('Codex', 'Codex')
   expect(settings).toContain('[mcp_servers.higgsflow]')
-  await shot('3 Codex')
+  await shot('4 Codex')
   await agentsDialog().getByTitle('Remove Codex').click()
   await expect.poll(connected).toHaveLength(1)
   expect(await agentsDialog().locator('pre').count()).toBe(0)
@@ -89,7 +104,7 @@ it('says at the start that Agents cannot connect when their port is taken, and w
     await page.getByRole('button', { name: 'Connect an agent' }).click()
     const problem = () => agentsDialog().getByRole('alert').innerText()
     expect(await problem()).toContain(`Port ${port} is used by another program`)
-    await shot('4 port taken')
+    await shot('5 port taken')
     await agentsDialog().getByRole('button', { name: 'Try again' }).click()
     expect(await problem()).toContain(`Port ${port} is used by another program`)
 

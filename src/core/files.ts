@@ -45,7 +45,7 @@ const EXTENSIONS: Record<string, string> = {
  * not get into the user's folders. Every ending the app gives to a file has to be here.
  */
 const MEDIA_EXTENSIONS = new Set([
-  ...Object.values(EXTENSIONS), 'bin', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+  ...Object.values(EXTENSIONS), 'bin', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
 ])
 /** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
 export const isMediaFile = (name: string): boolean =>
@@ -336,10 +336,18 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^GIF8[79]a/, 'gif', 'image'],
   [/^RIFF[^]{4}WEBP/, 'webp', 'image'],
   [/^[^]{4}ftypavi[fs]/, 'avif', 'image'],
+  [/^[^]{4}ftypM4[AB]/, 'm4a', 'audio'],
   // The same container also holds other pictures and sounds, which are told apart by the four letters after "ftyp".
   [/^[^]{4}(ftypqt {2}|moov|mdat|wide)/, 'mov', 'video'],
   [/^[^]{4}ftyp(iso[\dm]|mp4[12]|avc1|M4V|MSNV|XAVC|dash|3g[p2])/, 'mp4', 'video'],
   [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}webm/, 'webm', 'video'],
+  [/^RIFF[^]{4}WAVE/, 'wav', 'audio'],
+  [/^fLaC/, 'flac', 'audio'],
+  // What the first page holds: there are videos of this kind too, which the app cannot play.
+  [/^OggS[^]{24}([^]vorbis|OpusHead|[^]FLAC)/, 'ogg', 'audio'],
+  // Both begin with the same eleven bits. The two after the next two tell them apart.
+  [/^\xff[\xf0\xf1\xf8\xf9]/, 'aac', 'audio'],
+  [/^(ID3|\xff[\xe2\xe3\xf2\xf3\xfa\xfb])/, 'mp3', 'audio'],
   [/^BM/, 'bmp', 'image'],
   [/<svg[\s>]/, 'svg', 'image'],
 ]
@@ -352,7 +360,9 @@ async function contentOf(path: string): Promise<{ extension: string; kind: Media
   })
   const text = start.toString('latin1')
   const found = BEGINNINGS.find(([begins]) => begins.test(text))
-  if (!found) throw new Refusal(`"${name}" is not a picture or video this app can open.`)
+  if (!found) throw new Refusal(`"${name}" is not a picture, video or sound this app can open.`)
+  // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
+  if (found[1] === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
   return { extension: found[1], kind: found[2] }
 }
 

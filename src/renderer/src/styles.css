@@ -106,6 +106,7 @@ h2, p { margin: 0; }
 .thumb.removable > :last-child { position: absolute; margin: auto; color: white; opacity: 0; }
 .thumb.removable:is(:hover, :focus-visible) > :first-child { opacity: 0.3; }
 .thumb.removable:is(:hover, :focus-visible) > :last-child { opacity: 1; }
+.thumb .shape { height: 60%; padding: 0 12%; }
 button.thumb:hover { border-color: var(--text); }
 .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 2px 4px 6px; }
 .node .react-flow__handle { width: 11px; height: 11px; background: var(--kind); border: 2px solid var(--surface); }
@@ -152,6 +153,14 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .card-player .icon:hover { background: #333; }
 .progress { flex: 1; height: 3px; margin-right: 5px; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / 30%); }
 .progress i { display: block; height: 100%; background: white; transform-origin: left; }
+/* The shape of a sound is below the mark of an Asset and the tools, and above the button that plays it. */
+.sound { position: relative; display: block; height: 112px; padding: 30px 10px 38px; }
+.shapes { position: relative; display: block; height: 100%; }
+.sound.open .shapes > .shape { opacity: 0.35; }
+.played { position: absolute; inset: 0; }
+.shape { display: flex; align-items: center; gap: 1px; width: 100%; height: 100%; }
+.shape i { flex: 1; min-height: 2px; border-radius: 2px; background: var(--audio-kind); }
+.sound .length { position: absolute; right: 10px; bottom: 9px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* Beside the mark of an Asset and the tools, also when two are in a row. */
 .result .missing:has(.secondary) { padding: 28px 8px 8px; text-align: center; font-size: 12px; }
 .missing .secondary { font-size: 12px; min-height: 26px; padding: 3px 8px; }
@@ -188,6 +197,33 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .anchor { position: relative; }
 .keys { display: inline-flex; gap: 3px; }
 kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font: 11px/16px -apple-system, system-ui, sans-serif; text-align: center; }
+
+/* Chat */
+.panel.wide { width: 360px; }
+.panel > footer { padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.message { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.message + .message { margin-top: 8px; }
+.message, .composer { overflow-wrap: anywhere; user-select: text; }
+.mine { align-self: flex-end; max-width: 88%; padding: 6px 10px; border-radius: 10px; background: rgb(255 255 255 / 8%); white-space: pre-wrap; }
+.markdown { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.markdown h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+.markdown :is(ul, ol) { display: flex; flex-direction: column; gap: 3px; margin: 0; padding-left: 20px; }
+.markdown blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--border-strong); color: var(--muted); }
+.markdown hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--border); }
+.markdown a { color: oklch(75% 0.12 264); cursor: pointer; }
+.markdown .task { margin-left: -16px; list-style: none; }
+.markdown table { display: block; overflow-x: auto; border-collapse: collapse; overflow-wrap: normal; }
+.markdown :is(th, td) { padding: 3px 8px; border: 1px solid var(--border); text-align: left; }
+:is(.markdown, .composer) :is(pre, code) { font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; }
+:is(.markdown, .composer) :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: rgb(255 255 255 / 8%); }
+:is(.markdown, .composer) pre { max-width: 100%; margin: 0; padding: 8px 10px; overflow-x: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); }
+.composer { display: flex; flex-direction: column; gap: 8px; }
+.composer pre { white-space: pre-wrap; }
+.composer .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
+.composer .line .secondary { color: var(--text); }
+.composer .primary { flex: none; }
+.composer .hint { font-size: 11px; }
+.panel .composer .note { color: var(--warning); }
 
 /* Dialogs */
 .viewer.top { place-items: start center; padding-top: 12vh; background: rgb(0 0 0 / 50%); }
@@ -227,9 +263,15 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .viewer img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
 .viewer img:not([src]) { aspect-ratio: 16 / 9; }
 .viewer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.viewer .sound { flex: none; height: 200px; padding: 20px; border-radius: 7px; background: var(--canvas); }
+/* The whole shape is the control, and what is dragged is a line over it. */
+.sound input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; }
+.sound input::-webkit-slider-runnable-track { height: 100%; }
+.sound input::-webkit-slider-thumb { appearance: none; width: 2px; height: 100%; background: var(--text); }
 .player { display: flex; align-items: center; gap: 4px; }
 .player input { flex: 1; min-width: 0; margin: 0 8px; accent-color: var(--text); }
 .player .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.player .icon + .time { margin: 0 auto 0 8px; }
 /* With the buttons that save frames, the position gets a line of its own above them. */
 .player:has(.save-frames) { flex-wrap: wrap; }
 .player:has(.save-frames) :is(input, .time) { order: -1; }
@@ -243,6 +285,7 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .facts div { display: flex; gap: 6px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+.panel.wide ~ .viewer:not(.top) { right: 360px; }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
 
 /* Instead of the app, when the data did not open */

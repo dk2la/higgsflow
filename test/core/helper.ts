@@ -46,6 +46,9 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
   return path
 }
 
+/** The same for a sound. */
+export const soundFile = (name: string): Promise<string> => videoFile(name, 'steps.m4a')
+
 /** What `testPictures` draws. */
 export const DRAWN = Buffer.concat([PNG, Buffer.from('drawn')])
 /** Stands in for the window: videos of six seconds with 25 frames in each, which all look the same. Remembers what it was asked for. */

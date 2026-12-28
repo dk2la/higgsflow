@@ -1,6 +1,7 @@
 import { BrowserWindow, MessageChannelMain, type WebContents } from 'electron'
 import { Refusal, type Pictures } from '../core'
 import { PICTURES_DRAW, type DrawnPictures, type PicturesToDraw } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
 
 /** A window that needs longer than this is stuck. */
 const PATIENCE_MS = 60_000
@@ -25,7 +26,10 @@ async function askWindow(wanted: PicturesToDraw) {
   })
   sleepAgain()
   ours.close()
-  if (!answer) throw new Refusal('The window did not draw the picture. Try again.')
+  if (!answer) {
+    noteError('The window did not draw a picture')
+    throw new Refusal('The window did not draw the picture. Try again.')
+  }
   if (!answer.ok) throw new Refusal(answer.reason)
   return answer.pictures
 }

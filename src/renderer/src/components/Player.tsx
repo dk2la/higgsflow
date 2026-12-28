@@ -1,7 +1,7 @@
 import { Camera, Check, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isVideo } from '../../../shared/media'
+import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { useProject } from '../copy'
 import {
@@ -10,17 +10,19 @@ import {
 import { notRead } from '../previews'
 import { Keys } from './Dialogs'
 
-/** Plays the file of a Result, over whatever stands for it. What played before stops. */
-export function Playing({ result: { id, name } }: { result: Result }) {
-  const media = useRef<HTMLVideoElement>(null)
+/** Plays the file of a Result, over whatever stands for it. What played before stops. A sound is only heard. */
+export function Playing({ result }: { result: Result }) {
+  const { id, name } = result
+  const media = useRef<HTMLMediaElement>(null)
   const loop = usePlayer((player) => player.loop)
   const muted = usePlayer((player) => player.muted)
   useLayoutEffect(() => openPlayer(media.current!, id), [id])
+  const same = { src: mediaUrl(id), loop, muted, preload: 'auto', onError: () => void notRead(id) }
+  if (isSound(result)) return <audio ref={media as RefObject<HTMLAudioElement>} {...same} />
   return (
     <video
-      ref={media} src={mediaUrl(id)} aria-label={name} loop={loop} muted={muted} preload="auto" playsInline
+      ref={media as RefObject<HTMLVideoElement>} {...same} aria-label={name} playsInline
       crossOrigin="anonymous" // or its frames could not be read
-      onError={() => void notRead(id)}
     />
   )
 }
@@ -33,14 +35,14 @@ const PlayOrPause = ({ playing, onClick, keys = '' }: { playing: boolean; onClic
   <Control title={(playing ? 'Pause' : 'Play') + keys} onClick={onClick}>{playing ? <Pause /> : <Play />}</Control>
 )
 
-/** On a card: starts its Result in its place, stops it, and shows how far it is. */
-export function CardControls({ card }: { card: string }) {
+/** On a card: starts its Result in its place, stops it, and shows how far it is, unless the shape of a sound does. */
+export function CardControls({ card, result }: { card: string; result: Result }) {
   const open = usePlayer((player) => player.card === card)
   const playing = usePlayer((player) => player.playing) && open
   return (
     <div className="card-player">
       <PlayOrPause playing={playing} onClick={() => (open ? playOrPause() : playInCard(card))} />
-      {open && <Progress />}
+      {open && !isSound(result) && <Progress />}
     </div>
   )
 }
@@ -54,7 +56,18 @@ function Progress() {
 export const clock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`
 
-/** Under a Result that is shown large. */
+/** Where the user is, and where to jump. */
+export function Position() {
+  const { time, length } = usePlayer()
+  return (
+    <input
+      type="range" aria-label="Position" min={0} max={length || 1} step="any" value={Math.min(time, length || 1)} disabled={!length}
+      onChange={(event) => goTo(Number(event.target.value))}
+    />
+  )
+}
+
+/** Under a Result that is shown large. In a sound the user jumps on its shape. */
 export function PlayerControls({ result }: { result: Result }) {
   const { playing, time, length, loop, muted } = usePlayer()
   return (
@@ -66,10 +79,7 @@ export function PlayerControls({ result }: { result: Result }) {
           <Control title="Next frame (.)" onClick={() => step(1)}><StepForward /></Control>
         </>
       )}
-      <input
-        type="range" aria-label="Position" min={0} max={length || 1} step="any" value={Math.min(time, length || 1)} disabled={!length}
-        onChange={(event) => goTo(Number(event.target.value))}
-      />
+      {!isSound(result) && <Position />}
       <span className="time">{clock(time)} / {clock(length)}</span>
       <Control title="Loop (L)" pressed={loop} onClick={switchLoop}><Repeat /></Control>
       <Control title="Sound (M)" pressed={!muted} onClick={switchSound}>{muted ? <VolumeOff /> : <Volume2 />}</Control>

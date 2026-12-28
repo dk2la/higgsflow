@@ -1,5 +1,6 @@
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, JobState, Rows } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
 import { RECEIVE_RESULT } from './activity'
 import type { Files } from './files'
 import { orderOf, type Generator, type Made } from './generator'
@@ -38,7 +39,7 @@ export async function carryOut(surroundings: Surroundings, actor: Actor, run: Ru
   const { generator, now, signal, save, saveUntilDone } = surroundings
   const end = async (state: 'failed' | 'unclear', error: unknown) => {
     if (signal.aborted) return // the next start finds the Job as it is
-    console.error('A Result did not arrive', error)
+    noteError('A Result did not arrive', error)
     await saveUntilDone(actor, async (rows) => {
       if (await isWanted(rows, job)) await endJob(rows, job, { state, reason: error instanceof Refusal ? error.message : null })
       return { actions: [RECEIVE_RESULT], summary: `end a Job of ${run.name}`, result: null }

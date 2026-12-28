@@ -46,7 +46,7 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   delete_model_group: () => ({ id: 'videos' }),
 }
 
-it.each(listActions())('takes back and brings back exactly what $name changed, or leaves it alone', async ({ name, undoable }) => {
+it.each(listActions())('takes back and brings back exactly what $name changed, or leaves it alone', async ({ name, undoable, needsApproval }) => {
   const prepare = CASES[name as keyof typeof CASES]
   expect(prepare, `Add a case for "${name}" to CASES`).toBeDefined()
   const folder = await newDataFolder()
@@ -59,6 +59,9 @@ it.each(listActions())('takes back and brings back exactly what $name changed, o
   const after = await rowsOf(core)
   if (name === 'export_project') expect(after).toEqual(before)
   else expect(after).not.toEqual(before)
+  const [spends, deletes] = [after.runs.some(({ state }) => state === 'running'), after.projects.length < before.projects.length]
+  expect(needsApproval, `Give "${name}" the \`needsApproval\` that fits: Agents may not do such a thing by themselves`)
+    .toBe(spends ? 'credits' : deletes ? 'deletion' : undefined)
   if (!undoable) {
     // Nothing can be undone in a Project that is gone.
     expect(await next(core, full.film.id)).toEqual(name === 'delete_project' ? [null, null] : waiting)

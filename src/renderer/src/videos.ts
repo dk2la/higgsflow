@@ -1,3 +1,4 @@
+import { noteError } from '../../shared/errorNotes'
 import type { Frame } from '../../shared/media'
 
 /** What the window can do with a video that is not on the screen. What plays it also gives its pictures. */
@@ -13,30 +14,37 @@ const STILL_SIZE = 640
  * fine but is of a kind this Mac cannot play. Whoever opens one closes it.
  */
 export async function openVideo(src: string): Promise<HTMLVideoElement | 'damaged' | 'unplayable'> {
-  const video = document.createElement('video')
-  video.crossOrigin = 'anonymous' // or its pictures could not be read
-  video.muted = true
-  video.preload = 'auto'
-  video.src = src
-  await happens(video, 'loadeddata')
+  const video = await openMedia(document.createElement('video'), src)
   // One whose pictures cannot be read, but its sound can, opens without a size.
-  if (!video.error && video.videoWidth) return video
-  const { error } = video
+  if (typeof video === 'string' || video.videoWidth) return video
   closeVideo(video)
-  return error?.message.includes('COULD_NOT_OPEN') ? 'damaged' : 'unplayable'
+  return 'unplayable'
+}
+
+/** The same for an element that also takes a sound. */
+export async function openMedia<Media extends HTMLMediaElement>(media: Media, src: string): Promise<Media | 'damaged' | 'unplayable'> {
+  media.crossOrigin = 'anonymous' // or its pictures could not be read
+  media.muted = true
+  media.preload = 'auto'
+  media.src = src
+  await happens(media, 'loadeddata')
+  const { error } = media
+  if (!error) return media
+  closeVideo(media)
+  return error.message.includes('COULD_NOT_OPEN') ? 'damaged' : 'unplayable'
 }
 
 /** Gives back the memory it takes at once. */
-export function closeVideo(video: HTMLMediaElement): void {
-  video.pause()
-  video.removeAttribute('src')
-  video.load()
+export function closeVideo(media: HTMLMediaElement): void {
+  media.pause()
+  media.removeAttribute('src')
+  media.load()
 }
 
 /** The event, or an error instead. */
-const happens = (video: HTMLVideoElement, event: string): Promise<void> => new Promise((done) => {
-  video.addEventListener(event, () => done(), { once: true })
-  video.addEventListener('error', () => done(), { once: true })
+const happens = (media: HTMLMediaElement, event: string): Promise<void> => new Promise((done) => {
+  media.addEventListener(event, () => done(), { once: true })
+  media.addEventListener('error', () => done(), { once: true })
 })
 
 /** The first frame, small. `null` if this Mac cannot play the video, or its file is not there. */
@@ -65,7 +73,10 @@ export async function framesOf(src: string, moments: number[]): Promise<Frame[] 
       // Right where a frame begins, the one before it may be shown.
       video.currentTime = Math.min(each + 0.001, THE_END)
       await happens(video, 'seeked')
-      if (video.error) return 'unreadable'
+      if (video.error) {
+        noteError('A frame of a video could not be read', null, { code: video.error.code })
+        return 'unreadable'
+      }
       const { moment, canvas } = pictureOf(video)
       const file = await canvas.convertToBlob({ type: 'image/png' })
       frames.push({ moment, picture: new Uint8Array(await file.arrayBuffer()) })
@@ -87,12 +98,12 @@ function pictureOf(video: HTMLVideoElement, scale = 1): { moment: number; canvas
   return { moment: frame.timestamp / 1e6, canvas }
 }
 
-/** Whether a video plays to its end. One that was cut short may begin well. */
-export async function playsToTheEnd(video: HTMLVideoElement): Promise<boolean> {
+/** Whether a video or sound plays to its end. One that was cut short may begin well. */
+export async function playsToTheEnd(media: HTMLMediaElement): Promise<boolean> {
   // A recording may not say how long it is.
-  if (!Number.isFinite(video.duration)) return true
-  video.currentTime = Math.max(0, video.duration - 0.1)
-  void video.play().catch(() => {})
-  await happens(video, 'ended')
-  return !video.error
+  if (!Number.isFinite(media.duration)) return true
+  media.currentTime = Math.max(0, media.duration - 0.1)
+  void media.play().catch(() => {})
+  await happens(media, 'ended')
+  return !media.error
 }

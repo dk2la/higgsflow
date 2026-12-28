@@ -3,6 +3,7 @@ import type { Rows } from '../../shared/changes'
 import { act, newId } from './actions/act'
 import { currentProject } from './copy'
 import { Frames, shownFrame } from './frames'
+import { soundLength } from './previews'
 import { closeVideo, THE_END } from './videos'
 import { useView } from './view'
 
@@ -62,7 +63,7 @@ export function openPlayer(media: HTMLMediaElement, resultId: string): () => voi
   const tell = () => usePlayer.setState({
     playing: !media.paused,
     time: media instanceof HTMLVideoElement && media.paused && !media.seeking ? shownFrame(media) : media.currentTime,
-    length: Number.isFinite(media.duration) ? media.duration : 0,
+    length: Number.isFinite(media.duration) ? media.duration : soundLength(resultId),
   })
   const mine: Open = { media, resultId, frames: media instanceof HTMLVideoElement ? new Frames(media) : null }
   open?.media.pause()

@@ -1,0 +1,74 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "hunyuan3d_v3_1_text_to_3d"
+  ],
+  "json": {
+    "display_name": "Hunyuan 3D v3.1 Text to 3D",
+    "job_type": "hunyuan3d_v3_1_text_to_3d",
+    "params": [
+      {
+        "name": "enable_pbr",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "face_count",
+        "type": "integer|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "generate_type",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "Normal",
+          "Geometry"
+        ]
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "default": "std",
+        "required": false,
+        "enum": [
+          "std",
+          "pro"
+        ]
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      }
+    ],
+    "rules": [
+      {
+        "cel": "params.mode != \"std\" || size(params.prompt) <= 200",
+        "message": "prompt must contain at most 200 characters when mode=std"
+      },
+      {
+        "cel": "params.mode != \"std\" || type(params.generate_type) != string",
+        "message": "generate_type requires mode=pro"
+      },
+      {
+        "cel": "params.mode != \"std\" || type(params.face_count) != int",
+        "message": "face_count requires mode=pro"
+      },
+      {
+        "cel": "params.mode != \"std\" || !params.enable_pbr",
+        "message": "enable_pbr=true requires mode=pro for GLB output"
+      },
+      {
+        "cel": "type(params.generate_type) != string || params.generate_type != \"Geometry\" || !params.enable_pbr",
+        "message": "enable_pbr is ignored when generate_type=Geometry"
+      }
+    ],
+    "type": "3d"
+  }
+}

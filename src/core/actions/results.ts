@@ -13,10 +13,10 @@ const FILES: Record<MediaKind, [file: string, node: string]> = {
   image: ['a picture', 'an Image Node'], video: ['a video', 'a Video Node'], audio: ['a sound', 'an Audio Node'], '3d': ['a 3D model', 'a 3D Node'],
 }
 
-/** Called `add_picture` until it took videos too, which older entries of the Activity still say. */
+/** Called `add_picture` until it took other files too, which older entries of the Activity still say. */
 export const addFile = defineAction({
   name: 'add_file',
-  description: 'Adds a picture or video of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
+  description: 'Adds a picture, video or sound of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
   input: z.strictObject({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),

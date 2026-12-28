@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { accepted, ENOUGH, openTestCore, testGenerator, testPictures, videoFile } from '../core/helper'
+import { ENOUGH, openTestCore, testGenerator, testPictures, videoFile } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
 const { generator, answers, finish, fail } = testGenerator()
@@ -106,13 +106,20 @@ it('gives everything about one Node', async () => {
   })
 })
 
-it('says of a saved frame which video it is from', async () => {
-  const { core, film, agent } = await startIn(await openTestCore(undefined, { pictures: testPictures().pictures }), 'Frames')
+it('saves a frame of a video, puts it to use, and says later which video it is from', async () => {
+  const { asked, pictures } = testPictures()
+  const { film, agent } = await startIn(await openTestCore(undefined, { pictures }), 'Frames')
   const take = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
-  const { id } = await film.act('save_frame', { resultId: take.id, moment: 2.03 })
-  const { nodeId } = await accepted<{ nodeId: string }>(core, 'put_result_on_board', { id, x: 0, y: 0 })
-  const { results } = await agent.read<{ results: unknown[] }>('read_node', { id: nodeId })
-  expect(results).toEqual([expect.objectContaining({ name: 'rain frame', origin: 'a frame of a video', video: { id: take.id, name: 'rain.mp4' }, moment: 2 })])
+  const next = await film.add('video', 'Next', 'she goes on', 'kling3_0')
+  const { result: last } = await agent.read<{ result: { id: string; moment: number } }>('save_frame', { resultId: take.id })
+  expect([last.moment, asked]).toEqual([5.96, [{ resultId: take.id, moments: [Infinity] }]])
+  await agent.read('put_in_port', { nodeId: next, resultId: last.id, port: 'start_image' })
+  const { result: { nodeId } } = await agent.read<{ result: { nodeId: string } }>('put_result_on_board', { id: last.id, x: 0, y: 0 })
+  expect(await agent.read('read_node', { id: next })).toMatchObject({ assetsInPorts: [{ port: 'start_image', id: last.id, name: 'rain frame' }] })
+  expect(await agent.read('read_node', { id: nodeId })).toMatchObject({
+    results: [{ name: 'rain frame', origin: 'a frame of a video', video: { id: take.id, name: 'rain.mp4' }, moment: 5.96 }],
+  })
+  expect(await agent.refused('save_frame', { resultId: last.id })).toBe('"rain frame" is not a video.')
 })
 
 it('says what a Result took, and that a placeholder took nothing', async () => {

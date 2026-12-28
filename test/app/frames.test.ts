@@ -14,7 +14,6 @@ let profile: string
 let projectId: string
 const errors: string[] = []
 
-vi.setConfig({ testTimeout: 40_000 })
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `frames ${name}`)

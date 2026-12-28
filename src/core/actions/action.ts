@@ -89,6 +89,13 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
    */
   undoable?: false | 'stays'
   /**
+   * Whether only the user may do it, such as deciding what Agents may do. It is then no tool. All other Actions are, without
+   * anything else to do for it.
+   */
+  userOnly?: true
+  /** What an Agent cannot do by itself: spend Credits, or delete a Project. */
+  needsApproval?: 'credits' | 'deletion'
+  /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.
    */
@@ -101,6 +108,15 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
 
 /** Only infers the types. */
 export const defineAction = <const Name extends string, Input extends z.ZodType, Found>(action: Action<Name, Input, Found>): Action<Name, Input, Found> => action
+
+/** Refuses an Agent what only the user can decide. */
+export function needAllowed(actor: Actor, { userOnly, needsApproval }: Pick<Action, 'userOnly' | 'needsApproval'>): void {
+  if (actor.kind === 'user') return
+  if (userOnly) throw new Refusal('Only the user can do this. Ask them to do it in HiggsFlow.')
+  if (needsApproval) {
+    throw new Refusal(`An Agent cannot ${needsApproval === 'credits' ? 'spend Credits' : 'delete a Project'} by itself. Ask the user to do this in HiggsFlow.`)
+  }
+}
 
 const TYPES: Record<string, string> = {
   string: 'text', number: 'a number', int: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a set of named values',
