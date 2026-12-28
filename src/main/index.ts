@@ -59,15 +59,17 @@ if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).to
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
-/** Our stand-in for Higgsfield's CLI says in its first lines what it is. Any other program of that name could be the real one. */
-function holdsStandIn(folder: string): boolean {
-  const program = join(folder, 'higgsfield')
-  return existsSync(program) && readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+/** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
+const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
+function holdsStandIns(folder: string): boolean {
+  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
+  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
 }
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
-if (unseen && !(standIns && holdsStandIn(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
+if (unseen && !(standIns && holdsStandIns(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
 }
 
 allowMediaProtocol()
@@ -89,14 +91,16 @@ function bringForward(): void {
 }
 
 /**
- * Ends the Agent in the chat, which must not go on without the app, and waits for the last changes to be saved and the
- * database to be closed. Then it ends the process. Electron's own shutdown would wait for background work of Chromium,
- * which gets no time on a busy computer: the app hung for many seconds and could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ * Ends the Agent in the chat, which must not go on without the app. Waits for the last changes to be saved and the
+ * database to be closed, then ends the process. Electron's own shutdown would wait for background work of Chromium, which
+ * gets no time on a busy computer: the app hung for many seconds and could not be opened again. `app.exit()` goes the same
+ * way, and no timer runs meanwhile. By now the windows are closed.
  */
 function closeBeforeQuitting(chat: Chat, data: Data): void {
   app.on('will-quit', (event) => {
     event.preventDefault()
-    void chat.close().then(() => data.close()).catch((error: unknown) => console.error('The data was not closed', error))
+    void chat.close().catch((error: unknown) => console.error('The Agent was not ended', error))
+      .then(() => data.close()).catch((error: unknown) => console.error('The data was not closed', error))
       .then(() => process.kill(process.pid, 'SIGKILL'))
   })
 }

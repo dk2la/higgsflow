@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { standIn } from '../standIn'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
 
 /** Talks to a stand-in for Claude Code in the built app. The steps share one window, which is never shown, and depend on each other. */
@@ -20,11 +21,15 @@ const shot = async (name: string) => {
 }
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
+/** How much is hidden below what the user sees of the chat. */
+const fromEnd = () => chat().locator('.scroll').evaluate(({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight)
+const isWorking = () => chat().getByRole('status').filter({ hasText: 'Claude Code is working…' })
 const say = async (text: string) => {
+  // Until then a message is not sent, and its first words come before it is done.
+  await isWorking().waitFor({ state: 'detached' })
   await field().fill(text)
   await page.keyboard.press('Enter')
 }
-const isWorking = () => chat().getByRole('status').filter({ hasText: 'Claude Code is working…' })
 const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
 const isRunning = (pid: number) => {
   try {
@@ -49,7 +54,8 @@ async function launch() {
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-chat-'))
-  claude = await claudeStandIn(join(profile, 'programs'))
+  const { folder } = await standIn(join(profile, 'programs'))
+  claude = await claudeStandIn(folder)
   await launch()
 }, 60_000)
 afterEach(async ({ task }) => {
@@ -67,7 +73,7 @@ it('opens beside the Board, and says whose plan it uses and what goes to Anthrop
   await expect.poll(() => field().evaluate((element) => element === document.activeElement)).toBe(true)
   expect(await field().inputValue()).toBe('')
   const terms = await chat().locator('footer').innerText()
-  expect(terms).toContain('It uses your Claude plan, not your Credits.')
+  expect(terms).toContain('It uses your Claude plan, not your credits.')
   expect(terms).toContain('Your messages go to Anthropic, and nothing else from HiggsFlow.')
   await shot('1-empty')
 })
@@ -151,6 +157,32 @@ it('stops with one press, and goes on with something else', async () => {
   await shot('4-stopped')
 })
 
+it('keeps the end in view, unless the user has scrolled up to read', async () => {
+  const things = Array.from({ length: 40 }, (_, index) => `Thing ${index + 1}`).join('\n\n')
+  await claude.plays(BEGINS, writes(things), { waitFor: 'reading' }, writes('\n\nBelow'), { waitFor: 'back' }, writes('\n\nThe end'), ENDS)
+  await say('Tell me forty things')
+  await chat().getByText('Thing 40').waitFor()
+  const scroll = chat().locator('.scroll')
+  await expect.poll(fromEnd).toBeLessThan(2)
+  await field().evaluate((element) => {
+    element.style.height = '300px'
+    // One from a moment ago arrives only now, when there is less room already.
+    element.closest('.panel')!.querySelector('.scroll')!.dispatchEvent(new Event('scroll'))
+  })
+  await expect.poll(fromEnd).toBeLessThan(2)
+
+  await scroll.evaluate((element) => { element.scrollTop = 0 })
+  await claude.goOn('reading')
+  await chat().getByText('Below').waitFor()
+  expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0)
+  await scroll.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await claude.goOn('back')
+  await chat().getByText('The end').waitFor()
+  await isWorking().waitFor({ state: 'detached' })
+  await expect.poll(fromEnd).toBeLessThan(2)
+  await field().evaluate((element) => { element.style.height = '' })
+})
+
 it('says what to do when it fails, and sends the message again', async () => {
   const last = () => chat().locator('.message').last()
   await claude.plays(...recorded('signed-out'), { exit: 1 })
@@ -201,10 +233,7 @@ it('tells how to install Claude Code when it is not there, and notices when it i
   await chat().getByTitle('Close').click()
   await page.getByRole('button', { name: 'Chat' }).click()
   await chat().getByText('curl -fsSL https://claude.ai/install.sh | bash').waitFor()
-  expect(await chat().getByRole('button', { name: 'Send again' }).evaluate((element) => {
-    const { bottom } = element.closest('.scroll')!.getBoundingClientRect()
-    return element.getBoundingClientRect().bottom <= bottom
-  })).toBe(true)
+  await expect.poll(fromEnd).toBeLessThan(2)
   await shot('8-not-installed')
   expect(await field().count()).toBe(0)
   await rename(`${claude.file} away`, claude.file)

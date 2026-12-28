@@ -38,20 +38,27 @@ export function Chat() {
 /** Shows the end of what is scrolled while something is added there, unless the user has scrolled up to read. */
 function useStayAtEnd(content: unknown): ComponentProps<'div'> {
   const box = useRef<HTMLDivElement>(null)
-  const isAtEnd = useRef(true)
+  const seen = useRef({ top: 0, isAtEnd: true })
+  const look = () => {
+    const { scrollTop: top, scrollHeight, clientHeight } = box.current!
+    const isUp = top < seen.current.top
+    const isNearEnd = scrollHeight - top - clientHeight < 20
+    // It can also be off the end because more came, or because less room is left for it. Then it goes back there.
+    seen.current = { top, isAtEnd: isNearEnd || (seen.current.isAtEnd && !isUp) }
+  }
   useLayoutEffect(() => {
     const element = box.current!
-    const toEnd = () => { if (isAtEnd.current) element.scrollTop = element.scrollHeight }
-    toEnd()
-    // What stands below it can grow too.
-    const size = new ResizeObserver(toEnd)
+    const stay = () => {
+      look()
+      if (seen.current.isAtEnd) element.scrollTop = element.scrollHeight
+      seen.current.top = element.scrollTop
+    }
+    stay()
+    const size = new ResizeObserver(stay)
     size.observe(element)
     return () => size.disconnect()
   }, [content])
-  return {
-    ref: box,
-    onScroll: ({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => { isAtEnd.current = scrollHeight - scrollTop - clientHeight < 20 },
-  }
+  return { ref: box, onScroll: look }
 }
 
 /** In the words of a clock, with the day if it is not today. */
@@ -102,7 +109,7 @@ function Composer({ projectId, last }: { projectId: string; last: ChatMessage | 
       <button className="primary" disabled={working || !draft.trim()} onClick={() => void sendDraft(projectId)}>Send</button>
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
-        Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your Credits. Your
+        Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. Your
         messages go to Anthropic, and nothing else from HiggsFlow.
       </p>
     </div>
