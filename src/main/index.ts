@@ -2,16 +2,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
-import { UPDATES_SHOW } from '../shared/connection'
+import { HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
+import { connectBlender } from './blenderConnection'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
+import { connectFirstStart } from './firstStartConnection'
 import { higgsfieldCli } from './higgsfield'
 import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
@@ -86,15 +88,13 @@ if (unseen && isIn(usersFiles, filesFolder)) {
 
 /** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
 const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
-/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
-function holdsStandIns(folder: string): boolean {
-  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
-  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
-}
+/** One that is missing cannot do harm either: a user may not have it. */
+const holdsOnlyStandIns = (folder: string): boolean => ['higgsfield', 'claude', 'Blender.app/Contents/MacOS/Blender']
+  .map((name) => join(folder, name)).every((program) => !existsSync(program) || isStandIn(program))
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
-if (unseen && !(standIns && holdsStandIns(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
+if (unseen && !(standIns && holdsOnlyStandIns(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder without Higgsfield's real CLI, the real Claude Code and the real Blender, so that a test never spends the Credits of the user, uses their plan or opens a window")
 }
 
 allowMediaProtocol()
@@ -115,11 +115,11 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
-/** Shows the user which version this is, and what is known about newer ones. */
-function showUpdates(): void {
+/** Opens one of the places in the window that the menu of the Mac leads to. */
+function showPlace(channel: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW): void {
   bringForward()
   const { webContents } = BrowserWindow.getAllWindows()[0]!
-  const show = () => webContents.send(UPDATES_SHOW)
+  const show = () => webContents.send(channel)
   // A window that was only made now hears nothing before.
   if (webContents.isLoading()) webContents.once('did-finish-load', show)
   else show()
@@ -140,7 +140,11 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(showErrorNotes: () => void): void {
-  setMenu([{ label: 'Version and updates…', click: showUpdates }, { label: 'Show error notes in Finder', click: showErrorNotes }])
+  setMenu([
+    { label: 'Version and updates…', click: () => showPlace(UPDATES_SHOW) },
+    { label: 'Set up Higgsfield…', click: () => showPlace(HIGGSFIELD_SET_UP) },
+    { label: 'Show error notes in Finder', click: showErrorNotes },
+  ])
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -159,7 +163,9 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectBlender(data.opened, programs)
   connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
+  connectFirstStart()
   serveMedia(data.opened)
   const agents = connectAgents(data.opened, folder, unseen)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, agents: agents.started, show: showInWindow })

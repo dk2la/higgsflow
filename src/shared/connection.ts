@@ -19,6 +19,8 @@ export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
+/** Imports the file of a Result into Blender. The answer comes once Blender is closed. */
+export const BLENDER_OPEN = 'blender:open'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
 /** Tells the window that the user opened Project files in Finder. It then takes them, which it also tries by itself at its start. */
@@ -38,6 +40,11 @@ export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+/** Tells the window that the user wants to set up Higgsfield, from the menu of the Mac. */
+export const HIGGSFIELD_SET_UP = 'higgsfield:set-up'
+/** Whether the user was neither led through the first start yet nor skipped it. */
+export const FIRST_START_IS_DUE = 'first-start:is-due'
+export const FIRST_START_END = 'first-start:end'
 /** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
 export const PICTURES_DRAW = 'pictures:draw'
 /** Hands over a note about an error in the window. */

@@ -1,4 +1,5 @@
 import type { Approval } from './approvals'
+import type { HiggsfieldProblem } from './higgsfield'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
 
@@ -221,12 +222,13 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
  * What became of an Action, or of several sent as one: then `result` is the list of theirs. `entry` is the id of the entry of
  * the Activity it made or was added to, if any.
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
- * when there are several. `refusedAt` says which of several Actions it was, counted from 0, unless it was about all of them.
+ * when there are several. `problem` says how things stand with Higgsfield, if that is the reason. `refusedAt` says which of
+ * several Actions it was, counted from 0, unless it was about all of them.
  * `approval` is there when nothing was wrong, but an Agent asked for what the user has to decide about.
  */
 export type Outcome =
   | { ok: true; change: Change; result?: unknown; entry?: number }
-  | { ok: false; reason: string; reasons?: string[]; refusedAt?: number; approval?: Approval }
+  | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; refusedAt?: number; approval?: Approval }
 
 /** What undo can take back of what was just done. `null` if that cannot be undone, or if nothing was changed. */
 export function madeStep({ change, entry }: Extract<Outcome, { ok: true }>): Step | null {

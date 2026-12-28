@@ -10,6 +10,7 @@ import { OpenedData } from './components/OpenedData'
 import { Updates } from './components/Updates'
 import { followCore } from './core'
 import { keepErrors } from './errors'
+import { followFirstStart } from './firstStart'
 import { followHiggsfield } from './higgsfield'
 import { drawPictures } from './pictures'
 import { followPrices } from './prices'
@@ -22,7 +23,8 @@ import { watchAgents } from './watching'
 keepErrors()
 followPrices()
 // The Projects of the prototype come first, so that the window opens with them.
-void importPrototype().then(followCore).then(followHiggsfield).then(watchAgents).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
+void importPrototype().then(followCore).then(followFirstStart).then(followHiggsfield).then(watchAgents)
+  .then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followApprovals()
 followOpenedFiles()
 followUpdates()
