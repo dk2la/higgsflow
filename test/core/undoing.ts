@@ -1,8 +1,9 @@
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import type { Core } from '../../src/core'
-import { stepsOf, type Actor, type Part } from '../../src/shared/changes'
-import { AGENT, newProject, USER } from './helper'
+import { stepsOf, type ActingAgent, type Actor, type Part } from '../../src/shared/changes'
+import type { ChatMessage } from '../../src/shared/chat'
+import { AGENT, newProject, NOON, USER } from './helper'
 
 /** What the tests of undo share. */
 
@@ -53,6 +54,23 @@ export async function undoPart(core: Core, part: Part) {
   if (!outcome.ok) throw new Error(outcome.reason)
   return outcome
 }
+
+/** The Agent of the chat, for one message. */
+export const chat = (message: string): ActingAgent => ({ kind: 'agent', name: 'Claude Code (chat)', message })
+/** Keeps messages of one conversation, which belongs to this Project. */
+export async function said(core: Core, projectId: string, ids: string[], state: ChatMessage['state'] = 'done'): Promise<void> {
+  for (const id of ids) {
+    const reason = await core.conversations.keep({ id: 'talk', projectId, program: 'claude', session: null }, {
+      id, text: 'Words', nodes: [], sentAt: NOON, answer: [], state, problem: null, until: null, notes: [], startsAnew: false,
+    })
+    if (reason) throw new Error(reason)
+  }
+}
+/** The messages of that conversation from which something can be undone. */
+export const offered = async (core: Core) => (await core.conversations.undoable('talk')).toSorted()
+/** The newest entries of a Project, or with `null` of the Model groups, as "state: summary". */
+export const newest = async (core: Core, projectId: string | null, count = 50) =>
+  (await core.activityOf(projectId, count)).map(({ state, summary }) => `${state}: ${summary}`)
 
 /** Changes the data while no core has it open, for what an older version left or damage. */
 export async function inDatabase(folder: string, sql: string): Promise<void> {

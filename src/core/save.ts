@@ -70,7 +70,7 @@ function joined([first]: RowChange[], [second]: RowChange[]): RowChange[] {
   return isDeepStrictEqual(both.before, both.after) ? [] : [both]
 }
 
-interface Work<Result> {
+export interface Work<Result> {
   result: Result
   /** Writes down what was changed. Returns whose steps for undo and redo are different now, or `undefined` for nobody's. */
   record(changes: RowChange[], revision: number): Promise<string | null | undefined>
@@ -78,12 +78,23 @@ interface Work<Result> {
   isNews?: true
 }
 
+type Saved<Result> = { change: Change; result: Result }
+type ToSave<Result> = (rows: RowStore, sql: Transaction) => Promise<Work<Result>>
+
 /** One transaction with everything `work` writes, what it records about that, and a new revision if something changed. */
-export async function transact<Result>(
-  { database, freeSpace, halfDeleted }: Surroundings, actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Work<Result>>,
-): Promise<{ change: Change; result: Result }> {
+export const transact = <Result>(surroundings: Surroundings, actor: Actor | null, work: ToSave<Result>): Promise<Saved<Result>> =>
+  transactAll(surroundings, actor, (one) => one(work))
+
+/**
+ * The same with several changes that are saved together or not at all. A change belongs to one Project, so what reaches several has
+ * one for each, with revisions that follow each other.
+ */
+export async function transactAll<Result>(
+  { database, freeSpace, halfDeleted }: Surroundings, actor: Actor | null,
+  all: (one: <Each>(work: ToSave<Each>) => Promise<Saved<Each>>, sql: Transaction) => Promise<Result>,
+): Promise<Result> {
   needSpace(await freeSpace())
-  return database.transaction(async (sql) => {
+  return database.transaction((sql) => all(async (work) => {
     const rows = new RowStore(sql, halfDeleted)
     const { result, record, isNews = false } = await work(rows, sql)
     const { changes } = rows
@@ -96,7 +107,7 @@ export async function transact<Result>(
       change: { revision, actor, written, nodeIds: nodesOf(changes), ...(concerned !== undefined && { steps: await readSteps(sql, concerned) }) },
       result,
     }
-  })
+  }, sql))
 }
 
 /** The one Project the changes belong to, or `null` for Model groups. Refuses more than one, because undo goes through one at a time. */

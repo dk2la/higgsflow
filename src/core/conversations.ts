@@ -3,6 +3,7 @@ import { endAnswer, type ChatMessage, type Conversation, type ListedConversation
 import { noteError } from '../shared/errorNotes'
 import type { Staging } from './actions/action'
 import { existing } from './actions/board'
+import { undoableMessages } from './activity'
 import { reasonOf, Refusal } from './refusal'
 
 /**
@@ -15,6 +16,11 @@ export interface Conversations {
   list(projectId: string): Promise<ListedConversation[]>
   /** With its messages, oldest first. `null` if nothing was said in it yet. */
   read(id: string): Promise<(Conversation & { messages: ChatMessage[] }) | null>
+  /**
+   * The ids of its messages from which something came that undo can take back and that was not undone. Something may still have been
+   * built on it: `partToUndo` says what. Nothing of a message that is still being worked on.
+   */
+  undoable(id: string): Promise<string[]>
   /**
    * Saves a message as it is now, new or not, and its conversation, which begins with the first one. Never rejects: gives a
    * sentence for the user if it was not saved, else `null`.
@@ -61,6 +67,7 @@ export const conversationsIn = ({ read, write, halfDeleted }: Pick<Staging, 'rea
     )
     return conversation ? { ...conversation, messages: await messagesWhere(sql, 'conversation_id = $1', [id]) } : null
   }),
+  undoable: (id) => read((_, sql) => undoableMessages(sql, id)),
   keep: ({ id, projectId, program, session }, message) => write(async (rows, sql) => {
     await existing(rows, 'projects', projectId)
     const reason = halfDeleted.get(projectId)

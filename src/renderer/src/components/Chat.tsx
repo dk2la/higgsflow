@@ -15,6 +15,7 @@ import { Asked } from './Approvals'
 import { KindIcon } from './kinds'
 import { Markdown } from './Markdown'
 import { Panel } from './Panel'
+import { UndoMessage, useFollowUndoable } from './UndoMessage'
 
 /** The user talks to the Agent of a program that is installed on their Mac, and goes on using the Board meanwhile. */
 export function Chat() {
@@ -39,6 +40,7 @@ function OpenConversation({ projectId }: { projectId: string }) {
   /** `undefined` until they were read. */
   const messages = useChat((chat) => (id === undefined ? undefined : chat.messages[id]))
   useEffect(() => (id === undefined ? undefined : followChat(id)), [id])
+  useFollowUndoable(id)
   const place = usePrograms((places) => places.claude)
   const missing = place?.path === null
   useEffect(() => {
@@ -197,6 +199,7 @@ function Message({ conversationId, message, isLast }: { conversationId: string; 
       {(state === 'failed' || state === 'interrupted') && isLast && (
         <button className="secondary" onClick={() => void sendAgain(conversationId)}><RotateCcw />Send again</button>
       )}
+      <UndoMessage message={message} />
     </article>
   )
 }
