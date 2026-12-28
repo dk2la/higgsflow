@@ -178,13 +178,17 @@ same again by asking an Agent, while watching it work.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
 - A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
   a Project always waits for the user.
-- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" there, so that the Activity
-  tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that ending.
+- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" or "Codex (chat)" there, so
+  that the Activity tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that
+  ending.
 
 ## Chat
 
-- A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
-  unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
+- A panel beside the Board in which the user talks to an Agent. It runs the Claude Code or the Codex that is installed on the
+  user's Mac, unmodified and with the sign-in it has. HiggsFlow never handles that account.
+- If both are installed, the user chooses which one answers in a new conversation, and the one used last is suggested. The
+  conversation stays with it, because no other program knows what was said. If that program is gone later, the messages stay
+  readable, and the chat says how to install it again or begins a new conversation with the other one.
 - The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
   need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
   user does that by hand.
@@ -197,10 +201,12 @@ same again by asking an Agent, while watching it work.
   the Agent is told that it was deleted.
 - What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
 - An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
-- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
-  the names of the selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos and views of 3D models.
-- The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the
-  text it is, a picture becomes a link, and a link opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
+- The panel always says that the chat uses the user's Claude or ChatGPT plan and not their Credits, and what goes to Anthropic or
+  OpenAI: their messages, the names of the selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos
+  and views of 3D models.
+- The answer appears while it is written, as formatted text. Claude Code writes it word by word, Codex sends each part when it is
+  complete. An Agent may repeat what others wrote, so HTML in it is shown as the text it is, a picture becomes a link, and a link
+  opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
 - Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
@@ -212,15 +218,23 @@ same again by asking an Agent, while watching it work.
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
   A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
-  It also ignores what the user has set up for it in a terminal, such as other servers. If a version has tools or servers all the
-  same, the app stops it. The options were tried with one version, and with any other the panel says so.
-- If the program does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time.
-- If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
+  It also ignores what the user has set up for it in a terminal, such as other servers.
+  - Claude Code says at every start which tools and servers it has. If there is one nobody allowed, the app stops it before it does
+    anything. The options were tried with one version, and with any other the panel says so.
+  - Codex does not say which tools it has. So the app starts only the version whose tools it knows, with all of them switched off that
+    have a switch, read-only and without a computer to work on. The one for changing files has no switch, but finds nothing to
+    change. An older one has to be updated. A newer one is started only after the user allowed it, which holds until the app is
+    closed. If Codex uses anything but the tools of HiggsFlow all the same, the app stops it.
+  - What cannot be switched off in Codex stands beside the choice: its own tools are noticed only when they are used, and it always
+    reads the user's instructions for it (`AGENTS.md` in its own folder). Rules an administrator has set for Codex hold here too.
+- If Claude Code does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time. Codex would not say
+  so, so it does not answer then.
+- If an API key for the program is set on the Mac, it uses that and not the plan. The panel then says that this costs money.
 - Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
   find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
 - One conversation does one message at a time, but the user can go on in another one meanwhile. The list says where an Agent
   still works.
-- A conversation goes on in the program's own session. A program keeps those for a while only: Claude Code usually for 30 days.
+- A conversation goes on in the program's own session. A program may keep those for a while only: Claude Code usually for 30 days.
   If it no longer knows one, it begins a new session with the message, and the chat says there that it no longer remembers the
   messages above. They stay readable, but are not sent to it again.
 - A message is saved before it is sent. If that is not possible, it is not sent and the chat says why. The answer is saved about

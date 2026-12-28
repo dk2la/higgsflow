@@ -240,9 +240,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- `src/main/chatRunner.ts` starts the program of the chat, whichever it is. What is particular to one is in `src/main/claudeCode.ts` or
+  `src/main/codex.ts`, and what the user has to know of it in `src/renderer/src/components/chatPrograms.ts`. Nothing else asks
+  which program it is.
 - The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process. The secret is only in
-  its environment: every program on the Mac can see arguments, and a file may stay behind, so the file with the server
-  (`chat.json`) names the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
+  its environment: every program on the Mac can see arguments, and a file may stay behind, so the settings with the server
+  name the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
   for. What the app tells the Agent about the Board goes through `asData` there, never between the words of the user.
 - `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
   written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
@@ -334,9 +337,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
-  or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts`
-  hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
+  real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:
+  `vitest.config.ts` hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
 - The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
 
 ## The stand-in for Higgsfield's CLI
@@ -375,9 +378,22 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
 works with it, raise `TESTED` in `src/main/higgsfield.ts`: outside that range the app warns the user.
 
-## The stand-in for Claude Code
+## The stand-ins for Claude Code and Codex
 
-`test/standIn/claude` is started like the real one, prints a stream of JSON lines in pieces, and writes down how it was started.
+`test/standIn/claude` and `test/standIn/codex` are started like the real ones, print a stream of JSON lines in pieces, and write down
+how they were started. What they have in common is in `playing.mjs`.
+
+A test of the chat that is not about one of them runs with both: `both('…', async (agent) => …)` in `test/main/chat.test.ts`. There
+`agent` says the same thing in the words of either program (`AgentStandIn` in `test/standIn/agents.ts`):
+
+```ts
+const program = await agent.in(folder)                     // beside the one for the CLI, for HIGGSFLOW_PROGRAMS
+await program.plays(agent.begins(), ...agent.says('A fox'), { waitFor: 'more' }, ...agent.says('in the snow'), agent.ends)
+await program.plays(...agent.notSignedIn.steps)            // also: agent.fails(words), agent.limit(until)
+await codexStandIn(folder).then((codex) => codex.isVersion('codex-cli 0.181.0\n')) // only Codex is asked for its version
+```
+
+A test about Claude Code alone can use its lines directly:
 
 ```ts
 const claude = await claudeStandIn(folder)                 // beside the one for the CLI, for HIGGSFLOW_PROGRAMS
@@ -395,6 +411,11 @@ tool before answered there.
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before
 it is saved here. The same test as for the CLI checks this, but it does not know names.
+
+Nobody has recorded the real Codex yet. Its stand-in follows the source of one version, which is named in it, and
+`codex-features.json` has all features of that version, so that the stand-in refuses to switch off what does not exist, as the real one
+does. To allow a newer version, look in its source for new tools (`codex-rs/core/src/tools/spec_plan.rs`, `codex-rs/ext`) and features
+(`codex-rs/features/src/lib.rs`), switch them off in `src/main/codex.ts`, and raise `KNOWN` there.
 
 ## The stand-in for Blender
 
