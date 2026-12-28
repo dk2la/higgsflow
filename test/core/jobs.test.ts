@@ -327,7 +327,8 @@ it('is ready to restart once every Job that was being sent has its id or has end
   // The user thinks otherwise, or the new version could not be installed.
   for (const answer of answers.slice(4)) answer.resolve(`later ${answers.indexOf(answer)}`)
   calledOff.abort()
-  await expect.poll(namesSent).toEqual(['Anna', 'Anna', 'Anna', 'Anna', 'Max', 'Max', 'Bea'])
+  // There is a place for all three by now, so they go out side by side.
+  await expect.poll(() => namesSent().slice(4).toSorted()).toEqual(['Bea', 'Max', 'Max'])
   logged.mockRestore()
 })
 
