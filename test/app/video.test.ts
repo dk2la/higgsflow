@@ -212,7 +212,16 @@ it('plays a video in the large view with the usual keys, frame by frame, and sta
   await page.keyboard.press('Space')
   await expect.poll(async () => (await state()).paused).toBe(false)
   await expect.poll(async () => (await state()).paused).toBe(true)
-  expect(await frame()).toBe(149)
+  await expect.poll(frame).toBe(149)
+  // Also on a busy computer, where the video leaves out the last frames: it says that it ended while it shows an earlier one.
+  await viewer.getByLabel('Position').fill('5.82')
+  await expect.poll(frame).toBe(145)
+  await viewer.locator('video').evaluate((video) => {
+    Object.defineProperty(video, 'ended', { value: true, configurable: true })
+    video.dispatchEvent(new Event('pause'))
+    Reflect.deleteProperty(video, 'ended')
+  })
+  await expect.poll(frame).toBe(149)
   await page.keyboard.press('l')
   await page.keyboard.press('m')
   await expect.poll(state).toEqual({ paused: true, loop: true, muted: true })
