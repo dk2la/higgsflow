@@ -1,11 +1,10 @@
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
-import { cardOf, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
 
 /**
  * Adds and plays small real videos like a user. The steps share one window and depend on each other. `clip.mp4` has 150
@@ -59,12 +58,11 @@ async function fit() {
 
 async function launch() {
   ;({ app, page } = await openApp(profile, errors))
-  // Not until Higgsfield's Models were read: the ones the app knows from the start are enough here.
-  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
+  await boardShown(page)
 }
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-video-'))
+  ;({ profile } = await newProfile())
   // Left from Projects that are gone.
   await mkdir(join(profile, 'previews'))
   await writeFile(join(profile, 'previews', 'old'), '')
