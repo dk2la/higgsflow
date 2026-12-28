@@ -86,8 +86,10 @@ export function ruleMisfits(model: Model, values: Values, counts: Counts, modeIs
   const misfit = (rules: Rule[], sentence?: string): Misfit => {
     const names = new Set(rules.flatMap((rule) => [...paramsIn(rule)]))
     const about = ports.filter(({ id }) => names.has(id))
-    const said = sentence ?? sentenceOf(model, rules[0]!)
     const mended = mends(rules)
+    const lacking = unsupportedParams(model).filter(({ name, type }) => names.has(name) && mended({}, { [name]: type.startsWith('array') ? ['any'] : 'any' }))
+    const said = (sentence ?? sentenceOf(model, rules[0]!))
+      + (lacking.length ? ` HiggsFlow does not support ${listed(lacking.map(({ name }) => `"${label(name)}"`), 'and')}.` : '')
     const setting = () => toSet(settingParams(model).filter(({ name }) => names.has(name) && name !== ownMode?.name), values, mended)
     if (!about.length) {
       const tooLong = names.has('prompt') && typeof values.prompt === 'string' && tooLongFor(model, values.prompt, mended)

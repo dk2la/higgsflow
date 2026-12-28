@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { CoreOptions, ListedVoice } from '../../src/core'
 import { assetsOf } from '../../src/shared/board'
-import { unfinished } from '../../src/shared/runs'
+import { unsettled } from '../../src/shared/runs'
 import { recordedModel } from '../standIn'
 import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, refused, soundFile, testGenerator } from './helper'
 import { redo, undo } from './undoing'
@@ -141,7 +141,7 @@ it('brings a sound that Higgsfield was still making when the app was closed, and
   expect(next.followed).toEqual([{ job: 'job-1', name: 'Line' }])
   expect([...fake.sent, ...next.sent]).toHaveLength(2)
   const { rows } = await again.snapshot()
-  expect(unfinished(rows.runs, rows.jobs, rows.results, line)).toMatch(/^It is not known whether Higgsfield made 1 of 2 results/)
+  expect(unsettled(rows.runs, rows.jobs, line)).toMatchObject([{ says: expect.stringMatching(/^It is not known whether Higgsfield made 1 of 2 results/) }])
 }, 90_000)
 
 it('keeps, undoes and moves a sound to another Mac as it does a picture', async () => {

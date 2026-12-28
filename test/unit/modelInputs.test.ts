@@ -8,7 +8,7 @@ import type { BoardNode, Kind, Link, MediaKind, Result, Setting } from '../../sr
 import { recordedModel } from '../standIn'
 
 /** A Node of this Model called "scene", with what is in its Ports: that many Assets, or a Node with nothing kept yet. */
-function scene(id: string, inside: Record<string, number | 'nothing kept'> = {}, settings: Record<string, Setting> = {}, text = 'She walks in') {
+function scene(id: string, inside: Record<string, number | 'nothing kept'> = {}, settings: Record<string, Setting> = {}, text = 'She walks in', made: Partial<Result> = {}) {
   const described = recordedModel(id)
   const node = (name: string, kind: Kind): BoardNode => ({ id: name, kind, name, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0 })
   const to: BoardNode = { ...node('scene', described.kind), text, modelId: id, settings }
@@ -20,10 +20,10 @@ function scene(id: string, inside: Record<string, number | 'nothing kept'> = {},
     const from = node(`for ${port}`, kind)
     nodes.push(from)
     links.push({ id: port, from: from.id, to: to.id, port })
-    for (let made = 1; made <= (count === 'nothing kept' ? 0 : count); made++) {
+    for (let number = 1; number <= (count === 'nothing kept' ? 0 : count); number++) {
       results.push({
-        id: `${port} ${made}`, nodeId: from.id, kind, status: 'kept', origin: 'file', name: port, file: null, parts: [], seed: 1, prompt: '',
-        practice: false, modelName: null, credits: 0, madeFrom: null, createdAt: 0,
+        id: `${port} ${number}`, nodeId: from.id, kind, status: 'kept', origin: 'generated', jobId: 'job', name: port, file: null, parts: [], seed: 1,
+        prompt: '', practice: false, modelName: null, credits: 0, madeFrom: null, createdAt: 0, ...made,
       })
     }
   }
@@ -260,10 +260,52 @@ describe('what a Model requires', () => {
     expect(scene('tripo_remesh', { model_url: 1 }).problems()).toEqual([])
   })
 
+  it('can be a picture by its address, which the app does not support', () => {
+    const never = 'Exactly one of "image style url" or "multiview image urls" is required. HiggsFlow does not support that. Choose another model.'
+    expect(scene('meshy_n1_retexture', { model_url: 1 }).misfits()).toEqual([never])
+    // Whoever set one in an earlier version, or in a Project file, does not send it.
+    const settings = { texture_image_url: 'https://example.com/wood.png', texture_model: 'meshy-n1' }
+    const figure = scene('meshy_t2_text_to_3d', {}, settings)
+    expect(figure.sent()).toMatchObject({ texture_model: 'meshy-n1', texture_image_url: null })
+    expect(figure.problems()).toEqual(['"texture model"=meshy-n1 requires "texture image url". HiggsFlow does not support "texture image url".'])
+    // It can do without one.
+    expect(scene('meshy_t2_text_to_3d').problems()).toEqual([])
+    expect(scene('meshy_v7_retexture', { model_url: 1 }).problems()).toEqual([
+      '"text style prompt" or "image style url" is required. HiggsFlow does not support "image style url".',
+    ])
+    expect(scene('meshy_v7_retexture', { model_url: 1 }, { text_style_prompt: 'old wood' }).problems()).toEqual([])
+  })
+
+  it('is not there when its text was emptied again', () => {
+    const emptied = scene('meshy_v7_retexture', { model_url: 1 }, { text_style_prompt: '' })
+    expect(emptied.sent().text_style_prompt).toBeNull()
+    expect(emptied.problems()).toHaveLength(1)
+    expect(scene('image_to_3d', { image_references: 1 }, { texture_prompt: '' }).problems()).toEqual([])
+  })
+
   it('is not a prompt when the Model can do without one, or must', () => {
     expect(scene('autosprite', { image_references: 1 }, {}, '').problems()).toEqual([])
     expect(scene('autosprite', {}, {}, ' ').sent().prompt).toBeNull()
     expect(scene('intone', {}, {}, '').sent().prompt).toBe('')
     expect(scene('magi_2', {}, {}, '').problems()).toEqual(['Write a prompt or link a text.'])
+  })
+})
+
+describe('a Model that changes a 3D model', () => {
+  const rigged = (made: Partial<Result>) => scene('3d_rigging', { model_url: 1 }, {}, '', { name: 'robot.glb', ...made })
+
+  it('takes one that Higgsfield generated, also as a copy on another Node', () => {
+    expect(rigged({}).ports.map(({ id, label, kind, many }) => [id, label, kind, many])).toEqual([['model_url', '3D model', '3d', false]])
+    expect(rigged({}).problems()).toEqual([])
+    expect(rigged({ origin: 'file' }).problems()).toEqual([])
+    expect(rigged({}).sent()).toMatchObject({ model_url: 'model_url 1' })
+  })
+
+  it('says at once that it cannot get a file of the user', () => {
+    const own = '"robot.glb" is a file of your own, and Higgsfield’s CLI cannot upload 3D models. Use one that Higgsfield generated.'
+    expect(rigged({ origin: 'file', jobId: null }).misfits()).toEqual([own])
+    expect(rigged({ origin: 'file', jobId: null }).problems()).toEqual([own])
+    // Pictures can be uploaded.
+    expect(scene('image_to_3d', { image_references: 1 }, {}, '', { origin: 'file', jobId: null }).problems()).toEqual([])
   })
 })

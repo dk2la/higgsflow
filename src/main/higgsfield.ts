@@ -11,7 +11,9 @@ import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type MediaKind, type Model, type ModelSummary } from '../shared/types'
-import { cliJob, cliListedJob, ENDS, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn } from './higgsfieldJobs'
+import {
+  addressOf3d, cliJob, cliListedJob, ENDS, filesOf3d, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn,
+} from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
 
 /** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
@@ -189,11 +191,11 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
   })
 }
 
-/** For `argumentsOf`: the ids Higgsfield has for these files. */
+/** For `argumentsOf`: the ids Higgsfield has for these files, and the addresses of 3D models. */
 const idIn = (files: FilesOfOrder) => (resultId: string): string => {
   const file = files.get(resultId)
   if (!file) throw new Refusal('A file it is to be made from is not on Higgsfield.')
-  return file.id
+  return file.address ?? file.id
 }
 
 /** What the server says of a text that is too long, and how many characters fit. Not every Model says that in its description. */
@@ -207,6 +209,11 @@ function tooLongIn(error: unknown, { model, settings }: Order): string | null {
   const has = name && text ? charactersIn(text) : 0
   return has > Number(most) ? textTooLong(model, has, Number(most)) : null
 }
+
+/** What to tell the user about a failed question about a Job. */
+const sentenceAboutJob = (error: unknown): string => (error instanceof CliFailure && error.message.startsWith('Job not found')
+  ? 'Higgsfield does not find it. It may belong to another account or workspace.'
+  : sentenceAbout(error))
 
 /** Whether this can be because the Model looks into a file before it names a price, and `NO_FILE` is none. */
 const looksIntoFiles = (error: unknown): boolean => error instanceof CliFailure && /HTTP 5\d\d|not found/i.test(error.message)
@@ -406,20 +413,20 @@ export function higgsfieldCli(
      * Waits for the end of a Job, however long that takes: only Higgsfield knows it, and the Job is paid for. Tells `held` what is in
      * the way, or `null` when nothing is. Spends nothing.
      */
-    async follow(id: string, _order: Order, { signal, held }: Following): Promise<Made> {
+    async follow(id: string, { model }: Order, { signal, held }: Following): Promise<Made> {
       if (!isPlainId(id)) throw new Error('Not the id of a Job')
       for (let pause = firstPause; ; pause = Math.min(pause * 1.5, longestPause)) {
         try {
-          const { status, result_url: address } = await askUntil(signal, cliJob, 'generate', 'get', id)
+          const job = await askUntil(signal, cliJob, 'generate', 'get', id)
+          const { status } = job
           const end = ENDS.get(status)
           if (end) throw new Refusal(end)
-          if (status === 'completed' && address) return { src: address, seed: 0 }
+          const src = model.kind === '3d' ? filesOf3d(job) : job.result_url
+          if (status === 'completed' && src?.length) return { src, seed: 0 }
           held(status === 'completed' ? 'Higgsfield has finished it, but does not say where it is.' : null)
         } catch (error) {
           if (error instanceof Refusal || signal.aborted) throw error
-          held(error instanceof CliFailure && error.message.startsWith('Job not found')
-            ? 'Higgsfield does not find it. It may belong to another account or workspace.'
-            : sentenceAbout(error))
+          held(sentenceAboutJob(error))
         }
         await wait(pause, undefined, { signal })
       }
@@ -441,6 +448,12 @@ export function higgsfieldCli(
         jobs: listed.value.map((job) => recentJob(job, kind)), isAll: listed.value.length < Number(PAGE),
         ...(chosen && { workspace: chosen.name ?? '' }),
       }
+    },
+
+    /** Where the 3D model is now that a Job made. Whoever has the address can open the file. Rejects with a `Refusal` that does not name it. */
+    async addressOf(id: string): Promise<string> {
+      if (!isPlainId(id)) throw new Error('Not the id of a Job')
+      return addressOf3d(await ask(cliJob, 'generate', 'get', id).catch((error: unknown) => { throw new Refusal(sentenceAboutJob(error), { cause: error }) }))
     },
 
     async listModels(): Promise<ModelSummary[]> {

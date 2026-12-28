@@ -27,9 +27,12 @@ export const isOwnVoice = ({ name, enum: options }: Param): boolean => name === 
 /** How many Results one Job makes. A Node asks for each with a Job of its own, and of several from one the app would bring only the first. */
 const RESULTS_OF_JOB = ['batch_size', 'num_variants']
 
+/** A picture given by its address on the web, such as `texture_image_url`. The user's pictures have none, and nobody should have to look for one. */
+const isPictureAddress = (name: string): boolean => /image.*_urls?$/.test(name)
+
 /** A single value that no Link and no voice fills, and that the user can choose. */
 export const isSetting = ({ name, type }: Param): boolean =>
-  !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !RESULTS_OF_JOB.includes(name) && !/^(array|object)/.test(type)
+  !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !RESULTS_OF_JOB.includes(name) && !isPictureAddress(name) && !/^(array|object)/.test(type)
 
 /** Parameters shown as settings. */
 export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)

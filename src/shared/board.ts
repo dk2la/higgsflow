@@ -1,7 +1,7 @@
 import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
 import { isEmpty, isOfVoice, isSetting } from './params'
 import { inputPorts, isLinkedParam, mediaPorts, portLabel, takesAssets } from './ports'
-import type { Board, BoardNode, Link, Model, Result } from './types'
+import type { Board, BoardNode, Link, Model, Param, Result, Setting } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
 
@@ -96,6 +96,12 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
   return assets
 }
 
+/** What the user set. A text that was emptied again is none, unless the Model lists that as one of its values. */
+function settingOf(node: BoardNode, param: Param): Setting | undefined {
+  const value = isSetting(param) ? node.settings[param.name] : undefined
+  return value === '' && param.type === 'string|null' && !param.enum?.includes('') ? undefined : value
+}
+
 /**
  * Every parameter value a Run would send. A Node from a Project file can have a setting where the Model takes a file, which would
  * be uploaded: it is left out.
@@ -113,7 +119,7 @@ export function runParams(board: Board, node: BoardNode, model: Model): Record<s
     else if (isLinkedParam(param.name)) {
       const ids = (assets[param.name] ?? []).map((asset) => asset.id)
       values[param.name] = param.type.startsWith('array') ? ids : (ids[0] ?? null)
-    } else values[param.name] = (isSetting(param) ? node.settings[param.name] : undefined) ?? param.default
+    } else values[param.name] = settingOf(node, param) ?? param.default
   }
   return node.settings.mode === undefined && 'mode' in values ? { ...values, mode: fittingMode(model, values) } : values
 }
@@ -155,6 +161,12 @@ export const onlyPractice = (name: string): string =>
 export const practiceInPorts = (board: Board, node: BoardNode, model: Model): string[] =>
   [...new Set(Object.values(linkedAssets(board, node, model)).flat().flatMap(({ practice, name }) => (practice ? [onlyPractice(name)] : [])))]
 
+/** 3D models of the user's own that are in a Port. The help of the CLI names what it uploads: pictures, videos, sounds and documents. */
+const notUploadable = (board: Board, node: BoardNode, model: Model): string[] =>
+  Object.values(linkedAssets(board, node, model)).flat()
+    .filter(({ kind, origin, jobId, practice }) => kind === '3d' && origin === 'file' && !jobId && !practice)
+    .map(({ name }) => `"${name}" is a file of your own, and Higgsfield’s CLI cannot upload 3D models. Use one that Higgsfield generated.`)
+
 /** What speaks against the values of a Run: its Model as a whole, or rules of it. */
 function against(board: Board, node: BoardNode, model: Model): { never: string | null; rules: Misfit[] } {
   const values = runParams(board, node, model)
@@ -165,13 +177,13 @@ function against(board: Board, node: BoardNode, model: Model): { never: string |
 /** What the Model does not take, whatever else is still missing. Shown at once, unlike the other problems. */
 export function misfits(board: Board, node: BoardNode, model: Model): string[] {
   const { never, rules } = against(board, node, model)
-  return [...unsupportedLinks(board, node, model), ...(never ? [never] : rules.filter(({ isWrong }) => isWrong).map(({ message }) => message))]
+  return [...unsupportedLinks(board, node, model), ...notUploadable(board, node, model), ...(never ? [never] : rules.filter(({ isWrong }) => isWrong).map(({ message }) => message))]
 }
 
 /** Why the Node cannot generate now, in words for the user. Empty when it can. */
 export function problems(board: Board, node: BoardNode, model: Model): string[] {
   const { never, rules } = against(board, node, model)
-  const found = unsupportedLinks(board, node, model)
+  const found = [...unsupportedLinks(board, node, model), ...notUploadable(board, node, model)]
   if (never) return [...found, never]
   for (const { from } of waitingLinks(board, node)) found.push(`Keep a result in "${from.name}" first.`)
   found.push(...practiceInPorts(board, node, model))
