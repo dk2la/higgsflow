@@ -13,11 +13,13 @@ it('tells an Agent what the user sees of what a Model takes, needs and refuses',
   // Nothing is kept in the Face yet, but the mode on the Board already counts its Link.
   await film.act('link', { from: face, to: clip })
   expect(await node(clip)).toMatchObject({ settings: { mode: 'omni_reference' }, problems: ['Keep a result in "Face" first.'] })
-  await film.act('change_setting', { id: clip, name: 'mode', value: 't2v' })
+  await agent.read('change_setting', { id: clip, name: 'mode', value: 't2v' })
   expect(await node(clip)).toMatchObject({ settings: { mode: 't2v' }, problems: [
     'Keep a result in "Face" first.',
     'Mode \'t2v\' does not accept reference media. Empty "image references" or set "mode" to "omni_reference".',
   ] })
+  await agent.read('change_setting', { id: clip, name: 'mode', value: null })
+  expect(await node(clip)).toMatchObject({ settings: { mode: 'omni_reference' }, problems: ['Keep a result in "Face" first.'] })
 
   expect((await node(await film.add('audio', 'Music', 'piano', 'sonilo_music'))).problems).toEqual(['Set "duration" first.'])
   expect((await node(await film.add('video', 'Talk', '', 'intone'))).ports).toMatchObject({
