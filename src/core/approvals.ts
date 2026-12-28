@@ -1,0 +1,171 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/approvals'
+import type { ActingAgent } from '../shared/changes'
+import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
+import { nameOf } from './actions/board'
+import type { Plan, PlannedRuns } from './prices'
+import type { Kept } from './run'
+
+/** What Actions of an Agent would do, as far as the user has to decide about it. */
+export interface Wanted {
+  about: Approval['about']
+  project: Approval['project']
+  /** With everything that goes into each. */
+  runs: (AskedRun & { madeFrom: string })[]
+  others: number
+  /** What is in the files that are added, because the Runs may be made from them. */
+  files: string[]
+}
+
+const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ credits }) => credits))
+
+/** The Runs that were planned, as the user hears of them. */
+export const wantedRuns = (runs: PlannedRuns): Wanted['runs'] =>
+  runs.begun.map(({ plan, each }) => ({
+    nodeId: plan.nodeId, name: nameOf(plan), count: plan.count, credits: creditsFor(each, plan.count), madeFrom: madeFromOf(plan),
+  }))
+/** The Node may have got another Model meanwhile, or make more variants. */
+const madeFromOf = ({ madeFrom, count }: Plan): string => JSON.stringify([madeFrom, count])
+
+/**
+ * Thrown when Actions of an Agent need the user's Approval: everything about them was checked, and nothing was done. `again` says
+ * why the user has to decide anew after they had approved.
+ */
+export class ApprovalNeeded extends Error {
+  readonly wanted: Wanted
+  readonly again: string | null
+
+  constructor(wanted: Wanted, again: string | null) {
+    super('The user has to decide about this')
+    this.wanted = wanted
+    this.again = again
+  }
+}
+
+/** Lets nothing through but what the user approved, for at most as many Credits. */
+export function needApproved(wanted: Wanted, approved: Wanted | null): void {
+  if (!approved) throw new ApprovalNeeded(wanted, null)
+  const madeFrom = (each: Wanted) => [each.about, each.project.id, each.files, each.runs.map((run) => [run.nodeId, run.madeFrom])]
+  const [now, before] = [creditsOf(wanted), creditsOf(approved)]
+  const again = [
+    ...(isDeepStrictEqual(madeFrom(wanted), madeFrom(approved)) ? [] : ['What would be generated has changed since you were asked.']),
+    ...(now > before ? [`It takes ${inCredits(now)} now, not ${before}.`] : []),
+  ]
+  if (again.length) throw new ApprovalNeeded(wanted, again.join(' '))
+}
+
+/** The same text for the same Actions with the same Runs, although each time other ids were given to what they make. */
+function plain({ asked, wanted }: Pick<Request, 'asked' | 'wanted'>): string {
+  const text = JSON.stringify([asked.map(({ action, input }) => [action, input]), wanted])
+  return asked.flatMap(({ ids }) => ids).reduce((rest, id, index) => rest.replaceAll(id, `made ${index}`), text)
+}
+
+/** Whether both are about one of the same Nodes, or about deleting the same Project. */
+const overlap = (one: Wanted, other: Wanted): boolean =>
+  one.about === 'deletion' || other.about === 'deletion'
+    ? one.about === other.about && one.project.id === other.project.id
+    : one.runs.some(({ nodeId }) => other.runs.some((run) => run.nodeId === nodeId))
+
+/** Something an Agent asked for, and how it stands. */
+export interface Request {
+  agent: ActingAgent
+  /** What to do once the user approves. */
+  asked: Kept[]
+  wanted: Wanted
+  approval: Approval
+  end: ApprovalEnd | null
+  /** The one that took its place. */
+  next?: Request
+}
+
+/** The Approvals since the app was opened. Nothing about them is saved: when the app closes, nothing of what waited was done. */
+export class Approvals {
+  readonly #all = new Map<string, Request>()
+  readonly #listeners = new Set<(open: Approval[]) => void>()
+  readonly #now: () => number
+
+  constructor(now: () => number) {
+    this.#now = now
+  }
+
+  /** What waits for the user or is being done now, in the order it was asked. */
+  get open(): Approval[] {
+    return [...this.#all.values()].flatMap(({ end, next, approval }) => (end || next ? [] : approval))
+  }
+
+  onChange(listener: (open: Approval[]) => void): () => void {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+
+  /**
+   * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node: what it asked for before on one
+   * of them gives way to this.
+   */
+  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null = null): Approval {
+    const own = [...this.#all.values()].filter(({ end, next, agent: { name } }) => !end && !next && name === agent.name)
+    const same = own.find((each) => plain(each) === plain({ asked, wanted }))
+    if (same) return same.approval
+    const { about, project, runs, others } = wanted
+    const approval: Approval = {
+      id: crypto.randomUUID(), agent: agent.name, about, project, runs: runs.map(({ nodeId, name, count, credits }) => ({ nodeId, name, count, credits })),
+      results: runs.reduce((sum, { count }) => sum + count, 0), credits: creditsOf(wanted), others, again, askedAt: this.#now(), state: 'waiting',
+    }
+    this.#all.set(approval.id, { agent, asked, wanted, approval, end: null })
+    for (const each of own) if (each.approval.state === 'waiting' && overlap(each.wanted, wanted)) each.next = this.#all.get(approval.id)!
+    this.#tell()
+    return approval
+  }
+
+  /** Asks the user once more about what they approved, because it became something else. */
+  askAnew(request: Request, { wanted, again }: ApprovalNeeded): Approval {
+    const approval = this.ask(request.agent, request.asked, wanted, again)
+    request.next = this.#all.get(approval.id)!
+    this.#tell()
+    return approval
+  }
+
+  /**
+   * How it stands with what this Agent asked for, or with what took its place. `null` if this Agent asked for nothing with this id
+   * since the app was opened.
+   */
+  find(agent: ActingAgent, id: string): ApprovalState | null {
+    let request = this.#all.get(id)
+    if (request?.agent.name !== agent.name) return null
+    while (request.next) request = request.next
+    return { approval: request.approval, end: request.end }
+  }
+
+  /** The user does not agree. False if it does not wait any more. */
+  decline(id: string, why: string | null): boolean {
+    const request = this.#waiting(id)
+    if (request) this.finish(request, { state: 'declined', why: why?.trim() || null })
+    return request !== null
+  }
+
+  /** Takes what waits out of the user's hands to do it. `null` if it does not wait any more. */
+  approve(id: string): Request | null {
+    const request = this.#waiting(id)
+    if (!request) return null
+    request.approval = { ...request.approval, state: 'approved' }
+    this.#tell()
+    return request
+  }
+
+  #waiting(id: string): Request | null {
+    const request = this.#all.get(id)
+    return request && !request.end && !request.next && request.approval.state === 'waiting' ? request : null
+  }
+
+  finish(request: Request, end: ApprovalEnd): void {
+    request.end = end
+    // It may hold long texts.
+    request.asked = []
+    this.#tell()
+  }
+
+  #tell(): void {
+    const { open } = this
+    for (const listener of this.#listeners) listener(open)
+  }
+}

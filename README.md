@@ -68,7 +68,8 @@ workspace, or see what to do.
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
-  look at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
+  look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
+  asks you: approve it, or decline and say why.
 
 | Keys | |
 |---|---|
