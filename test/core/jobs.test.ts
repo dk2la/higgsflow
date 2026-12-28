@@ -121,6 +121,7 @@ it('sends what an Agent asked for only after the user approved, once for each Re
   const next = testGenerator()
   const again = await openTestCore(left, { generator: next.generator })
   expect(await again.approve(USER, approval.id)).toMatchObject({ ok: false })
+  expect(Object.values((await again.snapshot()).startedBy)).toEqual([AGENT.name])
   await next.finish('Anna')
   await next.finish('Anna')
   await expect.poll(async () => (await again.snapshot()).rows.runs.map(({ state }) => state)).toEqual(['done'])
