@@ -301,7 +301,8 @@ function Composer({ projectId, conversationId, program, last }: { projectId: str
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
         Runs {name}, which is installed on your Mac, with your own sign-in. It uses your {plan}, not your credits. Your
-        messages, the names of the nodes you select and what the agent reads on your boards go to {company}, pictures too.
+        messages, the names of the nodes you select and what the agent reads on your boards go to {company}, also
+        pictures, frames of videos and views of 3D models.
       </p>
     </div>
   )

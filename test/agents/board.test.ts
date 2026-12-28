@@ -93,7 +93,6 @@ it('says of a Result of several files what it is, and names each missing one, as
   const results = async () => (await agent.read<{ results: unknown[] }>('read_node', { id: robot })).results
   expect(await results()).toEqual([expect.not.objectContaining({ fileMissing: true })])
   expect(await agent.read('wait_for_run', { id: (await core.snapshot()).rows.runs[0]!.id })).toMatchObject({ state: 'done', results: [{ id, name: 'Robot' }] })
-  expect(await agent.refused('look_at_result', { id })).toBe('This Result is a 3D model, and HiggsFlow can show Agents only pictures so far.')
 
   for (const name of ['scene.bin', 'wood.png']) await rm((await core.fileOf(id, name))!)
   expect(await results()).toEqual([expect.objectContaining({ id, fileMissing: true })])

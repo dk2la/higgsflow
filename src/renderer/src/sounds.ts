@@ -1,5 +1,5 @@
 import type { SoundShape } from '../../shared/sounds'
-import { closeVideo, openSound, playsToTheEnd } from './videos'
+import { closeVideo, Damaged, openSound, playsToTheEnd } from './videos'
 
 /** What the window can do with a sound that is not being played. */
 
@@ -58,7 +58,7 @@ const guessesLength = async (file: Blob): Promise<boolean> => /^(ID3|\xff)/.test
 export async function shapeOf(src: string): Promise<Blob | null> {
   const sound = await openSound(src)
   if (sound === 'unplayable') return null
-  if (sound === 'damaged') throw new Error('A sound is damaged')
+  if (sound === 'damaged') throw new Damaged('A sound is damaged')
   const { duration } = sound
   closeVideo(sound)
   // One that was written while it was recorded may not say how long it is.

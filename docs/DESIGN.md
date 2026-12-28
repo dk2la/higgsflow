@@ -110,7 +110,7 @@ same again by asking an Agent, while watching it work.
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
 - Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, the voices,
-  prices, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
+  prices, what the Results look like, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
   Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
@@ -119,8 +119,20 @@ same again by asking an Agent, while watching it work.
   Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
 - What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
   needs.
-- An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
-  than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
+- An Agent looks at one Result at a time and gets what it can judge:
+  - A picture as an image, drawn as the user sees it on the Board. One with a side of more than 1568 pixels is made smaller.
+  - A video as its length, whether there is sound with it, and up to six small frames spread evenly from its first to its last, each
+    with the moment at which it begins. A video with fewer frames gives each of them once. The Agent can also ask for frames of one
+    part, or for one moment, which it gets as large as a picture. A moment after the end shows the last frame.
+  - A 3D model as its number of faces and four pictures: from its front, left, back and right, a little from above. The Agent can
+    ask for any other view, as for [saving one](#looking-at-3d-models), and gets that larger. It is told if files are missing that
+    the model names.
+  - A sound as its length and, if it was generated, the text it was made from and the voice that speaks it.
+- This changes nothing in the Project and does not appear in the Activity. Nothing is shown of a Result whose file is missing,
+  damaged or of a kind the app cannot show, or that only stands for a 3D model. The Agent then gets the reason, never the place of a
+  file. If a frame does not come although the video may be fine, the Agent is told to try again, and never gets another frame instead.
+- It needs no window and does not slow the one of the user down: the app opens each Result in a page of its own that nobody sees,
+  one at a time for all Agents together. What has not come after 45 seconds is given up, and so is what an Agent no longer waits for.
 - An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
   and of each other one why it did not. It is also told what holds up a Result that Higgsfield may have made already.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
@@ -190,7 +202,8 @@ same again by asking an Agent, while watching it work.
 - What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
 - An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
 - The panel always says that the chat uses the user's Claude or ChatGPT plan and not their Credits, and what goes to Anthropic or
-  OpenAI: their messages, the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
+  OpenAI: their messages, the names of the selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos
+  and views of 3D models.
 - The answer appears while it is written, as formatted text. Claude Code writes it word by word, Codex sends each part when it is
   complete. An Agent may repeat what others wrote, so HTML in it is shown as the text it is, a picture becomes a link, and a link
   opens in the browser only when it is pressed. Nothing is loaded from elsewhere.

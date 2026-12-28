@@ -2,7 +2,7 @@ import type { ContentBlock } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { checkInput, type Core } from '../core'
 import type { ActingAgent } from '../shared/changes'
-import type { DrawPicture } from './pictures'
+import type { Looks } from '../shared/looks'
 
 /**
  * What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. Neither
@@ -20,7 +20,8 @@ export interface Call {
    * call off is not noticed, because no request knows of another. So nothing may wait for long.
    */
   signal: AbortSignal
-  drawPicture: DrawPicture
+  /** For one call, whose signal it gets. */
+  looks: (signal: AbortSignal) => Looks
 }
 
 export interface Tool {

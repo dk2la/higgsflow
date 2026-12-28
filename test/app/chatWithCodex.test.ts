@@ -64,7 +64,7 @@ it('offers a choice only when both are installed, and says before the first mess
   expect(await chosen()).toBe('Codex')
   expect(await field().getAttribute('placeholder')).toBe('Ask Codex')
   expect(await terms()).toContain('It uses your ChatGPT plan, not your credits.')
-  expect(await terms()).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to OpenAI, pictures too.')
+  expect(await terms()).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to OpenAI, also pictures, frames of videos and views of 3D models.')
   await chat().getByText('Codex does not say which tools it has, so HiggsFlow notices one of its own only when it is used, and stops it then.').waitFor()
   await chat().getByText('Codex also always reads your own instructions for it, the file AGENTS.md in its folder').waitFor()
   await shot('1-choice')
