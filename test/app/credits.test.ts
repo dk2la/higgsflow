@@ -38,7 +38,7 @@ it('shows what generating takes for all variants, and what is left', async () =>
   await page.getByRole('dialog', { name: 'Higgsfield', exact: true }).getByText('7.5 credits left').waitFor()
   await shot('1-workspaces')
   await page.keyboard.press('Escape')
-  expect(await page.locator('.hint').count()).toBe(0)
+  expect(await page.locator('.hint').allTextContents()).toEqual(['HiggsFlow cannot generate videos yet.'])
   await shot('2-prices')
 })
 

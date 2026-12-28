@@ -54,6 +54,10 @@ describe('what a Node says about its newest Run', () => {
     expect(said([run('a', { state: 'running', count: 2 })], [job('a', 'accepted'), job('a', 'waiting')])).toBeNull()
   })
 
+  it('knows what was imported from a Project in which it was still waiting', () => {
+    expect(said([run('a', { state: 'interrupted', count: 2 })], [job('a', 'waiting', null), job('a', 'arrived')])).toBe('1 of 2 results was not sent. You can generate again.')
+  })
+
   it('tells only the number for a Run from before there were Jobs', () => {
     expect(said([run('a', { state: 'interrupted' })])).toBe('Interrupted: HiggsFlow closed before the result arrived. You can generate again.')
     expect(said([run('a', { state: 'interrupted', count: 3 })], [], [result('a1', 'a', 2)]))

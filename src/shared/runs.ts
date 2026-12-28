@@ -55,9 +55,11 @@ function whatBecame({ state, sentAt, reason }: Job, which: string, isOne: boolea
 export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runId'>[], nodeId: string): string | null {
   const run = runs.findLast((each) => each.nodeId === nodeId)
   if (!run || run.state === 'done') return null
-  const again = run.state === 'running' ? [] : ['You can generate again.']
+  const isOver = run.state !== 'running'
+  const again = isOver ? ['You can generate again.'] : []
   const alike = Map.groupBy(
-    jobs.filter(({ runId, state }) => runId === run.id && (state === 'failed' || state === 'unclear')),
+    // Nobody goes on with those of an imported Run, whatever they are.
+    jobs.filter((job) => job.runId === run.id && job.state !== 'arrived' && (isOver || !goesOn(job))),
     ({ state, sentAt, reason }) => JSON.stringify([state, sentAt === null, reason]),
   )
   if (alike.size) {
@@ -66,7 +68,7 @@ export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runI
     return [...became, ...again].join(' ')
   }
   // A Run from before there were Jobs.
-  if (run.state === 'running') return null
+  if (!isOver) return null
   const which = run.count === 1 ? 'the result' : `${missingResults(run, results)} of ${run.count} results`
   return [`Interrupted: HiggsFlow closed before ${which} arrived.`, ...again].join(' ')
 }
