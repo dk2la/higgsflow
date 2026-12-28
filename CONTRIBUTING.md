@@ -93,6 +93,8 @@ data folder it kept.
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+- Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
+  starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
