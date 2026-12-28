@@ -1,4 +1,4 @@
-import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, type Misfit } from './combinations'
+import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
 import { isEmpty } from './params'
 import { inputPorts, isLinkedParam, mediaPorts, portLabel } from './ports'
 import type { Board, BoardNode, Link, Model, Result } from './types'
@@ -129,6 +129,12 @@ const waitingLinks = (board: Board, node: BoardNode): { link: Link; from: BoardN
     const from = byId(board, link.from)
     return from && from.kind !== 'text' && !assetsOf(board, from.id).length ? [{ link, from }] : []
   })
+
+/** The mode to show on the Node. It already fits Links from Nodes with nothing kept, for which nothing would be sent yet. */
+export function plannedMode(board: Board, node: BoardNode, model: Model): unknown {
+  const values = runParams(board, node, model)
+  return node.settings.mode === undefined ? fittingMode(model, withFiles(model, values, filesInPorts(board, node, model))) : values.mode
+}
 
 /** Links and Assets the Node's current Model cannot use. */
 const unsupportedLinks = (board: Board, node: BoardNode, model: Model): string[] =>

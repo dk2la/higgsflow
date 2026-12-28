@@ -1,16 +1,13 @@
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { Model } from '../../src/shared/types'
-import recorded from '../unit/recordedModels.json'
+import { recordedModel } from '../standIn'
 import { accepted, emptyFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
 
 /** A core that knows the Models as Higgsfield described them, with a Project and a video that was kept. */
 async function withVideo() {
-  const models = recorded as Model[]
   const fake = testGenerator()
   const core = await openTestCore(undefined, { generator: fake.generator, models: {
-    list: async () => models.map(({ id, name, kind }) => ({ id, name, kind })),
-    get: async (id) => models.find((model) => model.id === id) ?? Promise.reject(new Error('no such Model')),
+    list: async () => [], get: async (id) => recordedModel(id),
   } })
   const film = await newProject(core)
   const clip = await film.add('video', 'Clip', 'rain', 'magi_2')

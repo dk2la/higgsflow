@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
@@ -8,6 +8,8 @@ import { _electron, type ElectronApplication, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
+import { standIn } from '../standIn'
+import { noNetwork } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
 
 /**
@@ -17,6 +19,8 @@ import type { HiggsflowApi } from '../../src/preload'
 let app: ElectronApplication
 let page: Page
 let profile: string
+/** Higgsfield's CLI, as far as the app knows. */
+let cli: Awaited<ReturnType<typeof standIn>>
 const shots = process.env.HIGGSFLOW_SCREENSHOTS
 const errors: string[] = []
 
@@ -37,7 +41,9 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+const unseenEnv = () => ({
+  ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: cli.folder, HIGGSFLOW_UNSEEN: '1',
+}) as Record<string, string>
 
 /** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
 async function launch({ opens = true } = {}) {
@@ -90,6 +96,7 @@ const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-test-'))
+  cli = await standIn(join(profile, 'programs'))
   await launch()
   expect(await prototypeStorage()).toBeNull()
 }, 60_000)
@@ -112,6 +119,13 @@ it('shows the example with all its links', async () => {
     expect(box!.x + box!.width).toBeLessThan(await page.evaluate(() => innerWidth))
   }
   await shot('1-example')
+})
+
+it('reads the Models and those on the Board from Higgsfield', async () => {
+  expect(await page.locator('.status').textContent()).toMatch(/\d{3} models from Higgsfield/)
+  const asked = (await cli.calls()).map((args) => args.join(' '))
+  expect(asked[0]).toBe('model list --json')
+  expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
 })
 
 it('explains what is missing, then generates once it is kept', async () => {
@@ -282,6 +296,24 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   await card('Talk').locator('.node.failed').waitFor()
   await shot('15-not-together')
   await asAgent('delete_nodes', { ids: [music, talk] })
+
+  // Its mode follows the Links until the user chooses one, and can do so again.
+  const [face, clip] = [crypto.randomUUID(), crypto.randomUUID()]
+  await asAgent('add_node', { id: clip, projectId, kind: 'video', name: 'Clip', x: 460, y: 420 })
+  await asAgent('choose_model', { id: clip, modelId: 'seedance_2_5' })
+  await card('Clip').getByRole('button', { name: 'More settings' }).click()
+  const mode = card('Clip').locator('label').filter({ hasText: /^mode/ }).locator('select')
+  const shown = () => mode.evaluate((field: HTMLSelectElement) => field.selectedOptions[0]!.textContent)
+  expect(await shown()).toBe('Automatic: t2v')
+  await asAgent('add_node', { id: face, projectId, kind: 'image', name: 'Face', x: 60, y: 420 })
+  await asAgent('link', { from: face, to: clip })
+  await expect.poll(shown).toBe('Automatic: omni_reference')
+  await mode.selectOption('t2v')
+  await card('Clip').getByText('Empty "image references" or set "mode" to "omni_reference".').waitFor()
+  await mode.selectOption('')
+  await expect.poll(shown).toBe('Automatic: omni_reference')
+  expect(await card('Clip').getByRole('alert').count()).toBe(0)
+  await asAgent('delete_nodes', { ids: [face, clip] })
 })
 
 it('works from the keyboard', async () => {
@@ -471,18 +503,32 @@ it('gives the window the files of Results and nothing else on the disk', async (
   expect(outcome).toEqual({ ok: false, reason: 'Choose the file yourself, or drag it here.' })
 })
 
-it('does not start unseen with the folder of the user', async () => {
-  const { HIGGSFLOW_FILES: _, ...env } = unseenEnv()
-  for (const files of [{}, { HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }]) {
-    const start = spawn(electron as unknown as string, ['.'], { env: { ...env, ...files, HIGGSFLOW_USER_DATA: join(profile, 'other') }, stdio: ['ignore', 'ignore', 'pipe'] })
+it('does not start unseen with the folder of the user, or without a stand-in for the CLI', async () => {
+  // Never started: the app only looks at it.
+  const real = join(profile, 'real programs')
+  await mkdir(real)
+  await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
+  const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
+  const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
+  const empty = join(profile, 'no programs')
+  await mkdir(empty)
+  await Promise.all([
+    [{ HIGGSFLOW_FILES: undefined }, FILES],
+    [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
+    [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
+  ].map(async ([wrong, reason], index) => {
+    const env = { ...unseenEnv(), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
+    const start = spawn(electron as unknown as string, ['.'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
     const stop = setTimeout(() => start.kill('SIGKILL'), 15_000)
     let said = ''
     start.stderr.setEncoding('utf8').on('data', (text: string) => { said += text })
     const [code] = await once(start, 'close')
     clearTimeout(stop)
+    expect(said).toContain(reason)
     expect(code).toBe(1)
-    expect(said).toContain('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES')
-  }
+  }))
 }, 40_000)
 
 it('deletes a Node with its Links as one Action', async () => {
@@ -923,6 +969,61 @@ it('brings the open window forward when started again, and leaves the database t
   expect(app.windows()).toHaveLength(1)
   expect(await opened()).toBe(before)
 }, 30_000)
+
+it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
+  await app.close()
+  await cli.answer('model list', noNetwork)
+  await launch()
+  // Of the window that is open now.
+  const dialog = () => page.getByRole('dialog', { name: 'Installed programs' })
+  const row = () => dialog().getByRole('group', { name: 'Higgsfield’s CLI' })
+  const open = async () => {
+    await clickBoard()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('installed')
+    await page.keyboard.press('Enter')
+  }
+  const choose = async (path: string) => {
+    await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, path)
+    await row().getByRole('button', { name: 'Choose…' }).click()
+  }
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await cli.remove()
+  await open()
+  await expect.poll(() => dialog().locator('.program small').allInnerTexts()).toEqual(Array(4).fill('Not found'))
+  await shot('28-programs')
+
+  const notes = join(profile, 'notes.txt')
+  await writeFile(notes, 'not a program')
+  await choose(notes)
+  await dialog().getByRole('alert').filter({ hasText: '"notes.txt" is not a program that can be started, so nothing was changed.' }).waitFor()
+  const elsewhere = await standIn(join(profile, 'elsewhere'))
+  const chosen = join(elsewhere.folder, 'higgsfield')
+  await choose(chosen)
+  await row().getByText(`${chosen} · chosen by you`).waitFor()
+  expect(await dialog().getByRole('alert').count()).toBe(0)
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  expect(await elsewhere.calls('model list')).toHaveLength(1)
+  await shot('29-program-chosen')
+
+  await app.close()
+  await elsewhere.remove()
+  await cli.answer('model list', null)
+  await cli.install()
+  await launch()
+  await page.locator('.notice').getByText(`Higgsfield’s CLI is no longer at ${chosen}.`).waitFor()
+  await shot('30-program-gone')
+  await open()
+  await row().getByText(`Nothing is at ${chosen} any more.`).waitFor()
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await row().getByRole('button', { name: 'Find it for me' }).click()
+  await row().getByText(join(cli.folder, 'higgsfield')).waitFor()
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  await cli.remove()
+  await dialog().getByRole('button', { name: 'Look again' }).click()
+  await row().getByText('Not found').waitFor()
+  await cli.install()
+}, 90_000)
 
 it('keeps its data in the folder it was given', async () => {
   expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])

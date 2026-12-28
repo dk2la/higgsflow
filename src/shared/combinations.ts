@@ -48,6 +48,16 @@ export function fittingMode(model: Model, values: Values): unknown {
 /** How many files are in each Port for media, or will be. */
 export type Counts = Readonly<Record<string, number>>
 
+/** The same values with that many files in the Ports. Only that they are there matters to a rule. */
+export const withFiles = (model: Model, values: Values, counts: Counts): Values => ({
+  ...values,
+  ...Object.fromEntries(mediaPorts(model).map(({ id }) => {
+    const isList = model.params.find(({ name }) => name === id)!.type.startsWith('array')
+    const files = Array<string>(counts[id] ?? 0).fill('file')
+    return [id, isList ? files : (files[0] ?? null)]
+  })),
+})
+
 export interface Misfit {
   /** What is wrong and what to change, in words for the user. */
   message: string
@@ -65,7 +75,7 @@ export function ruleMisfits(model: Model, values: Values, counts: Counts, modeIs
   const ports = mediaPorts(model)
   const ownMode = modeIsSet ? undefined : modeOfPorts(model)
   const broken = (counts: Counts, settings: Values = {}): Rule[] => {
-    const all = { ...values, ...settings, ...filesFor(model, ports, counts) }
+    const all = withFiles(model, { ...values, ...settings }, counts)
     return brokenRules(model, ownMode ? { ...all, mode: fittingMode(model, all) } : all)
   }
   const now = broken(counts)
@@ -104,7 +114,7 @@ export const isOnlyAbout = (names: ReadonlySet<string>, all: ReadonlySet<string>
 
 /** Settings the Model requires and has no default for. The app chooses only a mode that follows the Ports. */
 export const neededSettings = (model: Model): Param[] =>
-  settingParams(model).filter((param) => param.required && param.default === null && param.name !== modeOfPorts(model)?.name)
+  settingParams(model).filter((param) => param.required && isEmpty(param.default) && param.name !== modeOfPorts(model)?.name)
 
 /** Which of them are not set. `null` if there is nothing to say. */
 export function missingSettings(model: Model, values: Values): string | null {
@@ -115,19 +125,12 @@ export function missingSettings(model: Model, values: Values): string | null {
 /** What the Model requires that the app cannot give it. `null` if there is nothing. */
 export function unsupportedNeed(model: Model, values: Values): string | null {
   const unsupported = unsupportedParams(model)
-  const required = unsupported.filter((param) => param.required && param.default === null).map(({ name }) => `"${label(name)}"`)
+  const required = unsupported.filter((param) => param.required && isEmpty(param.default)).map(({ name }) => `"${label(name)}"`)
   if (required.length) return `${model.name} needs ${listed(required, 'and')}, which HiggsFlow does not support. Choose another model.`
   const names = new Set(unsupported.map(({ name }) => name))
   const rule = brokenRules(model, values, model.rules.filter((each) => isOnlyAbout(paramsIn(each), names)))[0]
   return rule ? `${sentenceOf(model, rule)} HiggsFlow does not support that. Choose another model.` : null
 }
-
-/** As many files as said, in the form the Model has for each Port. Only that they are there matters to a rule. */
-const filesFor = (model: Model, ports: Port[], counts: Counts): Values => Object.fromEntries(ports.map(({ id }) => {
-  const isList = model.params.find(({ name }) => name === id)!.type.startsWith('array')
-  const files = Array<string>(counts[id] ?? 0).fill('file')
-  return [id, isList ? files : (files[0] ?? null)]
-}))
 
 /** More are not read. The rule itself is there too. */
 const MOST_WAYS = 3

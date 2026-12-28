@@ -1,7 +1,7 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { fullText, isOutdated, misfits, passedDown, runParams } from '../../../shared/board'
+import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
@@ -82,7 +82,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const field = (param: Param) => (
     <label key={param.name}>
       {label(param.name)}
-      <SettingField node={node} param={param} value={params[param.name]} follows={param === following} />
+      <SettingField node={node} param={param} value={param === following ? plannedMode(project, node, model) : params[param.name]} follows={param === following} />
     </label>
   )
   return (

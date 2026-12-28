@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { misfits, problems, runParams } from '../../src/shared/board'
+import { misfits, plannedMode, problems, runParams } from '../../src/shared/board'
 import { missingSettings } from '../../src/shared/combinations'
 import { canLink, defaultPort, inputPorts, takesMany } from '../../src/shared/ports'
-import type { BoardNode, Kind, Link, MediaKind, Model, Result, Setting } from '../../src/shared/types'
-import recorded from './recordedModels.json'
-
-/** Descriptions as Higgsfield's CLI gave them on 2026-12-28. */
-const model = (id: string): Model => (recorded as Model[]).find((each) => each.id === id)!
+import type { BoardNode, Kind, Link, MediaKind, Result, Setting } from '../../src/shared/types'
+import { recordedModel } from '../standIn'
 
 /** A Node of this Model called "scene", with what is in its Ports: that many Assets, or a Node with nothing kept yet. */
 function scene(id: string, inside: Record<string, number | 'nothing kept'> = {}, settings: Record<string, Setting> = {}, text = 'She walks in') {
-  const described = model(id)
+  const described = recordedModel(id)
   const node = (name: string, kind: Kind): BoardNode => ({ id: name, kind, name, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0 })
   const to: BoardNode = { ...node('scene', described.kind), text, modelId: id, settings }
   const nodes = [to]
@@ -29,7 +26,7 @@ function scene(id: string, inside: Record<string, number | 'nothing kept'> = {},
     }
   }
   const all = [{ nodes, links, results }, to, described] as const
-  return { ports: inputPorts(to, described, []), sent: () => runParams(...all), problems: () => problems(...all), misfits: () => misfits(...all), toSet: () => missingSettings(described, runParams(...all)) }
+  return { ports: inputPorts(to, described, []), sent: () => runParams(...all), problems: () => problems(...all), misfits: () => misfits(...all), planned: () => plannedMode(...all), toSet: () => missingSettings(described, runParams(...all)) }
 }
 
 describe('Ports', () => {
@@ -75,6 +72,15 @@ describe('the mode', () => {
     expect(modeOf('kling4_0', { start_image: 1 })).toBe('image-to-video')
     expect(modeOf('kling4_0', { image_references: 1, video_references: 1 })).toBe('reference-to-video')
     expect(scene('gemini_omni_flash_1_1', { start_image: 1 }).problems()).toEqual([])
+  })
+
+  it('is shown for the Links there are, also before anything is kept for them', () => {
+    const planned = scene('seedance_2_5', { image_references: 'nothing kept' })
+    expect(planned.planned()).toBe('omni_reference')
+    // Nothing would be sent for the Link, so a Result made before it is not Outdated.
+    expect(planned.sent().mode).toBe('t2v')
+    expect(scene('seedance_2_5', { image_references: 'nothing kept' }, { mode: 't2v' }).planned()).toBe('t2v')
+    expect(scene('kling_o3_flf').planned()).toBe('std')
   })
 
   it('stays as the user set it', () => {
