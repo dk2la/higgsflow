@@ -1,0 +1,12 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "video_background_remover",
+    "--video_references",
+    "11111111-2222-4333-8444-555555555555"
+  ],
+  "json": {
+    "credits": 1
+  }
+}

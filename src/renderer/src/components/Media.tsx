@@ -1,5 +1,5 @@
 import { Box, FileX, VideoOff, VolumeOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type SyntheticEvent } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isPlaceholder, isSound, isUnplayable, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
@@ -43,20 +43,29 @@ const Unreadable = ({ result, large }: { result: Result; large: boolean }) => (
   </span>
 )
 
+/**
+ * Says how wide a picture is for its height, once that is known. By that `styles.css` gives it a place of its own shape and shows behind it
+ * what is transparent.
+ */
+function fit({ currentTarget: image }: SyntheticEvent<HTMLImageElement>): void {
+  const { naturalWidth: width, naturalHeight: height } = image
+  if (width && height) (image.closest<HTMLElement>('.still') ?? image).style.setProperty('--ratio', String(width / height))
+}
+
 /** A still picture, and the video or 3D model over it once it is opened. So nothing moves while it opens. */
 function Still({ result, children }: { result: Result; children: ReactNode }) {
   const preview = usePreview(result)
   return (
     <span className={`still kind-${result.kind}`}>
       {/* Without an address until it is made, which the Board waits for before it shows itself whole. */}
-      <img src={typeof preview === 'object' ? preview.url : undefined} alt={result.name} draggable={false} />
+      <img src={typeof preview === 'object' ? preview.url : undefined} alt={result.name} draggable={false} onLoad={result.kind === 'video' ? fit : undefined} />
       {children}
     </span>
   )
 }
 
 const Picture = ({ result }: { result: Result }) => (
-  <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onError={() => void checkFiles()} />
+  <img src={mediaUrl(result.id)} alt={result.name} draggable={false} onLoad={fit} onError={() => void checkFiles()} />
 )
 
 const sayMissing = ({ length }: string[]) => (length === 1 ? 'File is missing' : `${length} files are missing`)
@@ -81,7 +90,7 @@ export function Thumb({ result }: { result: Result }) {
   if (typeof preview === 'object') {
     return preview.sound
       ? <Shape peaks={preview.sound.peaks} size="small" name={result.name} />
-      : <img src={preview.url} alt={result.name} draggable={false} />
+      : <img src={preview.url} alt={result.name} draggable={false} onLoad={result.kind === 'video' ? fit : undefined} />
   }
   return result.kind === '3d' || isVideo(result) || isSound(result) || isUnplayable(result) ? <KindIcon kind={result.kind} /> : <Picture result={result} />
 }

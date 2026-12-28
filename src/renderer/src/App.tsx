@@ -1,12 +1,13 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
   Activity, Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
-  SquareArrowOutUpRight, Trash2, X,
+  SquareArrowOutUpRight, Trash2, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
+import { taskOf } from '../../shared/resultRuns'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { BudgetLeft } from './components/Budget'
@@ -25,6 +26,7 @@ import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { UpdateStatus } from './components/Updates'
 import { ViewerControls } from './components/Viewer3d'
+import { AboutWork, canBeWorkedOn, workOn } from './components/WorkOnResult'
 import { openInBlender } from './blender'
 import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject, useVoices } from './copy'
@@ -74,13 +76,18 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 function Details({ result }: { result: Rows['results'] }) {
   const { cameFrom } = result
   const { nodes, results } = useProject()
-  const source = results.find(({ id }) => id === cameFrom?.resultId)?.name
+  const original = results.find(({ id }) => id === cameFrom?.resultId)
+  const source = original?.name
   const voices = useVoices()
   // One of another account is known only from the Node it is chosen on.
   const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
-  const facts: [name: string, value: string][] = [
+  const facts: [name: string, value: ReactNode][] = [
     ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
     ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
+    ...(original && !cameFrom?.view && cameFrom?.moment === undefined ? [[
+      taskOf(result.modelId ?? '') === 'upscale_result' ? 'upscaled from' : 'background removed from',
+      <button key="original" className="inline" title="View the original" onClick={() => viewLarge(original.id)}>{original.name}</button>,
+    ] as [string, ReactNode]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
@@ -152,10 +159,14 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
         {canPlay && <PlayerControls result={result} />}
         {canTurn && <ViewerControls />}
         <Details result={result} />
+        <AboutWork result={result} />
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
           <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
           {result.file && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen />Show in Finder</button>}
+          {canBeWorkedOn(result) && (
+            <button className="secondary" title="Upscale or remove background" onClick={() => workOn(result)}><WandSparkles />Upscale, background…</button>
+          )}
           {opensInBlender(result) && <button className="secondary" onClick={() => void openInBlender(result.id)}><SquareArrowOutUpRight />Open in Blender</button>}
           <span className="variants">
             {variants.length > 1 && (

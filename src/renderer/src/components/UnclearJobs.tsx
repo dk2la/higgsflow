@@ -11,10 +11,10 @@ import { clock, timeOf } from '../time'
 import { useView } from '../view'
 import { close, Modal } from './Modal'
 
-/** What a Node says about Jobs of which nobody knows whether Higgsfield took them. It stays until the user has answered. */
-export function Unsettled({ nodeId }: { nodeId: string }) {
-  const { runs, jobs } = useProject()
-  return unsettled(runs, jobs, nodeId).map(({ run, jobs: unclear, says }) => (
+/** What is said about Jobs of these Runs of which nobody knows whether Higgsfield took them. It stays until the user has answered. */
+export function Unsettled({ runs }: { runs: Rows['runs'][] }) {
+  const { jobs } = useProject()
+  return unsettled(runs, jobs).map(({ run, jobs: unclear, says }) => (
     <div key={run.id} className="unsettled">
       <div className="note">{says}</div>
       <button className="secondary" onClick={() => useView.setState({ dialog: { type: 'unclear', runId: run.id } })}>
@@ -27,8 +27,7 @@ export function Unsettled({ nodeId }: { nodeId: string }) {
 /** Shows what Higgsfield has that may be the unclear Jobs of a Run, and asks the user, until it is known of all of them. */
 export function UnclearJobs({ runId }: { runId: string }) {
   const { runs, jobs } = useProject()
-  const nodeId = runs.find(({ id }) => id === runId)?.nodeId
-  const question = nodeId === undefined ? undefined : unsettled(runs, jobs, nodeId).find(({ run }) => run.id === runId)
+  const [question] = unsettled(runs.filter(({ id }) => id === runId), jobs)
   const isSettled = question === undefined
   useEffect(() => { if (isSettled) close() }, [isSettled])
   return question ? <Question run={question.run} unclear={question.jobs} /> : null
@@ -71,7 +70,7 @@ function Question({ run, unclear }: { run: Rows['runs']; unclear: Rows['jobs'][]
           <>
             <p className="hint">
               {sent} Higgsfield has {found.length === 1 ? 'this one' : 'these'} from around that time, with the same model and settings. Take what is
-              yours, and its result comes to the node.
+              yours, and its result {run.resultId === null ? 'comes to the node' : 'appears beside the original'}.
             </p>
             <ul className="found">{found.map((each) => <FoundCard key={each.id} found={each} off={answering} take={() => take(each)} />)}</ul>
           </>

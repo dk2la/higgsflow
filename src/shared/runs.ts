@@ -66,11 +66,11 @@ const aboutAlike = (jobs: Job[], say: (one: Job, count: number) => string): stri
 const isUnsettled = (run: Run, job: Job): boolean => job.runId === run.id && job.state === 'unclear' && !run.practice
 
 /**
- * The Runs of a Node and of its Results with unclear Jobs, oldest first, and what to say about each. The question stays until the user has answered it,
+ * Those of these Runs, or of the ones of a Node and its Results, that have unclear Jobs, oldest first, and what to say about each. The question stays until the user has answered it,
  * because they may have paid for something they do not have.
  */
-export function unsettled(runs: Run[], jobs: Job[], nodeId: string): { run: Run; jobs: Job[]; says: string }[] {
-  return runs.filter((run) => run.nodeId === nodeId).flatMap((run) => {
+export function unsettled(runs: Run[], jobs: Job[], nodeId?: string): { run: Run; jobs: Job[]; says: string }[] {
+  return runs.filter((run) => nodeId === undefined || run.nodeId === nodeId).flatMap((run) => {
     const unclear = jobs.filter((job) => isUnsettled(run, job))
     if (!unclear.length) return []
     const said = aboutAlike(unclear, ({ reason }, count) =>

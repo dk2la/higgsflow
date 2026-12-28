@@ -3,11 +3,12 @@ import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import { ACTIVITY_PAGE, type Actor, type Outcome, type Part, type ShownEntry } from '../shared/changes'
 import {
-  CHAT_UNDOABLE, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_LOOK_FOR_JOBS, CORE_MISSING_FILES, CORE_PART_TO_UNDO, CORE_PRICE,
-  CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_UNDO_PART, CORE_USE_PROJECT, FILES_CHOSEN,
+  CHAT_UNDOABLE, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_LOOK_FOR_JOBS, CORE_MISSING_FILES, CORE_OFFER, CORE_PART_TO_UNDO,
+  CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_UNDO_PART, CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
+import type { OfferAsked } from '../shared/resultRuns'
 
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
 
@@ -51,6 +52,7 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   })
   // The button shows it while the user is still working on the Node.
   ipcMain.handle(CORE_PRICE, async (_event, nodeId: unknown) => (await opening).price(String(nodeId), { unfinished: true }))
+  ipcMain.handle(CORE_OFFER, async (_event, asked: OfferAsked) => (await opening).offer(asked))
   ipcMain.handle(CORE_LOOK_FOR_JOBS, async (_event, runId: unknown) => (await opening).lookForJobs(String(runId)))
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))

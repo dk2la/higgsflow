@@ -21,6 +21,7 @@ import { SearchList, type Section } from './SearchList'
 import { UnclearJobs } from './UnclearJobs'
 import { UndoMessageDialog } from './UndoMessage'
 import { UndoPart } from './UndoPart'
+import { WorkOnResult } from './WorkOnResult'
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
@@ -218,6 +219,7 @@ export function OpenDialog() {
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
   if (dialog?.type === 'unclear') return <UnclearJobs runId={dialog.runId} />
+  if (dialog?.type === 'work') return <WorkOnResult resultId={dialog.resultId} />
   if (dialog?.type === 'undo') return <UndoPart entry={dialog.entry} />
   if (dialog?.type === 'undoMessage') return <UndoMessageDialog message={dialog.message} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
