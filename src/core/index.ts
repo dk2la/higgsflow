@@ -21,6 +21,7 @@ import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
@@ -33,7 +34,7 @@ import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, ty
 import { save, type Entry } from './save'
 import { BEFORE_IT_WAS_DONE, refusedByStop, Stops, type Stop } from './stopping'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
-import { lookAmong } from './unclear'
+import { firstSent, lookAmong } from './unclear'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
@@ -42,7 +43,9 @@ export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Conversations } from './conversations'
-export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order, type RecentJob, type RecentJobs } from './generator'
+export {
+  Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order, type RecentJob, type RecentJobs,
+} from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -386,7 +389,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return false
   }
 
-  const prices = new Prices(generator, now)
+  const knownFiles = new KnownFiles({ generator, files, signal: closing.signal, read: staging.read, write: staging.write })
+  const prices = new Prices(generator, now, (order) => knownFiles.known(order))
   /** Where the pictures of the Jobs are that were found while looking for an unclear one. */
   const picturesOfJobs = new Map<string, string>()
   /** Quitting does not wait for it. */
@@ -398,7 +402,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** While the app is about to restart: resolves when that is called off. */
   let calledOff: Promise<void> | null = null
   const forJobs: ForJobs = {
-    generator, files, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
+    generator, files, knownFiles, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
     price: (order) => untilClosed(prices.now(order)),
     // Not while something else is saved: the database may be moving the files of its log.
     flush: () => inTurn(() => flushToDisk(folder)),
@@ -630,15 +634,15 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     },
     async lookForJobs(runId) {
-      const readRun = (rows: RowStore) => rows.get('runs', runId)
-      const run = await staging.read(readRun)
+      const [run, unclear] = await staging.read((rows) => Promise.all([rows.get('runs', runId), rows.all('jobs', { runId, state: 'unclear' })]))
       if (!run) return { unknown: 'This Run no longer exists.' }
       const recent = await Promise.race([generator.recent?.(run.kind), isClosing])
         .catch((error: unknown) => noteError('The newest Jobs were not read', error))
       if (!recent) return { unknown: 'HiggsFlow could not look at your Jobs on Higgsfield.' }
       if ('unknown' in recent) return recent
+      const sent = await knownFiles.sentAs(run, firstSent(unclear))
       // Only now, so that a Job that was accepted meanwhile is not taken for another one.
-      const { found, reachesBack } = await staging.read((rows) => lookAmong(rows, run, recent))
+      const { found, reachesBack } = await staging.read((rows) => lookAmong(rows, run, recent, sent))
       for (const { id, picture } of found) if (picture !== null) picturesOfJobs.set(id, picture)
       return {
         jobs: found.map(({ id, madeAt, state, hasPicture, jobId }) => ({ id, madeAt, state, hasPicture, jobId })),

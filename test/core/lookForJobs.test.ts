@@ -1,9 +1,12 @@
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { RecentJob } from '../../src/core'
+import { Unclear, type RecentJob } from '../../src/core'
 import type { FoundJobs } from '../../src/shared/foundJobs'
 import { sharedCore } from '../agents/helper'
-import { newProject, NOON, testGenerator } from './helper'
-import { generateUnclear, unclearNode } from './unclearNode'
+import { newProject, NOON, PNG, testGenerator } from './helper'
+import { unclearNode } from './unclearNode'
+import { jobsOf, notFound, scene, statesOf } from './uploads'
 
 const MINUTE = 60_000
 
@@ -77,26 +80,49 @@ it('knows numbers, yes and no however they are written', async () => {
   )).toEqual(['the same', 'as text', 'with a unit'])
 })
 
-it('compares the pictures it was made from, as far as it knows them', async () => {
-  const { film, anna, core, rows } = await unclear()
-  const [max, ben] = [await film.add('image', 'Max', 'beard'), await film.add('image', 'Ben')]
-  await film.generate(max)
-  await fake.finish('Max')
-  await expect.poll(() => film.results()).toEqual(['Max: new'])
-  await film.act('keep_result', { id: (await film.board()).results[0]!.id })
-  await film.act('link', { from: max, to: anna, port: 'image_references' })
-  const found = async (...jobs: RecentJob[]) => {
-    const id = await generateUnclear(core, fake, film, anna)
-    fake.answers.recent = async () => ({ jobs, isAll: true })
-    return idsIn(await core.lookForJobs(id))
+it('compares the files it was made from by the ids under which they were sent, and sends it only once', async () => {
+  const { fake, core, film, id, own, folder } = await scene({ now: Date.now })
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.generate(anna)
+  await fake.finish('Anna')
+  await expect.poll(() => film.results()).toContain('Anna: new')
+  const made = (await film.board()).results.find(({ name }) => name === 'Anna')!.id
+  await film.act('put_in_port', { nodeId: id, resultId: made })
+  // The first try is refused, because Higgsfield no longer knows the file, and nobody knows what became of the second one.
+  const refusals = [notFound]
+  const lose = () => Promise.reject(new Unclear('The connection was lost.'))
+  fake.answers.send = () => (refusals.pop() ?? lose)()
+  const { id: run } = await film.generate(id)
+  await expect.poll(async () => (await jobsOf(core)).at(-1)).toMatchObject({ state: 'unclear', sentAt: expect.any(Number) })
+  expect(fake.sentFiles.slice(1)).toEqual([{ [own]: 'upload-1', [made]: 'job-1' }, { [own]: 'upload-2', [made]: 'upload-3' }])
+
+  const { modelId } = (await core.snapshot()).rows.runs.at(-1)!
+  const found = async () => {
+    const one = (name: string, ...files: string[]) => listed(name, { modelId, madeAt: Date.now(), values: { prompt: 'in the snow' }, files })
+    fake.answers.recent = async () => ({ isAll: true, jobs: [
+      one('both', 'upload-2', 'upload-3'), one('both and more', 'upload-3', 'upload-2', 'other'), one('does not say'),
+      one('only one', 'upload-2'), one('another beside it', 'upload-2', 'other'), one('others', 'other', 'job-9'),
+    ] })
+    return [idsIn(await core.lookForJobs(run))].flat().toSorted()
   }
-  const theirs = (await rows()).jobs.find(({ state }) => state === 'arrived')!.higgsfieldId!
-  expect(await found(listed('from Max', { files: [theirs] }), listed('from another', { files: ['other'] }), listed('does not say', {}), listed('from both', { files: ['other', theirs] })))
-    .toEqual(['from Max', 'does not say', 'from both'])
-  // Nobody knows yet what Higgsfield calls a picture of the user.
-  await film.picture(ben, 'me.png')
-  await film.act('link', { from: ben, to: anna, port: 'image_references' })
-  expect(await found(listed('from both', { files: ['upload', theirs] }), listed('without Max', { files: ['upload'] }))).toEqual(['from both'])
+  const right = ['both', 'both and more', 'does not say']
+  expect(await found()).toEqual(right)
+  // Higgsfield forgets them again, for another Job, and gets them under new ids.
+  fake.answers.send = async (_order, files) => (Object.values(files).includes('upload-2') ? notFound() : 'job-last')
+  await film.generate(id)
+  await expect.poll(() => fake.sentFiles.at(-1)).toEqual({ [own]: 'upload-4', [made]: 'upload-5' })
+  await fake.finish('Scene', 'scene')
+  await expect.poll(async () => (await statesOf(core)).at(-1)).toBe('arrived')
+  expect(await found()).toEqual(right)
+  // Another program changes one, so nobody can tell any more what was sent. The other one still counts.
+  await writeFile(join(folder, 'files', 'Film', 'me.png'), Buffer.concat([PNG, Buffer.from('cropped')]))
+  await film.generate(id)
+  await expect.poll(() => fake.sentFiles.at(-1)).toEqual({ [own]: 'upload-6', [made]: 'upload-5' })
+  expect(await found()).toEqual(right)
+  // Of a file that is gone nothing is known either.
+  await rm(join(folder, 'files', 'Film', 'Anna.png'))
+  expect(await found()).toEqual([...right, 'only one', 'another beside it', 'others'].toSorted())
+  expect((await jobsOf(core)).filter(({ state }) => state === 'unclear')).toHaveLength(1)
 })
 
 it('leaves out what belongs to another Job of the app, also in another Project', async () => {

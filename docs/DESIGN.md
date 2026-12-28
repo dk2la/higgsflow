@@ -40,8 +40,9 @@ same again by asking an Agent, while watching it work.
   waits for a price to go on typing. Zero, as for what a plan has for free, is shown as "free".
 - While the credits are asked for, the button says "… credits" and not the old number. If Higgsfield names none, it says "? credits",
   and the Node says why. It asks again by itself when the reason may be gone.
-- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. The few
-  Models that look into a file before they name a price have none for now. A setting that names a file on the Mac is refused.
+- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. A few
+  Models look into a file before they name a price. They get Higgsfield's own ids for the files, and as long as it does not have
+  all of them, there is no price and so no Run. A setting that names a file on the Mac is refused.
 - Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
   are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
@@ -57,24 +58,25 @@ same again by asking an Agent, while watching it work.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- For now only Image Nodes without pictures in their Ports really generate. Video, Audio and 3D Nodes, and Nodes with references,
-  say so and show their real price, but Generate is refused.
+- For now only Image Nodes really generate. Video, Audio and 3D Nodes say so and show their real price, but Generate is refused.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
-- A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, is being sent, was
-  accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved before the next one is taken.
-  The Node shows a place for each Result that is still to come, with the step it is at. Each Result appears when it is ready, and
-  stays when another one fails.
+- A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
+  to be uploaded, is being sent, was accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved
+  before the next one is taken. The Node shows a place for each Result that is still to come, with the step it is at. Each Result
+  appears when it is ready, and stays when another one fails.
 - Up to four Jobs are on their way at once, for all Projects together, and the others wait in the order in which Generate was
   pressed. One that Higgsfield has had for a quarter of an hour no longer holds up the others.
 - No Job is sent twice. That it is being sent is on the disk before Higgsfield's CLI is started. When nobody can know whether
   Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear. Only what is
-  known to be a refusal counts as one, and anything else as unclear.
+  known to be a refusal counts as one, and anything else as unclear. Only a Job that Higgsfield refused because it no longer knew a file
+  is sent once more: nothing was made, and nothing was charged.
 - What became of an unclear Job only the user can say. The Node asks about it, and says that it may have cost credits, until it is
   settled, also when it generates again. "Look for it on Higgsfield" goes through the newest hundred Jobs of that kind the user has
   there, and shows with their pictures and times those that may be the one: of the same Model, made within a quarter of an hour of when
   it was sent, and not known as another Job of the app. Nor may a value or file that Higgsfield names surely be another one. What it
-  does not name, or names in another way, speaks against nothing: rather one too many is shown than one too few.
+  does not name, or names in another way, speaks against nothing, nor does a file that was changed since: rather one too many is
+  shown than one too few.
 - The user takes one, and its Result comes to the Node like any other, also if it is still being generated. Or they say that none is
   theirs. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
   be taken, because it could be that.
@@ -84,8 +86,9 @@ same again by asking an Agent, while watching it work.
 - Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
   not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
-  again. Jobs that were still waiting are not sent any more: nothing starts, and costs credits, because the app was opened. The Node
-  says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent.
+  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
+  because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
+  is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
   the Job is paid for. The Node says what is in the way meanwhile, such as a missing connection or being signed out.
 - When something did not arrive, the Node says how many Results and why, until it generates again: in a sentence of the app if it
@@ -103,6 +106,22 @@ same again by asking an Agent, while watching it work.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
   prompt, because modes such as `pro` cost more.
+
+### Files that a Run is made from
+
+- A file of the user leaves the Mac only for a Run that was started, when it is the turn of its Job. Putting it into a Port, linking
+  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading costs no credits. The Node
+  says "Uploading files…" meanwhile.
+- A file is uploaded once, however many Results, Nodes and Projects have it, also when several Runs need it at the same moment, and
+  after a restart. The app tells files apart by what is in them. So one that another program changed is uploaded as a new one.
+- What Higgsfield generated is not uploaded. It goes by the id of its Job, unless another program changed the file.
+- Higgsfield's ids are used only for the workspace they came from. After choosing another one, or signing in as somebody else, a file
+  is uploaded again when it is needed, and the first ids are used again when the user comes back.
+- Those ids are only in the app's own data. They are not in a Project file, the Activity, or anything an Agent reads.
+- If Higgsfield no longer knows a file, everything that Job is made from is uploaded again, because Higgsfield does not say which file
+  it was. Then the Job is sent once more. If that is refused for the same reason, the Job has failed, and the Node says why.
+- If a file cannot be uploaded, or the app quits meanwhile, the Job was never sent and takes no credits. The Node says so, and nothing
+  is tried again before the user generates again.
 
 ## Agents
 
@@ -347,8 +366,8 @@ same again by asking an Agent, while watching it work.
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
   media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
-  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's
-  ids for them.
+  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs and its files are in it without
+  Higgsfield's ids for them.
 - Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
   there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
@@ -547,7 +566,8 @@ same again by asking an Agent, while watching it work.
   waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
   stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
 - From the press on no other Job is sent, unless the user calls the restart off. Those that still wait for their turn are then not sent
-  any more, exactly as after quitting, and the dialog says so before the press.
+  any more, exactly as after quitting, and the dialog says so before the press. The same goes for those whose files are being
+  uploaded: a restart does not wait for that.
 - If the Mac cannot put the new version in its place, the old one stays there and opens as before. Where only an administrator may
   change the app, the Mac asks for one. An app that was never moved out of its disk image or the downloads cannot be replaced, and
   says so before it downloads anything.
@@ -561,9 +581,9 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, what the user says about an unclear one, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
-  sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
-  generate again. Generating alone does not end what can be redone.
+- Generating, what becomes of Jobs, what the user says about an unclear one, arriving Results, and creating, importing or deleting a
+  Project are passed over. Of Actions sent as one with Generate, undo takes back what they changed on the Board. The Run and its
+  Results stay, and redo does not generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
   go to the Trash. Redo brings them back.
 - Model groups belong to no Project. While their panel is open, `⌘Z` takes back the newest change of the Board or the

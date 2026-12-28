@@ -9,7 +9,7 @@ type Settings = { variants?: number; settings?: Record<string, string | number>;
 
 /** Every Job of the Project was sent, or will not be. */
 export const settled = (core: Core, projectId: string) => expect.poll(async () => (await core.snapshot()).rows.jobs
-  .some((job) => job.projectId === projectId && ['waiting', 'sending'].includes(job.state))).toBe(false)
+  .some((job) => job.projectId === projectId && ['waiting', 'uploading', 'sending'].includes(job.state))).toBe(false)
 
 /** Presses Generate on a Node, and no answer comes for any of its Jobs. Gives the id of the Run. */
 export async function generateUnclear(core: Core, fake: Fake, film: Awaited<ReturnType<typeof newProject>>, nodeId: string): Promise<string> {

@@ -18,11 +18,12 @@ export const isSameActor = (one: Actor, other: Actor): boolean =>
   one.kind === 'agent' && other.kind === 'agent' ? one.name === other.name : one.kind === other.kind
 
 /**
- * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
- * its Result is awaited. The others are ends: `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether
- * Higgsfield took it. No Job is ever sent twice.
+ * How far a Job is. `waiting`: not sent. `uploading`: not sent either, but Higgsfield is being given files that it needs. `sending`:
+ * Higgsfield is being asked and may have taken it. `accepted`: it was taken, and its Result is awaited. The others are ends:
+ * `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether Higgsfield took it. No Job that
+ * Higgsfield may have taken is ever sent again.
  */
-export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+export type JobState = 'waiting' | 'uploading' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
 
 /** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
 export interface CameFrom {

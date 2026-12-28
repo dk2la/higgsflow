@@ -188,7 +188,9 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
   return {
     format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
-    runs: await all('runs'), jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state, sentAt })),
+    runs: await all('runs'),
+    // One whose files are being uploaded was not sent either, and there is nobody who goes on with that elsewhere.
+    jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state: state === 'uploading' ? 'waiting' : state, sentAt })),
     results: await all('results'),
   }
 }

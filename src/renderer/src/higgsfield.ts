@@ -75,7 +75,7 @@ let afterJobs: ReturnType<typeof setTimeout> | undefined
 
 /** Higgsfield takes the Credits for a Job, or gives them back, so what is left is another number now. */
 function lookAfterJobs({ written }: Change): void {
-  const isTaken = ({ table, row }: Change['written'][number]) => table === 'jobs' && row !== null && row.state !== 'waiting' && row.state !== 'sending'
+  const isTaken = ({ table, row }: Change['written'][number]) => table === 'jobs' && row !== null && !['waiting', 'uploading', 'sending'].includes(row.state)
   if (!written.some(isTaken)) return
   clearTimeout(afterJobs)
   afterJobs = setTimeout(() => void checkHiggsfield(), AFTER_JOBS_MS)

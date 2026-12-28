@@ -10,7 +10,9 @@ import { noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, serverBroken, s
 /** How the app asks Higgsfield for Credits, on a stand-in for the CLI. */
 async function connected(limit?: number) {
   const cli = await standIn(await emptyFolder())
-  return { cli, higgsfield: higgsfieldCli(cli, limit) }
+  const higgsfield = higgsfieldCli(cli, limit)
+  // Higgsfield has none of the files yet. `uploading.test.ts` is about those it has.
+  return { cli, higgsfield: { ...higgsfield, price: (order: Order) => higgsfield.price(order, async () => null) } }
 }
 
 const order = (settings: Record<string, unknown>, id = 'z_image'): Order =>

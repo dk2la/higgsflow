@@ -13,11 +13,16 @@ import type { RowStore } from './rows'
 /** How long before and after a Job was sent it may have been made, in milliseconds. The clock of the Mac may be wrong. */
 export const AROUND = 15 * 60_000
 
-export async function lookAmong(rows: RowStore, run: Rows['runs'], recent: Extract<RecentJobs, { jobs: unknown }>): Promise<{ found: (FoundJob & Pick<RecentJob, 'picture'>)[]; reachesBack: boolean }> {
+/** When the first unclear Job of a Run was sent. */
+export const firstSent = (jobs: Pick<Rows['jobs'], 'sentAt'>[]): number => Math.min(...jobs.flatMap(({ sentAt }) => sentAt ?? []))
+
+/** `files` are the ids that each file may have been sent under, as `KnownFiles.sentAs` gives them. */
+export async function lookAmong(
+  rows: RowStore, run: Rows['runs'], recent: Extract<RecentJobs, { jobs: unknown }>, files: string[][],
+): Promise<{ found: (FoundJob & Pick<RecentJob, 'picture'>)[]; reachesBack: boolean }> {
   const unclear = (await rows.all('jobs', { runId: run.id, state: 'unclear' })).flatMap(({ id, sentAt }) => (sentAt === null ? [] : [{ id, sentAt }]))
   const taken = new Set((await rows.all('jobs')).map(({ higgsfieldId }) => higgsfieldId))
   const isOfModel = await sameModel(rows, run)
-  const files = await sentFiles(rows, run.settings)
   const found = recent.jobs.flatMap((job) => {
     if (taken.has(job.id) || !isOfModel(job) || !hasValues(job, run.settings) || !hasFiles(job, files)) return []
     const [closest] = unclear.map(({ id, sentAt }) => ({ id, apart: Math.abs(job.madeAt - sentAt) })).toSorted((a, b) => a.apart - b.apart)
@@ -26,10 +31,9 @@ export async function lookAmong(rows: RowStore, run: Rows['runs'], recent: Extra
     return [{ apart: closest.apart, found: { id, madeAt, state, picture, hasPicture: picture !== null, jobId: closest.id } }]
   })
   const oldest = Math.min(...recent.jobs.map(({ madeAt }) => madeAt))
-  const first = Math.min(...unclear.map(({ sentAt }) => sentAt))
   return {
     found: found.toSorted((a, b) => a.apart - b.apart).map((each) => each.found),
-    reachesBack: recent.isAll || oldest <= first - AROUND,
+    reachesBack: recent.isAll || oldest <= firstSent(unclear) - AROUND,
   }
 }
 
@@ -73,16 +77,6 @@ function isAlike(name: string, sent: unknown, said: unknown): boolean {
   if (sent === 'auto' || (name === 'seed' && Number(sent) <= 0)) return true
   const [ours, theirs] = [plainValue(sent), plainValue(said)]
   return ours === null || theirs === null || theirs === '' || typeof ours !== typeof theirs || ours === theirs
-}
-
-/** For each file that was sent, the ids under which Higgsfield may know it, as far as the app knows them. */
-async function sentFiles(rows: RowStore, sent: Record<string, unknown>): Promise<string[][]> {
-  const results = Object.entries(sent).flatMap(([name, value]) => (takesAssets(name) && !isEmpty(value) ? [value].flat().map(String) : []))
-  return Promise.all(results.map(async (id) => {
-    const jobId = (await rows.get('results', id))?.jobId
-    const job = jobId ? await rows.get('jobs', jobId) : null
-    return job?.higgsfieldId ? [job.higgsfieldId] : []
-  }))
 }
 
 /** One made without files is not the one with them, nor the other way round, unless Higgsfield does not say which. */

@@ -471,6 +471,15 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/<svg[\s>]/, 'svg', 'image'],
 ]
 
+/** The same for two files with the same content. */
+export async function hashOf(path: string): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(path), hash)
+  return hash.digest('hex')
+}
+/** The same for what is staged. Of several files it is the first. */
+export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
+
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)

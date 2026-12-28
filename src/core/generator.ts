@@ -68,6 +68,18 @@ export type RecentJobs = {
   workspace?: string
 } | { unknown: string; problem?: HiggsfieldProblem['kind'] }
 
+/** Under which id Higgsfield knows a file. */
+export interface KnownFile {
+  id: string
+  /** Whether it is that of an upload, and not that of the Job that made the file. */
+  uploaded: boolean
+}
+/** The files of an Order, by the ids of the Results that its settings name. */
+export type FilesOfOrder = ReadonlyMap<string, KnownFile>
+
+/** Higgsfield refused a Job because it does not know a file any more. It is certain that nothing was made. */
+export class UnknownFile extends Refusal {}
+
 /** Nobody knows whether a Job was taken. The message is a sentence for the user that says what happened. */
 export class Unclear extends Error {}
 
@@ -79,19 +91,28 @@ export interface Generator {
   notYet?(order: Order): string | null
   /**
    * The Credits one Job for this Order takes now. Sends and uploads nothing. A rejection means that they are not known, too;
-   * the sentence of a `Refusal` is then the reason.
+   * the sentence of a `Refusal` is then the reason. `known` is for a Model that has to look into the files: it gives their ids, or
+   * `null` if Higgsfield does not have all of them.
    */
-  price(order: Order): Promise<Price>
+  price(order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price>
   /**
    * What is left of the Credits of the user, or `null` if nobody says. After a rejection, and without this, it is not known either.
    */
   creditsLeft?(): Promise<number | null>
+  /** The workspace that pays now. The ids of files are remembered for it alone. A `Refusal` says why it cannot be told. */
+  workspace?(): Promise<string>
   /**
-   * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. The core calls it once for each Job, ever.
-   * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any
-   * other rejection nobody knows, and the Job is unclear. An `Unclear` says why.
+   * Gives Higgsfield a file, which takes no Credits, and gives the id it has there. Only called for a Run that was started. A
+   * rejection means that it is not there, and a `Refusal` says why. Left out by one that needs no files.
    */
-  send(order: Order): Promise<{ id: string }>
+  upload?(path: string, signal: AbortSignal): Promise<{ id: string }>
+  /**
+   * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. `files` has every file its settings name.
+   * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any
+   * other rejection nobody knows, and the Job is unclear. An `Unclear` says why. The core calls it once for each Job, ever, and
+   * only after an `UnknownFile` a second time.
+   */
+  send(order: Order, files: FilesOfOrder): Promise<{ id: string }>
   /**
    * Waits for the Result of a Job that was taken, and says where it is. It is called again for the same Job after a restart, and when
    * a file could not be fetched. Rejects only when no Result will come, with a `Refusal` if the reason can be told: a lost

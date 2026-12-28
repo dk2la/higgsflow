@@ -1,13 +1,13 @@
 import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { Refusal, type Order } from '../../src/core'
+import { Refusal, type FilesOfOrder, type Order } from '../../src/core'
 import { higgsfieldCli } from '../../src/main/higgsfield'
 import { ProgramMissing } from '../../src/main/programs'
 import { emptyFolder } from '../core/helper'
 import { jobIs, standIn, type Answer } from '../standIn'
 import {
-  noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
+  noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, refusedWith, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
 } from '../standIn/failures'
 
 /** How the app sends a Job and waits for its Result, on a stand-in for the CLI. */
@@ -15,6 +15,8 @@ async function connected(times: { timeToSend?: number; firstPause?: number; long
   const cli = await standIn(await emptyFolder())
   return { cli, higgsfield: higgsfieldCli(cli, undefined, undefined, times) }
 }
+/** Here no Job needs one. `uploading.test.ts` is about those that do. */
+const NO_FILES: FilesOfOrder = new Map()
 
 const JOB = '00000000-0000-4000-8000-00000000000a'
 const OTHER = '00000000-0000-4000-8000-00000000000b'
@@ -25,7 +27,7 @@ const order = (settings: Record<string, unknown> = { prompt: 'a red fox' }, id =
 async function outcomeOf(answer: Answer) {
   const { cli, higgsfield } = await connected({ timeToSend: 2000 })
   await cli.answer('generate create', answer)
-  const error: unknown = await higgsfield.send(order()).then(() => { throw new Error('It was taken') }, (reason: unknown) => reason)
+  const error: unknown = await higgsfield.send(order(), NO_FILES).then(() => { throw new Error('It was taken') }, (reason: unknown) => reason)
   // Whatever the answer was: asking twice could cost twice.
   expect(await cli.calls('generate create')).toHaveLength(1)
   return { state: error instanceof Refusal ? 'failed' : 'unclear', says: (error as Error).message }
@@ -35,8 +37,8 @@ it('sends a Job with the values its price was asked for, and gives Higgsfield’
   const { cli, higgsfield } = await connected()
   await cli.answer('generate create', { json: [JOB] })
   const settings = { prompt: '@anna walks', aspect_ratio: '1:1', quality: null, tags: [] }
-  expect(await higgsfield.send(order(settings))).toEqual({ id: JOB })
-  await higgsfield.price(order(settings))
+  expect(await higgsfield.send(order(settings), NO_FILES)).toEqual({ id: JOB })
+  await higgsfield.price(order(settings), async () => null)
   const [[, , ...sent], [, , ...priced]] = await cli.calls() as [string[], string[]]
   expect(sent).toEqual(['z_image', '--prompt', ' @anna walks', '--aspect_ratio', '1:1', '--json'])
   expect(priced).toEqual(sent)
@@ -54,7 +56,7 @@ it.each<[string, Answer]>([
 ])('finds the id in %s', async (_what, answer) => {
   const { cli, higgsfield } = await connected()
   await cli.answer('generate create', answer)
-  expect(await higgsfield.send(order())).toEqual({ id: JOB })
+  expect(await higgsfield.send(order(), NO_FILES)).toEqual({ id: JOB })
 })
 
 it.each<[string, Answer]>([
@@ -82,9 +84,6 @@ it.each<[string, Answer]>([
 ])('does not know what became of the Job after %s', async (_what, answer) => {
   expect(await outcomeOf(answer)).toMatchObject({ state: 'unclear', says: expect.stringMatching(/\S/) })
 })
-
-const refusedWith = (status: number, words: string): Answer =>
-  ({ exit: 3, stderr: `Error: Higgsfield API error (HTTP ${status}). request failed with status ${status} ${words}\n` })
 
 it.each<[string, Answer, string]>([
   ['being signed out', signedOut, 'Signed out of Higgsfield.'],
@@ -117,23 +116,23 @@ it('repeats no address that Higgsfield names', async () => {
 
 it('knows that nothing was made when the CLI could not be started', async () => {
   const missing = higgsfieldCli({ toStart: () => Promise.reject(new ProgramMissing('Higgsfield’s CLI was not found.', null)) })
-  await expect(missing.send(order())).rejects.toEqual(new Refusal('Higgsfield’s CLI is missing.'))
+  await expect(missing.send(order(), NO_FILES)).rejects.toEqual(new Refusal('Higgsfield’s CLI is missing.'))
   const file = join(await emptyFolder(), 'higgsfield')
   await writeFile(file, 'no program')
   await chmod(file, 0o600)
   const broken = higgsfieldCli({ toStart: async () => ({ file, env: process.env }) })
-  await expect(broken.send(order())).rejects.toEqual(new Refusal('Higgsfield’s CLI is missing.'))
+  await expect(broken.send(order(), NO_FILES)).rejects.toEqual(new Refusal('Higgsfield’s CLI is missing.'))
   // More than one program can be given.
   const { cli, higgsfield } = await connected()
-  await expect(higgsfield.send(order({ prompt: 'fox '.repeat(2_000_000) }))).rejects.toThrow(Refusal)
+  await expect(higgsfield.send(order({ prompt: 'fox '.repeat(2_000_000) }), NO_FILES)).rejects.toThrow(Refusal)
   expect(await cli.calls()).toEqual([])
 })
 
 it('does not even ask for what would send a file of the user, or a Model that is a flag', async () => {
   const { cli, higgsfield } = await connected()
-  await expect(higgsfield.send(order({ prompt: 'fox', image_references: [OTHER] }))).rejects.toThrow(new Refusal('HiggsFlow cannot send pictures to Higgsfield yet. Generate without references.'))
-  await expect(higgsfield.send(order({ prompt: 'fox', style: import.meta.filename }))).rejects.toThrow(/names a file on this Mac/)
-  await expect(higgsfield.send(order({ prompt: 'fox' }, '--help'))).rejects.toThrow(Refusal)
+  await expect(higgsfield.send(order({ prompt: 'fox', image_references: [OTHER] }), NO_FILES)).rejects.toThrow(new Refusal('A file it is to be made from is not on Higgsfield.'))
+  await expect(higgsfield.send(order({ prompt: 'fox', style: import.meta.filename }), NO_FILES)).rejects.toThrow(/names a file on this Mac/)
+  await expect(higgsfield.send(order({ prompt: 'fox' }, '--help'), NO_FILES)).rejects.toThrow(Refusal)
   expect(await cli.calls()).toEqual([])
 })
 

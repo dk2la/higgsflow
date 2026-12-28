@@ -21,9 +21,9 @@ it('saves a Job for each Result together with the Run, and each step of a Job be
   const seen: string[] = []
   const core: Core = await openTestCore(undefined, { generator: {
     ...fake.generator,
-    async send(order) {
+    async send(...given) {
       seen.push((await statesOf(core)).join())
-      return fake.generator.send(order)
+      return fake.generator.send(...given)
     },
     async follow(id, ...rest) {
       seen.push(`${(await jobsOf(core)).find(({ higgsfieldId }) => higgsfieldId === id)!.state} as ${id}`)

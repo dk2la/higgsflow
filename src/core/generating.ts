@@ -6,8 +6,9 @@ import { noteError } from '../shared/errorNotes'
 import { goesOn } from '../shared/runs'
 import { RECEIVE_RESULT } from './activity'
 import { WrongFile } from './download'
-import type { Files, Staged } from './files'
-import { orderOf, Unclear, type Generator, type Made, type Order } from './generator'
+import { hashOfStaged, type Files, type Staged } from './files'
+import { orderOf, Unclear, UnknownFile, type FilesOfOrder, type Generator, type Made, type Order } from './generator'
+import type { KnownFiles } from './knownFiles'
 import type { Places } from './places'
 import { Refusal } from './refusal'
 import type { RowStore } from './rows'
@@ -21,6 +22,7 @@ type Work<Result> = (rows: RowStore, sql: Transaction) => Promise<Entry & { resu
 export interface Surroundings {
   generator: Generator
   files: Files
+  knownFiles: KnownFiles
   places: Places
   now(): number
   /** Aborted when the app quits. */
@@ -77,37 +79,62 @@ export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, j
   }
 }
 
+/** Sends a Job once Higgsfield has the files it needs. Gives Higgsfield's id, or `null` if there is nothing to wait for. */
+async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<string | null> {
+  const { files, knownFiles, now, signal, save, heldBack } = surroundings
+  const order = orderOf(run)
+  const uploading = () => save(null, async (rows) => {
+    const wanted = await isWanted(rows, job)
+    if (wanted) await rows.update('jobs', job.id, { state: 'uploading' })
+    return { ...NOT_IN_ACTIVITY, result: wanted }
+  })
+  let pricedAt = run.startedAt
+  for (let isLastTry = false; ; isLastTry = true) {
+    let known: FilesOfOrder | null
+    try {
+      // If it is held back meanwhile, all of this is looked at again afterwards.
+      do {
+        await heldBack()
+        if (signal.aborted) return null
+        await files.needRoomFor(ROOM_FOR_RESULT)
+        known = await knownFiles.bring(order, uploading)
+        if (!known) return null
+        // Last, because uploading can take long.
+        if (now() - pricedAt > PRICE_IS_OLD) {
+          await checkPrice(surroundings, run, order)
+          pricedAt = now()
+        }
+      } while (heldBack())
+    } catch (error) {
+      if (!signal.aborted) await end(surroundings, actor, run, job, { state: 'failed', sentAt: null }, error)
+      return null
+    }
+    // Nothing may come between the last look at `heldBack` and this.
+    const id = await sendWith(surroundings, actor, run, job, known, isLastTry)
+    if (id !== UNKNOWN_FILE) return id
+  }
+}
+
+/** Given in place of an id when the Job was not taken and is to be sent again, once its files were uploaded again. */
+const UNKNOWN_FILE = Symbol('unknown file')
+
 /**
- * The only place that sends a Job, and that happens once in its life. Gives Higgsfield's id, or `null` if there is nothing to wait for.
+ * The only place that sends a Job. That happens once in its life, and a second time only if it was refused because Higgsfield no
+ * longer knew a file, so that nothing was made.
  *
  * Before Higgsfield is asked, the Job is saved as "sending", and that is on the disk. So whenever the app stops, a Job that was
  * certainly not sent can be told from one that may have been.
  */
-async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<string | null> {
-  const { generator, now, signal, save, saveUntilDone, flush, heldBack, beforeQuitting } = surroundings
-  const order = orderOf(run)
-  let pricedAt = run.startedAt
-  try {
-    // If it is held back meanwhile, all of this is looked at again afterwards.
-    do {
-      await heldBack()
-      if (signal.aborted) return null
-      await surroundings.files.needRoomFor(ROOM_FOR_RESULT)
-      if (now() - pricedAt > PRICE_IS_OLD) {
-        await checkPrice(surroundings, run, order)
-        pricedAt = now()
-      }
-    } while (heldBack())
-  } catch (error) {
-    if (!signal.aborted) await end(surroundings, actor, run, job, { state: 'failed' }, error)
-    return null
-  }
+async function sendWith(
+  surroundings: Surroundings, actor: Actor, run: Run, job: Job, files: FilesOfOrder, isLastTry: boolean,
+): Promise<string | null | typeof UNKNOWN_FILE> {
+  const { generator, knownFiles, now, signal, save, saveUntilDone, flush, beforeQuitting } = surroundings
   return beforeQuitting(async () => {
     if (signal.aborted) return null
     try {
       const isSaved = await save(null, async (rows) => {
-        // Whatever led here, one that is not waiting was sent before.
-        const wanted = (await isWanted(rows, job)) && (await rows.get('jobs', job.id))!.state === 'waiting'
+        // Whatever led here, one that is any further may have been taken before.
+        const wanted = (await isWanted(rows, job)) && ['waiting', 'uploading'].includes((await rows.get('jobs', job.id))!.state)
         if (wanted) await rows.update('jobs', job.id, { state: 'sending', sentAt: now() })
         return { ...NOT_IN_ACTIVITY, result: wanted }
       })
@@ -119,9 +146,21 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
     }
     let id: string
     try {
-      id = (await generator.send(order)).id
+      id = (await generator.send(orderOf(run), files)).id
     } catch (error) {
-      await end(surroundings, actor, run, job, { state: error instanceof Refusal ? 'failed' : 'unclear' }, error)
+      if (!(error instanceof UnknownFile)) {
+        await end(surroundings, actor, run, job, { state: error instanceof Refusal ? 'failed' : 'unclear' }, error)
+        return null
+      }
+      // Which one it was is not said. Uploading is free.
+      const isSaved = await saveUntilDone(null, async (rows, sql) => {
+        await knownFiles.forget(sql, files)
+        if (!isLastTry && (await isWanted(rows, job))) await rows.update('jobs', job.id, { state: 'uploading', sentAt: null })
+        return { ...NOT_IN_ACTIVITY, result: null }
+      })
+      if (!isLastTry) return isSaved ? UNKNOWN_FILE : null
+      const reason = 'Higgsfield did not find the files it was to be made from, although they were uploaded again.'
+      await end(surroundings, actor, run, job, { state: 'failed' }, new Refusal(reason, { cause: error }))
       return null
     }
     await saveUntilDone(null, async (rows) => {
@@ -146,7 +185,7 @@ async function checkPrice({ price }: Surroundings, run: Run, order: Order): Prom
  * until Higgsfield says that there is no Result. Each time it says anew where the file is: the app remembers only the id.
  */
 async function bring(surroundings: Surroundings, actor: Actor, run: Run, job: Job, id: string): Promise<void> {
-  const { generator, files, signal } = surroundings
+  const { generator, files, knownFiles, signal } = surroundings
   const held = heldBy(surroundings, job)
   let wrongFiles = 0
   for (let pause = FIRST_PAUSE; !signal.aborted; pause = Math.min(pause * 2, LONGEST_PAUSE)) {
@@ -158,8 +197,10 @@ async function bring(surroundings: Surroundings, actor: Actor, run: Run, job: Jo
       return
     }
     try {
-      const staged = made.src === null ? null : await files.stageMade(made.src, run.kind, signal)
-      return await receive(surroundings, actor, run, job, made, staged, held)
+      const [staged, workspace] = await Promise.all([
+        made.src === null ? null : files.stageMade(made.src, run.kind, signal), run.practice ? null : knownFiles.workspace(),
+      ])
+      return await receive(surroundings, actor, run, job, made, staged, workspace === null ? null : { id, workspace }, held)
     } catch (error) {
       if (signal.aborted) return
       if (pause === FIRST_PAUSE) noteError('The file of a Result was not fetched. It is tried again', error)
@@ -186,13 +227,16 @@ function heldBy({ save, signal }: Surroundings, job: Job): (reason: string | nul
   }
 }
 
-/** Saves a Result that arrived in the Project and Node its Run was started from. */
+/** Saves a Result that arrived in the Project and Node its Run was started from. `known` is where Higgsfield has its file. */
 async function receive(
-  { files, now, saveUntilDone }: Surroundings, actor: Actor, run: Run, job: Job, { seed }: Made, staged: Staged | null, held: (reason: string) => void,
+  { files, knownFiles, now, saveUntilDone }: Surroundings, actor: Actor, run: Run, job: Job, { seed }: Made, staged: Staged | null,
+  known: { id: string; workspace: string } | null, held: (reason: string) => void,
 ): Promise<void> {
   const all = staged ? [staged] : []
   let isSaved = false
   try {
+    // Without it, the file would be uploaded when it is needed.
+    const content = staged && known ? await hashOfStaged(staged).catch(() => null) : null
     isSaved = await saveUntilDone(actor, async (rows, sql) => {
       // The try before may have failed after the file was placed.
       await files.takeBack(all)
@@ -205,6 +249,7 @@ async function receive(
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
           madeFrom: run.madeFrom, createdAt: now(), practice: run.practice, cameFrom: null, position: await rows.nextPosition(),
         })
+        if (known && content !== null) await knownFiles.remember(sql, known.workspace, content, { id: known.id, uploaded: false })
         await endJob(rows, job, { state: 'arrived', reason: null })
       }
       return { actions: [RECEIVE_RESULT], summary: `receive a Result of ${run.name}`, result: null }

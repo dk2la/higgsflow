@@ -283,8 +283,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   are known to be a refusal belong there: whatever is not in it is unclear, and the user is not told to try again for free. Every
   entry has a case in `test/main/sending.test.ts`.
 - `src/core/unclear.ts` says which Jobs on Higgsfield may be an unclear one, for the user to choose from. Only what is surely another
-  value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Whoever sends something
-  new to Higgsfield, such as uploaded files, says in `sentFiles` there what Higgsfield calls it.
+  value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Files are compared by
+  the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits, or says what became of them, `undoable: 'stays'`.
@@ -332,7 +332,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
   or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts`
   hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
-- The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
+- The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
+  what is saved.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -365,7 +366,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
   those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
   said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
-  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
+  that was asked about. `generate-create.json` was written from the CLI's documentation, and `upload-create.json` like one entry of
+  the real `upload list`: nobody has seen a real answer of either.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
