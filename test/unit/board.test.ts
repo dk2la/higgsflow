@@ -124,7 +124,8 @@ describe('running a node', () => {
     const linked = board({ nodes: [anna, scene], links: [link('anna', 'scene', 'image_references')], results: [result('front', 'anna')] })
     expect(runParams(linked, scene, modal).mode).toBe('reference')
     expect(runParams(board({ nodes: [scene] }), scene, modal).mode).toBe('t2v')
-    expect(problems(linked, { ...scene, settings: { mode: 't2v' } }, modal)).toEqual(['t2v takes no references'])
+    expect(problems(linked, { ...scene, settings: { mode: 't2v' } }, modal))
+      .toEqual(['t2v takes no references. Empty "image references" or set "mode" to "reference".'])
   })
 })
 

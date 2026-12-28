@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { label, LONGEST_TEXT, settingParams } from '../../shared/board'
+import { LONGEST_TEXT } from '../../shared/board'
 import type { Rows } from '../../shared/changes'
+import { label, settingParams } from '../../shared/params'
 import { KINDS, type Param, type Setting } from '../../shared/types'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
