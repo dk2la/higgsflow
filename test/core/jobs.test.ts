@@ -4,6 +4,7 @@ import { Refusal, Unclear, type Core } from '../../src/core'
 import { creditsUsed, unfinished } from '../../src/shared/runs'
 import { ask } from './asking'
 import { AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
+import { asPractice } from './projectFileParts'
 
 const jobsOf = async (core: Core) => (await core.snapshot()).rows.jobs
 const statesOf = async (core: Core) => (await jobsOf(core)).map(({ state }) => state)
@@ -145,20 +146,6 @@ it('ends a Run of which nothing was accepted when the app opens again', async ()
   expect((await again.snapshot()).rows).toMatchObject({ runs: [{ state: 'interrupted' }], jobs: [{ state: 'unclear' }] })
 })
 
-it('does not go on with practice', async () => {
-  const folder = await newDataFolder()
-  const fake = testGenerator()
-  const core = await openTestCore(folder, { generator: { ...fake.generator, practice: true } })
-  const { film, id } = await anna(core, 1)
-  await film.generate(id)
-  await expect.poll(() => statesOf(core)).toEqual(['accepted'])
-  await core.close()
-  const next = testGenerator()
-  const again = await openTestCore(folder, { generator: next.generator })
-  expect((await again.snapshot()).rows).toMatchObject({ runs: [{ state: 'interrupted' }], jobs: [{ state: 'failed' }] })
-  expect(next.followed).toEqual([])
-})
-
 it('lets the answer for a Job that is being sent arrive before it closes', async () => {
   const folder = await newDataFolder()
   const fake = testGenerator()
@@ -272,19 +259,21 @@ it('sends nothing that could not be saved as sending before', async () => {
   logged.mockRestore()
 })
 
-it('marks what a generator made that only pretends, and copies of it, and counts no Credits for it', async () => {
+it('marks what was made for practice before, and copies of it, and counts no Credits for it', async () => {
   const fake = testGenerator()
-  const core = await openTestCore(undefined, { generator: { ...fake.generator, practice: true } })
-  const { film, id } = await anna(core, 1)
-  await film.generate(id)
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const real = await anna(core, 1)
+  await real.film.generate(real.id)
   await fake.finish('Anna')
-  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  await expect.poll(() => real.film.results()).toEqual(['Anna: new'])
+  const film = await asPractice(core, real.film)
+  const { id } = (await film.board()).nodes[0]!
   await film.act('put_result_on_board', { id: (await film.board()).results[0]!.id, x: 0, y: 0 })
   await film.picture(id, 'me.png')
   const { rows } = await core.snapshot()
-  expect(rows.runs).toMatchObject([{ practice: true, credits: 2 }])
+  expect(rows.runs).toMatchObject([{ practice: false, credits: 2 }, { practice: true, credits: 2 }])
   expect((await film.board()).results.map(({ name, practice }) => [name, practice])).toEqual([['Anna', true], ['Anna', true], ['me.png', false]])
-  expect(creditsUsed(rows.runs, rows.jobs)).toBe(0)
+  expect(creditsUsed(rows.runs, rows.jobs)).toBe(2)
 })
 
 /** Two Runs with more Jobs than may be on their way at once, and the answers for them. */

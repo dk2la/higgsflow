@@ -4,6 +4,7 @@ import { MOST_BYTES } from '../../src/agents/size'
 import { Refusal } from '../../src/core'
 import type { FramesToSee, Looks, Picture } from '../../src/shared/looks'
 import { GLB, pictureFile, soundFile, testGenerator, videoFile } from '../core/helper'
+import { asPractice } from '../core/projectFileParts'
 import { recordedModel } from '../standIn'
 import { enter, openTestServer, sharedCore, showing, startIn, type FORMS } from './helper'
 
@@ -178,14 +179,12 @@ it('says why it cannot show a Result, and leaves no trace of having looked', asy
 })
 
 it('says of what stands for a 3D model that there is none', async () => {
-  const { film, agent } = await startIn(shared(), 'Practice')
-  const node = await film.add('3d', 'Fox', 'a fox', 'tripo_3d')
-  generator.practice = true
-  await film.generate(node)
-  delete generator.practice
+  const { core, film, agent } = await startIn(shared(), 'Practice')
+  await film.generate(await film.add('3d', 'Fox', 'a fox', 'tripo_3d'))
   await finish('Fox', 'o Cube', 'model/obj')
-  await expect.poll(() => resultOf(film, node)).toBeTruthy()
-  expect(await agent.refused('look_at_result', { id: (await resultOf(film, node))!.id })).toBe('This Result only stands for a 3D model. It was made for practice, so there is nothing to see.')
+  await expect.poll(() => film.results()).toHaveLength(1)
+  const [fox] = (await (await asPractice(core, film)).board()).results
+  expect(await agent.refused('look_at_result', { id: fox!.id })).toBe('This Result only stands for a 3D model. It was made for practice, so there is nothing to see.')
 })
 
 it('ends a look when the Agent has gone, and when the user stops it', async () => {

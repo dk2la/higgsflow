@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { Refusal, type Order } from '../../src/core'
-import { newDataFolder, newProject, openTestCore, testGenerator } from '../core/helper'
+import { Refusal } from '../../src/core'
+import { openTestCore, testGenerator } from '../core/helper'
+import { asPractice } from '../core/projectFileParts'
 import { cubeGlb } from '../media/models3d'
 import { recordedModel } from '../standIn'
 import { enter, openTestServer, sharedCore, startIn, type FORMS } from './helper'
@@ -131,53 +132,40 @@ it('says what holds up a Result, and what was never sent', async () => {
   logged.mockRestore()
 })
 
-it('says what this version cannot generate, and what it would take', async () => {
-  const fake = testGenerator()
-  const notYet = ({ model }: Order) => (model.kind === 'video' ? 'HiggsFlow cannot generate videos yet.' : null)
-  const { film, agent, core } = await startIn(await openTestCore(undefined, { generator: { ...fake.generator, notYet } }), 'Not yet')
-  const clip = await film.add('video', 'Clip', 'rain', 'kling3_0')
-  expect(await agent.read('read_node', { id: clip })).toMatchObject({ problems: ['HiggsFlow cannot generate videos yet.'] })
-  expect(await agent.read('read_price', { nodeId: clip })).toMatchObject({ credits: 2 })
-  expect(await core.run({ kind: 'user' }, 'generate', { id: clip, credits: 100 })).toMatchObject({ ok: false, reason: 'HiggsFlow cannot generate videos yet.' })
-  expect(await agent.read('read_node', { id: await film.add('image', 'Anna', 'red coat', 'z_image') })).not.toHaveProperty('problems')
-  expect(fake.sent).toEqual([])
-})
-
 it('marks what was only practice, and knows a Run whose Node was deleted', async () => {
-  const fake = testGenerator()
-  const { film, agent } = await startIn(await openTestCore(undefined, { generator: { ...fake.generator, practice: true } }), 'Practice')
-  const max = await film.add('image', 'Max', 'beard', 'z_image')
-  const { id } = await film.generate(max)
-  await film.act('delete_nodes', { ids: [max] })
-  await fake.finish('Max')
-  expect(await wait(agent, id)).toEqual({
-    id, node: { id: max, name: 'Max', deleted: true }, state: 'done', asked: 1, practice: true, results: [{ id: (await film.board()).results[0]!.id, name: 'Max', status: 'trashed' }],
+  const { core, film, agent, anna } = await start('Practice')
+  const { id } = await film.generate(anna)
+  await finish('Anna')
+  expect(await wait(agent, id)).toMatchObject({ state: 'done', creditsUsed: 2 })
+  const old = await asPractice(core, film)
+  const { nodes: [node], results: [placeholder] } = await old.board()
+  const { id: run } = (await core.snapshot()).rows.runs.find(({ projectId }) => projectId === old.id)!
+  expect(await wait(agent, run)).toEqual({
+    id: run, node: { id: node!.id, name: 'Anna' }, state: 'done', asked: 1, practice: true, results: [{ id: placeholder!.id, name: 'Anna', status: 'new' }],
   })
+
+  const max = await film.add('image', 'Max', 'beard', 'z_image')
+  const { id: later } = await film.generate(max)
+  await film.act('delete_nodes', { ids: [max] })
+  await finish('Max')
+  expect(await wait(agent, later)).toMatchObject({ node: { id: max, name: 'Max', deleted: true }, state: 'done', results: [{ name: 'Max', status: 'trashed' }] })
 })
 
 it('tells why a placeholder from practice is sent nowhere', async () => {
-  const folder = await newDataFolder()
-  const practising = testGenerator()
-  const before = await openTestCore(folder, { generator: { ...practising.generator, practice: true } })
-  const film = await newProject(before)
-  const [anna, rain] = [await film.add('image', 'Anna', 'red coat', 'z_image'), await film.add('image', 'Rain', 'at night', 'gpt_image_2_5')]
+  const fake = testGenerator()
+  const { core, film, agent } = await startIn(await openTestCore(undefined, { generator: fake.generator }), 'Practice')
+  const anna = await film.add('image', 'Anna', 'red coat', 'z_image')
+  await film.act('link', { from: anna, to: await film.add('image', 'Rain', 'at night', 'gpt_image_2_5') })
   await film.generate(anna)
-  await practising.finish('Anna')
+  await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
   await film.act('keep_result', { id: (await film.board()).results[0]!.id })
-  await film.act('link', { from: anna, to: rain })
-  await before.close()
-
-  // Then the app is one that really generates.
-  const fake = testGenerator()
-  const core = await openTestCore(folder, { generator: fake.generator })
-  const server = await openTestServer(core)
-  const agent = await enter(server, (await server.connect('Codex')).secret)
+  const { id: rain } = (await (await asPractice(core, film)).board()).nodes.find(({ name }) => name === 'Rain')!
   const reason = '"Anna" is only a placeholder from practice, which HiggsFlow does not send to Higgsfield. Use a real one in its place.'
   expect(await agent.read('read_node', { id: rain })).toMatchObject({ problems: [reason] })
   expect(await agent.read('read_price', { nodeId: rain })).toMatchObject({ credits: null, reason })
   expect(await agent.refused('generate', { id: rain, credits: 2 })).toContain(reason)
-  expect([fake.sent, fake.uploaded, core.approvals()]).toEqual([[], [], []])
+  expect([fake.sent.length, fake.uploaded, core.approvals()]).toEqual([1, [], []])
 })
 
 it('tells why a 3D model of another workspace was not sent, and that this took no Credits', async () => {

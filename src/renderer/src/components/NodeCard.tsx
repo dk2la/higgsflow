@@ -5,7 +5,6 @@ import type { Rows } from '../../../shared/changes'
 import { fullText, isMadeFrom, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { creditsFor, inCreditsOrFree } from '../../../shared/credits'
-import { notYet } from '../../../shared/notYet'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import type { ResultAction } from '../../../shared/resultRuns'
@@ -117,7 +116,6 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params, node.voice)
   const practice = useMemo(() => practiceInPorts(project, node, model), [project, node, model])
-  const later = notYet(model.kind)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>
@@ -147,7 +145,6 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {practice.map((each) => !errors.includes(each) && <div key={each} className="hint">{each}</div>)}
-      {later && !errors.includes(later) && <div className="hint">{later}</div>}
       <Unsettled runs={ofNode} />
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}

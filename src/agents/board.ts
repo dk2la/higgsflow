@@ -28,7 +28,6 @@ interface Look {
   voices: Rows['voices'][]
   /** The files that are not there, by Result. */
   missing: ReadonlyMap<string, string[]>
-  notYet: CoreForAgents['notYet']
 }
 
 /** `find` says which Project, or why there is none. */
@@ -44,7 +43,6 @@ async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string)
     models: new Map(rows.models.map((model) => [model.id, model])),
     voices: rows.voices,
     missing: new Map((await core.missingFiles(id)).map(({ resultId, files }) => [resultId, files])),
-    notYet: core.notYet,
   }
 }
 
@@ -57,7 +55,7 @@ const takes = ({ label, kind, many, unsupported }: Port) =>
 export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */
-function wrong({ board, models, voices, missing, notYet }: Look, node: Node, model: Model | null): string[] {
+function wrong({ board, models, voices, missing }: Look, node: Node, model: Model | null): string[] {
   if (node.kind === 'text') return []
   if (!node.modelId) return ['Choose a Model first.']
   if (!model) {
@@ -66,10 +64,7 @@ function wrong({ board, models, voices, missing, notYet }: Look, node: Node, mod
   }
   const gone = Object.values(linkedAssets(board, node, model)).flat().flatMap(({ id }) => missing.get(id) ?? [])
   const noVoice = missingVoiceOf(node, model, voices)
-  const later = notYet({ model, settings: runParams(board, node, model), name: node.name })
-  return [...new Set([
-    ...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : []), ...(later ? [later] : []),
-  ])]
+  return [...new Set([...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : [])])]
 }
 
 /** What a Run works on, or a Result was made from by one. A Project file may hold the one without the other. */

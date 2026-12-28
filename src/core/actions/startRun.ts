@@ -17,7 +17,7 @@ const atStart = (sentence: string): string => sentence.charAt(0).toUpperCase() +
  * start together with this one, and those that were sent since.
  */
 async function notTakenOff(rows: RowStore, askedAt: number): Promise<number> {
-  const all = await Promise.all((await rows.all('runs', { state: 'running', practice: false })).map(async ({ id, credits }) => {
+  const all = await Promise.all((await rows.all('runs', { state: 'running' })).map(async ({ id, credits }) => {
     const jobs = (await rows.all('jobs', { runId: id })).filter(({ state, sentAt }) =>
       ['waiting', 'uploading', 'sending'].includes(state) || (state !== 'failed' && sentAt !== null && sentAt > askedAt))
     return creditsFor(credits, jobs.length)
@@ -30,7 +30,7 @@ async function notTakenOff(rows: RowStore, askedAt: number): Promise<number> {
  * takes more Credits than the user `agreed` to, or more than there are left. Gives the id of the Run.
  */
 export async function startRun(
-  { rows, runs, practice, now }: Pick<Context<unknown>, 'rows' | 'runs' | 'practice' | 'now'>, { plan, price, left }: Planned, agreed: number, { what, again }: Said,
+  { rows, runs, now }: Pick<Context<unknown>, 'rows' | 'runs' | 'now'>, { plan, price, left }: Planned, agreed: number, { what, again }: Said,
 ): Promise<string> {
   if ('unknown' in price) throw new Refusal(`It is not known how many credits ${what} takes, so nothing was sent. ${price.unknown}`, { problem: price.problem })
   const total = creditsFor(price.credits, plan.count)
@@ -47,7 +47,7 @@ export async function startRun(
   }
   const id = crypto.randomUUID()
   await rows.insert('runs', {
-    ...plan, id, state: 'running', credits: price.credits, practice, budgetId: null, startedAt: now, position: await rows.nextPosition(),
+    ...plan, id, state: 'running', credits: price.credits, practice: false, budgetId: null, startedAt: now, position: await rows.nextPosition(),
   })
   for (let job = 0; job < plan.count; job++) {
     await rows.insert('jobs', {

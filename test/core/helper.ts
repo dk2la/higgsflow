@@ -184,9 +184,10 @@ export function testGenerator() {
   }
 }
 
+export const newProject = async (core: Core, name = 'Film') => projectOf(core, (await accepted<{ id: string }>(core, 'create_project', { name })).id)
+
 /** A Project with short ways to do things in it and to look at it. */
-export async function newProject(core: Core, name = 'Film') {
-  const { id } = await accepted<{ id: string }>(core, 'create_project', { name })
+export function projectOf(core: Core, id: string) {
   const act = <Name extends keyof ActionInputs>(action: Name, input: ActionInputs[Name]) => accepted<{ id: string }>(core, action, input)
   return {
     id,

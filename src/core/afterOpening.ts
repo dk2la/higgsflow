@@ -25,8 +25,7 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
       }
       const accepted = await rows.all('jobs', { runId: run.id, state: 'accepted' })
       // Higgsfield goes on with these, and `acceptedJobs` lets the app do so too.
-      if (accepted.length && !run.practice) continue
-      for (const { id } of accepted) await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
+      if (accepted.length) continue
       const missing = missingResults(run, await rows.all('results', { runId: run.id }))
       await rows.update('runs', run.id, { state: missing ? 'interrupted' : 'done' })
     }

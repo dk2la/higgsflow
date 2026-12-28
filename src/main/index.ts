@@ -5,7 +5,6 @@ import { app, BrowserWindow, dialog, net } from 'electron'
 import { CHAT_PROGRAMS } from '../shared/chat'
 import { APPROVALS_SHOW, HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
-import { notYet } from '../shared/notYet'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
 import { connectBlender } from './blenderConnection'
@@ -155,7 +154,6 @@ function start(showErrorNotes: () => void): void {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
     voices: higgsfield.listVoices,
     generator: {
-      notYet: ({ model }) => notYet(model.kind),
       price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, workspace: higgsfield.workspace, upload: higgsfield.upload,
       addressOf: higgsfield.addressOf, send: higgsfield.send, follow: higgsfield.follow, recent: higgsfield.recent,
     },

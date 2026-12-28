@@ -108,7 +108,7 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
           pricedAt = now()
         }
         // That of whoever pays for it. The user may have chosen another one meanwhile, which knows none of the files.
-        workspace = run.practice ? null : await knownFiles.workspace()
+        workspace = await knownFiles.workspace()
       } while ((known.workspace !== null && workspace !== null && workspace !== known.workspace) || heldBack())
     } catch (error) {
       if (!signal.aborted) await end(surroundings, actor, run, job, { state: 'failed', sentAt: null }, error)
@@ -215,7 +215,7 @@ async function bringWith(surroundings: Surroundings, actor: Actor, run: Run, job
     }
     try {
       const [staged, workspace] = await Promise.all([
-        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched, wrongFiles === MOST_WRONG_FILES - 1), run.practice ? null : knownFiles.workspaceOf(id),
+        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched, wrongFiles === MOST_WRONG_FILES - 1), knownFiles.workspaceOf(id),
       ])
       return await receive(surroundings, actor, run, job, made, staged, workspace === null ? null : { id, workspace }, held)
     } catch (error) {
@@ -267,7 +267,7 @@ async function receive(
           status: run.nodeId === '' ? 'kept' : (await rows.get('nodes', run.nodeId)) ? 'new' : 'trashed',
           origin: 'generated', name: run.name, ...(staged ? await files.place(sql, staged, run.projectId, run) : { file: null, parts: [] }),
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
-          madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: run.practice,
+          madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: false,
           cameFrom: run.resultId === null || run.action === 'generate' ? null : { resultId: run.resultId, action: run.action },
           position: await rows.nextPosition(),
         })

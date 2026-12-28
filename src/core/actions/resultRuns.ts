@@ -5,7 +5,6 @@ import { hindranceOf, modelsFor, settingsFor, TIMES, type Measured, type Offer, 
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { Model } from '../../shared/types'
 import { measureSaved } from '../files'
-import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import { keyOfRun, type Plan } from '../prices'
 import { Refusal } from '../refusal'
@@ -14,7 +13,7 @@ import { defineAction, type Context } from './action'
 import { existing, nameOf, resultId } from './board'
 import { startRun } from './startRun'
 
-type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>
+type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing'>
 
 /** What a Model of the list would make of a Result, or why it cannot. */
 interface Way {
@@ -41,7 +40,7 @@ async function offered(rows: RowStore, action: ResultAction, kind: Rows['results
  * whichever Model it is. `measure` says how large it is, and is asked only for upscaling.
  */
 export async function waysFor(
-  { rows, models, missing, notYet }: Needed, measure: (result: Rows['results']) => Promise<Measured | null>, id: string, action: ResultAction, times: Times | undefined,
+  { rows, models, missing }: Needed, measure: (result: Rows['results']) => Promise<Measured | null>, id: string, action: ResultAction, times: Times | undefined,
 ): Promise<Way[]> {
   const result = await existing(rows, 'results', id)
   const why = hindranceOf(action, result, await rows.all('runs', { projectId: result.projectId, resultId: id }), await missing(result))
@@ -49,13 +48,12 @@ export async function waysFor(
   const measured = action === 'upscale_result' ? await measure(result) : null
   const nodeId = result.nodeId && (await rows.get('nodes', result.nodeId)) ? result.nodeId : ''
   const ways: Way[] = []
-  for (const modelId of await offered(rows, action, result.kind)) ways.push(await wayOf({ models, notYet }, modelId, { result, nodeId, action }, measured, times))
+  for (const modelId of await offered(rows, action, result.kind)) ways.push(await wayOf(models, modelId, { result, nodeId, action }, measured, times))
   return ways
 }
 
 async function wayOf(
-  { models, notYet }: { models: KnownModels; notYet: Needed['notYet'] }, modelId: string,
-  { result, nodeId, action }: { result: Rows['results']; nodeId: string; action: ResultAction }, measured: Measured | null, times: Times | undefined,
+  models: KnownModels, modelId: string, { result, nodeId, action }: { result: Rows['results']; nodeId: string; action: ResultAction }, measured: Measured | null, times: Times | undefined,
 ): Promise<Way> {
   const model = await models.describe(modelId)
   if (!model) {
@@ -71,8 +69,7 @@ async function wayOf(
     prompt: result.prompt, modelId: model.id, modelName: model.name, settings: made.settings,
     madeFrom: JSON.stringify([model.id, made.settings]), count: 1, resultId: result.id, action,
   }
-  const later = notYet(orderOf(plan))
-  return { model, sizes, plan: later ? null : plan, why: later ?? '' }
+  return { model, sizes, plan, why: '' }
 }
 
 /** Which of them to try: the one that was chosen, or all until one names a price. If none does, the last one says why. */

@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { ENOUGH, GLB, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from '../core/helper'
+import { asPractice } from '../core/projectFileParts'
 import { sharedCore, startIn } from './helper'
 
 const { generator, answers, finish, fail } = testGenerator()
@@ -153,20 +154,18 @@ it('saves a frame of a video, puts it to use, and says later which video it is f
 })
 
 it('says what a Result took, and that a placeholder took nothing', async () => {
-  const resultsOf = async ({ film, agent }: Awaited<ReturnType<typeof start>>, fake: Pick<ReturnType<typeof testGenerator>, 'finish'>) => {
-    const anna = await film.add('image', 'Anna', 'red coat', 'gpt_image_2_5')
-    await film.generate(anna)
-    await fake.finish('Anna')
-    await expect.poll(() => film.results()).toHaveLength(1)
-    return (await agent.read<{ results: Record<string, unknown>[] }>('read_node', { id: anna })).results
-  }
+  const { core, film, agent } = await start('Real')
+  const resultsOf = async ({ board }: Pick<typeof film, 'board'>) =>
+    (await agent.read<{ results: Record<string, unknown>[] }>('read_node', { id: (await board()).nodes[0]!.id })).results
   answers.price = async () => ({ credits: 0.15 })
-  const [real] = await resultsOf(await start('Real'), { finish })
+  await film.generate(await film.add('image', 'Anna', 'red coat', 'gpt_image_2_5'))
+  await finish('Anna')
+  await expect.poll(() => film.results()).toHaveLength(1)
+  const [real] = await resultsOf(film)
   expect(real).toMatchObject({ name: 'Anna', model: 'GPT Image 2.5', credits: 0.15 })
   expect(real).not.toHaveProperty('practice')
 
-  const fake = testGenerator()
-  const [placeholder] = await resultsOf(await startIn(await openTestCore(undefined, { generator: { ...fake.generator, practice: true } }), 'Practice'), fake)
+  const [placeholder] = await resultsOf(await asPractice(core, film))
   expect(placeholder).toMatchObject({ name: 'Anna', model: 'GPT Image 2.5', practice: true })
   expect(placeholder).not.toHaveProperty('credits')
 })

@@ -2,7 +2,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import * as yazl from 'yazl'
-import { emptyFolder } from './helper'
+import type { Core } from '../../src/core'
+import { accepted, emptyFolder, projectOf } from './helper'
 
 /** What tests use to look into Project files and to change them. */
 
@@ -33,4 +34,15 @@ export async function rebuilt(path: string, change: (data: Data) => void, more =
   const json: Data = JSON.parse(data!.content.toString())
   change(json)
   return archiveOf(more([{ ...data!, content: Buffer.from(JSON.stringify(json)) }, ...media]))
+}
+
+/** Another Project with the same in it, as if an older version had made it: whatever was generated is practice. */
+export async function asPractice(core: Core, { id }: { id: string }) {
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await accepted(core, 'export_project', { id, path })
+  const before = await rebuilt(path, ({ runs, results }) => {
+    for (const run of runs) run.practice = true
+    for (const result of results) result.practice = result.origin === 'generated'
+  })
+  return projectOf(core, (await accepted<{ id: string }>(core, 'import_project', { path: before })).id)
 }

@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams } from '../../shared/board'
 import { voiceIn } from '../../shared/runs'
 import { missingVoiceOf } from '../../shared/voices'
-import { orderOf } from '../generator'
 import type { KnownModels } from '../models'
 import type { Plan } from '../prices'
 import { Refusal } from '../refusal'
@@ -33,11 +32,9 @@ export async function draftRun(
   return { plan, hindrances }
 }
 
-async function planRun({ rows, models, missing, notYet }: Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'notYet'>, id: string, count?: number): Promise<Plan> {
+async function planRun({ rows, models, missing }: Pick<Context<unknown>, 'rows' | 'models' | 'missing'>, id: string, count?: number): Promise<Plan> {
   const { plan, hindrances } = await draftRun(rows, models, missing, id)
   if (count !== undefined && count > plan.count) hindrances.push(`"${nameOf(plan)}" makes ${plan.count === 1 ? 'one variant' : `${plan.count} variants`} at once. Change that first to generate ${count}.`)
-  const later = notYet(orderOf(plan))
-  if (later) hindrances.push(later)
   if (hindrances.length) throw new Refusal(hindrances)
   return { ...plan, count: count ?? plan.count }
 }

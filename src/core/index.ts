@@ -25,7 +25,7 @@ import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, measureSaved, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
-import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { NO_GENERATOR, orderOf, type Generator } from './generator'
 import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
@@ -199,8 +199,6 @@ export interface Core {
   lookForJobs(runId: string): Promise<FoundJobs>
   /** Where a picture of a Job that `lookForJobs` found is on the web. `null` for any other. */
   pictureOfJob(id: string): string | null
-  /** Why this version of the app cannot generate this at all, in a sentence for the user, or `null` if it can. */
-  notYet(order: Order): string | null
   /** Asks for all prices anew from now on, because another workspace pays. */
   forgetPrices(): void
   /** The Results of a Project whose files are not there, or not all of them. Nothing tells when that changes: ask again. */
@@ -696,7 +694,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         const { ways, tries } = await withDescriptions(() => inTurn(() => database.transaction(async (sql) => {
           const rows = new RowStore(sql)
           const ways = await waysFor({
-            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), notYet: (order) => generator.notYet?.(order) ?? null,
+            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql),
           }, async () => saved?.measured ?? null, resultId, action, action === 'upscale_result' ? times : undefined)
           return { ways, tries: await toTry(rows, ways, modelId) }
         })), unavailable)
@@ -726,7 +724,6 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     },
     pictureOfJob: (id) => picturesOfJobs.get(id) ?? null,
-    notYet: (order) => generator.notYet?.(order) ?? null,
     forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(
