@@ -31,6 +31,13 @@ export async function readModels(): Promise<void> {
   useCopy.setState({ models: fresh ? 'fresh' : 'remembered' })
 }
 
+/** The same for the voices. */
+export async function readVoices(): Promise<void> {
+  useCopy.setState({ voices: 'reading' })
+  const fresh = await window.higgsflow.refreshVoices().catch(() => false)
+  useCopy.setState({ voices: fresh ? 'fresh' : 'remembered' })
+}
+
 /**
  * Sends Actions to the core at once, as one, and says whether they were done. If not, it shows why: on the Node `at`, or
  * above the Board. When it returns, the window's copy has the change. Components use `act` instead, which first sends

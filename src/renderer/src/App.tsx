@@ -20,13 +20,15 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
+import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
-import { useCopy, useOpenRow, useProject } from './copy'
+import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
-import { useCanPlay } from './previews'
+import { useCanPlay, useCanTurn } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
+import { pressForViewer } from './viewer3d'
 
 function Sidebar() {
   const project = useProject()
@@ -64,9 +66,13 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 
 /** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const voices = useVoices()
+  const { nodes } = useProject()
+  // One of another account is known only from the Node it is chosen on.
+  const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
-    ...shownSettings(result.settings),
+    ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (
@@ -94,12 +100,13 @@ function Viewer() {
 function Large({ result, variants }: { result: Rows['results']; variants: Rows['results'][] }) {
   const card = useRef<HTMLDivElement>(null)
   const canPlay = useCanPlay(result)
+  const canTurn = useCanTurn(result)
   const at = variants.indexOf(result)
   const [previous, next] = [variants[at - 1], variants[at + 1]]
   useEffect(() => card.current!.focus(), [])
   useEffect(() => {
     const does = (key: string, held: boolean): boolean => {
-      if (pressForPlayer(key, held)) return true
+      if (pressForPlayer(key, held) || pressForViewer(key, held)) return true
       if (key === 'escape') close()
       else if (key === 'k') decide(result, 'kept')
       else if (key === 'x') decide(result, 'trashed')
@@ -126,11 +133,12 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
     <div className="viewer" role="dialog" aria-label={result.name} onClick={(event) => event.target === event.currentTarget && close()}>
       <div
         className="card floating" tabIndex={-1} ref={card}
-        // A click on a button leaves the keys to the player: Space would press the button again.
+        // A click on a button leaves the keys to the player or viewer: Space would press the button again.
         onMouseDown={(event) => { if ((event.target as Element).closest('button')) event.preventDefault() }}
       >
         <Media key={result.id} result={result} playing />
         {canPlay && <PlayerControls result={result} />}
+        {canTurn && <ViewerControls />}
         <Details result={result} />
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>

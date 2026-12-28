@@ -5,9 +5,10 @@ import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { MEDIA_TYPES } from '../shared/media'
-import { nameAmongParts } from '../shared/parts'
+import { alike, nameAmongParts } from '../shared/parts'
 import type { MediaKind } from '../shared/types'
 import type { NamedFile } from './generator'
+import { partsOf } from './parts3d'
 import { diskIsFull, Refusal } from './refusal'
 
 /**
@@ -48,15 +49,13 @@ const UNFINISHED = '.unfinished'
 const TRASHED = '.trashed-folders'
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
-const EXTENSIONS: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension])), 'model/obj': 'obj',
-}
+const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
 /**
  * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
  * not get into the user's folders. Every ending the app gives to a file has to be here.
  */
 const MEDIA_EXTENSIONS = new Set([
-  ...Object.values(EXTENSIONS), 'bin', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+  ...Object.values(EXTENSIONS), 'bin', 'fbx', 'usdz',
   // What 3D models consist of.
   'mtl', 'usd', 'usda', 'usdc', 'dae', '3mf', 'vrm', 'jpeg', 'tga', 'tif', 'tiff', 'exr', 'hdr', 'ktx2', 'dds', 'json', 'txt',
 ])
@@ -87,10 +86,16 @@ export class Files {
   /** Removes what a crash left unfinished. Only for when nothing is being staged. */
   tidy = (): Promise<void> => rm(join(this.#root, UNFINISHED), { recursive: true, force: true })
 
-  /** Copies a file of the user's, unchanged, and says what it is. */
-  async stageFile(path: string): Promise<{ staged: Staged; kind: MediaKind }> {
+  /** Copies a file of the user's, unchanged, and says what it is. The files a 3D model consists of come along. */
+  async stageFile(path: string, signal: AbortSignal): Promise<{ staged: Staged; kind: MediaKind }> {
     const { extension, kind } = await contentOf(path)
-    return { staged: await this.#stage(createReadStream(path), extension), kind }
+    const name = `${safeName(parse(path).name) || FALLBACK[kind]}.${extension}`
+    const parts = new Map((await partsOf(path, extension)).map((part) => [alike(part), part]))
+    parts.delete(alike(name))
+    if (!parts.size) return { staged: await this.#stage(createReadStream(path), extension), kind }
+    const content = [...parts.values()].map((part) => ({ name: part, read: async () => createReadStream(join(dirname(path), part)) }))
+    const staged = await this.stageFolder([{ name, read: async () => createReadStream(path) }, ...content], signal)
+    return { staged: { ...staged, inside: [name, ...parts.values()] }, kind }
   }
 
   /** Writes a file that is given as a data URL. */
@@ -99,6 +104,9 @@ export class Files {
     const type = response.headers.get('content-type')?.split(';')[0] ?? ''
     return this.#stage(new Uint8Array(await response.arrayBuffer()), EXTENSIONS[type] ?? 'bin')
   }
+
+  /** Writes a picture that the app drew itself. */
+  stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
 
   /**
    * Writes what was generated. Files that belong together get a folder, where they keep their names, because they refer to each
@@ -323,9 +331,6 @@ async function isAbsent(path: string): Promise<boolean> {
 export const unfinishedExport = (): string => `.${crypto.randomUUID()}.unfinished`
 const isUnfinishedExport = (name: string): boolean => /^\.[0-9a-f-]{36}\.unfinished$/.test(name)
 
-/** The disk may tell names apart that differ only in case or in how accents are written. Most Macs do not. */
-export const alike = (name: string) => name.normalize('NFC').toLowerCase()
-
 /** "Anna.png", "Anna 2.png", "Anna 3.png" and so on. */
 function* candidates(name: string, extension?: string): Generator<string> {
   const ending = extension ? `.${extension}` : ''
@@ -412,6 +417,15 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^[^]{4}(ftypqt {2}|moov|mdat|wide)/, 'mov', 'video'],
   [/^[^]{4}ftyp(iso[\dm]|mp4[12]|avc1|M4V|MSNV|XAVC|dash|3g[p2])/, 'mp4', 'video'],
   [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}webm/, 'webm', 'video'],
+  [/^glTF/, 'glb', '3d'],
+  [/^(\xef\xbb\xbf)?\s*\{\s*"(asset|scenes?|nodes|meshes|accessors|buffers|bufferViews|materials|textures|images|samplers|skins|animations|cameras|extensions(Used|Required)?|extras)"\s*:/, 'gltf', '3d'],
+  [/^(Kaydara FBX Binary|; FBX \d)/, 'fbx', '3d'],
+  [/^ply\r?\n/, 'ply', '3d'],
+  [/^\s*solid\b.*\s+(facet|endsolid)\b/, 'stl', '3d'],
+  // An archive whose first file is the model.
+  [/^PK[^]{28}[ -\xff]{0,250}\.usd[ac]?/, 'usdz', '3d'],
+  // It does not say what it is, but its points come before anything that is not a name or a remark.
+  [/^(\s*(#|(mtllib|usemtl|o|g|s)\b).*\r?\n)*\s*v([ \t]+-?[\d.]+(e[+-]?\d+)?){3}/, 'obj', '3d'],
   [/^RIFF[^]{4}WAVE/, 'wav', 'audio'],
   [/^fLaC/, 'flac', 'audio'],
   // What the first page holds: there are videos of this kind too, which the app cannot play.
@@ -426,24 +440,31 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)
-  const start = await startOf(path).catch((error: unknown) => {
+  const { start, size } = await startOf(path).catch((error: unknown) => {
     throw new Refusal(`"${name}" could not be read.`, { cause: error })
   })
+  // An STL that is not text says nothing but how many triangles it has, and those make its length.
+  if (start.length >= 84 && size === 84 + 50 * start.readUInt32LE(80)) return { extension: 'stl', kind: '3d' }
   const text = start.toString('latin1')
   const found = BEGINNINGS.find(([begins]) => begins.test(text))
-  if (!found) throw new Refusal(`"${name}" is not a picture, video or sound this app can open.`)
+  if (!found) throw new Refusal(`"${name}" is not a picture, video, sound or 3D model this app can open.`)
+  const [, extension, kind] = found
   // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
-  if (found[1] === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
-  return { extension: found[1], kind: found[2] }
+  if (extension === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
+  if (extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8))) throw new Refusal(`"${name}" is damaged: its end is missing.`)
+  return { extension, kind }
 }
 
-async function startOf(path: string): Promise<Buffer> {
+/** Enough to get past the remarks some programs begin a file with. */
+const START = 4096
+
+async function startOf(path: string): Promise<{ start: Buffer; size: number }> {
   // Anything else, such as a pipe, might never end.
   if (!isAbsolute(path) || !(await stat(path)).isFile()) throw new Error('Not a file')
   const file = await open(path)
   try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(1024), 0, 1024, 0)
-    return buffer.subarray(0, bytesRead)
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(START), 0, START, 0)
+    return { start: buffer.subarray(0, bytesRead), size: (await file.stat()).size }
   } finally {
     await file.close()
   }

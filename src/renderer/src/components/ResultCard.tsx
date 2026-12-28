@@ -1,6 +1,7 @@
 import { Check, FolderOpen, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
+import { isPlaceholder } from '../../../shared/media'
 import { setStatus } from '../actions/results'
 import { showInFinder, useIsMissing } from '../files'
 import { usePlayer, viewLarge } from '../player'
@@ -17,12 +18,13 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
   const playing = usePlayer((player) => player.card === card)
   const canPlay = useCanPlay(result)
   const missing = useIsMissing(result.id)
-  // A 3D cube is turned with the mouse, and in place of what cannot be played there is a button.
-  const opens = result.kind !== '3d' && (usePreview(result) !== 'unreadable' || missing)
+  const isCube = isPlaceholder(result)
+  // The cube is turned with the mouse, and in place of a file that cannot be shown there is a button.
+  const opens = !isCube && (usePreview(result) !== 'unreadable' || missing)
   return (
     <div
       className={`result nodrag ${kept ? 'kept' : ''} ${next ? 'next' : ''}`}
-      draggable={result.kind !== '3d' && result.status !== 'trashed'} // a 3D cube turns instead
+      draggable={!isCube && result.status !== 'trashed'}
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'copy'
         event.dataTransfer.setData('text/plain', result.name)

@@ -29,6 +29,9 @@ export interface ActivityEntry {
 /** Undo and redo leave Runs and their Jobs alone, because their Credits are spent. Their Results come with an entry of their own. */
 export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs' || table === 'jobs'
 
+/** What Higgsfield says about its Models and voices, and when a voice was used, is nobody's work: undo leaves it alone too. */
+export const isInActivity = ({ table }: RowChange): boolean => table !== 'models' && table !== 'voices'
+
 /** The changes that take these back, in the same order. */
 export const reversed = (changes: RowChange[]): RowChange[] =>
   changes.map(({ table, id, before, after }) => ({ table, id, before: after, after: before }) as RowChange)

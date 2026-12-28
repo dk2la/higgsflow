@@ -1,4 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
+import { hasOwnVoices, takesVoice } from '../../shared/params'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
 import { addLinkedNode } from './actions/links'
@@ -9,7 +10,7 @@ import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
 import { newConversation, showConversations, toggleChat } from './chat'
-import { currentProject } from './copy'
+import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
 import { useView, type Panel } from './view'
 import { stopFollowing } from './watching'
@@ -36,6 +37,8 @@ const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: '
 const LARGE_VIEW = [
   ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
   ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['Turn a 3D model to its right', 'arrowleft'], ['Turn a 3D model to its left', 'arrowright'], ['Zoom in', '+'], ['Zoom out', '-'],
+  ['Whole 3D model', 'home'], ['Colours of a 3D model', 'c'], ['Save the view of a 3D model', 's'],
 ] as const
 
 /** Where the mouse is on the Board, in window coordinates. */
@@ -84,6 +87,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
   const state = useView.getState()
   const node = currentNode(flow)
   const media = node && node.kind !== 'text' ? node : undefined
+  const model = findModel(media?.modelId ?? null)
   const undecided = currentProject().results.findLast((result) => result.nodeId === node?.id && result.status === 'new')
   const field = node && document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node.id}"] textarea`)
   const selected = flow.getNodes().flatMap((each) => (each.selected ? each.id : []))
@@ -111,6 +115,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Choose model', group: 'Selected node', keys: 'm',
       ...(media && { run: () => useView.setState({ choosingModel: media.id }) }),
+    },
+    {
+      name: 'Choose voice', group: 'Selected node',
+      ...(media && model && (takesVoice(model) || hasOwnVoices(model)) && { run: () => useView.setState({ choosingVoice: media.id }) }),
     },
     {
       name: 'Keep the outlined result', group: 'Selected node', keys: 'k',

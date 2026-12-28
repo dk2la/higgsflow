@@ -191,7 +191,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":4')
+  expect(bytes).toContain('"format":"higgsflow-project","version":5')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -322,15 +322,16 @@ it('still opens a file of version 1, in which everything generated was practice'
   expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
 })
 
-it('still opens files of versions 2 and 3, from before Results could have several files', async () => {
+it('still opens files of versions 2 to 4, from before Results could have several files and Nodes a voice', async () => {
   const { core, film, path } = await exportedFilm()
   // Importing ends what was still running.
   const now = { ...await contentOf(core, film.id), runs: [], jobs: [] }
   const { core: other } = await anotherMac()
-  for (const version of [2, 3]) {
+  for (const version of [2, 3, 4]) {
     const old = await rebuilt(path, (all) => {
       all.version = version
-      for (const result of all.results) delete result.parts
+      if (version < 4) for (const result of all.results) delete result.parts
+      for (const node of all.nodes) delete node.voice
     })
     expect({ ...await contentOf(other, await importFrom(other, old)), runs: [], jobs: [] }, `${version}`).toEqual(now)
   }

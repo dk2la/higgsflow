@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PGlite, Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Rows, Table, WrittenRow } from '../shared/changes'
-import { endRedo, isLeftByUndo, joinEntry, newestEntry, nodesOf, readSteps, writeActivity, type ActivityEntry } from './activity'
+import { endRedo, isInActivity, isLeftByUndo, joinEntry, newestEntry, nodesOf, readSteps, writeActivity, type ActivityEntry } from './activity'
 import { needSpace } from './diskSpace'
 import { Refusal } from './refusal'
 import { RowStore, type RowChange } from './rows'
@@ -40,8 +40,9 @@ export async function save<Result>(
     const { result, ...entry } = await work(rows, sql)
     return {
       result,
-      async record(changes) {
-        if (!actor) return undefined
+      async record(all) {
+        const changes = all.filter(isInActivity)
+        if (!actor || !changes.length) return undefined
         const projectId = projectOf(changes)
         const undoable = entry.undoable === true && !changes.every(isLeftByUndo)
         id = await recordEntry(sql, { ...entry, undoable, field: entry.field ?? null, projectId, at: surroundings.now(), actor, changes })
