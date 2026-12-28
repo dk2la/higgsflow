@@ -80,6 +80,8 @@ data folder it kept.
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
+  rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
@@ -93,6 +95,8 @@ data folder it kept.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
   [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them.
+- `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
+  there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
 
@@ -103,10 +107,12 @@ and reaches nobody. Like the real one it reads a value that begins with `@` as a
 input is open.
 
 ```ts
-const cli = await standIn(folder)                          // cli.toStart for higgsfieldCli(), cli.folder for HIGGSFLOW_PROGRAMS
+const cli = await standIn(folder)                          // for higgsfieldCli(cli); cli.folder for HIGGSFLOW_PROGRAMS
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
+await cli.answer('model get', null)                        // what was recorded again
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+await cli.remove()                                         // no CLI, while the app is open; cli.install() brings it back
 ```
 
 What it says by itself is in `test/standIn/answers`, one file per command: `model-get-z_image.json` answers `model get z_image …`,

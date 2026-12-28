@@ -5,8 +5,10 @@ import { app, BrowserWindow } from 'electron'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { higgsfieldCli, installedCli } from './higgsfield'
+import { higgsfieldCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { findPrograms, onlyIn, placesOnMac } from './programs'
+import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
@@ -55,14 +57,15 @@ if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).to
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
 }
 
-/** The program of this name says in its first lines whether it is our stand-in. Any other one could be the real CLI. */
-function couldBeRealCli(folder: string): boolean {
+/** Our stand-in for Higgsfield's CLI says in its first lines what it is. Any other program of that name could be the real one. */
+function holdsStandIn(folder: string): boolean {
   const program = join(folder, 'higgsfield')
-  return existsSync(program) && !readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+  return existsSync(program) && readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
 }
-const programs = process.env.HIGGSFLOW_PROGRAMS
-if (unseen && (!programs || couldBeRealCli(programs))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with a stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
+/** The only folder in which a test lets the app look for programs. */
+const standIns = process.env.HIGGSFLOW_PROGRAMS
+if (unseen && !(standIns && holdsStandIn(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
 }
 
 allowMediaProtocol()
@@ -97,7 +100,8 @@ function closeBeforeQuitting(data: Data): void {
 }
 
 function start(): void {
-  const higgsfield = higgsfieldCli(installedCli)
+  const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
+  const higgsfield = higgsfieldCli(programs)
   const data = openData(join(app.getPath('userData'), 'data'), {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
     generator: fakeGenerator,
@@ -108,6 +112,7 @@ function start(): void {
   connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
+  connectPrograms(programs, unseen)
   serveMedia(data.opened)
   closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.

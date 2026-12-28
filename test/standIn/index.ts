@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export interface Answer {
@@ -22,17 +22,21 @@ export interface Answer {
 export async function standIn(folder: string) {
   const file = join(folder, 'higgsfield')
   await mkdir(join(folder, 'answers'), { recursive: true })
-  await symlink(join(import.meta.dirname, 'higgsfield'), file)
+  const install = () => symlink(join(import.meta.dirname, 'higgsfield'), file)
+  await install()
   return {
     /** For `HIGGSFLOW_PROGRAMS`, when the whole app is started. */
     folder,
-    toStart: () => ({ file, env: process.env }),
+    toStart: async () => ({ file, env: process.env }),
+    install,
+    remove: () => rm(file),
     /**
      * What it says from now on to every call that begins with these words, such as `model get` or `model get z_image`. The
-     * one with the most words wins.
+     * one with the most words wins. With `null`, what was recorded again.
      */
-    async answer(command: string, answer: Answer): Promise<void> {
+    async answer(command: string, answer: Answer | null): Promise<void> {
       const path = join(folder, 'answers', `${command.replaceAll(' ', '-')}.json`)
+      if (!answer) return rm(path, { force: true })
       // Never read half written.
       await writeFile(`${path}.new`, JSON.stringify(answer))
       await rename(`${path}.new`, path)

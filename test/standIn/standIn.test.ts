@@ -8,8 +8,8 @@ import { standIn } from '.'
 /** Starts it like the real CLI. */
 async function started() {
   const cli = await standIn(await emptyFolder())
+  const { file, env } = await cli.toStart()
   const run = (...args: string[]) => new Promise<{ exit: unknown; stdout: string; stderr: string }>((resolve) => {
-    const { file, env } = cli.toStart()
     execFile(file, args, { env }, (error, stdout, stderr) => resolve({ exit: error ? error.code : 0, stdout, stderr })).stdin!.end()
   })
   return { cli, run }
@@ -30,6 +30,8 @@ it('plays the answer for the longest beginning, what the test told before what w
   await cli.answer('model get z_image', { json: 'this' })
   expect(await run('model', 'get', 'kling3_0', '--json')).toMatchObject({ stdout: '"any"\n' })
   expect(await run('model', 'get', 'z_image', '--json')).toMatchObject({ stdout: '"this"\n' })
+  await cli.answer('model get', null)
+  expect(await run('model', 'get', 'kling3_0', '--json')).toEqual(kling)
 })
 
 it('says so when nobody recorded an answer, and counts the call', async () => {

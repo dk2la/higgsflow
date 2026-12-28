@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core/prototypeData'
 import { standIn } from '../standIn'
+import { noNetwork } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
 
 /**
@@ -464,10 +465,13 @@ it('does not start unseen with the folder of the user, or without a stand-in for
   await writeFile(join(real, 'higgsfield'), '#!/bin/sh\n', { mode: 0o755 })
   const FILES = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES'
   const PROGRAMS = 'HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS'
+  const empty = join(profile, 'no programs')
+  await mkdir(empty)
   await Promise.all([
     [{ HIGGSFLOW_FILES: undefined }, FILES],
     [{ HIGGSFLOW_FILES: join(homedir(), 'HiggsFlow') }, FILES],
     [{ HIGGSFLOW_PROGRAMS: undefined }, PROGRAMS],
+    [{ HIGGSFLOW_PROGRAMS: empty }, PROGRAMS],
     [{ HIGGSFLOW_PROGRAMS: real }, PROGRAMS],
   ].map(async ([wrong, reason], index) => {
     const env = { ...unseenEnv(), HIGGSFLOW_USER_DATA: join(profile, `other ${index}`), ...(wrong as object) }
@@ -920,6 +924,61 @@ it('brings the open window forward when started again, and leaves the database t
   expect(app.windows()).toHaveLength(1)
   expect(await opened()).toBe(before)
 }, 30_000)
+
+it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
+  await app.close()
+  await cli.answer('model list', noNetwork)
+  await launch()
+  // Of the window that is open now.
+  const dialog = () => page.getByRole('dialog', { name: 'Installed programs' })
+  const row = () => dialog().getByRole('group', { name: 'Higgsfield’s CLI' })
+  const open = async () => {
+    await clickBoard()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('installed')
+    await page.keyboard.press('Enter')
+  }
+  const choose = async (path: string) => {
+    await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, path)
+    await row().getByRole('button', { name: 'Choose…' }).click()
+  }
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await cli.remove()
+  await open()
+  await expect.poll(() => dialog().locator('.program small').allInnerTexts()).toEqual(Array(4).fill('Not found'))
+  await shot('28-programs')
+
+  const notes = join(profile, 'notes.txt')
+  await writeFile(notes, 'not a program')
+  await choose(notes)
+  await dialog().getByRole('alert').filter({ hasText: '"notes.txt" is not a program that can be started, so nothing was changed.' }).waitFor()
+  const elsewhere = await standIn(join(profile, 'elsewhere'))
+  const chosen = join(elsewhere.folder, 'higgsfield')
+  await choose(chosen)
+  await row().getByText(`${chosen} · chosen by you`).waitFor()
+  expect(await dialog().getByRole('alert').count()).toBe(0)
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  expect(await elsewhere.calls('model list')).toHaveLength(1)
+  await shot('29-program-chosen')
+
+  await app.close()
+  await elsewhere.remove()
+  await cli.answer('model list', null)
+  await cli.install()
+  await launch()
+  await page.locator('.notice').getByText(`Higgsfield’s CLI is no longer at ${chosen}.`).waitFor()
+  await shot('30-program-gone')
+  await open()
+  await row().getByText(`Nothing is at ${chosen} any more.`).waitFor()
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await row().getByRole('button', { name: 'Find it for me' }).click()
+  await row().getByText(join(cli.folder, 'higgsfield')).waitFor()
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  await cli.remove()
+  await dialog().getByRole('button', { name: 'Look again' }).click()
+  await row().getByText('Not found').waitFor()
+  await cli.install()
+}, 90_000)
 
 it('keeps its data in the folder it was given', async () => {
   expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])
