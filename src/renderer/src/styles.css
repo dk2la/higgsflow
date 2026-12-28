@@ -304,6 +304,8 @@ button.entry:hover { background: var(--hover); }
 .agents .label, .piece .label { padding: 7px 8px 3px; color: var(--muted); font-size: 11px; }
 .agents .model-line { padding: 0 2px 0 8px; }
 .agents .model-line .grow { color: var(--text); }
+.agents .model-line + .model-line { margin-top: 4px; }
+.agents .model-line .secondary { flex: none; min-height: 24px; padding: 2px 9px; font-size: 12px; }
 .agents .line, .piece .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
 .agents .line .label, .piece .line .label { padding: 0; }
 .agents .tabs { padding-left: 8px; }
