@@ -6,19 +6,24 @@ import { onTestFinished } from 'vitest'
 
 const run = promisify(execFile)
 
+/** Without a certificate. */
+const signAdHoc = (copy: string) => run('codesign', ['--force', '--deep', '--sign', '-', copy])
+
 /**
  * Copies the app into this folder, with an id of its own. The Mac gives a file to any open copy of the app it is for, which could be
  * the one of another test or of the user. After the test the copy is ended, and forgotten by the Mac.
  */
-export async function copyWithOwnId(app: string, folder: string): Promise<string> {
+export async function copyWithOwnId(
+  app: string, folder: string, { id = 'io.github.dk2la.higgsflow.test', sign = signAdHoc }: { id?: string; sign?: (copy: string) => Promise<unknown> } = {},
+): Promise<string> {
   // The Mac knows an app that is gone only by its real path.
   const copy = join(await realpath(folder), 'HiggsFlow.app')
   await run('cp', ['-Rc', app, copy])
-  await run('plutil', ['-replace', 'CFBundleIdentifier', '-string', 'io.github.dk2la.higgsflow.test', join(copy, 'Contents/Info.plist')])
+  await run('plutil', ['-replace', 'CFBundleIdentifier', '-string', id, join(copy, 'Contents/Info.plist')])
   // Apple's ticket, if it has one, belongs to the signature it had.
   await rm(join(copy, 'Contents/CodeResources'), { force: true })
   // All of it anew: parts that were signed with a certificate would not go together with an app without one.
-  await run('codesign', ['--force', '--deep', '--sign', '-', copy])
+  await sign(copy)
   onTestFinished(async () => {
     // It fails if none is open any more, which is usual.
     await run('pkill', ['-KILL', '-f', copy]).catch(() => {})
