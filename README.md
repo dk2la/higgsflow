@@ -51,6 +51,8 @@ The top of the window says when you are signed out or something else is wrong wi
 - **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
 - **Save a frame** of a video in the large view: the one you see, or the last one with a single press. The picture is an asset
   right away, for example for the "first frame" of the next clip.
+- **Upscale a picture or video, or remove its background,** with the button on the result or in the large view. You see the credits
+  first, and the new result appears beside the original.
 - **Turn a 3D model** in the large view: drag to turn, `⇧` drag to move, scroll to zoom. **Save view** makes a picture of what
   you see, to use as a frame or reference.
 - **Use any picture, video, sound or 3D model without a link:** press **+** beside an input such as "first frame", or drag a

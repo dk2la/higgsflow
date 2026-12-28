@@ -1,12 +1,15 @@
 import type { Step } from './changes'
 import { inCreditsOrFree } from './credits'
 import type { HiggsfieldProblem } from './higgsfield'
+import type { Task } from './resultRuns'
 
 /** A Run an Agent wants to start. */
 export interface AskedRun {
-  /** Not on the Board yet if the Node is only made together with the Run. */
+  /** Not on the Board yet if the Node is only made together with the Run. Empty for a Result that belongs to none. */
   nodeId: string
   name: string
+  /** What it does: generate on the Node, or something with one Result of it. */
+  does: 'generate' | Task
   /** How many Results. */
   count: number
   /** For all of them together. */
@@ -63,10 +66,20 @@ export type Answered = { ok: true } | { ok: false; reason: string; approval?: Ap
 
 export const inResults = (count: number): string => `${count} ${count === 1 ? 'result' : 'results'}`
 
-/** What is asked, for the user: "Claude Code wants to generate 4 results". */
-export const questionOf = ({ agent, about, project, results }: Approval): string =>
-  about === 'deletion' ? `${agent} wants to delete “${project.name}”` : `${agent} wants to generate ${inResults(results)}`
+const WANTS: Record<AskedRun['does'], string> = { generate: 'generate', upscale_result: 'upscale', remove_background: 'remove the background of' }
+
+/** What is asked, for the user: "Claude Code wants to generate 4 results", or "to upscale “Anna”". */
+export function questionOf({ agent, about, project, runs, results }: Approval): string {
+  if (about === 'deletion') return `${agent} wants to delete “${project.name}”`
+  const [first, ...others] = runs
+  const does = first && others.every((run) => run.does === first.does) ? first.does : 'generate'
+  return `${agent} wants to ${WANTS[does]} ${does !== 'generate' && !others.length ? `“${first!.name}”` : inResults(results)}`
+}
+
+/** What a Run gives, beside its name: "3 results", or what is done with the one it is about. */
+export const givenBy = ({ does, count }: AskedRun): string =>
+  (does === 'generate' ? inResults(count) : does === 'upscale_result' ? 'upscaled' : 'background removed')
 
 /** What it takes, in a few words: "Anna (3), Max · 8 credits". */
 export const pricesOf = ({ runs, credits }: Approval): string =>
-  `${runs.map(({ name, count }) => (count > 1 ? `${name} (${count})` : name)).join(', ')} · ${inCreditsOrFree(credits)}`
+  `${runs.map((run) => (run.does !== 'generate' ? `${run.name} (${givenBy(run)})` : run.count > 1 ? `${run.name} (${run.count})` : run.name)).join(', ')} · ${inCreditsOrFree(credits)}`

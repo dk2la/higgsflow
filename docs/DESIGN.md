@@ -112,8 +112,9 @@ same again by asking an Agent, while watching it work.
 - What was generated without Higgsfield is practice: placeholders for which no Credits were spent. It stays in its Project, has
   "Practice" written on it, and does not count as used. Everything from before pictures were real is practice, and so are the
   pictures of the example. It is never sent to Higgsfield: a Node made from it says that something real has to take its place.
-- A Node generates once at a time. Only an unclear Job of an earlier Run that the user took can be awaited beside it. If the Node is
-  deleted meanwhile, its new Results go to the Trash.
+- A Node generates once at a time. Beside that only an unclear Job of an earlier Run that the user took can be awaited, and what is
+  made [of one of its Results](#upscaling-and-removing-the-background). If the Node is deleted meanwhile, its new Results go to the
+  Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
   prompt, because modes such as `pro` cost more.
@@ -166,7 +167,8 @@ same again by asking an Agent, while watching it work.
 - It finds [voices](#voices) by words in their names, with those used last first and those of the user marked. The list is read from
   Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
 - What a Run would take is asked for as for the button. If it is not known, the Agent gets no number but the reason, such as what
-  the Node still needs or that the user is signed out, and what it wants to generate is refused.
+  the Node still needs or that the user is signed out, and what it wants to generate is refused. In the same way it asks what
+  upscaling a Result or removing its background would take, with which Models it can be done and how large each makes it.
 - Of the account of the user an Agent hears nothing: neither its name or email, nor the workspace, nor how many Credits are left. If
   too few are left for a Run, it is told only that. What is left of a Budget it can read.
 - An Agent looks at one Result at a time and gets what it can judge:
@@ -214,7 +216,8 @@ same again by asking an Agent, while watching it work.
 - **Credits need Approval**, and so does deleting a Project. What the user would be refused as well is refused at once. Everything
   else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
   - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes
-    carries the name of the Agent. A press on a Node leads to it, also in another Project.
+    carries the name of the Agent. A press on a Node leads to it, also in another Project. For upscaling a Result or removing its
+    background it says that, with the name of the Result.
   - The Credits are what Higgsfield asks for these Runs at that moment. If it names none, or not enough Credits are left for all of
     them together, the Agent is refused with the reason and the user is not asked.
   - One press approves or declines. The user can write why not, and the Agent is told.
@@ -229,7 +232,8 @@ same again by asking an Agent, while watching it work.
     a missing CLI or no connection, the place that says how things stand with Higgsfield opens, as after Generate. The Approval goes on
     waiting and says why, so that one more press is enough once it is solved.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
-    takes the place of what waited.
+    takes the place of what waited. The same goes for upscaling one Result, and for removing its background. These do not take the
+    place of what waits for the Node.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
 - **A Budget** for the Project lets Agents generate without Approval until it is used up. Without one, each Run needs Approval.
   Deleting a Project always does.
@@ -248,7 +252,8 @@ same again by asking an Agent, while watching it work.
     or may have been, do not, whatever became of it, and whatever the user answers about an unclear one. Practice counts like the
     rest, so that Agents can try a Budget out.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
-    Budget, the older question is gone, so that nobody approves the same Run twice. The Agent is told that this was not the user.
+    Budget, or does the same with the same Result, the older question is gone, so that nobody approves the same Run twice. The Agent
+    is told that this was not the user.
   - Stopping an Agent changes nothing about it. A Run that began goes on and counts, and nothing is taken for one that did not begin.
 - An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" or "Codex (chat)" there, so
   that the Activity tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that
@@ -333,6 +338,33 @@ same again by asking an Agent, while watching it work.
 - Only Assets reach a Port. A Port for several files gets all of them, a Port for one gets the
   newest.
 - Deleting a Node keeps its Assets and moves its undecided Results to the Trash.
+
+### Upscaling and removing the background
+
+- A picture or video can be made two or four times as large, or lose its background, without a Node for it. Both are in one dialog,
+  opened from the Result on its Node, from the large view or with `⌘K`. Sounds and 3D models do not have it.
+- Each button in the dialog shows its credits, and nothing is sent before it is pressed. If no price is known, it cannot be pressed
+  and the dialog says why. Everything else is as for [any other Run](#generating): the price is asked for once more, the Run is saved
+  before anything is sent, a file of the user's is uploaded only then, and unclear Jobs, failures and a restart are treated the same.
+- The original stays as it is. The new Result appears beside it on the same Node, undecided and with its name, and remembers the
+  original and the Model. The large view says so and leads to the original. If the original belongs to no Node, the new one is an
+  Asset like it. If the Node was deleted meanwhile, it goes to the Trash.
+- It counts as made from the same inputs as the original. So it is Outdated when the original is, and does not make a Node look up to
+  date that is not.
+- It does not matter what the Node holds by now, and the Node can generate meanwhile. Both things can be done with one Result at the
+  same time, but not the same one twice, whoever asks for it. The card of the original says what goes on and what did not work, and
+  the large view says it in full.
+- For each of the two there is a short list of Models. The app takes the first one that Higgsfield offers and names a price for. The user can
+  take another of the list, and reads why if there is no price for it. The list cannot be changed.
+- For each size the dialog says what the Model makes, in pixels or in Higgsfield's word for it, such as "4k". One that the Model does
+  not reach cannot be chosen, and the dialog says why. A Model that knows only a few sizes makes the smallest that is large enough. A
+  video keeps its frames per second, between the 24 and 60 that Higgsfield takes.
+- What cannot be done now says why: the file is missing or does not say how large it is, the Result is practice, the same is going
+  on already, or something is in the way with Higgsfield, such as being signed out.
+- Higgsfield names no price for making a video larger that it does not have. So a video of the user's can only be upscaled if it was
+  sent there before, for example as an input of a Node.
+- What is transparent stays so in the file, in stills, when it is saved elsewhere and when it is an input. Wherever the app shows the
+  Result, grey squares are behind it, on which both black and white can be seen.
 
 ## Files
 
@@ -668,7 +700,7 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, what becomes of Jobs, what the user says about an unclear one, arriving Results, setting a Budget, and creating, importing
+- Generating, upscaling, removing a background, what becomes of Jobs, what the user says about an unclear one, arriving Results, setting a Budget, and creating, importing
   or deleting a Project are passed over. Of Actions sent as one with Generate, undo takes back what they changed on the Board. The Run
   and its Results stay, and redo does not generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results

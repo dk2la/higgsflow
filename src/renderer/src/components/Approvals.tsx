@@ -1,5 +1,5 @@
 import { Bot } from 'lucide-react'
-import { inResults, questionOf, type Approval } from '../../../shared/approvals'
+import { givenBy, questionOf, type Approval } from '../../../shared/approvals'
 import { inCreditsOrFree } from '../../../shared/credits'
 import { approve, decline, isOff, leadTo, useApprovals, writeWhy } from '../approvals'
 import { useCopy, useOpenRow } from '../copy'
@@ -16,16 +16,16 @@ export function Approvals() {
   )
 }
 
-/** The Nodes it would generate on. A press leads to one, if it is there already. */
+/** The Runs it would start. A press leads to one, if it is there already. */
 function Runs({ approval }: { approval: Approval }) {
   const nodes = useCopy((copy) => copy.rows?.nodes)
   return (
     <ul>
-      {approval.runs.map(({ nodeId, name, count, credits }) => (
-        <li key={nodeId}>
-          <button className="row" disabled={!nodes?.some((node) => node.id === nodeId)} onClick={() => leadTo(approval, nodeId)}>
-            <span className="grow">{name}</span>
-            <span className="count">{inResults(count)} · {inCreditsOrFree(credits)}</span>
+      {approval.runs.map((run, index) => (
+        <li key={index}>
+          <button className="row" disabled={!nodes?.some((node) => node.id === run.nodeId)} onClick={() => leadTo(approval, run.nodeId)}>
+            <span className="grow">{run.name}</span>
+            <span className="count">{givenBy(run)} · {inCreditsOrFree(run.credits)}</span>
           </button>
         </li>
       ))}

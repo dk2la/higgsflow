@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams } from '../../shared/board'
-import { creditsFor, inCredits, inCreditsLeft } from '../../shared/credits'
 import { voiceIn } from '../../shared/runs'
 import { missingVoiceOf } from '../../shared/voices'
 import { orderOf } from '../generator'
@@ -10,6 +9,7 @@ import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction, type Context } from './action'
 import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
+import { startRun } from './startRun'
 
 /** What a Run of this Node would be for now, and everything that keeps the Node from generating. */
 export async function draftRun(
@@ -28,6 +28,7 @@ export async function draftRun(
   const plan = {
     projectId: node.projectId, nodeId: node.id, kind: model.kind, name: node.name, prompt: fullText(board, node), modelId: model.id,
     modelName: model.name, settings: runParams(board, node, model), madeFrom: fingerprint(board, node, model), count: node.variants,
+    resultId: null,
   }
   return { plan, hindrances }
 }
@@ -50,34 +51,14 @@ export const generate = defineAction({
   undoable: 'stays',
   needsApproval: 'credits',
   async run({ input, ...context }) {
-    const { rows, runs, practice, now } = context
+    const { rows, runs, now } = context
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
-    if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {
+    if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).some(({ resultId }) => resultId === null)) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
-    const { plan, price, left } = await runs.priced(node.id, () => planRun(context, node.id))
-    if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`, { problem: price.problem })
-    const total = creditsFor(price.credits, plan.count)
-    if (!runs.approved && total > creditsFor(input.credits, 1)) {
-      throw new Refusal(input.credits
-        ? `"${nameOf(node)}" takes ${inCredits(total)} now, not ${input.credits}. Nothing was sent.`
-        : `"${nameOf(node)}" takes ${inCredits(total)}, which was not known before. Nothing was sent. Generate again if that is fine.`)
-    }
-    if (left !== null && total > left) {
-      const but = (who: string) => `"${nameOf(node)}" takes ${inCredits(total)}, but ${who} left for it. Nothing was sent.`
-      // What is on the account of the user is no business of an Agent.
-      throw new Refusal(but(`you have only ${inCreditsLeft(left)}`), { toAgents: but('the user has fewer') })
-    }
-    const id = crypto.randomUUID()
-    await rows.insert('runs', {
-      ...plan, id, state: 'running', credits: price.credits, practice, budgetId: null, startedAt: now, position: await rows.nextPosition(),
-    })
-    for (let job = 0; job < plan.count; job++) {
-      await rows.insert('jobs', {
-        id: crypto.randomUUID(), projectId, runId: id, state: 'waiting', sentAt: null, higgsfieldId: null, reason: null,
-        position: await rows.nextPosition(),
-      })
-    }
+    const planned = await runs.priced(node.id, () => planRun(context, node.id))
+    const id = await startRun(context, planned, input.credits, { what: `"${nameOf(node)}"`, again: 'Generate again' })
+    const { plan } = planned
     const spoken = voiceIn(plan.settings)
     if (spoken !== null && (await rows.get('voices', spoken))) await rows.update('voices', spoken, { usedAt: now })
     return { summary: `generate ${nameOf(node)}`, result: { id } }

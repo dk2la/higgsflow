@@ -2,6 +2,7 @@ import type { Rows } from './changes'
 import { sumOfCredits } from './credits'
 import { isOfVoice, label } from './params'
 import { isLinkedParam } from './ports'
+import { doing, taskOf, type Task } from './resultRuns'
 
 type Run = Rows['runs']
 type Job = Rows['jobs']
@@ -14,23 +15,34 @@ export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Res
 /** Whether a Result may still come of the Job. */
 export const goesOn = ({ state }: Pick<Job, 'state'>): boolean => ['waiting', 'uploading', 'sending', 'accepted'].includes(state)
 
+/** Whether it makes what the Node asks for. One that upscales a Result of the Node or removes its background does not. */
+const isOfNode = (run: Run, nodeId: string): boolean => run.nodeId === nodeId && run.resultId === null
+
+const sentFirst = (a: Job, b: Job): number => Number(a.sentAt === null) - Number(b.sentAt === null)
+
 /** The Jobs whose Results a Node is still waiting for, those first that were sent first. `null` when it is not generating. */
 export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | null {
   // There are two when the user recognised an unclear Job of an earlier one.
-  const running = new Set(runs.filter((each) => each.nodeId === nodeId && each.state === 'running').map(({ id }) => id))
-  return running.size ? jobs.filter((job) => running.has(job.runId) && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
+  const running = new Set(runs.filter((each) => isOfNode(each, nodeId) && each.state === 'running').map(({ id }) => id))
+  return running.size ? jobs.filter((job) => running.has(job.runId) && goesOn(job)).toSorted(sentFirst) : null
 }
+
+/** The Jobs that go on to upscale Results or remove their backgrounds, of the Runs that are meant. */
+export const workOnResults = (runs: Run[], jobs: Job[], isMeant: (run: Run) => boolean): { run: Run; job: Job; task: Task }[] =>
+  runs.filter((run) => run.resultId !== null && run.state === 'running' && isMeant(run))
+    .flatMap((run) => jobs.filter((job) => job.runId === run.id && goesOn(job)).map((job) => ({ run, job, task: taskOf(run.modelId) })))
 
 /** When the newest Run began that still goes on for a Node. `null` when it is not generating. */
 export const generatingSince = (runs: Run[], nodeId: string): number | null =>
-  runs.findLast((run) => run.nodeId === nodeId && run.state === 'running')?.startedAt ?? null
+  runs.findLast((run) => isOfNode(run, nodeId) && run.state === 'running')?.startedAt ?? null
 
 /** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
 export const waitingResults = (runs: Run[], jobs: Job[], nodeId: string): number | null => jobsGoingOn(runs, jobs, nodeId)?.length ?? null
 
-/** What keeps Results from arriving that Higgsfield may have made already. `null` if nothing does. */
+/** What keeps Results from arriving on a Node that Higgsfield may have made already, whatever Run they are of. `null` if nothing does. */
 export function heldUp(runs: Run[], jobs: Job[], nodeId: string): string | null {
-  const reasons = (jobsGoingOn(runs, jobs, nodeId) ?? []).flatMap(({ state, reason }) => (state === 'accepted' && reason ? [reason] : []))
+  const works = workOnResults(runs, jobs, (run) => run.nodeId === nodeId).map(({ job }) => job)
+  const reasons = [...(jobsGoingOn(runs, jobs, nodeId) ?? []), ...works].flatMap(({ state, reason }) => (state === 'accepted' && reason ? [reason] : []))
   return reasons.length ? `${[...new Set(reasons)].join(' ')} Nothing is lost: HiggsFlow keeps trying.` : null
 }
 
@@ -54,16 +66,16 @@ const aboutAlike = (jobs: Job[], say: (one: Job, count: number) => string): stri
 const isUnsettled = (run: Run, job: Job): boolean => job.runId === run.id && job.state === 'unclear' && !run.practice
 
 /**
- * The Runs of a Node with unclear Jobs, oldest first, and what to say about each. The question stays until the user has answered it,
+ * Those of these Runs, or of the ones of a Node and its Results, that have unclear Jobs, oldest first, and what to say about each. The question stays until the user has answered it,
  * because they may have paid for something they do not have.
  */
-export function unsettled(runs: Run[], jobs: Job[], nodeId: string): { run: Run; jobs: Job[]; says: string }[] {
-  return runs.filter((run) => run.nodeId === nodeId).flatMap((run) => {
+export function unsettled(runs: Run[], jobs: Job[], nodeId?: string): { run: Run; jobs: Job[]; says: string }[] {
+  return runs.filter((run) => nodeId === undefined || run.nodeId === nodeId).flatMap((run) => {
     const unclear = jobs.filter((job) => isUnsettled(run, job))
     if (!unclear.length) return []
     const said = aboutAlike(unclear, ({ reason }, count) =>
       `It is not known whether Higgsfield made ${run.count === 1 ? 'the result' : `${count} of ${run.count} results`}${because(reason)}`)
-    return [{ run, jobs: unclear, says: [...said, 'HiggsFlow does not send it again, because it may have cost credits.'].join(' ') }]
+    return [{ run, jobs: unclear, says: [...aboutResult(run), ...said, 'HiggsFlow does not send it again, because it may have cost credits.'].join(' ') }]
   })
 }
 
@@ -80,10 +92,32 @@ function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): str
  * to say. What is unclear is not in it: see `unsettled`.
  */
 export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runId'>[], nodeId: string): string | null {
-  const run = runs.findLast((each) => each.nodeId === nodeId)
-  if (!run || run.state === 'done') return null
+  const run = runs.findLast((each) => isOfNode(each, nodeId))
+  return run ? missingOf(run, jobs, results, 'You can generate again.') : null
+}
+
+/**
+ * The same about Runs that upscaled a Result or removed its background: the newest of each kind for each Result, until the Node
+ * generated again.
+ */
+export function unfinishedWork(runs: Run[], jobs: Job[], results: Pick<Result, 'id' | 'runId' | 'status'>[]): { run: Run; says: string }[] {
+  return runs.flatMap((run, index) => {
+    if (run.resultId === null || results.find(({ id }) => id === run.resultId)?.status === 'trashed') return []
+    const isOld = runs.slice(index + 1).some((later) => (later.resultId === null
+      ? later.nodeId === run.nodeId : later.resultId === run.resultId && taskOf(later.modelId) === taskOf(run.modelId)))
+    const says = isOld ? null : missingOf(run, jobs, results, 'You can try again.')
+    return says === null ? [] : [{ run, says: [...aboutResult(run), says].join(' ') }]
+  })
+}
+
+/** What is said first, so that nobody takes it for something about the Node. */
+const aboutResult = ({ resultId, modelId, name }: Run): string[] => (resultId === null ? [] : [`${doing(taskOf(modelId), name)}:`])
+
+/** What to say about Results of a Run that did not arrive, or `null`. `ifOver` is said last if none are to come. */
+function missingOf(run: Run, jobs: Job[], results: Pick<Result, 'runId'>[], ifOver: string): string | null {
+  if (run.state === 'done') return null
   const isOver = run.state !== 'running'
-  const again = isOver ? ['You can generate again.'] : []
+  const again = isOver ? [ifOver] : []
   const ofRun = jobs.filter((job) => job.runId === run.id)
   // Nobody goes on with those of an imported Run, whatever they are.
   const lost = ofRun.filter((job) => job.state !== 'arrived' && !isUnsettled(run, job) && (isOver || !goesOn(job)))

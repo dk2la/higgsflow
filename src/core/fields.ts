@@ -68,6 +68,8 @@ export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
     budgetId: changed,
     // One that has ended does not need its Node any more. Its Results do.
     nodeId: { did: did('changed'), names: ({ nodeId, state }) => (state === 'running' ? mentions('nodes', nodeId) : []) },
+    // The same for the Result it works on.
+    resultId: { did: did('changed'), names: ({ resultId, state }) => (state === 'running' ? mentions('results', resultId) : []) },
     settings: { did: did('changed'), names: ({ settings }) => sentAssets(settings) },
   },
   jobs: {

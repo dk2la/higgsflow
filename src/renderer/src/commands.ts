@@ -13,6 +13,7 @@ import { nextSteps, takeStep } from './actions/undo'
 import { letAgentContinue, stopAgent, useAgents } from './agents'
 import { openInBlender } from './blender'
 import { newConversation, showConversations, toggleChat } from './chat'
+import { canBeWorkedOn, workOn } from './components/WorkOnResult'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
 import { showUpdates } from './updates'
@@ -140,6 +141,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Open the outlined result in Blender', group: 'Selected node',
       ...(undecided && opensInBlender(undecided) && { run: () => void openInBlender(undecided.id) }),
+    },
+    {
+      name: 'Upscale the outlined result or remove its background', group: 'Selected node',
+      ...(undecided && canBeWorkedOn(undecided) && { run: () => workOn(undecided) }),
     },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {
