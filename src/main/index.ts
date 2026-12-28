@@ -110,7 +110,8 @@ function start(): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
-    generator: fakeGenerator,
+    // Prices and what is left are real already. What is made is not, and spends nothing.
+    generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
   })
@@ -119,7 +120,7 @@ function start(): void {
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
-  connectHiggsfield(higgsfield)
+  connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
   serveMedia(data.opened)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)

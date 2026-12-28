@@ -4,7 +4,7 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { StageAgain, type Staging } from './actions/action'
-import { planRun } from './actions/generate'
+import { draftRun } from './actions/generate'
 import { readActivity, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
@@ -12,10 +12,10 @@ import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import { Files, folderOf, missingIn } from './files'
 import { carryOut, type Surroundings as ForJobs } from './generating'
-import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { NO_GENERATOR, orderOf, type Generator } from './generator'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
-import { askPrice, PlannedRuns, PriceNeeded } from './prices'
+import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
@@ -82,10 +82,13 @@ export interface Core {
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
   /**
-   * The Credits that generating on this Node would take now, for all its Results together. Not known, too, while something keeps
-   * the Node from generating. Sends and uploads nothing. The Action asks again before it sends anything.
+   * The Credits that generating on this Node takes, for all its Results together. Not known, too, while something keeps the Node
+   * from generating; with `unfinished` also then, if Higgsfield names a price for what is there. Remembered for an hour. Sends and
+   * uploads nothing. The Action asks again before it sends anything.
    */
-  price(nodeId: string): Promise<Price>
+  price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
+  /** Asks for all prices anew from now on, because another workspace pays. */
+  forgetPrices(): void
   /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
   missingFiles(projectId: string): Promise<string[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
@@ -254,9 +257,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
   const forJobs: ForJobs = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
 
+  const prices = new Prices(generator, now)
   /** Quitting does not wait for it. */
-  const priceOf = (order: Order): Promise<Price> =>
-    Promise.race([askPrice(generator, order), stopped.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
+  const untilClosed = (price: Promise<Price>): Promise<Price> =>
+    Promise.race([price, stopped.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
+  const beforeRun: Questions = {
+    price: (order) => untilClosed(prices.now(order)),
+    creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), stopped.then(() => null)]),
+  }
 
   /** Does the work again with every description of a Model that it turns out to need, or without the `unavailable` ones. */
   async function withDescriptions<Result>(work: () => Promise<Result>, unavailable: Set<string>): Promise<Result> {
@@ -318,7 +326,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return outcome
       } catch (error) {
         if (!(error instanceof PriceNeeded)) throw error
-        await runs.askPrices(priceOf)
+        await runs.askPrices(beforeRun)
       }
     }
   }
@@ -367,20 +375,24 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return result ? files.find(result.folder, result.file) : null
     },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
-    async price(nodeId) {
+    async price(nodeId, { unfinished = false } = {}) {
       try {
         const unavailable = new Set<string>()
-        const plan = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
+        const { plan, missing } = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
           const rows = new RowStore(sql)
-          return planRun(rows, new KnownModels(rows, unavailable), missingIn(files, sql), nodeId)
+          return draftRun(rows, new KnownModels(rows, unavailable), missingIn(files, sql), nodeId)
         })), unavailable)
-        const each = await priceOf(orderOf(plan))
-        return 'unknown' in each ? each : { credits: creditsFor(each.credits, plan.count) }
+        if (missing.length && !unfinished) return { unknown: missing.join(' ') }
+        const each = await untilClosed(prices.lately(orderOf(plan)))
+        if ('credits' in each) return { credits: creditsFor(each.credits, plan.count) }
+        // Higgsfield would complain about the same, in words that name its parameters.
+        return missing.length && !each.problem ? { unknown: missing.join(' ') } : each
       } catch (error) {
         if (error instanceof Refusal) return { unknown: error.message }
         throw error
       }
     },
+    forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
         'SELECT results.id, kind, file, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
@@ -423,6 +435,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     close: () => (closed ??= (async () => {
       closing.abort()
       reader.stop()
+      prices.stop()
       // They clean up behind them.
       await Promise.allSettled(working)
       await backingUp

@@ -95,13 +95,15 @@ export function linkedAssets(board: Board, node: BoardNode, model: Model): Recor
   return assets
 }
 
-/** Parameters shown as settings: single values that no Link fills. */
-export const settingParams = (model: Model): Param[] =>
-  model.params.filter(
-    (param) => !isLinkedParam(param.name) && param.name !== 'folder_id' && !/^(array|object)/.test(param.type),
-  )
+const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
 
-/** Every parameter value a Run would send. */
+/** Parameters shown as settings: single values that no Link fills. */
+export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)
+
+/**
+ * Every parameter value a Run would send. A Node from a Project file can have a setting where the Model takes a file, which would
+ * be uploaded: it is left out.
+ */
 export function runParams(board: Board, node: BoardNode, model: Model): Record<string, unknown> {
   const text = fullText(board, node)
   const assets = linkedAssets(board, node, model)
@@ -112,7 +114,7 @@ export function runParams(board: Board, node: BoardNode, model: Model): Record<s
     else if (isLinkedParam(param.name)) {
       const ids = (assets[param.name] ?? []).map((asset) => asset.id)
       values[param.name] = param.type.startsWith('array') ? ids : (ids[0] ?? null)
-    } else values[param.name] = node.settings[param.name] ?? param.default
+    } else values[param.name] = (isSetting(param) ? node.settings[param.name] : undefined) ?? param.default
   }
   return withFittingMode(node, model, values)
 }

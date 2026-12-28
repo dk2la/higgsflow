@@ -2,16 +2,18 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflo
 import { ChevronRight, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
-import { inCredits } from '../../../shared/credits'
+import { inCredits, inCreditsLeft, type Price } from '../../../shared/credits'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
 import type { BoardNode, Model, Param } from '../../../shared/types'
-import { generate, shownCredits, waitingFor } from '../actions/generate'
+import { generate, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
 import { useModel, useProject } from '../copy'
+import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
+import { pricedOf, usePrice } from '../prices'
 import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
@@ -51,6 +53,25 @@ function SettingField({ node, param, value }: { node: BoardNode; param: Param; v
 const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
   reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
+/** What the button says that generating takes. Higgsfield names 0 for what a plan has for free. */
+function amountOf(price: Price | null): string {
+  if (!price) return '… credits'
+  if ('unknown' in price) return '? credits'
+  return price.credits === 0 ? 'free' : inCredits(price.credits)
+}
+
+/** Why the button cannot say what generating takes, or that it takes more than there is. */
+function AboutPrice({ price }: { price: Price | null }) {
+  const left = usePayingWorkspace()?.credits ?? null
+  if (!price) return null
+  if ('credits' in price) {
+    return left !== null && price.credits > left ? <div className="note">Not enough credits: you have {inCreditsLeft(left)} left.</div> : null
+  }
+  const why = `Credits not known: ${price.unknown}`
+  if (!price.problem) return <div className="hint">{why}</div>
+  return <button className="hint" title="Put this right" onClick={() => useView.setState({ dialog: { type: 'higgsfield' } })}>{why}</button>
+}
+
 function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const project = useProject()
   const waiting = waitingFor(project, node.id)
@@ -62,6 +83,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
   const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
+  const price = usePrice(node.id, useMemo(() => pricedOf(project, node, model), [project, node, model]))
   const errors = reported?.length ? reported : unsupportedLinks(project, node, model)
   const settings = settingParams(model)
   const main = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
@@ -95,9 +117,10 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
       <Problems reasons={errors} />
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
+      {!running && !reported?.length && <AboutPrice price={price} />}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
-          {running ? 'Generating…' : `Generate · ${inCredits(shownCredits(node, model, params))}`}
+          {running ? 'Generating…' : `Generate · ${amountOf(price)}`}
         </button>
         {own && (
           <>

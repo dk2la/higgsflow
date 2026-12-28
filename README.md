@@ -3,8 +3,8 @@
 A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): link texts, images,
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
-**Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
-settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
+**Status: clickable prototype.** Results are placeholders, and nothing is spent. The models, their settings and the credits
+they take are real if Higgsfield's CLI is installed and signed in; otherwise a few sample models are shown. Projects and Model groups are
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
 `~/HiggsFlow`.
 
@@ -33,6 +33,7 @@ workspace, or see what to do.
 - **Link** by dragging from the dot on a node's right side to a dot of the same colour, or drop it on
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
+- **The Generate button** shows the credits all variants take, and the top of the window what is left in your workspace.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.

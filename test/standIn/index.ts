@@ -14,6 +14,8 @@ export interface Answer {
   cutOff?: true
   /** No answer comes. */
   hangs?: true
+  /** It comes when the test tells another one. */
+  waits?: true
   /** What other commands answer from then on, as if `answer` had been called for each: after `auth login`, `workspace list` works. */
   afterwards?: Record<string, Answer | null>
 }

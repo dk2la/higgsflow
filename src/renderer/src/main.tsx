@@ -6,10 +6,12 @@ import { App } from './App'
 import { OpenedData } from './components/OpenedData'
 import { followCore } from './core'
 import { followHiggsfield } from './higgsfield'
+import { followPrices } from './prices'
 import { tellGonePrograms } from './programs'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
 
+followPrices()
 // The Projects of the prototype come first, so that the window opens with them.
 void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 window.higgsflow.onClosing(saveNow)

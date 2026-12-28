@@ -32,6 +32,9 @@ export const takesMany = (port: string): boolean => LINKED_PARAMS.get(port)?.man
 
 export const isLinkedParam = (name: string): boolean => LINKED_PARAMS.has(name)
 
+/** Whether this parameter is a Port that takes the files of Assets. */
+export const takesAssets = (name: string): boolean => isLinkedParam(name) && LINKED_PARAMS.get(name)!.kind !== 'text'
+
 /** Whether any Node could have a Port of this name. */
 export const isPortName = (name: string): boolean => name === TEXT_PORT.id || isLinkedParam(name)
 

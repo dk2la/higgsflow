@@ -2,10 +2,11 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
+import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CORE_CHANGE,
-  CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT,
-  DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, HIGGSFIELD_CHOOSE_WORKSPACE, HIGGSFIELD_SIGN_IN,
+  CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_PRICE, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
+  CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, HIGGSFIELD_CHOOSE_WORKSPACE, HIGGSFIELD_SIGN_IN,
   HIGGSFIELD_STATE, HIGGSFIELD_STOP_SIGNING_IN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET,
   PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
   type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
@@ -41,6 +42,11 @@ const api = {
     if (path) ipcRenderer.send(FILES_CHOSEN, path)
     return path
   },
+  /**
+   * What generating on a Node takes now, for all its Results, also while something is still missing on it. Can take seconds,
+   * because Higgsfield is asked. What was asked before is remembered for a while.
+   */
+  price: (nodeId: string): Promise<Price> => ipcRenderer.invoke(CORE_PRICE, nodeId),
   /** The ids of the Results of a Project whose files are not there. */
   missingFiles: (projectId: string): Promise<string[]> => ipcRenderer.invoke(CORE_MISSING_FILES, projectId),
   /** Shows a file or a Project's folder in Finder. Returns why that was not possible, or `null`. */

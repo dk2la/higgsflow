@@ -1,7 +1,12 @@
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type { HiggsfieldProblem, HiggsfieldState } from '../shared/higgsfield'
+import { Refusal, type Order } from '../core'
+import { label } from '../shared/board'
+import type { Price } from '../shared/credits'
+import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
+import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
 import { ProgramMissing, type Programs } from './programs'
@@ -85,10 +90,42 @@ const cliModel = cliModelSummary.extend({
   rules: z.array(z.object({ cel: z.string(), message: z.string() })).default([]),
 })
 
-const cliWorkspace = z.object({ id: z.string(), name: z.string().nullable(), plan_type: z.string().nullish(), is_selected: z.boolean() })
+const cliWorkspace = z.object({
+  id: z.string(), name: z.string().nullable(), plan_type: z.string().nullish(), is_selected: z.boolean(),
+  // Nobody has to sign in anew only because this is not understood.
+  credits: z.number().nullish().catch(null),
+})
 
 /** It becomes a command argument, so it must not look like a flag. */
 const isPlainId = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9_.-]*$/i.test(id)
+
+const cliCost = z.object({ credits: z.number().nonnegative() })
+
+/** The id of no file. Higgsfield names a price for it as for any other, without looking for the file. */
+const NO_FILE = '00000000-0000-4000-8000-000000000000'
+
+/** A text the CLI takes as it is. One that begins with `@` it would read as the name of a file, and send what is in it. */
+const asText = (value: string): string => (value.startsWith('@') ? ` ${value}` : value)
+
+/** Whether the CLI could take this for the place of a file. */
+const namesFile = (value: string): boolean => /^(~\/|file:)/.test(value) || Boolean(statSync(value, { throwIfNoEntry: false })?.isFile())
+
+/**
+ * The values of a Job as arguments. `idOf` gives the id under which Higgsfield knows the file of a Result: the CLI would upload
+ * every file whose place it is given, and anybody may have written a setting. So one that names a file is refused.
+ */
+function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => string): string[] {
+  return Object.entries(settings).flatMap(([name, value]) => {
+    const flag = `--${name}`
+    if (value === null || value === undefined || (value === '' && name !== 'prompt')) return []
+    if (takesAssets(name)) return [value].flat().flatMap((id) => [flag, idOf(String(id))])
+    if (typeof value === 'string' && name !== 'prompt' && namesFile(value)) {
+      throw new Refusal(`"${label(name)}" names a file on this Mac, which ${CLI} would send to Higgsfield. Change it.`)
+    }
+    if (typeof value !== 'object') return [flag, asText(String(value))]
+    return Array.isArray(value) && !value.length ? [] : [flag, JSON.stringify(value)]
+  })
+}
 
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
@@ -145,7 +182,9 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
       return {
         problem: workspaces.status === 'fulfilled' ? nothingChosen : problemOf(workspaces.reason),
         ...(says.status === 'fulfilled' ? versionIn(says.value) : { version: null, untested: null }),
-        workspaces: answered.map(({ id, name, plan_type: plan, is_selected: chosen }) => ({ id, name, plan: plan ?? null, chosen })),
+        workspaces: answered.map(({ id, name, plan_type: plan, credits, is_selected: chosen }) => (
+          { id, name, plan: plan ?? null, credits: credits ?? null, chosen }
+        )),
       }
     },
 
@@ -161,6 +200,28 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
     async chooseWorkspace(id: unknown): Promise<void> {
       if (!isPlainId(id)) throw new Error('Not a workspace')
       await call(['workspace', 'set', id])
+    },
+
+    /** What one Job takes, or why that is not known. Uploads nothing: `NO_FILE` stands in for every file of the user. */
+    async price({ model, settings }: Order): Promise<Price> {
+      let hasFiles = false
+      const noFile = () => { hasFiles = true; return NO_FILE }
+      try {
+        if (!isPlainId(model.id)) throw new Error('Not a model id')
+        return await ask(cliCost, 'generate', 'cost', model.id, ...argumentsOf(settings, noFile))
+      } catch (error) {
+        if (error instanceof Refusal) return { unknown: error.message }
+        const { kind, words } = problemOf(error)
+        if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
+        // Some Models look into the file to name a price.
+        const needsFiles = hasFiles && /HTTP 5\d\d|not found/i.test(words)
+        return { unknown: needsFiles ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
+      }
+    },
+
+    /** What is left in the chosen workspace, or `null` if Higgsfield does not say. */
+    async creditsLeft(): Promise<number | null> {
+      return (await ask(z.array(cliWorkspace), 'workspace', 'list')).find((workspace) => workspace.is_selected)?.credits ?? null
     },
 
     async listModels(): Promise<ModelSummary[]> {
