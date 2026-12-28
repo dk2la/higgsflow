@@ -178,7 +178,9 @@ const cli = await standIn(folder)                          // for higgsfieldCli(
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+expect(await cli.running('auth login')).toBe(0)            // none was left behind
 await cli.remove()                                         // no CLI, while the app is open; cli.install() brings it back
 ```
 
@@ -193,7 +195,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
-After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed.
+After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
+works with it, raise `TESTED` in `src/main/higgsfield.ts`: outside that range the app warns the user.
 
 ## The stand-in for Claude Code
 

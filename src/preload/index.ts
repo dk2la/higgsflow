@@ -7,12 +7,14 @@ import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
   CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO,
   CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, ERRORS_KEEP, ERRORS_SHOW,
-  FILES_CHOOSE, FILES_CHOSEN, FILES_OPENED, FILES_SHOW, FILES_TAKE_OPENED, LINK_OPEN, PICTURES_DRAW, PREVIEW_KEEP, PREVIEW_READ,
-  PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  FILES_CHOOSE, FILES_CHOSEN, FILES_OPENED, FILES_SHOW, FILES_TAKE_OPENED, HIGGSFIELD_CHOOSE_WORKSPACE, HIGGSFIELD_SIGN_IN,
+  HIGGSFIELD_STATE, HIGGSFIELD_STOP_SIGNING_IN, LINK_OPEN, PICTURES_DRAW, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND,
+  PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
   type AgentsAnswer, type ConnectAnswer, type DataProblem, type DrawnPictures, type FileToChoose, type FileToShow, type PicturesToDraw,
   type SnapshotAnswer,
 } from '../shared/connection'
 import type { ErrorNote } from '../shared/errorNotes'
+import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
 const api = {
@@ -66,6 +68,14 @@ const api = {
   forgetProgram: (id: ProgramId): Promise<string | null> => ipcRenderer.invoke(PROGRAMS_FORGET, id),
   /** A sentence for each program that is not where the user chose it any more. */
   gonePrograms: (): Promise<string[]> => ipcRenderer.invoke(PROGRAMS_GONE),
+  /** How things stand with Higgsfield now. Can take seconds, because Higgsfield is asked. */
+  higgsfieldState: (): Promise<HiggsfieldState> => ipcRenderer.invoke(HIGGSFIELD_STATE),
+  /** Opens Higgsfield's page in the browser and answers when the user is done there: why it did not work, or `null`. */
+  signIn: (): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_SIGN_IN),
+  /** `signIn` then answers with `null`. */
+  stopSigningIn: (): Promise<void> => ipcRenderer.invoke(HIGGSFIELD_STOP_SIGNING_IN),
+  /** Returns why that did not work, or `null`. */
+  chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
   /** Only for `noteError`, which makes such notes. */
   keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
   /** Shows the file with the notes about errors in Finder. */

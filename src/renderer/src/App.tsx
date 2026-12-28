@@ -10,6 +10,7 @@ import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Notice, ProjectList, Working } from './components/Frame'
+import { HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
 import { PlayerControls } from './components/Player'
@@ -21,15 +22,13 @@ import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
-import { useCopy, useModels, useOpenRow, useProject } from './copy'
+import { useCopy, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { useCanPlay, useCanTurn } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 import { pressForViewer } from './viewer3d'
-
-const SOURCE = { reading: 'Reading models…', fresh: 'models from Higgsfield', remembered: 'models, Higgsfield CLI not available' }
 
 function Sidebar() {
   const project = useProject()
@@ -164,8 +163,6 @@ function Shortcuts() {
 function Work() {
   const project = useProject()
   useFileChecks()
-  const source = useCopy((copy) => copy.models)
-  const models = useModels().length
   const spent = creditsUsed(project.runs, project.jobs)
   return (
     <ReactFlowProvider>
@@ -180,7 +177,7 @@ function Work() {
             <div className="status">
               <Working />
               <span className="demo">Prototype: results and prices are fake</span>
-              <span>{source === 'reading' ? SOURCE.reading : `${models} ${SOURCE[source]}`}</span>
+              <HiggsfieldStatus />
               <span>{inCredits(spent)} used</span>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { PROGRAM_IDS, type ProgramId, type ProgramPlace } from '../../shared/programs'
-import { useCopy } from './copy'
-import { readModels, tellToo } from './core'
+import { tellToo } from './core'
+import { checkHiggsfield } from './higgsfield'
 
 /** Where the programs were when somebody last looked. One that is still being looked for is missing. */
 export const usePrograms = create<Partial<Record<ProgramId, ProgramPlace>>>(() => ({}))
@@ -10,9 +10,8 @@ export async function findProgram(id: ProgramId): Promise<void> {
   const place = await window.higgsflow.findProgram(id)
   const before = usePrograms.getState()[id]
   usePrograms.setState({ [id]: place })
-  // The Models come from the CLI, so they are read when it is there at last, or another one.
-  const isNew = before ? before.path !== place.path : useCopy.getState().models === 'remembered'
-  if (id === 'higgsfield' && place.path && isNew) void readModels()
+  // Another CLI can be signed in differently, and know other Models.
+  if (id === 'higgsfield' && before && before.path !== place.path) void checkHiggsfield({ models: true })
 }
 
 export function findPrograms(): void {

@@ -34,6 +34,16 @@ it('plays the answer for the longest beginning, what the test told before what w
   expect(await run('model', 'get', 'kling3_0', '--json')).toEqual(kling)
 })
 
+it('answers other commands differently once one was called, if the test said so', async () => {
+  const { cli, run } = await started()
+  await cli.answer('workspace list', { exit: 2, stderr: 'Error: signed out\n' })
+  await cli.answer('auth login', { stdout: 'Successfully authenticated.\n', afterwards: { 'workspace list': null, 'model get': { json: 'this' } } })
+  expect(await run('workspace', 'list', '--json')).toMatchObject({ exit: 2 })
+  expect(await run('auth', 'login')).toEqual({ exit: 0, stdout: 'Successfully authenticated.\n', stderr: '' })
+  expect(await run('workspace', 'list', '--json')).toMatchObject({ exit: 0, stdout: expect.stringContaining('Studio Fox') })
+  expect(await run('model', 'get', 'z_image', '--json')).toMatchObject({ stdout: '"this"\n' })
+})
+
 it('says so when nobody recorded an answer, and counts the call', async () => {
   const { cli, run } = await started()
   expect(await run('generate', 'create', 'z_image', '--prompt', 'a fox')).toMatchObject({
