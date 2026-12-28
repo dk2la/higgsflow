@@ -20,7 +20,7 @@ interface Look {
   board: BoardOfRows
   runs: Rows['runs'][]
   models: Map<string, Rows['models']>
-  /** The files that are not there, by the Result they belong to. */
+  /** The files that are not there, by Result. */
   missing: ReadonlyMap<string, string[]>
 }
 
