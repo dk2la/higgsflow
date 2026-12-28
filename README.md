@@ -8,7 +8,12 @@ settings are real if Higgsfield's CLI is installed; otherwise a few samples are 
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
 `~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
-## Run it
+## Install it
+
+For Macs with Apple silicon (M1 or newer) and macOS 13 or newer. Versions after 0.2.0 have a disk image, `HiggsFlow-…-apple-silicon.dmg`,
+in the [latest release](https://github.com/dk2la/higgsflow/releases/latest). Open it and drag HiggsFlow to Applications.
+
+## Run it from its source
 
 Needs macOS and Node.js 22.12 or newer.
 
@@ -17,8 +22,9 @@ npm install
 npm start
 ```
 
-To have it as an app of its own, run `npm run pack` and move `dist/HiggsFlow-darwin-arm64/HiggsFlow.app` to Applications. It needs a
-Mac with Apple silicon and shows the same projects as `npm start`.
+The installed app shows the same projects as `npm start`. `npm run pack` makes an app from the source, in `dist/HiggsFlow-darwin-arm64`.
+
+## Connect Higgsfield
 
 For the real models, also install Higgsfield's CLI:
 
