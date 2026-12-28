@@ -32,6 +32,7 @@ const WHY: Record<Exclude<JobState, 'arrived'>, string> = {
   accepted: 'Higgsfield took it, but HiggsFlow closed before it arrived.',
   failed: 'Why is not known.',
   unclear: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.',
+  unrecognised: 'The user recognised it in nothing that Higgsfield has. It counts as paid all the same.',
 }
 
 interface Look {

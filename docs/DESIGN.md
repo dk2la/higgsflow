@@ -223,7 +223,8 @@ same again by asking an Agent, while watching it work.
     approves. Once the Budget is used up, a free Run needs Approval as well.
   - A Run takes the Credits that were agreed for it, also for Jobs that still wait for their turn. Those of a Job go back once it is
     certain that Higgsfield did not take it: it was never sent, for whatever reason, or it was refused. Those of one that was taken,
-    or may have been, do not, whatever became of it. Practice counts like the rest, so that Agents can try a Budget out.
+    or may have been, do not, whatever became of it, and whatever the user answers about an unclear one. Practice counts like the
+    rest, so that Agents can try a Budget out.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
     Budget, the older question is gone, so that nobody approves the same Run twice. The Agent is told that this was not the user.
   - Stopping an Agent changes nothing about it. A Run that began goes on and counts, and nothing is taken for one that did not begin.

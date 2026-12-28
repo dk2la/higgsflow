@@ -31,7 +31,7 @@ it('tells an Agent that a Run waits for the user, on the Node and when it waits 
   const waiting = agent.read('wait_for_run', { id: run })
   await fake.finish('Anna')
   const over = await waiting
-  expect(over).toMatchObject({ state: 'failed', creditsUsed: 4, results: [{ name: 'Anna' }], notArrived: [{ state: 'failed', reason: 'Not recognised on Higgsfield.' }] })
+  expect(over).toMatchObject({ state: 'failed', creditsUsed: 4, results: [{ name: 'Anna' }], notArrived: [{ state: 'unrecognised', reason: 'Not recognised on Higgsfield.' }] })
   expect(over).not.toHaveProperty('waitsForUser')
   expect(await agent.read('read_node', { id: anna })).not.toHaveProperty('unclear')
 })

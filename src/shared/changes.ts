@@ -21,10 +21,11 @@ export const isSameActor = (one: Actor, other: Actor): boolean =>
 /**
  * How far a Job is. `waiting`: not sent. `uploading`: not sent either, but Higgsfield is being given files that it needs. `sending`:
  * Higgsfield is being asked and may have taken it. `accepted`: it was taken, and its Result is awaited. The others are ends:
- * `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether Higgsfield took it. No Job that
- * Higgsfield may have taken is ever sent again.
+ * `arrived`, `failed`: there will be no Result, `unclear`: nobody knows whether Higgsfield took it, and `unrecognised`: it was
+ * unclear, and the user recognised none of what Higgsfield has. Higgsfield may have taken that one all the same, so it is not
+ * `failed`. No Job that Higgsfield may have taken is ever sent again.
  */
-export type JobState = 'waiting' | 'uploading' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+export type JobState = 'waiting' | 'uploading' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear' | 'unrecognised'
 
 /** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
 export interface CameFrom {

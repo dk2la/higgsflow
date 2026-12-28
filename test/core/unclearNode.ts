@@ -1,8 +1,9 @@
 import { expect, vi } from 'vitest'
 import { Unclear, type Core } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
+import type { Actor } from '../../src/shared/changes'
 import { recordedModel } from '../standIn'
-import { newProject, type testGenerator } from './helper'
+import { ENOUGH, newProject, USER, type testGenerator } from './helper'
 
 type Fake = ReturnType<typeof testGenerator>
 type Settings = { variants?: number; settings?: Record<string, string | number>; modelId?: string }
@@ -11,15 +12,18 @@ type Settings = { variants?: number; settings?: Record<string, string | number>;
 export const settled = (core: Core, projectId: string) => expect.poll(async () => (await core.snapshot()).rows.jobs
   .some((job) => job.projectId === projectId && ['waiting', 'uploading', 'sending'].includes(job.state))).toBe(false)
 
-/** Presses Generate on a Node, and no answer comes for any of its Jobs. Gives the id of the Run. */
-export async function generateUnclear(core: Core, fake: Fake, film: Awaited<ReturnType<typeof newProject>>, nodeId: string): Promise<string> {
+/** Generates on a Node, by default for the user, and no answer comes for any of its Jobs. Gives the id of the Run. */
+export async function generateUnclear(
+  core: Core, fake: Fake, film: Awaited<ReturnType<typeof newProject>>, nodeId: string, actor: Actor = USER,
+): Promise<string> {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const take = fake.answers.send
   fake.answers.send = () => Promise.reject(new Unclear('The connection was lost.'))
-  const { id } = await film.generate(nodeId)
+  const outcome = await core.run(actor, 'generate', { id: nodeId, credits: ENOUGH })
+  if (!outcome.ok) throw new Error(outcome.reason)
   await settled(core, film.id)
   fake.answers.send = take
-  return id
+  return (outcome.result as { id: string }).id
 }
 
 /** A Project of its own with a Node "Anna", "red coat", and one Run of which nobody knows what became. */

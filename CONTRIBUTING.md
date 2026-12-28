@@ -308,7 +308,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
   their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
   Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state
-  before sending counts, or an Agent could spend the same Credits twice.
+  before sending counts, or an Agent could spend the same Credits twice. So a Job that Higgsfield may have taken never becomes
+  `failed` without its id: it is `unclear`, and `unrecognised` once the user has found it in nothing that Higgsfield has.
 - macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
   App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening

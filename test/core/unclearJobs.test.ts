@@ -1,9 +1,11 @@
+import { join } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
-import { Refusal } from '../../src/core'
+import { Refusal, type Core } from '../../src/core'
 import { sharedCore } from '../agents/helper'
-import { AGENT, newDataFolder, openTestCore, refused, testGenerator, USER } from './helper'
+import { left, waits } from './asking'
+import { AGENT, emptyFolder, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
 import { redo, undo } from './undoing'
-import { unclearNode } from './unclearNode'
+import { generateUnclear, unclearNode } from './unclearNode'
 
 const fake = testGenerator()
 const shared = sharedCore({ generator: fake.generator })
@@ -53,11 +55,17 @@ it('brings one Result when a Job is taken twice, or in two windows at once', asy
 it('takes the user’s word that none is theirs: nothing comes, the Credits count, and the Node can generate again', async () => {
   const { core, film, anna, answer, rows, states, used } = await unclear()
   await answer(null)
-  expect(await states()).toEqual(['failed', 'failed'])
+  expect(await states()).toEqual(['failed', 'unrecognised'])
   expect((await rows()).jobs).toMatchObject([{ higgsfieldId: null, sentAt: expect.any(Number), reason: 'Not recognised on Higgsfield.' }])
   expect(await used()).toBe(2)
   expect(newlySent()).toBe(1)
   expect(await core.activityOf(film.id, 1)).toMatchObject([{ summary: 'say that no Job on Higgsfield was for Anna' }])
+  // An older version can read the file too.
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  const { id } = await film.act('import_project', { path })
+  const imported = (await core.snapshot()).rows
+  expect(imported.jobs.filter(({ projectId }) => projectId === id)).toMatchObject([{ state: 'failed', sentAt: expect.any(Number) }])
   await film.generate(anna)
   await fake.finish('Anna')
   await expect.poll(() => film.results()).toEqual(['Anna: new'])
@@ -88,9 +96,9 @@ it('settles each of several for itself, while others still arrive and also after
   const { film, anna, jobs, answer, rows, states } = await unclear(3)
   await answer('one')
   await answer(null, jobs[1])
-  expect(await states()).toEqual(['running', 'accepted', 'failed', 'unclear'])
+  expect(await states()).toEqual(['running', 'accepted', 'unrecognised', 'unclear'])
   await fake.finish('Anna')
-  await expect.poll(() => states()).toEqual(['failed', 'arrived', 'failed', 'unclear'])
+  await expect.poll(() => states()).toEqual(['failed', 'arrived', 'unrecognised', 'unclear'])
   // Another Run of the Node is no reason to wait.
   await film.generate(anna)
   await answer('three', jobs[2])
@@ -117,6 +125,35 @@ it('goes on after a restart with one that was still being generated, and says wh
   await expect.poll(async () => (await rows(again)).runs).toMatchObject([{ state: 'failed' }])
   expect(await film.results(again)).toEqual(['Anna: new'])
   expect((await rows(again)).jobs.map(({ state, reason }) => [state, reason]).toSorted()).toEqual([['arrived', null], ['failed', 'Higgsfield could not make it.']])
+  expect(next.sent).toEqual([])
+})
+
+it('goes on counting for the Budget whatever the user answers, also after a restart and when what they took fails', async () => {
+  const folder = await newDataFolder()
+  const before = testGenerator()
+  const core = await openTestCore(folder, { generator: before.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.act('change_variants', { id: anna, variants: 2 })
+  await film.act('set_budget', { id: film.id, credits: 5 })
+  await generateUnclear(core, before, film, anna, AGENT)
+  expect(await left(core, film.id)).toBe(1)
+  const jobs = async (from: Core) => (await from.snapshot()).rows.jobs.map(({ state, higgsfieldId }) => [state, higgsfieldId])
+  const [first, second] = (await core.snapshot()).rows.jobs.map(({ id }) => id)
+  await film.act('answer_unclear_job', { id: first!, higgsfieldId: null })
+  expect(await left(core, film.id)).toBe(1)
+  await film.act('answer_unclear_job', { id: second!, higgsfieldId: 'theirs' })
+  expect(await left(core, film.id)).toBe(1)
+  await core.close()
+
+  const next = testGenerator()
+  const again = await openTestCore(folder, { generator: next.generator })
+  expect(await left(again, film.id)).toBe(1)
+  await next.fail('Anna', new Refusal('Higgsfield could not make it.'))
+  await expect.poll(() => jobs(again)).toEqual([['unrecognised', null], ['failed', 'theirs']])
+  expect(await left(again, film.id)).toBe(1)
+  // What may have been spent is not there for an Agent to spend once more.
+  waits(await again.run(AGENT, 'generate', { id: anna, credits: 4 }))
   expect(next.sent).toEqual([])
 })
 
