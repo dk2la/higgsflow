@@ -3,7 +3,7 @@ import type { Actor, Rows } from '../../shared/changes'
 import type { KnownModels } from '../models'
 import type { PlannedRuns } from '../prices'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Files, Staged } from '../files'
+import type { Files, Placed, Staged } from '../files'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 
@@ -16,14 +16,14 @@ export interface Context<Input, Found = unknown> {
   staged: Staged[]
   found: Found
   /**
-   * Gives a staged file its name in the Project's folder, made from this name. Returns what to save as `file` of the Result.
+   * Gives a staged file its name in the Project's folder, made from this name. Returns what to save in the Result.
    * It is taken back if the Action is refused later.
    */
-  place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<string>
+  place(staged: Staged, projectId: string, named: Pick<Rows['results'], 'kind' | 'name'>): Promise<Placed>
   /** Makes a staged folder the one of a new Project. It is taken back in the same way. */
   placeFolder(staged: Staged, projectId: string): Promise<void>
-  /** Whether the file of a Result is no longer where it should be. */
-  isMissing(result: Rows['results']): Promise<boolean>
+  /** The files of a Result that are no longer where they should be. */
+  missing(result: Rows['results']): Promise<string[]>
   /** What Runs are for and take. The only way to a price, which has to be asked for outside the transaction. */
   runs: PlannedRuns
   /** Whether what is generated now is only practice. */
