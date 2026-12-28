@@ -174,8 +174,10 @@ it('leaves Blender open when HiggsFlow is closed', async () => {
   await card("Anna's 1st -- robot").locator('.result').first().hover()
   await button("Anna's 1st -- robot").click()
   await expect.poll(async () => (await blender.starts()).length).toBe(4)
-  const { pid, exit } = (await blender.starts()).at(-1)!
+  const { pid, exit, held } = (await blender.starts()).at(-1)!
   expect(exit).toBeNull()
+  // Whoever started HiggsFlow would otherwise wait for Blender as well.
+  expect(held).toEqual([])
   await app.close()
   // Fails if it is gone.
   process.kill(pid, 'SIGKILL')

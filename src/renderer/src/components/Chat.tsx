@@ -1,11 +1,18 @@
-import { History, RotateCcw, Square, SquarePen } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
-import type { ChatMessage, ListedConversation } from '../../../shared/chat'
+import { useNodesStore, useReactFlow } from '@xyflow/react'
+import { Check, CircleHelp, Ellipsis, History, RotateCcw, Square, SquarePen, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { useShallow } from 'zustand/shallow'
+import { nameInChat, type AnswerPart, type ChatMessage, type ListedConversation, type SentNode } from '../../../shared/chat'
+import { idsIn, nodesOf, wordsOf, type DonePart } from '../../../shared/chatActions'
+import { useApprovals } from '../approvals'
 import { followChat, newConversation, openConversation, openLast, sendAgain, sendDraft, showConversations, useChat, write } from '../chat'
-import { useProject } from '../copy'
+import { useCopy, useProject } from '../copy'
 import { findProgram, usePrograms } from '../programs'
 import { timeOf } from '../time'
 import { useView } from '../view'
+import { endWork, leadToNodes } from '../watching'
+import { Asked } from './Approvals'
+import { KindIcon } from './kinds'
 import { Markdown } from './Markdown'
 import { Panel } from './Panel'
 
@@ -42,14 +49,19 @@ function OpenConversation({ projectId }: { projectId: string }) {
     window.addEventListener('focus', look)
     return () => window.removeEventListener('focus', look)
   }, [missing])
-  const scroll = useStayAtEnd(messages, id)
+  const scroll = useStayAtEnd(id, messages, useApprovals(({ approvals }) => approvals))
   const last = messages?.at(-1)
   return (
     <Panel
       title="Chat" wide action={<Actions projectId={projectId} />} scroll={scroll}
       foot={missing ? <NotInstalled /> : <Composer projectId={projectId} conversationId={id} last={last} />}
     >
-      {messages?.length === 0 && <p className="hint">Ask for ideas, for a prompt or for a second opinion. The agent cannot see or change the board yet.</p>}
+      {messages?.length === 0 && (
+        <p className="hint">
+          Ask for a change on this board, for ideas or for a prompt. The nodes you select go along, so you can say “this one”. What the
+          agent changes you can undo.
+        </p>
+      )}
       {messages?.map((message) => <Message key={message.id} conversationId={id!} message={message} isLast={message === last} />)}
     </Panel>
   )
@@ -82,7 +94,7 @@ function Earlier({ projectId }: { projectId: string }) {
 }
 
 /** Shows the end of what is scrolled while something is added there, unless the user has scrolled up to read. `of` names what it is the content of. */
-function useStayAtEnd(content: unknown, of: unknown): ComponentProps<'div'> {
+function useStayAtEnd(of: unknown, ...content: [unknown, unknown]): ComponentProps<'div'> {
   const box = useRef<HTMLDivElement>(null)
   const seen = useRef({ top: 0, isAtEnd: true })
   const look = () => {
@@ -104,7 +116,7 @@ function useStayAtEnd(content: unknown, of: unknown): ComponentProps<'div'> {
     const size = new ResizeObserver(stay)
     size.observe(element)
     return () => size.disconnect()
-  }, [content])
+  }, content)
   return { ref: box, onScroll: look }
 }
 
@@ -115,13 +127,70 @@ function dayOf(at: number): string {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
 }
 
+/** The parts of an answer, with what was done one after another in one list. */
+function groupsOf(answer: AnswerPart[]): (string | DonePart[])[] {
+  const groups: (string | DonePart[])[] = []
+  for (const part of answer) {
+    const last = groups.at(-1)
+    if (part.kind === 'text') groups.push(part.text)
+    else if (Array.isArray(last)) last.push(part)
+    else groups.push([part])
+  }
+  return groups
+}
+
+const BECAME = {
+  running: { Icon: Ellipsis, words: 'now' }, done: { Icon: Check, words: '' }, failed: { Icon: X, words: 'not done' }, asked: { Icon: CircleHelp, words: 'asked you' },
+}
+
+/** Something the Agent did. A press leads to the Nodes it was about, if they are there. */
+function Done({ part }: { part: DonePart }) {
+  const rows = useCopy((copy) => copy.rows)
+  const nodes = useMemo(() => (rows ? nodesOf(idsIn([part.input, { ids: part.made }]), rows) : []), [part, rows])
+  const { Icon, words } = BECAME[part.state]
+  // It may have worked in more than one Project.
+  const projectId = nodes[0]?.projectId
+  const ids = nodes.flatMap((node) => (node.projectId === projectId ? node.id : []))
+  return (
+    <li>
+      <button className="row" disabled={projectId === undefined} onClick={() => leadToNodes(projectId!, ids)}>
+        <Icon /><span className="grow">{wordsOf(part, nodes.map(({ name }) => name))}</span>{words && <span className="count">{words}</span>}
+      </button>
+    </li>
+  )
+}
+
+/** The Nodes that went along with a message. */
+function Sent({ nodes }: { nodes: SentNode[] }) {
+  const there = useCopy((copy) => copy.rows?.nodes)
+  return (
+    <ul className="chips" aria-label="Sent with it">
+      {nodes.map(({ id, name }) => {
+        const node = there?.find((each) => each.id === id)
+        return (
+          <li key={id}>
+            <button className="chip" disabled={!node} title={node ? undefined : 'This node was deleted'} onClick={() => leadToNodes(node!.projectId, [id])}>
+              {node && <KindIcon kind={node.kind} />}<span>{name}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function Message({ conversationId, message, isLast }: { conversationId: string; message: ChatMessage; isLast: boolean }) {
-  const { text, answer, state, problem, until, startsAnew } = message
+  const { id, text, nodes, answer, state, problem, until, startsAnew } = message
+  const approvals = useApprovals(useShallow((view) => view.approvals.filter((approval) => approval.message === id)))
   return (
     <article className="message">
       {startsAnew && <p className="hint anew" role="note">Claude Code no longer remembers the messages above. It answers from here on without them.</p>}
       <p className="mine">{text}</p>
-      {answer.map((part, index) => part.kind === 'text' && <Markdown key={index} text={part.text} />)}
+      {nodes.length > 0 && <Sent nodes={nodes} />}
+      {groupsOf(answer).map((group, index) => (
+        typeof group === 'string' ? <Markdown key={index} text={group} /> : <ul key={index} className="doings">{group.map((part) => <Done key={part.id} part={part} />)}</ul>
+      ))}
+      {approvals.map((approval) => <Asked key={approval.id} approval={approval} />)}
       {state === 'stopped' && <p className="hint">You stopped it.</p>}
       {state === 'interrupted' && <p className="hint">HiggsFlow was closed before the answer was complete.</p>}
       {problem && <p className="note" role="alert">{problem}{until !== null && ` That is ${timeOf(until)}.`}</p>}
@@ -132,9 +201,32 @@ function Message({ conversationId, message, isLast }: { conversationId: string; 
   )
 }
 
+/** The selected Nodes, which go along with the next message. One that is taken out is no longer selected on the Board. */
+function Selected({ nodes }: { nodes: ReturnType<typeof useSelected> }) {
+  const flow = useReactFlow()
+  return (
+    <ul className="chips" aria-label="Goes along">
+      {nodes.map(({ id, name, kind }) => (
+        <li key={id} className="chip">
+          <KindIcon kind={kind} /><span>{name}</span>
+          <button className="icon small" title={`Take out ${name}`} onClick={() => { flow.updateNode(id, { selected: false }) }}><X /></button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function useSelected() {
+  const { nodes } = useProject()
+  const ids = useNodesStore(useShallow((flow) => flow.nodes.flatMap(({ id, selected }) => (selected ? id : []))))
+  return nodes.filter(({ id }) => ids.includes(id))
+}
+
 function Composer({ projectId, conversationId, last }: { projectId: string; conversationId: string | undefined; last: ChatMessage | undefined }) {
   const draft = useChat((chat) => chat.drafts[projectId] ?? '')
   const problem = useChat((chat) => chat.problem)
+  const selected = useSelected()
+  const send = () => void sendDraft(projectId, selected.map(({ id, name }) => ({ id, name })))
   const working = last?.state === 'working'
   /** The message the user has just stopped. Its program needs a moment to end. */
   const [stopping, setStopping] = useState<string | null>(null)
@@ -142,27 +234,34 @@ function Composer({ projectId, conversationId, last }: { projectId: string; conv
     // Enter also ends the choice of a character, for example in Japanese. With ⌘ it would generate the selected Node.
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     event.preventDefault()
-    if (!working) void sendDraft(projectId)
+    if (!working) send()
   }
-  const stop = () => { setStopping(last!.id); void window.higgsflow.stopAgent(conversationId!).then(() => setStopping(null)) }
+  const stop = async () => {
+    setStopping(last!.id)
+    await window.higgsflow.stopAgent(conversationId!)
+    setStopping(null)
+    // In another conversation it is back with the next thing it asks for.
+    endWork(nameInChat('claude'))
+  }
   return (
     <div className="composer">
       {working && (
         <div className="line">
           <span role="status">{stopping === last.id ? 'Stopping…' : 'Claude Code is working…'}</span>
-          <button className="secondary" disabled={stopping === last.id} onClick={stop}><Square />Stop</button>
+          <button className="secondary" disabled={stopping === last.id} onClick={() => void stop()}><Square />Stop</button>
         </div>
       )}
+      {selected.length > 0 && <Selected nodes={selected} />}
       <textarea
         className="field" aria-label="Message" placeholder={working ? 'Write what comes next' : 'Ask Claude Code'}
         value={draft} onChange={(event) => write(projectId, event.target.value)} onKeyDown={onKeyDown}
       />
-      <button className="primary" disabled={working || !draft.trim()} onClick={() => void sendDraft(projectId)}>Send</button>
+      <button className="primary" disabled={working || !draft.trim()} onClick={send}>Send</button>
       {problem && <p className="note" role="alert">{problem}</p>}
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
         Runs Claude Code, which is installed on your Mac, with your own sign-in. It uses your Claude plan, not your credits. Your
-        messages go to Anthropic, and nothing else from HiggsFlow.
+        messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, pictures too.
       </p>
     </div>
   )

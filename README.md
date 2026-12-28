@@ -69,8 +69,9 @@ The top of the window says when you are signed out or something else is wrong wi
   It takes the place of the old one when you quit. "Version and updates" in `⌘K` or under Help shows your version, looks now, and
   switches off that HiggsFlow asks GitHub once a day.
 - **Choose favourite models** under Model groups → Choose models.
-- **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
-  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you
+- **Ask an agent** in the chat beside the board, for a change on the board, for ideas or for a prompt. Select nodes first and say
+  "this one". You are asked before it generates, and you can undo what it did. It runs the
+  [Claude Code](https://code.claude.com/docs/en/setup) on your Mac with your own sign-in, and uses your Claude plan. What you
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
