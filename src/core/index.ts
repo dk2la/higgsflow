@@ -461,7 +461,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       } catch (error) {
         if (!(error instanceof ModelNeeded)) throw error
         // Higgsfield may take half a minute, and quitting does not wait for that.
-        await Promise.race([reader.read(error.id, true), isClosing, stop?.come])
+        await Promise.race([reader.read(error.id, true), isClosing, ...(stop ? [stop.come] : [])])
         // If it is still not known, the work has to do without.
         unavailable.add(error.id)
       }

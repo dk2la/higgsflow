@@ -1,10 +1,12 @@
-import { readFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { Refusal } from '../../src/core'
 import { testGenerator, USER, videoFile } from '../core/helper'
-import { recordedModel } from '../standIn'
+import { jobIs, recordedModel } from '../standIn'
+import { noEstimate } from '../standIn/failures'
 import { sharedCore, startIn } from './helper'
+import { withCli } from './withCli'
 
 const { generator, answers, finish, fail, sent } = testGenerator()
 answers.price = async ({ model }) => {
@@ -81,4 +83,35 @@ it('takes them from the Budget without asking, like any other Run', async () => 
   expect(await agent.read('upscale_result', { id, times: 2, credits: 2 })).toMatchObject({ done: false })
   expect(core.approvals().at(-1)).toMatchObject({ runs: [{ does: 'upscale_result', name: 'me', credits: 2 }] })
   await finish('Anna')
+})
+
+it('goes to Higgsfield like any other Run: what it made itself by the id of its Job, and nobody hears what is left on the account', async () => {
+  const { cli, film, agent: enterAs, core, sent } = await withCli()
+  await core.refreshModels()
+  const agent = await enterAs()
+  await copyFile(join(import.meta.dirname, '..', 'media', 'clip.mp4'), join(cli.files, 'clip.mp4'))
+  await cli.answer('generate get', jobIs('completed', 'https://example.com/clip.mp4'))
+  const scene = await film.add('video', 'Scene', 'a tram in the rain', 'kling3_0')
+  await film.generate(scene, 10)
+  await expect.poll(async () => (await film.board()).results.length).toBe(1)
+  const { id } = (await film.board()).results[0]!
+  const [job] = (await core.snapshot()).rows.jobs.flatMap(({ higgsfieldId }) => higgsfieldId ?? [])
+
+  await cli.answer('generate cost topaz_video', noEstimate)
+  await cli.answer('generate cost bytedance_video_upscale', { json: { credits: 8.83 } })
+  // The video has 160 × 90 pixels and 25 frames a second.
+  expect(await agent.read('read_result_price', { resultId: id, action: 'upscale_result', times: 4 }))
+    .toMatchObject({ model: { id: 'bytedance_video_upscale' }, sizes: [{ makes: '1080p' }, { makes: '1080p' }], credits: 8.83 })
+  const upscale = () => agent.read<Asked>('upscale_result', { id, times: 4, credits: 8.83 })
+  await cli.answer('workspace list', { json: [{ id: job, name: 'Studio Fox', plan_type: 'team', credits: 3, is_selected: true, user_role: 'owner' }] })
+  expect(await agent.refused('upscale_result', { id, times: 4, credits: 8.83 }))
+    .toBe('Upscaling "Scene" takes 8.83 credits, but the user has fewer left for it. Nothing was sent.')
+  await cli.answer('workspace list', null)
+  const { approval } = await upscale()
+  expect(await sent()).toBe(1)
+  expect(await core.approve(USER, approval.id)).toEqual({ ok: true })
+  await expect.poll(async () => (await film.board()).results.length).toBe(2)
+  const made = (await cli.calls('generate create')).at(-1)!.slice(2).join(' ')
+  expect(made).toBe(`bytedance_video_upscale --fps 25 --model_version standard --preset common --resolution 1080p --video_references ${job} --json`)
+  expect(await cli.calls('upload')).toEqual([])
 })
