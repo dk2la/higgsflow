@@ -93,7 +93,10 @@ it('gives up what waits for the description of a Model', async () => {
   await core.refreshModels()
   const film = await newProject(core)
   const scene = await film.add('video', 'Scene', 'rain')
-  const changing = core.run(AGENT, 'choose_model', { id: scene, modelId: 'veo3_1' })
+  const anna = await film.add('image', 'Anna')
+  const changing = core.runTogether(AGENT, [
+    { action: 'choose_model', input: { id: scene, modelId: 'veo3_1' } }, { action: 'link', input: { from: anna, to: scene, port: 'start_image' } },
+  ])
   await description.began
   await core.stopAgent(AGENT.name)
   expect(await changing).toEqual(refused)
