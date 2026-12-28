@@ -1,15 +1,11 @@
-import type { Frame } from '../../shared/media'
-import { Frames, rest } from './frames'
+import type { FramesToSee } from '../../shared/looks'
+import { MEDIA_FAILURES, type Frame, type MediaFailure } from '../../shared/media'
+import { Frames, rest, THE_END } from './frames'
 
 /** What the window can do with a video that is not on the screen. What plays it also gives its pictures. */
 
 /** The longer side of a still picture: enough for a Node, also zoomed in. */
 const STILL_SIZE = 640
-
-/** What Chromium names as the reason for an error, without what it adds from the file. */
-const REASONS = [
-  'HARDWARE_CONTEXT_RESET', 'INITIALIZATION_FAILED', 'COULD_NOT_RENDER', 'COULD_NOT_PARSE', 'DECODE', 'NETWORK', 'READ', 'ABORT', 'Format',
-] as const
 
 /**
  * A video or sound did not open, or gave no frame, and nothing says that it is to blame. It may be fine: the graphics card can fail, and
@@ -18,15 +14,18 @@ const REASONS = [
 export class NotNow extends Error {
   /** The number of the error of the element, if there was one. */
   readonly code?: number
-  readonly reason?: typeof REASONS[number]
+  readonly reason?: MediaFailure
 
   constructor(message: string, media?: HTMLMediaElement) {
     const error = media?.error
     super(message)
     this.code = error?.code
-    this.reason = REASONS.find((each) => error?.message.includes(each))
+    this.reason = MEDIA_FAILURES.find((each) => error?.message.includes(each))
   }
 }
+
+/** The file of a video or sound is cut short, or something else. */
+export class Damaged extends Error {}
 
 /** How often something is tried that fails without a reason in the file, and how long the graphics card gets to come back. */
 const MOST_TRIES = 3
@@ -95,10 +94,9 @@ const happens = (media: HTMLMediaElement, event: string): Promise<void> => new P
 export async function stillOf(src: string): Promise<Blob | null> {
   const video = await openVideo(src)
   if (video === 'unplayable') return null
-  if (video === 'damaged') throw new Error('A video is damaged')
+  if (video === 'damaged') throw new Damaged('A video is damaged')
   try {
-    const scale = Math.min(1, STILL_SIZE / Math.max(video.videoWidth, video.videoHeight))
-    return await pictureOf(video, scale).canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
+    return await pictureOf(video, STILL_SIZE).canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
   } finally {
     closeVideo(video)
   }
@@ -116,10 +114,7 @@ export const framesOf = (src: string, moments: number[]): Promise<Frame[] | 'unp
     const frames = new Frames(video)
     const pictures: Frame[] = []
     for (const each of moments) {
-      const shown = await frames.at(each)
-      if (!shown) throw new NotNow('A frame of a video did not come', video)
-      const { moment, canvas } = pictureOf(video)
-      if (moment !== shown.begins) throw new NotNow('A video gave another frame', video)
+      const { moment, canvas } = await pictureAt(video, frames, each)
       const file = await canvas.convertToBlob({ type: 'image/png' })
       pictures.push({ moment, picture: new Uint8Array(await file.arrayBuffer()) })
     }
@@ -129,9 +124,52 @@ export const framesOf = (src: string, moments: number[]): Promise<Frame[] | 'unp
   }
 })
 
-/** The frame a video shows and when it begins, in its full size unless scaled. */
-function pictureOf(video: HTMLVideoElement, scale = 1): { moment: number; canvas: OffscreenCanvas } {
-  const [width, height] = [video.videoWidth, video.videoHeight].map((side) => Math.max(1, Math.round(side * scale))) as [number, number]
+/**
+ * How long a video is, whether there is a sound with it, and some of its frames as small pictures: each once, although a part may
+ * have fewer than were asked for. Where they are is known only once it was opened, so this spreads them. Rejects like `framesOf`.
+ */
+export const videoFrames = (
+  src: string, { from, to, most }: FramesToSee, longest: number,
+): Promise<{ length: number; hasSound: boolean; frames: { moment: number; content: Blob }[] } | NotOpened> => tryAgain(async () => {
+  const video = await openVideoOnce(src)
+  if (typeof video === 'string') return video
+  try {
+    const frames = new Frames(video)
+    const isInside = to !== null && to < video.duration && Number.isFinite(video.duration)
+    // Some turn out to be longer than they said once their end was seen, and one that was written while it was recorded does not say it before.
+    if (!isInside) await pictureAt(video, frames, THE_END, longest)
+    const length = Number.isFinite(video.duration) ? video.duration : video.currentTime
+    const hasSound = (video as HTMLVideoElement & { captureStream(): MediaStream }).captureStream().getAudioTracks().length > 0
+    const [first, last] = [from, to ?? length].map((moment) => Math.min(moment, length)) as [number, number]
+    const pictures: { moment: number; content: Blob }[] = []
+    for (let index = 0; index < most; index++) {
+      const { moment, canvas } = await pictureAt(video, frames, first + (most > 1 ? ((last - first) * index) / (most - 1) : 0), longest)
+      if (moment !== pictures.at(-1)?.moment) pictures.push({ moment, content: await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 }) })
+    }
+    return { length, hasSound, frames: pictures }
+  } finally {
+    closeVideo(video)
+  }
+})
+
+/** The frame of a video at this moment, when it begins, and never another one instead. */
+async function pictureAt(video: HTMLVideoElement, frames: Frames, at: number, longest?: number): Promise<ReturnType<typeof pictureOf>> {
+  const shown = await frames.at(at)
+  if (!shown) throw new NotNow('A frame of a video did not come', video)
+  const picture = pictureOf(video, longest)
+  if (picture.moment !== shown.begins) throw new NotNow('A video gave another frame', video)
+  return picture
+}
+
+/** The size something has when its longer side is at most this many pixels. It never gets larger. */
+export function sizeWithin(longest: number, width: number, height: number): [width: number, height: number] {
+  const scale = Math.min(1, longest / Math.max(width, height))
+  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))]
+}
+
+/** The frame a video shows and when it begins, in its full size unless that is too large. */
+function pictureOf(video: HTMLVideoElement, longest = Infinity): { moment: number; canvas: OffscreenCanvas } {
+  const [width, height] = sizeWithin(longest, video.videoWidth, video.videoHeight)
   const canvas = new OffscreenCanvas(width, height)
   // Not the element itself: of a video that is partly transparent it draws nothing.
   const frame = new VideoFrame(video)

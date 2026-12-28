@@ -4,9 +4,9 @@ import type { AddressInfo } from 'node:net'
 import type { Core } from '../core'
 import type { AgentAccess, ConnectedAgent } from '../shared/agents'
 import { noteError } from '../shared/errorNotes'
+import type { Looks } from '../shared/looks'
 import { ConnectedAgents, type ChatAccess } from './connected'
 import { refusal, send, toRequest } from './http'
-import type { DrawPicture } from './pictures'
 import { speakProtocol } from './protocol'
 
 const HOST = '127.0.0.1'
@@ -22,8 +22,11 @@ export interface AgentServerOptions {
   folder: string
   port: number
   now?: () => number
-  /** What shows pictures to Agents. The server cannot do it by itself, because it knows only files. */
-  drawPicture: DrawPicture
+  /**
+   * Shows Agents what is in files, for one call. The server cannot do it by itself, because it knows only files. The signal is
+   * aborted when nobody waits for the answer any more.
+   */
+  looks: (signal: AbortSignal) => Looks
   /** Of the app. Agents may show it. */
   version?: string
   /** Hears the name of an Agent when it uses a tool, and again when that has answered, which may take a while. */
@@ -59,7 +62,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
   const { now = Date.now, version = '0', onWork = () => {} } = options
   const connected = await ConnectedAgents.open(options.folder, now)
   for (const { name, stopped } of connected.list) if (stopped) await core.stopAgent(name)
-  const protocol = speakProtocol(core, version, options.drawPicture, onWork)
+  const protocol = speakProtocol(core, version, options.looks, onWork)
 
   let port = connected.port ?? options.port
   let problem: string | null = null
