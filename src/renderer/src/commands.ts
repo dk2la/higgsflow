@@ -14,7 +14,7 @@ import { useView, type Panel } from './view'
 
 export interface Command {
   name: string
-  group: 'Add a node' | 'Selected node' | 'Changes' | 'Go to'
+  group: 'Add a node' | 'Selected node' | 'Changes' | 'Large view' | 'Go to'
   /** As `pressed` in keys.ts writes them; two presses are separated by a space. */
   keys?: string
   /** Also works while the user is typing in a field. */
@@ -29,6 +29,12 @@ export interface Command {
 
 export const KIND_KEY: Record<Kind, string> = { text: 't', image: 'i', video: 'v', audio: 'a', '3d': '3' }
 const KIND_NAME: Record<Kind, string> = { text: 'text', image: 'image', video: 'video', audio: 'audio', '3d': '3D' }
+
+/** What the keys do while a Result is shown large, besides K and X. */
+const LARGE_VIEW = [
+  ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
+  ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+] as const
 
 /** Where the mouse is on the Board, in window coordinates. */
 export const pointer: { current: { x: number; y: number } | null } = { current: null }
@@ -129,6 +135,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
       name: steps.redo ? `Redo: ${steps.redo.summary}` : 'Redo', group: 'Changes', keys: 'mod+shift+z', whileChoosing: true,
       ...(steps.redo && { run: () => void takeStep('redo') }),
     },
+    ...LARGE_VIEW.map(([name, keys]): Command => ({ name, group: 'Large view', keys, elsewhere: true })),
     { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
     { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },

@@ -15,6 +15,9 @@ export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
+/** What the window made of the file of a Result to show it, such as the still picture of a video. Kept apart from the user's data. */
+export const PREVIEW_READ = 'preview:read'
+export const PREVIEW_KEEP = 'preview:keep'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
