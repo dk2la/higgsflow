@@ -27,7 +27,8 @@ same again by asking an Agent, while watching it work.
   The Node names each source and shows the full prompt on request.
 - An Asset can also be put straight into a Port, without a Node for it: choose it with "+", or drag a Result
   or a file there. A Port for one file holds either a Link or an Asset, whichever came last.
-- Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why.
+- Changing the Model never drops Links or Assets. One the new Model cannot use turns red and says why. The text of a Node is one
+  Port on every Model, also where Higgsfield calls it a dialogue.
 - The full text of a Node, with what is passed down to it, has at most 250,000 characters. A Link or a text that would make
   one longer is refused, because texts linked in layers could otherwise grow until nothing works any more.
 
@@ -54,11 +55,15 @@ same again by asking an Agent, while watching it work.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
   what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal.
+- A text that is too long for the Model is never cut. The Node says by how many characters and what would help: at once if the
+  Model's description has the limit, and otherwise as soon as Higgsfield was asked for the price. Characters are counted as
+  Higgsfield does, so an emoji can be more than one.
 - A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- For now only Image Nodes really generate. Video, Audio and 3D Nodes say so and show their real price, but Generate is refused.
+- For now only Image and Audio Nodes really generate. Video and 3D Nodes say so and show their real price, but Generate is refused.
+- Each Result has a Job of its own. A setting by which a Model would make several in one Job is not offered: the variants do that.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
 - A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
@@ -311,6 +316,8 @@ same again by asking an Agent, while watching it work.
 - A sound shows its shape, which is how loud it is from its beginning to its end, and its length. The loudest moment is as high as
   the shape gets, so a quiet voice can be seen too. Of a sound longer than ten minutes only the length is shown, because all of it
   would have to be in the memory at once.
+- What Higgsfield hands out as a sound is kept as it came, also in a form nobody can play, such as bare samples, because it is paid
+  for. It says so like one of the user's. Only a file that did not come whole, a page or a picture is no Result, and is asked for again.
 - Shape and length are worked out once and kept in the same cache as the still pictures of videos.
 - Sounds play like videos, on the Node or in the large view, and share one player with them: a sound that starts stops a video,
   and the other way round. The part that was played is brighter.
@@ -413,6 +420,7 @@ same again by asking an Agent, while watching it work.
 - Changing the Model keeps the voice, also while the new Model takes none. Where a Model can do without one, the user can go back
   to "No voice".
 - If Higgsfield has an example of a voice, it can be played in the list, without choosing the voice. It stops when the list closes.
+- A Model that speaks reads the full text aloud as it stands, so the empty text field asks for what the voice says.
 - For a dialogue the app sends the whole text as one line with one voice.
 - Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
   another account a cloned one is shown as missing.

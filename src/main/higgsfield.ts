@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { Refusal, Unclear, UnknownFile, type FilesOfOrder, type Following, type ListedVoice, type Made, type Order } from '../core'
+import { charactersIn, textTooLong } from '../shared/combinations'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
@@ -192,6 +193,18 @@ const idIn = (files: FilesOfOrder) => (resultId: string): string => {
   return file.id
 }
 
+/** What the server says of a text that is too long, and how many characters fit. Not every Model says that in its description. */
+const TOO_LONG = /^(prompt|dialogue\.0\.text): String should have at most (\d+) characters?/
+
+/** What to tell the user then, with how much it is over. `null` for a failure that is about something else. */
+function tooLongIn(error: unknown, { model, settings }: Order): string | null {
+  const [, name, most] = (error instanceof CliFailure && TOO_LONG.exec(error.message)) || []
+  // As it was sent, because that is what the server counted.
+  const text = name === 'prompt' ? asPrompt(String(settings.prompt)) : (settings.dialogue as { text: string }[] | undefined)?.[0]?.text
+  const has = name && text ? charactersIn(text) : 0
+  return has > Number(most) ? textTooLong(model, has, Number(most)) : null
+}
+
 /** Whether this can be because the Model looks into a file before it names a price, and `NO_FILE` is none. */
 const looksIntoFiles = (error: unknown): boolean => error instanceof CliFailure && /HTTP 5\d\d|not found/i.test(error.message)
 
@@ -294,7 +307,8 @@ export function higgsfieldCli(
      * What one Job takes, or why that is not known. Uploads nothing: `NO_FILE` stands in for every file of the user. A few Models
      * look into the files before they name a price. For those `known` gives the ids of the files, if Higgsfield has all of them.
      */
-    async price({ model, settings }: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
+    async price(order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
+      const { model, settings } = order
       let hasFiles = false
       const noFile = () => { hasFiles = true; return NO_FILE }
       const cost = (idOf: (resultId: string) => string) => ask(cliCost, 'generate', 'cost', model.id, ...argumentsOf(settings, idOf))
@@ -309,6 +323,8 @@ export function higgsfieldCli(
         if (error instanceof Refusal) return { unknown: error.message }
         const { kind, words } = problemOf(error)
         if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
+        const tooLong = tooLongIn(error, order)
+        if (tooLong) return { unknown: tooLong }
         return { unknown: hasFiles && looksIntoFiles(error) ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
       }
     },
@@ -344,7 +360,8 @@ export function higgsfieldCli(
      * was made, and in every other case with an `Unclear`: then it must not be sent again. With an `UnknownFile` nothing was made
      * either, because Higgsfield does not know one of the `files`.
      */
-    async send({ model, settings }: Order, files: FilesOfOrder): Promise<{ id: string }> {
+    async send(order: Order, files: FilesOfOrder): Promise<{ id: string }> {
+      const { model, settings } = order
       try {
         if (!isPlainId(model.id)) throw new Refusal(`"${model.name}" is no Model that Higgsfield has.`)
         const values = argumentsOf(settings, idIn(files))
@@ -356,7 +373,7 @@ export function higgsfieldCli(
         // If it named the Job, that was taken, whatever happened afterwards.
         const id = error instanceof CliFailure && error.exit !== 0 ? jobIdIn(String((error.cause as { stdout?: unknown }).stdout ?? '')) : null
         if (id) return { id }
-        const sentence = sentenceAbout(error)
+        const sentence = tooLongIn(error, order) ?? sentenceAbout(error)
         if (!(error instanceof CliFailure)) throw new Refusal(sentence, { cause: error })
         if (files.size && isAboutFile(error)) throw new UnknownFile(sentence, { cause: error })
         if (isRefused(error)) throw new Refusal(sentence, { cause: error })

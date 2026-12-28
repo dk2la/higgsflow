@@ -24,6 +24,8 @@ export interface Frame {
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
 export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
+/** Whether it is a sound in a form that cannot be played, such as bare samples. It was paid for, so it is kept. */
+export const isUnplayable = ({ kind, file }: Pick<Result, 'kind' | 'file'>): boolean => kind === 'audio' && file !== null && !mediaType(file)
 
 const FORMATS_3D = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const
 /** A format of 3D models that the window can show. The user can add others too, which programs such as Blender open. */

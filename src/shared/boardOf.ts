@@ -1,4 +1,5 @@
 import type { Rows, Snapshot } from './changes'
+import { portOfParam } from './ports'
 import type { Board } from './types'
 
 export type BoardTables = Pick<Snapshot['rows'], 'nodes' | 'links' | 'attachedAssets' | 'results'>
@@ -21,7 +22,8 @@ export function boardOf(rows: BoardTables, projectId: string): BoardOfRows {
   }
   return {
     nodes: own(rows.nodes).map((node) => ({ ...node, ...(attached.has(node.id) && { attached: attached.get(node.id) }) })),
-    links: own(rows.links),
+    // Earlier versions had two Ports for the text.
+    links: own(rows.links).map((link) => (portOfParam(link.port) === link.port ? link : { ...link, port: portOfParam(link.port) })),
     results: own(rows.results),
   }
 }

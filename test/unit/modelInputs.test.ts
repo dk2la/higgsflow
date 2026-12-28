@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { misfits, plannedMode, problems, runParams } from '../../src/shared/board'
-import { missingSettings } from '../../src/shared/combinations'
+import { boardOf } from '../../src/shared/boardOf'
+import { missingSettings, neededSettings, ruleMisfits } from '../../src/shared/combinations'
+import { settingParams } from '../../src/shared/params'
 import { canLink, defaultPort, inputPorts, takesMany } from '../../src/shared/ports'
 import type { BoardNode, Kind, Link, MediaKind, Result, Setting } from '../../src/shared/types'
 import { recordedModel } from '../standIn'
@@ -51,6 +53,15 @@ describe('Ports', () => {
     expect([canLink(node('clip', 'video'), node('it', 'video'), video, []), canLink(node('anna', 'image'), node('it', 'video'), video, [])]).toEqual([true, false])
   })
 
+  it('are one for the text, however the Model wants it, so that a Link stays when the Model changes', () => {
+    const [prompt, dialogue] = [scene('text2speech_v2').ports, scene('elevenlabs_v4').ports]
+    expect(dialogue).toEqual([{ id: 'prompt', label: 'prompt', kind: 'text', many: true }])
+    expect(dialogue).toEqual(prompt)
+    // As earlier versions saved it.
+    const link = { id: 'l', projectId: 'film', position: 0, from: 'text', to: 'line', port: 'dialogue' }
+    expect(boardOf({ nodes: [], results: [], attachedAssets: [], links: [link] }, 'film').links).toEqual([{ ...link, port: 'prompt' }])
+  })
+
   it('send one file or a list, as the Model wants it', () => {
     expect(scene('intone', { character_images: 2, location_image: 2, audio_references: 1 }).sent()).toMatchObject({
       character_images: ['character_images 1', 'character_images 2'], location_image: 'location_image 2', video: null,
@@ -92,7 +103,9 @@ describe('the mode', () => {
     // 'std' takes 200 characters and 'pro' more. Only the user decides to pay for that.
     const long = scene('hunyuan3d_v3_1_text_to_3d', {}, {}, 'x'.repeat(201))
     expect(long.sent().mode).toBe('std')
-    expect(long.problems()).toEqual(['Prompt must contain at most 200 characters when mode=std.'])
+    expect(long.problems()).toEqual([
+      'The full text is 1 character too long: it has 201, and 200 is the most Hunyuan 3D v3.1 Text to 3D takes. Shorten it or set "mode" to "pro".',
+    ])
     // Too long for a clip with a last frame, but that is the only mode which takes one.
     expect(modeOf('gemini_omni_flash_1_2', { start_image: 1, end_image: 1 }, { duration: 15 })).toBe('image-to-video')
   })
@@ -173,6 +186,40 @@ describe('a combination the Model does not take', () => {
   })
 })
 
+describe('a text that is too long', () => {
+  const speech = (text: string, variant?: string) => scene('text2speech_v2', {}, variant ? { variant } : {}, text)
+
+  it('is said at once, with how much it is over and what else would help', () => {
+    expect(speech('x'.repeat(6200), 'elevenlabs').misfits()).toEqual([
+      'The full text is 1,200 characters too long: it has 6,200, and 5,000 is the most Text to Speech V2 takes. Shorten it or change "variant".',
+    ])
+    expect(speech('x'.repeat(12_000), 'minimax').misfits()[0]).toMatch(/^The full text is 2,000 characters too long: .* Shorten it or set "variant" to "seed_speech"\.$/)
+    // No other setting takes this much.
+    expect(speech('x'.repeat(15_001), 'seed_speech').misfits()[0]).toMatch(/^The full text is 1 character too long: .* Shorten it\.$/)
+  })
+
+  it('is counted as Higgsfield does, which took 5,000 smileys and refused 5,001', () => {
+    expect(speech('😀'.repeat(5000), 'elevenlabs').misfits()).toEqual([])
+    expect(speech('😀'.repeat(5001), 'elevenlabs').misfits()[0]).toMatch(/^The full text is 1 character too long: it has 5,001,/)
+  })
+
+  it('is not one while the Model could still take it', () => {
+    expect(speech('x'.repeat(5000), 'elevenlabs').misfits()).toEqual([])
+    // How much fits is not known before the user chose what is to speak it.
+    expect(speech('x'.repeat(6000)).misfits()).toEqual([])
+  })
+
+  it('is not said of an empty one, nor when what it says is the reason, and is found quickly', () => {
+    expect(scene('kling4_0', {}, {}, '').misfits()).toEqual([])
+    const described = { ...recordedModel('sonilo_music'), rules: [{ cel: '!params.prompt.matches("<")', message: 'no tags in prompt' }] }
+    const values = { prompt: 'a <b> song', duration: 10 }
+    expect(ruleMisfits(described, values, {}, false)).toMatchObject([{ message: 'No tags in prompt.', isWrong: false }])
+    const start = performance.now()
+    expect(speech('x'.repeat(250_000), 'elevenlabs').misfits()[0]).toMatch(/^The full text is 245,000 characters/)
+    expect(performance.now() - start).toBeLessThan(3_000)
+  })
+})
+
 describe('what a Model requires', () => {
   it('is named as long as it is not set, unless the app chooses it', () => {
     const voice = scene('qwen_audio_tts')
@@ -182,6 +229,20 @@ describe('what a Model requires', () => {
     expect(scene('fps_boost', { video_references: 1 }).toSet()).toBe('Set "fps" and "variant" first.')
     expect(scene('gemini_omni_flash_1_1').toSet()).toBeNull()
     expect(scene('seedance_2_5').toSet()).toBeNull()
+  })
+
+  it('is a text for a dialogue too', () => {
+    expect(scene('elevenlabs_v4', {}, {}, '').problems()).toEqual(['Write a prompt or link a text.', 'Set "voice" first.'])
+  })
+
+  it('is one Result for each Job, whatever is set: the variants of the Node say how many', () => {
+    // The app would fetch only one of them, and all are paid for.
+    const [music, rain] = [scene('elevenlabs_music_v2_5', {}, { duration: 10, batch_size: 4 }), scene('mirelo_text_to_sfx_2', {}, { duration: 10, num_variants: 4 })]
+    expect([music.sent().batch_size, rain.sent().num_variants]).toEqual([1, 1])
+    for (const id of ['elevenlabs_music_v2_5', 'mirelo_text_to_sfx_2']) {
+      expect(settingParams(recordedModel(id)).map(({ name }) => name)).not.toEqual(expect.arrayContaining([expect.stringMatching(/batch_size|num_variants/)]))
+      expect(neededSettings(recordedModel(id)).map(({ name }) => name)).toEqual(['duration'])
+    }
   })
 
   it('can be something the app does not support, which is all there is to say then', () => {

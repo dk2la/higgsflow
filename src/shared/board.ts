@@ -1,6 +1,6 @@
 import { fittingMode, isOnlyAbout, missingSettings, ruleMisfits, unsupportedNeed, withFiles, type Misfit } from './combinations'
 import { isEmpty, isOfVoice, isSetting } from './params'
-import { inputPorts, isLinkedParam, mediaPorts, portLabel } from './ports'
+import { inputPorts, isLinkedParam, mediaPorts, portLabel, takesAssets } from './ports'
 import type { Board, BoardNode, Link, Model, Result } from './types'
 
 const byId = (board: Board, id: string): BoardNode | undefined => board.nodes.find((node) => node.id === id)
@@ -169,7 +169,7 @@ export function problems(board: Board, node: BoardNode, model: Model): string[] 
   const values = runParams(board, node, model)
   const files = filesInPorts(board, node, model)
   const missing = model.params.filter(({ name, required }) => required && isLinkedParam(name) && isEmpty(values[name]) && !files[name]).map(({ name }) => name)
-  for (const name of missing) found.push(name === 'prompt' ? 'Write a prompt or link a text.' : `Add: ${portLabel(name)}.`)
+  for (const name of missing) found.push(takesAssets(name) ? `Add: ${portLabel(name)}.` : 'Write a prompt or link a text.')
   const settings = missingSettings(model, values, node.voice)
   if (settings) found.push(settings)
   // Some Models have a rule for what they also mark as required.

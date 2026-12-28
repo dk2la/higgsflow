@@ -144,8 +144,10 @@ export class Files {
     // By what it is: the address and the server may call it something else.
     const found = await beginningOf(staged.path).catch(() => undefined)
     if (found?.kind === kind) return { ...staged, extension: found.extension }
+    const extension = kind === 'audio' && (await otherSound(staged.path, found?.extension).catch(() => null))
+    if (extension) return { ...staged, extension }
     await this.discard([staged])
-    throw new WrongFile(`What Higgsfield handed out is ${kind === 'image' ? 'no picture' : `not of the kind "${kind}"`} this app can open.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${ONE[kind]} this app can open.`)
   }
 
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
@@ -479,6 +481,20 @@ export async function hashOf(path: string): Promise<string> {
 }
 /** The same for what is staged. Of several files it is the first. */
 export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
+
+const ONE: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
+
+/**
+ * The ending for what was handed out as a sound and does not begin like one, or `null` if it is none. The containers of videos
+ * can hold only a sound. Bare samples, which some Models offer, do not say what they are: nobody can play them without knowing
+ * that, but they are paid for. Only a text, such as a page that says no, and a file of another kind are no sound.
+ */
+async function otherSound(path: string, extension: string | undefined): Promise<string | null> {
+  if (extension === 'mp4' || extension === 'mov') return 'm4a'
+  if (extension) return extension === 'webm' ? 'bin' : null
+  const { start } = await startOf(path)
+  return start.some((byte) => byte < 9) ? 'bin' : null
+}
 
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {

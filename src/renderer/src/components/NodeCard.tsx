@@ -5,7 +5,7 @@ import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } fro
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
-import { isOwnVoice, label, settingParams } from '../../../shared/params'
+import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { heldUp, unfinished } from '../../../shared/runs'
 import type { Rows } from '../../../shared/changes'
@@ -105,7 +105,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
-  const price = usePrice(node.id, useMemo(() => pricedOf(project, node, model), [project, node, model]))
+  const priced = useMemo(() => pricedOf(project, node, model), [project, node, model])
+  const price = usePrice(node.id, priced)
+  // Why Generate was refused was about what was there then. A linked text can change without anything happening on this Node.
+  const reportedFor = useRef(priced)
+  useEffect(() => {
+    if (reportedFor.current !== priced) useView.setState(({ problems }) => (problems[node.id]?.length ? { problems: { ...problems, [node.id]: [] } } : {}))
+    reportedFor.current = priced
+  }, [node.id, priced])
   const errors = reported?.length ? reported : wrong
   // A voice has a field of its own, wherever its list comes from.
   const settings = settingParams(model).filter((param) => !isOwnVoice(param))
@@ -218,6 +225,7 @@ export function NodeCard({ id }: NodeProps) {
 
   const accepts = dragging !== null && portFor(id, dragging.kind) !== undefined
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
+  const speaks = model?.kind === 'audio' && (takesVoice(model) === 'needed' || hasOwnVoices(model))
   return (
     <div
       className={`node kind-${node.kind} ${problems?.length || wrong.length ? 'failed' : ''} ${accepts ? 'accepts' : ''}`}
@@ -245,7 +253,10 @@ export function NodeCard({ id }: NodeProps) {
         {(node.kind === 'text' || takesText) && (
           <NodeText
             node={node}
-            placeholder={node.kind === 'text' ? 'Scenario, style, notes…' : passedDown(project, node).length ? 'Added after the linked text…' : 'Describe what you want…'}
+            placeholder={node.kind === 'text' ? 'Scenario, style, notes…'
+              : passedDown(project, node).length ? 'Added after the linked text…'
+                // Such a Model says a description aloud, word for word.
+                : speaks ? 'What the voice says…' : 'Describe what you want…'}
           />
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}

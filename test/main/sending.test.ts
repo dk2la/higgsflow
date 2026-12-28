@@ -7,7 +7,7 @@ import { ProgramMissing } from '../../src/main/programs'
 import { emptyFolder } from '../core/helper'
 import { jobIs, standIn, type Answer } from '../standIn'
 import {
-  noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, refusedWith, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
+  longerThan, noNetwork, noNetworkElsewhere, noWorkspace, outOfRange, refusedWith, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
 } from '../standIn/failures'
 
 /** How the app sends a Job and waits for its Result, on a stand-in for the CLI. */
@@ -98,6 +98,7 @@ it.each<[string, Answer, string]>([
   ['a value the Model does not have', { exit: 4, stderr: 'Error: Unknown params: nope\n' }, 'Unknown params: nope'],
   ['an unknown flag', { exit: 1, stderr: 'Error: unknown flag: --nope\n' }, 'unknown flag: --nope'],
   ['a value out of range', outOfRange, 'duration: Input should be less than or equal to 15'],
+  ['a text that is too long', longerThan(5), 'The full text is 4 characters too long: it has 9, and 5 is the most Any takes.'],
   ['a wrong request', refusedWith(400, 'Bad Request'), 'Higgsfield API error (HTTP 400). request failed with status 400 Bad Request'],
   ['too few Credits', refusedWith(402, 'Payment Required'), 'You do not have enough credits for it, or your plan does not include it.'],
   ['too few Credits in other words', { exit: 3, stderr: 'Error: not_enough_credits\n' }, 'You do not have enough credits for it, or your plan does not include it.'],

@@ -24,8 +24,12 @@ export function takesVoice(model: Model): 'needed' | 'possible' | null {
 export const hasOwnVoices = (model: Model): boolean => settingParams(model).some(isOwnVoice)
 export const isOwnVoice = ({ name, enum: options }: Param): boolean => name === 'voice' && options !== undefined
 
-/** A single value that no Link and no voice fills. */
-export const isSetting = ({ name, type }: Param): boolean => !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !/^(array|object)/.test(type)
+/** How many Results one Job makes. A Node asks for each with a Job of its own, and of several from one the app would bring only the first. */
+const RESULTS_OF_JOB = ['batch_size', 'num_variants']
+
+/** A single value that no Link and no voice fills, and that the user can choose. */
+export const isSetting = ({ name, type }: Param): boolean =>
+  !isLinkedParam(name) && !isOfVoice(name) && name !== 'folder_id' && !RESULTS_OF_JOB.includes(name) && !/^(array|object)/.test(type)
 
 /** Parameters shown as settings. */
 export const settingParams = (model: Model): Param[] => model.params.filter(isSetting)
