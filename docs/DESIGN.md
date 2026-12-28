@@ -40,8 +40,9 @@ same again by asking an Agent, while watching it work.
   waits for a price to go on typing. Zero, as for what a plan has for free, is shown as "free".
 - While the credits are asked for, the button says "… credits" and not the old number. If Higgsfield names none, it says "? credits",
   and the Node says why. It asks again by itself when the reason may be gone.
-- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. The few
-  Models that look into a file before they name a price have none for now. A setting that names a file on the Mac is refused.
+- Asking for the credits uploads nothing. In place of the files of the user Higgsfield gets an id that belongs to no file. A few
+  Models look into a file before they name a price. They get Higgsfield's own ids for the files, and as long as it does not have
+  all of them, there is no price and so no Run. A setting that names a file on the Mac is refused.
 - Prices are remembered for an hour, by the Model and everything that would be sent, and forgotten when another workspace pays. Four
   are asked for at once, those first for which Generate was pressed.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
@@ -57,12 +58,12 @@ same again by asking an Agent, while watching it work.
 - A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
   cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
-- For now only Image Nodes without pictures in their Ports really generate. Video, Audio and 3D Nodes, and Nodes with references,
-  say so and show their real price, but Generate is refused.
+- For now only Image Nodes really generate. Video, Audio and 3D Nodes say so and show their real price, but Generate is refused.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
-- A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, is being sent, was
-  accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved before the next one is taken.
+- A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
+  to be uploaded, is being sent, was accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved
+  before the next one is taken.
   The Node shows a place for each Result that is still to come, with the step it is at. Each Result appears when it is ready, and
   stays when another one fails.
 - Up to four Jobs are on their way at once, for all Projects together, and the others wait in the order in which Generate was
@@ -70,10 +71,12 @@ same again by asking an Agent, while watching it work.
 - No Job is sent twice. That it is being sent is on the disk before Higgsfield's CLI is started. When nobody can know whether
   Higgsfield took it, because no answer came, the answer cannot be read, or the app stopped meanwhile, it is unclear, and stays
   so. The Node then says that it may have cost credits. Only what is known to be a refusal counts as one, and anything else as unclear.
+  Only a Job that Higgsfield refused because it no longer knew a file is sent once more: nothing was made, and nothing was charged.
 - Before a Job is sent, the disk needs room for its Result. One that waited more than a minute for its turn is only sent if it does
   not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
-  again. Jobs that were still waiting are not sent any more: nothing starts, and costs credits, because the app was opened. The Node
+  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
+  because the app was opened. The Node
   says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
   the Job is paid for. The Node says what is in the way meanwhile, such as a missing connection or being signed out.
@@ -295,12 +298,28 @@ same again by asking an Agent, while watching it work.
   shown without it, and the large view says that some of its files are missing.
 - Animations are not played: a model stands as it is saved.
 
+### Files that a Run is made from
+
+- A file of the user leaves the Mac only for a Run that was started, when it is the turn of its Job. Putting it into a Port, linking
+  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading costs no credits. The Node
+  says "Uploading files…" meanwhile.
+- A file is uploaded once, however many Results, Nodes and Projects have it, also when several Runs need it at the same moment, and
+  after a restart. The app tells files apart by what is in them. So one that another program changed is uploaded as a new one.
+- What Higgsfield generated is not uploaded. It goes by the id of its Job, unless another program changed the file.
+- Higgsfield's ids are used only for the workspace they came from. After choosing another one, or signing in as somebody else, a file
+  is uploaded again when it is needed, and the first ids are used again when the user comes back.
+- Those ids are only in the app's own data. They are not in a Project file, the Activity, or anything an Agent reads.
+- If Higgsfield no longer knows a file, everything that Job is made from is uploaded again, because Higgsfield does not say which file
+  it was. Then the Job is sent once more. If that is refused for the same reason, the Job has failed, and the Node says why.
+- If a file cannot be uploaded, or the app quits meanwhile, the Job was never sent and takes no credits. The Node says so, and nothing
+  is tried again before the user generates again.
+
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
   media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
-  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's
-  ids for them.
+  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs and its files are in it without
+  Higgsfield's ids for them.
 - Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
   there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on

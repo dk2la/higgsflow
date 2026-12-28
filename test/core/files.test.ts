@@ -181,6 +181,8 @@ it('says which files are missing, on the Result and when a Node needs one, until
   await rename(at('elsewhere.png'), at('Anna.png'))
   expect(await core.missingFiles(film.id)).toEqual([])
   await film.generate(scene)
+  // Until it is sent, it needs them.
+  await expect.poll(() => fake.sent).toHaveLength(1)
   await rm(join(files, 'Film'), { recursive: true })
   expect(await core.missingFiles(film.id)).toHaveLength(3)
   expect(await core.folderOf(film.id)).toBeNull()

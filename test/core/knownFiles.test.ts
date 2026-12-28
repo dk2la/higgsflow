@@ -52,6 +52,13 @@ it('uploads what it generated when Higgsfield no longer knows the Job, and remem
   }
   expect(fake.sentFiles.map((files) => files[made])).toEqual([undefined, 'job-1', 'upload-1', 'upload-1'])
   expect(names(fake.uploaded)).toEqual(['Anna.png'])
+
+  // It makes exactly the same once more.
+  await film.generate(anna)
+  await fake.finish('Anna', 'anna')
+  await expect.poll(async () => (await statesOf(core)).filter((state) => state === 'arrived')).toHaveLength(4)
+  await film.generate(max)
+  await expect.poll(() => fake.sentFiles.at(-1)).toEqual({ [made]: 'job-5' })
 })
 
 it('does not count a Job as sent that was refused for an unknown file and is stopped before it goes on', async () => {

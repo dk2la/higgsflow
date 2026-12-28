@@ -106,9 +106,13 @@ export class KnownFiles {
     // Undo can take away what a waiting Job was to be made from.
     if (!result) throw new Refusal('Something it was to be made from is no longer in the Project.')
     // Of several files, such as those of a 3D model, it is the one that names the others.
+    const file = result.file ?? result.name
     const path = await this.#around.files.find(folder, result.file)
-    if (!path) throw new Refusal(missingFile(result.file ?? result.name))
-    return { resultId, path, file: result.file!, content: await hashOf(path) }
+    if (!path) throw new Refusal(missingFile(file))
+    const content = await hashOf(path).catch((error: unknown) => {
+      throw new Refusal(`"${file}" could not be read.`, { cause: error })
+    })
+    return { resultId, path, file, content }
   }
 
   async #find(workspace: string, needed: Pick<Needed, 'resultId' | 'content'>[]): Promise<Map<string, KnownFile>> {

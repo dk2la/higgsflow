@@ -280,7 +280,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
   only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts` hides the credentials.
   A core that a test opens has no web unless it is given one (`fetch`).
-- The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
+- The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
+  what is saved.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -312,7 +313,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
   those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
   said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
-  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
+  that was asked about. `generate-create.json` was written from the CLI's documentation, and `upload-create.json` like one entry of
+  the real `upload list`: nobody has seen a real answer of either.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

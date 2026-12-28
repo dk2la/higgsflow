@@ -1,4 +1,4 @@
-import { cp, rename, rm } from 'node:fs/promises'
+import { chmod, cp, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal } from '../../src/core'
@@ -97,7 +97,7 @@ it('says why a file could not be uploaded, sends nothing, and uploads it when th
   expect(fake.uploaded).toHaveLength(2)
 })
 
-it('uploads nothing if it is not known who pays, or the file is not there any more', async () => {
+it('uploads nothing if it is not known who pays, or the file is gone or cannot be read', async () => {
   const { fake, core, film, id, folder } = await scene()
   const reason = async () => {
     await film.generate(id)
@@ -110,7 +110,11 @@ it('uploads nothing if it is not known who pays, or the file is not there any mo
   const file = join(folder, 'files', 'Film', 'me.png')
   fake.answers.workspace = async () => 'studio'
   fake.answers.price = async () => { await rename(file, `${file}.away`).catch(() => {}); return { credits: 2 } }
-  expect(await reason()).toMatchObject({ sentAt: null, reason: expect.stringContaining('"me.png"') })
+  expect(await reason()).toMatchObject({ sentAt: null, reason: expect.stringContaining('"me.png" is missing') })
+  fake.answers.price = async () => ({ credits: 2 })
+  await rename(`${file}.away`, file)
+  await chmod(file, 0o000)
+  expect(await reason()).toMatchObject({ sentAt: null, reason: '"me.png" could not be read.' })
   expect([fake.uploaded, fake.sent]).toEqual([[], []])
 })
 
@@ -161,5 +165,21 @@ it('uploads nothing for a Job of a Project that was deleted before its turn', as
   // The next in the queue shows that this one had its turn.
   await busy.generate(anna)
   await expect.poll(() => fake.sent).toHaveLength(8)
+  expect(fake.uploaded).toEqual([])
+})
+
+it('uploads nothing for a Job of a Project that is deleted right before that', async () => {
+  const { fake, core, film, id } = await scene({ moveToTrash: (path) => rm(path, { recursive: true }) })
+  // The last thing to be asked before uploading.
+  let isDeleted = false
+  fake.answers.workspace = async () => {
+    isDeleted ||= (await core.run(USER, 'delete_project', { id: film.id })).ok
+    return 'studio'
+  }
+  await film.generate(id)
+  await expect.poll(() => isDeleted).toBe(true)
+  const busy = await newProject(core, 'Busy')
+  await busy.generate(await busy.add('image', 'Anna', 'red coat'))
+  await expect.poll(() => fake.sent).toHaveLength(1)
   expect(fake.uploaded).toEqual([])
 })
