@@ -1,16 +1,13 @@
 import { runParams } from '../../../shared/board'
 import { creditsFor } from '../../../shared/credits'
 import { fakeCredits } from '../../../shared/fake'
-import { missingResults } from '../../../shared/runs'
+import { waitingResults } from '../../../shared/runs'
 import type { BoardNode, Model } from '../../../shared/types'
 import { currentProject, findModel, type OpenProject } from '../copy'
 import { act } from './act'
 
 /** How many Results a Node is still waiting for. `null` when it is not generating. */
-export function waitingFor(project: OpenProject, nodeId: string): number | null {
-  const run = project.runs.find((each) => each.nodeId === nodeId && each.state === 'running')
-  return run ? missingResults(run, project.results) : null
-}
+export const waitingFor = (project: OpenProject, nodeId: string): number | null => waitingResults(project.runs, project.jobs, nodeId)
 
 /** The Credits on the button, for all variants. Worked out here only as long as they are made up; real ones are the core's to ask for. */
 export const shownCredits = (node: BoardNode, model: Model, params: Record<string, unknown>): number =>

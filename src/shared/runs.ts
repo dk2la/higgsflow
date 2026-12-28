@@ -11,6 +11,12 @@ type Result = Rows['results']
 export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Result, 'runId'>[]): number =>
   Math.max(0, run.count - results.filter((result) => result.runId === run.id).length)
 
+/** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
+export function waitingResults(runs: Run[], jobs: Job[], nodeId: string): number | null {
+  const run = runs.find((each) => each.nodeId === nodeId && each.state === 'running')
+  return run ? jobs.filter(({ runId, state }) => runId === run.id && (state === 'waiting' || state === 'sending' || state === 'accepted')).length : null
+}
+
 /**
  * The Credits a Project used. A Job counts from when it began to be sent, whatever becomes of it, because Higgsfield may have
  * charged for it. What was only practice does not count.
