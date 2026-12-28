@@ -1,31 +1,41 @@
 import { basename, parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
-import type { Result } from '../../shared/types'
+import type { MediaKind, Result } from '../../shared/types'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
 import { existing, idFor, nameOf, newId, nodeId, resultId, x, y } from './board'
 import { attach } from './ports'
 
-export const addPicture = defineAction({
-  name: 'add_picture',
-  description: 'Adds a picture of the user\'s own as an Asset: of an Image Node, or straight into a Port of any Node. Returns the id of the Result.',
+/** What the user calls a file of each kind, and the Node that can hold it. */
+const FILES: Record<MediaKind, [file: string, node: string]> = {
+  image: ['a picture', 'an Image Node'], video: ['a video', 'a Video Node'], audio: ['a sound', 'an Audio Node'], '3d': ['a 3D model', 'a 3D Node'],
+}
+
+/** Called `add_picture` until it took videos too, which older entries of the Activity still say. */
+export const addFile = defineAction({
+  name: 'add_file',
+  description: 'Adds a picture or video of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
   input: z.strictObject({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
     path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
-      .describe('The full path of the picture on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
+      .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
   }),
-  stage: async (input, { files }) => ({ staged: [await files.stagePicture(input.path)] }),
-  async run({ input, rows, models, staged, place, now }) {
+  async stage(input, { files }) {
+    const { staged, kind } = await files.stageFile(input.path)
+    return { staged: [staged], found: kind }
+  },
+  async run({ input, rows, models, staged, found: kind, place, now }) {
     const node = await existing(rows, 'nodes', input.nodeId)
-    if (input.port === undefined && node.kind !== 'image') {
-      throw new Refusal(`"${nameOf(node)}" cannot hold a picture. Add it to an Image Node or put it into a Port.`)
+    if (input.port === undefined && node.kind !== kind) {
+      const [file, holder] = FILES[kind]
+      throw new Refusal(`"${nameOf(node)}" cannot hold ${file}. Add it to ${holder} or put it into a Port.`)
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',
-      runId: null, kind: 'image', status: 'kept', origin: 'file', name: basename(input.path), file: null,
+      runId: null, kind, status: 'kept', origin: 'file', name: basename(input.path), file: null,
       seed: 0, prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now,
       position: await rows.nextPosition(),
     }

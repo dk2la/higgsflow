@@ -1,5 +1,5 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
-import { ChevronRight, ImagePlus } from 'lucide-react'
+import { ChevronRight, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
@@ -11,8 +11,9 @@ import { fakeCredits } from '../../../shared/fake'
 import { generate, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
-import { addPicture } from '../actions/results'
+import { addFile } from '../actions/results'
 import { useModel, useProject } from '../copy'
+import { kindOf, OWN_FILES } from '../ownFiles'
 import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
@@ -66,7 +67,8 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const ended = unfinished(project.runs, project.results, node.id)
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
-  const picture = useRef<HTMLInputElement>(null)
+  const ownFile = useRef<HTMLInputElement>(null)
+  const own = OWN_FILES[node.kind]
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
   const errors = reported?.length ? reported : wrong
@@ -111,12 +113,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
           {running ? 'Generating…' : `Generate · ${credits} ${credits === 1 ? 'credit' : 'credits'}`}
         </button>
-        {node.kind === 'image' && (
+        {own && (
           <>
-            <button className="secondary" title="Use my own picture" onClick={() => picture.current?.click()}><ImagePlus /></button>
-            <input ref={picture} type="file" accept="image/*" hidden onChange={(event) => {
+            <button className="secondary" title={`Use my own ${own.called}`} onClick={() => ownFile.current?.click()}>
+              {node.kind === 'image' ? <ImagePlus /> : <FilePlay />}
+            </button>
+            <input ref={ownFile} type="file" accept={own.accept} hidden onChange={(event) => {
               const file = event.target.files?.[0]
-              if (file) void addPicture(node.id, file)
+              if (file) void addFile(node.id, file)
               event.target.value = ''
             }} />
           </>
@@ -149,10 +153,11 @@ function PassedDown({ node }: { node: BoardNode }) {
   )
 }
 
-/** The picture file or Result being dragged over a Node, and the Port it would go into. */
+/** The file or Result being dragged over a Node, and the Port it would go into. */
 function dropTarget(id: string, event: DragEvent) {
   const { dragging } = useView.getState()
-  const kind = dragging?.kind ?? (event.dataTransfer.types.includes('Files') ? 'image' : undefined)
+  const [item] = event.dataTransfer.items
+  const kind = dragging?.kind ?? (item?.kind === 'file' ? kindOf(item) : undefined)
   const aimedAt = (event.target as Element).closest<HTMLElement>('[data-port]')?.dataset.port
   return { dragging, port: kind && portFor(id, kind, aimedAt) }
 }
@@ -183,7 +188,7 @@ export function NodeCard({ id }: NodeProps) {
         const file = event.dataTransfer.files[0]
         event.preventDefault()
         if (port && result) void attach(id, result.id, port.id)
-        else if (port && file) void addPicture(id, file, port.id)
+        else if (port && file) void addFile(id, file, port.id)
       }}
     >
       <header>

@@ -125,7 +125,7 @@ it('shows the files of the Results in the backup, and never puts a new one in pl
   await first.close()
   // Its start makes the backup, and what comes after is lost with the damage.
   const second = await openTestCore(folder, { now: () => NOON + HOUR / 2 })
-  const after = await accepted<{ id: string }>(second, 'add_picture', { nodeId: anna, path: await pictureFile('after.png') })
+  const after = await accepted<{ id: string }>(second, 'add_file', { nodeId: anna, path: await pictureFile('after.png') })
   await second.close()
   const films = join(folder, 'files', 'Film')
   const there = await readdir(films)
@@ -138,7 +138,7 @@ it('shows the files of the Results in the backup, and never puts a new one in pl
   expect(await core.missingFiles(film.id)).toEqual([])
   expect(await core.fileOf(after.id)).toBeNull()
   expect(await readdir(films)).toEqual(there)
-  const { id } = await accepted<{ id: string }>(core, 'add_picture', { nodeId: anna, path: await pictureFile('new.png') })
+  const { id } = await accepted<{ id: string }>(core, 'add_file', { nodeId: anna, path: await pictureFile('new.png') })
   expect((await readFile((await core.fileOf(id))!)).toString()).toContain('new.png')
   expect(await readdir(films)).toHaveLength(3)
 })
