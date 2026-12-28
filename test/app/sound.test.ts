@@ -135,7 +135,7 @@ it('refuses a damaged sound on the Node, also one that still plays', async () =>
   holed.fill(0x55, 10_000, 14_000)
   const damaged = {
     'Half.m4a': whole.subarray(0, whole.length / 2), 'Holed.m4a': holed, 'Half.wav': wave().subarray(0, 8000),
-    'Text.mp3': Buffer.from('This is no sound at all. '.repeat(40)),
+    'Empty.wav': wave({ seconds: 0 }), 'Text.mp3': Buffer.from('This is no sound at all. '.repeat(40)),
   }
   for (const [name, content] of Object.entries(damaged)) {
     await writeFile(join(profile, name), content)
@@ -236,6 +236,19 @@ it('plays on in the large view, where the user jumps within a sound, and starts 
   await viewer.waitFor({ state: 'detached' })
   expect(await page.locator('.react-flow__node').count()).toBe(before)
   expect(await page.locator('audio').count()).toBe(0)
+})
+
+it('knows the length of a sound that does not say it, and jumps in it', async () => {
+  await choose('Other', media('streamed.flac'))
+  await result('Other', 'streamed.flac').getByText('0:04').waitFor()
+  await result('Other', 'streamed.flac').getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'streamed.flac' })
+  await viewer.getByText('0:00.00 / 0:04.00').waitFor()
+  const shape = (await viewer.getByLabel('Position').boundingBox())!
+  await page.mouse.click(shape.x + shape.width / 2, shape.y + shape.height / 2)
+  await expect.poll(() => page.locator('audio').evaluate((element) => (element as HTMLAudioElement).currentTime)).toBeCloseTo(2, 1)
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
 })
 
 it('goes from variant to variant', async () => {

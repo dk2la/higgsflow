@@ -31,7 +31,7 @@ export async function isWholeSound(file: Blob): Promise<boolean> {
     const { duration } = sound
     const plays = await playsToTheEnd(sound)
     closeVideo(sound)
-    if (!plays || (await lacksBytes(file))) return false
+    if (!plays || !duration || (await lacksBytes(file))) return false
     if (duration > LONGEST || (await guessesLength(file))) return true
     const whole = await decoded(await file.arrayBuffer())
     return !whole || whole.duration > duration - TOLERANCE
@@ -60,7 +60,8 @@ export async function shapeOf(src: string): Promise<Blob | null> {
   if (typeof sound === 'string') return null
   const { duration } = sound
   closeVideo(sound)
-  const whole = duration > LONGEST ? null : await decoded(await (await fetch(src)).arrayBuffer())
+  // One that was written while it was recorded may not say how long it is.
+  const whole = duration > LONGEST && Number.isFinite(duration) ? null : await decoded(await (await fetch(src)).arrayBuffer())
   const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length: duration, peaks: [] }
   return new Blob([JSON.stringify(shape)])
 }

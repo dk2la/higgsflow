@@ -33,6 +33,12 @@ export function usePreview(result: Result): Preview | 'unreadable' | undefined {
   return usePreviews((all) => all[result.id])
 }
 
+/** The length of a sound in seconds, for one whose file does not say it. 0 until it is known. */
+export function soundLength(id: string): number {
+  const preview = usePreviews.getState()[id]
+  return (typeof preview === 'object' && preview.sound?.length) || 0
+}
+
 /** Whether there is something to play, or it is not known yet that there is not. */
 export function useCanPlay(result: Result): boolean {
   const missing = useIsMissing(result.id)

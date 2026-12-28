@@ -110,6 +110,7 @@ data folder it kept.
   then blue. `unplayable.mov` is ProRes, which the app cannot play.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
+  `streamed.flac` (4 seconds) does not say how long it is.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
 
