@@ -1,28 +1,76 @@
+/** Longer than anything that is played, in seconds. */
+export const THE_END = 1e6
+
 /** Shorter than a frame of any usual video lasts, in seconds. */
 const SHORT = 1 / 130
+/** What two times may differ by that mean the same one, in seconds. */
+const SAME = 1e-5
 
-/** When the frame a video shows begins, in seconds. Exact as soon as it has stopped or arrived somewhere. 0 before there is one. */
-export function shownFrame(video: HTMLVideoElement): number {
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return 0
-  const frame = new VideoFrame(video)
-  frame.close()
-  return frame.timestamp / 1e6
+/** How long the browser may say nothing about a frame. It says so within 30 ms, but never in a window that sleeps. */
+const SILENCE_MS = 500
+/** How long to wait for a frame at all. Seen was a second, on a computer that had far too much to do. */
+const PATIENCE_MS = 3000
+const LOOK_MS = 4
+
+export const rest = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms) })
+
+/** A frame of a video: when it begins and ends, in seconds. */
+export interface Shown { begins: number; ends: number }
+
+/** The frame a video gives at this moment. Right after a jump it may still be the one from before, see `Frames`. `null` before there is one. */
+export function frameNow(video: HTMLVideoElement): Shown | null {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null
+  try {
+    const frame = new VideoFrame(video)
+    const [begins, length] = [frame.timestamp / 1e6, (frame.duration ?? 0) / 1e6]
+    frame.close()
+    return { begins, ends: begins + length }
+  } catch {
+    return null // The video says that it is open, but its first frame has not come yet.
+  }
+}
+
+/** Whether a frame is the one at the place where the video is. Not so where a sound is longer than its picture. */
+function covers(video: HTMLVideoElement, { begins, ends }: Shown): boolean {
+  const { currentTime, duration } = video
+  // The last frame ends where the video does.
+  return begins < currentTime + SAME && (currentTime < ends || (currentTime > duration - SAME && currentTime < ends + 0.001))
 }
 
 /**
  * Goes through a video frame by frame. The page is not told how long a frame lasts, but when the one that is shown begins. A step
  * back is therefore exact, and the first step on looks for the next frame in small steps.
+ *
+ * That a video has arrived somewhere (`seeked`) does not mean that its frame is there. The page hears the one from one thread of
+ * the browser and gets the other from a second one, which on a busy computer is later. Until then the video gives the frame from
+ * before. So a frame only counts once the browser said that it showed it after the jump.
  */
 export class Frames {
   readonly #video: HTMLVideoElement
+  readonly #changed: () => void
+  /** Where the last jump went. `NaN` once the video played after it. */
+  #place = NaN
+  #jumpedAt = 0
+  /** When the frame begins that the browser last said it showed. `null` until it did so after a jump. */
+  #told: number | null = null
   /** How long a frame lasts, once two neighbours were seen. */
   #length: number | null = null
   /** How many steps are still on their way. */
   #steps = 0
   #last: Promise<void> = Promise.resolve()
 
-  constructor(video: HTMLVideoElement) {
+  /** `changed` is called whenever another frame is on the screen while the video does not play. */
+  constructor(video: HTMLVideoElement, changed = () => {}) {
     this.#video = video
+    this.#changed = changed
+    const told: VideoFrameRequestCallback = (_, { mediaTime, presentationTime }) => {
+      if (presentationTime >= this.#jumpedAt) this.#told = mediaTime
+      if (video.paused) changed()
+      video.requestVideoFrameCallback(told)
+    }
+    video.requestVideoFrameCallback(told)
+    video.addEventListener('seeking', ({ timeStamp }) => this.#jumped(timeStamp))
+    video.addEventListener('play', () => { this.#place = NaN })
   }
 
   /** Stops, and shows the next frame or the one before. When a key is `held`, only once the last step is done, or it would run on after. */
@@ -38,42 +86,93 @@ export class Frames {
     else work()
   }
 
-  /** Stops, and gives the moment of the frame that then stays on the screen, after everything that was asked for before. */
-  stop(): Promise<number> {
+  /**
+   * Stops, and gives the moment of the frame that then stays on the screen, after everything that was asked for before. `null` if
+   * the video gives none.
+   */
+  stop(): Promise<number | null> {
     const stopped = this.#last.then(async () => {
-      this.#video.pause()
-      await this.#arrived()
-      return shownFrame(this.#video)
+      const video = this.#video
+      video.pause()
+      let shown = await this.arrived()
+      // When a video stops, one more frame may still come. After a jump to the one that was seen, that one stays.
+      if (shown && (Number.isNaN(this.#place) || !covers(video, shown))) shown = await this.#show(shown.begins + 0.001)
+      return shown && shown.begins
     })
     this.#steps++
     this.#last = stopped.then(() => {}).finally(() => { this.#steps-- })
     return stopped
   }
 
+  /** Goes to a moment and gives the frame there, the last one for a moment after the end. `null` if it is not certain which one it is. */
+  async at(moment: number): Promise<Shown | null> {
+    const video = this.#video
+    let shown: Shown | null
+    let before: number
+    do {
+      before = video.currentTime
+      // Right where a frame begins, the one before it may be shown.
+      shown = await this.#show(Math.min(moment + 0.001, THE_END))
+      // Some videos turn out to be longer than they said once their end was read.
+    } while (shown && Math.abs(video.currentTime - before) > SAME)
+    if (!shown || covers(video, shown)) return shown
+    // The picture ends before the sound, or begins after it. Then no other frame may be between it and the moment.
+    const between = await this.#show(shown.begins > video.currentTime ? 0 : (shown.ends + video.currentTime) / 2)
+    return between?.begins === shown.begins ? between : null
+  }
+
+  /** Waits until the frame is there that belongs to the place of the video, and gives it. `null` if it does not come. */
+  async arrived(): Promise<Shown | null> {
+    const video = this.#video
+    let since = performance.now()
+    while (!video.error) {
+      const waited = performance.now() - since
+      if (video.seeking) since += waited
+      else {
+        const shown = frameNow(video)
+        if (shown && this.#told !== null && Math.abs(this.#told - shown.begins) < SAME) return shown
+        if (shown && waited > SILENCE_MS && covers(video, shown)) {
+          this.#changed()
+          return shown
+        }
+        if (waited > PATIENCE_MS) return null
+      }
+      await rest(LOOK_MS)
+    }
+    return null
+  }
+
   async #step(direction: 1 | -1): Promise<void> {
     const video = this.#video
     video.pause()
-    await this.#arrived()
-    const from = shownFrame(video)
-    if (direction === -1) await this.#show(Math.max(0, from - 0.001))
+    const from = await this.arrived()
+    if (!from) return
+    let shown: Shown | null = null
+    if (direction === -1) shown = await this.#show(Math.max(0, from.begins - 0.001))
     else {
-      for (let time = from + (this.#length ?? 0) * 1.25 + SHORT; ; time += SHORT) {
-        await this.#show(time)
+      for (let time = from.begins + (this.#length ?? 0) * 1.25 + SHORT; ; time += SHORT) {
+        shown = await this.#show(time)
         const isAtEnd = video.currentTime < time - 0.0001
-        if (shownFrame(video) !== from || isAtEnd) break
+        if (shown?.begins !== from.begins || isAtEnd) break
       }
     }
-    const apart = Math.abs(shownFrame(video) - from)
+    const apart = shown ? Math.abs(shown.begins - from.begins) : 0
     if (apart) this.#length = Math.min(this.#length ?? Infinity, apart)
   }
 
-  #show(time: number): Promise<void> {
+  #show(time: number): Promise<Shown | null> {
+    const now = performance.now()
     this.#video.currentTime = time
-    return this.#arrived()
+    this.#jumped(now)
+    return this.arrived()
   }
 
-  /** Waits until the video is where it was told to go. */
-  async #arrived(): Promise<void> {
-    while (this.#video.seeking) await new Promise((done) => this.#video.addEventListener('seeked', done, { once: true }))
+  /** Forgets what was shown before. Not for a jump to the same place, after which the browser shows nothing new. */
+  #jumped(at: number): void {
+    const { currentTime } = this.#video
+    if (Math.abs(currentTime - this.#place) < SAME) return
+    this.#place = currentTime
+    this.#jumpedAt = at
+    this.#told = null
   }
 }
