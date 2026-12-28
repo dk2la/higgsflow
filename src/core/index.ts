@@ -9,18 +9,21 @@ import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
+import { acceptedJobs } from './afterOpening'
 import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { conversationsIn, type Conversations } from './conversations'
-import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
+import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
+import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, missingIn } from './files'
-import { carryOut, type Surroundings as ForJobs } from './generating'
-import { NO_GENERATOR, orderOf, type Generator } from './generator'
+import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
+import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
+import { Places } from './places'
 import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
@@ -38,7 +41,7 @@ export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Conversations } from './conversations'
-export type { Generator, Made, NamedFile, Order } from './generator'
+export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -50,6 +53,14 @@ const NO_ROOM = 'HiggsFlow could not open your data because the disk is almost f
 const TRIES = 5
 /** How long until what became of a Job is saved again, if that did not work. */
 const SAVE_AGAIN_MS = 3000
+/**
+ * How many Jobs are on their way at once. Nobody has said how many Higgsfield takes. After this time in milliseconds one no longer
+ * holds up the others.
+ */
+const JOBS_AT_ONCE = 4
+const HOLDS_UP_MS = 15 * 60_000
+/** How long quitting waits for Higgsfield to say that it took a Job. Without the answer nobody knows whether it did. */
+const TIME_TO_ANSWER_MS = 10_000
 
 /** What the core needs from outside. */
 export interface CoreOptions {
@@ -68,6 +79,8 @@ export interface CoreOptions {
   /** Lists the voices. They are remembered too. */
   voices?: VoiceSource
   generator?: Generator
+  /** Fetches the files of Results from the web. Left out, nothing is: no test may reach it by oversight. */
+  fetch?: Fetch
   pictures?: Pictures
 }
 
@@ -148,6 +161,8 @@ export interface Core {
    * uploads nothing. The Action asks again before it sends anything.
    */
   price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
+  /** Why this version of the app cannot generate this at all, in a sentence for the user, or `null` if it can. */
+  notYet(order: Order): string | null
   /** Asks for all prices anew from now on, because another workspace pays. */
   forgetPrices(): void
   /** The Results of a Project whose files are not there, or not all of them. Nothing tells when that changes: ask again. */
@@ -175,14 +190,19 @@ export interface Core {
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
-   * Resolves once nothing is under way that closing would break off: every Action has its answer, exports and imports among them,
-   * and every Job that began was taken by Higgsfield or has ended. Does not wait for Results, and refuses nothing meanwhile.
+   * For a restart that the user asked for. Resolves once nothing is under way that closing would break off: every Action has its
+   * answer, exports and imports among them, and every Job that was being sent was taken by Higgsfield, with its id saved, or has ended.
+   * Does not wait for Results, and refuses nothing meanwhile.
+   *
+   * From now on no other Job is sent, until the restart is `calledOff`. Those that still wait when the core is closed are not sent any
+   * more, as after quitting.
    */
-  idle(): Promise<void>
+  idle(calledOff?: AbortSignal): Promise<void>
   /**
    * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
    * Results, prices or descriptions of Models, and stops exports and imports. An Action that needs such a description does
-   * without it if it can, and is refused otherwise. So is one that needs a price.
+   * without it if it can, and is refused otherwise. So is one that needs a price. A Job that is being sent gets a few seconds, so
+   * that its id is known.
    */
   close(): Promise<void>
 }
@@ -233,7 +253,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const { moveToTrash = () => Promise.reject(new Error('This core was given no Trash')) } = options
   const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
-  const files = new Files(options.filesFolder ?? join(folder, 'files'))
+  const files = new Files(options.filesFolder ?? join(folder, 'files'), {
+    fetch: options.fetch ?? (() => Promise.reject(new Error('This core was given no web'))), freeSpaceAt,
+  })
   const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
     throw await whyNotOpened(folder, backups, freeSpace, error)
   })
@@ -295,8 +317,6 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const stops = new Stops()
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
-  /** Jobs that Higgsfield has not taken yet. */
-  const sending = new Set<Promise<void>>()
   const staging: Omit<Staging, 'actor'> = {
     files, pictures, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
@@ -337,25 +357,47 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  /** Until the end of a Job is saved, its Node cannot generate again. So this goes on until it works or the app quits. */
-  const saveUntilDone: ForJobs['saveUntilDone'] = async (actor, work) => {
+  /**
+   * Until the end of a Job is saved, its Node cannot generate again, and a Result that is paid for is not there. So this goes on until
+   * it works or the app quits.
+   */
+  const saveUntilDone: ForJobs['saveUntilDone'] = async (actor, work, failed) => {
     let isSaid = false
-    while (!closed) {
+    do {
       try {
-        return void (await saveNews(actor, work))
+        await saveNews(actor, work)
+        return true
       } catch (error) {
         if (!closed && !isSaid) noteError('What became of a Job was not saved. It is tried again', error)
         isSaid = true
+        failed?.(error)
         await wait(SAVE_AGAIN_MS, undefined, { signal: closing.signal }).catch(() => {})
       }
-    }
+    } while (!closed)
+    return false
   }
-  const forJobs: Omit<ForJobs, 'sent'> = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
 
   const prices = new Prices(generator, now)
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
     Promise.race([price, isClosing.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
+
+  /** Jobs that are being sent. */
+  const beingSent = new Set<Promise<unknown>>()
+  /** While the app is about to restart: resolves when that is called off. */
+  let calledOff: Promise<void> | null = null
+  const forJobs: ForJobs = {
+    generator, files, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
+    price: (order) => untilClosed(prices.now(order)),
+    // Not while something else is saved: the database may be moving the files of its log.
+    flush: () => inTurn(() => flushToDisk(folder)),
+    heldBack: () => calledOff && Promise.race([calledOff, isClosing]),
+    beforeQuitting(work) {
+      const done = work()
+      beingSent.add(done)
+      return done.finally(() => beingSent.delete(done))
+    },
+  }
   const beforeRun: Questions = {
     price: (order) => untilClosed(prices.now(order)),
     creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), isClosing.then(() => null)]),
@@ -476,13 +518,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
     for (const { table, row } of written) {
       const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
-      if (!run) continue
-      const { promise, resolve: sent } = Promise.withResolvers<void>()
-      sending.add(promise)
-      void promise.then(() => sending.delete(promise))
-      void carryOut({ ...forJobs, sent }, actor, run, row as Rows['jobs']).finally(sent)
+      if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
     }
   }
+
+  for (const { run, job, actor } of await database.transaction(acceptedJobs)) void goOn(forJobs, actor, run, job)
 
   // The one made before an upgrade counts as the one at start.
   const atStart = backedUp ? Promise.resolve() : inTurn(() => backups.make(lastBackup))
@@ -550,20 +590,21 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     async price(nodeId, { unfinished = false } = {}) {
       try {
         const unavailable = new Set<string>()
-        const { plan, missing } = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
+        const { plan, hindrances } = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
           const rows = new RowStore(sql)
           return draftRun(rows, new KnownModels(rows, unavailable), missingIn(files, sql), nodeId)
         })), unavailable)
-        if (missing.length && !unfinished) return { unknown: missing.join(' ') }
+        if (hindrances.length && !unfinished) return { unknown: hindrances.join(' ') }
         const each = await untilClosed(prices.lately(orderOf(plan)))
         if ('credits' in each) return { credits: creditsFor(each.credits, plan.count) }
         // Higgsfield would complain about the same, in words that name its parameters.
-        return missing.length && !each.problem ? { unknown: missing.join(' ') } : each
+        return hindrances.length && !each.problem ? { unknown: hindrances.join(' ') } : each
       } catch (error) {
         if (error instanceof Refusal) return { unknown: error.message }
         throw error
       }
     },
+    notYet: (order) => generator.notYet?.(order) ?? null,
     forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(
@@ -610,8 +651,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    async idle() {
-      while (working.size || sending.size) await Promise.allSettled([...working, ...sending])
+    async idle(signal) {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      calledOff = promise
+      signal?.addEventListener('abort', () => {
+        if (calledOff === promise) calledOff = null
+        resolve()
+      }, { once: true })
+      while (working.size || beingSent.size) await Promise.allSettled([...working, ...beingSent])
     },
     close: () => (closed ??= (async () => {
       closing.abort()
@@ -619,6 +666,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       prices.stop()
       // They clean up behind them.
       await Promise.allSettled(working)
+      await Promise.race([Promise.allSettled(beingSent), wait(TIME_TO_ANSWER_MS, undefined, { ref: false })])
       await backingUp
       await inTurn(() => database.close())
     })()),

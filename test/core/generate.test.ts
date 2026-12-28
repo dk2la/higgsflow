@@ -106,7 +106,7 @@ it('refuses with the reasons the Board shows', async () => {
   await film.act('write_text', { id: anna, text: 'red coat' })
   await film.generate(anna)
   expect(await refused(core, 'generate', { id: anna, credits: ENOUGH })).toBe('"Anna" is already generating.')
-  expect(fake.sent).toHaveLength(1)
+  await expect.poll(() => fake.sent).toHaveLength(1)
 })
 
 it('lets a Node generate again after a Result did not arrive, and keeps the ones that did', async () => {
@@ -136,7 +136,7 @@ it('saves the end of a Job again until it works, so that its Node can generate a
   await film.generate(anna)
   await expect.poll(async () => (await core.snapshot()).rows.jobs[0]!.state).toBe('accepted')
   free = 0
-  await fake.finish('Anna')
+  await fake.fail('Anna')
   await expect.poll(() => logged.mock.calls.map(([message]) => message as unknown)).toEqual([
     'A Result did not arrive', 'What became of a Job was not saved. It is tried again',
   ])
@@ -156,7 +156,7 @@ async function crashed(folder: string): Promise<string> {
   return left
 }
 
-it.each(['quits', 'crashes'])('marks a Run as interrupted when the app %s, keeps what had arrived, and does not start it again', async (how) => {
+it.each(['quits', 'crashes'])('goes on with a Run after the app %s, keeps what had arrived, and does not start it again', async (how) => {
   const folder = await newDataFolder()
   const fake = testGenerator()
   const core = await openTestCore(folder, { generator: fake.generator })
@@ -172,14 +172,13 @@ it.each(['quits', 'crashes'])('marks a Run as interrupted when the app %s, keeps
   const next = testGenerator()
   const again = await openTestCore(left, { generator: next.generator })
   const { rows } = await again.snapshot()
-  expect(rows.runs).toMatchObject([{ state: 'interrupted', nodeId: anna, prompt: 'a', modelName: 'GPT Image 2.5', credits: 2, count: 2 }])
+  expect(rows.runs).toMatchObject([{ state: 'running', nodeId: anna, prompt: 'a', modelName: 'GPT Image 2.5', credits: 2, count: 2 }])
   expect(await film.results(again)).toEqual(['Anna: new'])
+  expect(await refused(again, 'generate', { id: anna, credits: ENOUGH })).toBe('"Anna" is already generating.')
+  await next.finish('Anna')
+  await expect.poll(async () => (await again.snapshot()).rows.runs.map((run) => run.state)).toEqual(['done'])
+  expect(await film.results(again)).toHaveLength(2)
   expect(next.sent).toEqual([])
-  await accepted(again, 'generate', { id: anna, credits: ENOUGH })
-  await next.finish('Anna')
-  await next.finish('Anna')
-  await expect.poll(async () => (await again.snapshot()).rows.runs.map((run) => run.state)).toEqual(['interrupted', 'done'])
-  expect(await film.results(again)).toHaveLength(3)
 })
 
 it('does not call a Run interrupted when all its Results had arrived', async () => {

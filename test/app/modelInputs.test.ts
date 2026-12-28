@@ -13,7 +13,7 @@ const errors: string[] = []
 vi.setConfig({ testTimeout: 30_000 })
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `model inputs ${name}`)
-const alerts = (name: string) => card(name).getByRole('alert').allTextContents()
+const alerts = (name: string) => card(name).getByRole('alert').getByRole('listitem').allTextContents()
 
 /** Does an Action as the user, for what these steps do not test. */
 async function act(...asked: AskedAction[]) {
@@ -53,7 +53,7 @@ it('shows what a Model needs on the Node, and at once what it does not take toge
   expect(await card('Music').locator('.node.failed').count()).toBe(0)
   await card('Music').getByLabel('Prompt').fill('Quiet piano')
   await card('Music').getByRole('button', { name: /Generate/ }).click()
-  await expect.poll(() => alerts('Music')).toEqual(['Set "duration" first.'])
+  await expect.poll(() => alerts('Music')).toEqual(['Set "duration" first.', 'HiggsFlow cannot generate sounds yet.'])
   await shot('1 needed setting')
   await card('Music').getByLabel('duration', { exact: true }).fill('10')
   await card('Music').getByText('Set "duration" first.').waitFor({ state: 'detached' })

@@ -1,0 +1,15 @@
+{
+  "written": "In the form that was seen, with made-up values.",
+  "json": {
+    "id": "<id>",
+    "job_type": "z_image",
+    "display_name": "Z Image",
+    "status": "completed",
+    "created_at": "2026-12-28T09:30:00.123456Z",
+    "params": {
+      "prompt": "a red fox"
+    },
+    "result_url": "https://example.com/fox.png",
+    "min_result_url": null
+  }
+}

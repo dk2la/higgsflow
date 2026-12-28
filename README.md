@@ -3,10 +3,11 @@
 A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): link texts, images,
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
-**Status: clickable prototype.** Results are placeholders, and nothing is spent. The models, their settings and the credits
-they take are real if Higgsfield's CLI is installed and signed in; otherwise a few sample models are shown. Projects and Model groups are
-saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
-`~/HiggsFlow`. The chat is real: it uses your Claude plan.
+**Status: early version. Pictures are real, and take the credits of your Higgsfield plan.** The button shows how many before you
+press it. For now a picture is made from its text only: references, videos, sounds and 3D models follow, and until then the app
+refuses to generate them. It needs Higgsfield's CLI, installed and signed in; without it a few sample models are shown. Projects
+and Model groups are saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files
+in `~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
 ## Install it
 
@@ -28,7 +29,7 @@ Neither updates itself.
 
 ## Connect Higgsfield
 
-For the real models, HiggsFlow needs [Higgsfield's CLI](https://github.com/higgsfield-ai/cli) and a subscription at Higgsfield. The
+To generate, HiggsFlow needs [Higgsfield's CLI](https://github.com/higgsfield-ai/cli) and a subscription at Higgsfield. The
 first start leads you through installing the CLI, signing in and choosing a workspace. You can skip that and look at the example
 project first. Generate leads you back to it, and so does "Set up Higgsfield" in `⌘K` or under Help.
 

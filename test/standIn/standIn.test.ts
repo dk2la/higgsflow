@@ -57,11 +57,11 @@ it('waits with its answer until the test tells one', async () => {
 
 it('says so when nobody recorded an answer, and counts the call', async () => {
   const { cli, run } = await started()
-  expect(await run('generate', 'create', 'z_image', '--prompt', 'a fox')).toMatchObject({
-    exit: 70, stdout: '', stderr: expect.stringContaining('The stand-in has no answer for: higgsfield generate create z_image --prompt a fox'),
+  expect(await run('upload', 'create', 'fox.png')).toMatchObject({
+    exit: 70, stdout: '', stderr: expect.stringContaining('The stand-in has no answer for: higgsfield upload create fox.png'),
   })
   await run('model', 'list')
-  expect(await cli.calls('generate create')).toEqual([['generate', 'create', 'z_image', '--prompt', 'a fox']])
+  expect(await cli.calls('upload create')).toEqual([['upload', 'create', 'fox.png']])
   expect(await cli.calls()).toHaveLength(2)
 })
 
@@ -73,6 +73,14 @@ it('takes a value that begins with @ for a file, like the real one', async () =>
     expect(await cost(...prompt)).toEqual({ exit: 4, stdout: '', stderr: 'Error: Failed to read anna walks.\n' })
   }
   expect(await cost('--prompt', ' @anna walks')).toMatchObject({ exit: 0 })
+})
+
+it('takes a Job, and has its picture at once, under another id each time', async () => {
+  const { run } = await started()
+  const create = async () => (JSON.parse((await run('generate', 'create', 'z_image', '--prompt', 'a fox', '--json')).stdout) as [string])[0]
+  const [first, second] = [await create(), await create()]
+  expect(second).not.toBe(first)
+  expect(JSON.parse((await run('generate', 'get', first, '--json')).stdout)).toMatchObject({ id: first, status: 'completed', result_url: 'https://example.com/fox.png' })
 })
 
 it('holds nothing about an account', async () => {

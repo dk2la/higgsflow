@@ -98,11 +98,12 @@ it('brings a whole Project to another Mac, twice as two Projects of their own', 
   await rm(path)
   await other.close()
   const again = await openAgain()
-  expect(original.jobs.map(({ state }) => state)).toEqual([...Array(5).fill('arrived'), 'accepted'])
+  // Two of the same Run are sent side by side, so either may be the first.
+  expect(original.jobs.map(({ state }) => state).toSorted()).toEqual(['accepted', ...Array(5).fill('arrived')])
   const expected = {
     ...original, runs: original.runs.with(3, { ...original.runs[3]!, state: 'interrupted' }),
     // Nobody can ask for the Result that was still to come: the id of its Job belongs to the account it was sent from.
-    jobs: original.jobs.map((job, index) => ({ ...job, higgsfieldId: null, ...(index === 5 && { state: 'failed' }) })),
+    jobs: original.jobs.map((job) => ({ ...job, higgsfieldId: null, ...(job.state === 'accepted' && { state: 'failed' }) })),
   }
   for (const id of [one, two]) expect(await contentOf(again, id)).toEqual(expected)
   expect(await visible(files)).toEqual(expect.arrayContaining(['Film rain', 'Film rain 2']))

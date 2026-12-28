@@ -8,6 +8,8 @@ import type { Rows } from '../shared/changes'
 import { MEDIA_TYPES } from '../shared/media'
 import { alike, nameAmongParts } from '../shared/parts'
 import type { MediaKind } from '../shared/types'
+import { needRoom } from './diskSpace'
+import { download, WrongFile, type Fetch } from './download'
 import type { NamedFile } from './generator'
 import { partsOf } from './parts3d'
 import { diskIsFull, Refusal } from './refusal'
@@ -77,11 +79,20 @@ export function isMediaFile(path: string): boolean {
   return folders.length ? folders.every(isFolderName) && isPartName(name) : isPlainName(name) && MEDIA_EXTENSIONS.has(extname(name).slice(1))
 }
 
+/** What it takes to bring files from the web. */
+interface Web {
+  fetch: Fetch
+  /** In bytes, on the disk that holds this folder. */
+  freeSpaceAt(folder: string): Promise<number>
+}
+
 export class Files {
   readonly #root: string
+  readonly #web: Web
 
-  constructor(root: string) {
+  constructor(root: string, web: Web) {
     this.#root = root
+    this.#web = web
   }
 
   /** Removes what a crash left unfinished. Only for when nothing is being staged. */
@@ -106,28 +117,43 @@ export class Files {
     return this.#stage(new Uint8Array(await response.arrayBuffer()), EXTENSIONS[type] ?? 'bin')
   }
 
+  /** Refuses if the disk has no room for this many bytes, or if the folder cannot be written to. */
+  needRoomFor = async (bytes: number): Promise<void> => needRoom(await this.#web.freeSpaceAt(await this.makeRoot()), bytes)
   /** Writes a picture that the app drew itself. */
   stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
 
   /**
-   * Writes what was generated. Files that belong together get a folder, where they keep their names, because they refer to each
-   * other by them. Stops when the signal says so.
+   * Writes what was generated, from the web or from data URLs. Files that belong together get a folder, where they keep their names,
+   * because they refer to each other by them. Stops when the signal says so. A single file from the web has to be of this kind.
    */
-  async stageMade(src: string | NamedFile[], signal: AbortSignal): Promise<Staged> {
-    if (typeof src === 'string') return this.stageDataUrl(src)
+  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal): Promise<Staged> {
+    if (typeof src === 'string') return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
     const inside = namesInside(src.map(({ name }) => name))
-    const content = src.map(({ src }, index) => ({ name: inside[index]!, read: async () => (await fetch(src)).body! }))
+    const read = async (each: string) => (each.startsWith('data:') ? (await fetch(each)).body! : this.#fromWeb(each, signal))
+    const content = src.map(({ src }, index) => ({ name: inside[index]!, read: () => read(src) }))
     const [first, ...others] = content
     if (!first) throw new Error('A Result needs a file')
     if (!others.length) return this.#stage(await first.read(), extname(first.name).slice(1).toLowerCase())
     return { ...(await this.stageFolder(content, signal)), inside }
   }
 
+  #fromWeb = (address: string, signal: AbortSignal) => download(this.#web.fetch, address, signal, this.needRoomFor)
+
+  async #stageFromWeb(address: string, kind: MediaKind, signal: AbortSignal): Promise<Staged> {
+    const staged = await this.#stage(this.#fromWeb(address, signal), '')
+    // By what it is: the address and the server may call it something else.
+    const found = await beginningOf(staged.path).catch(() => undefined)
+    if (found?.kind === kind) return { ...staged, extension: found.extension }
+    await this.discard([staged])
+    throw new WrongFile(`What Higgsfield handed out is ${kind === 'image' ? 'no picture' : `not of the kind "${kind}"`} this app can open.`)
+  }
+
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
     try {
       await mkdir(join(this.#root, UNFINISHED), { recursive: true })
-      await writeFile(staged.path, content, { flag: 'wx' })
+      // On the disk before its Result is saved, so that a power cut cannot leave an empty file of that name.
+      await writeFile(staged.path, content, { flag: 'wx', flush: true })
       return staged
     } catch (error) {
       await this.discard([staged])
@@ -448,19 +474,25 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)
-  const { start, size } = await startOf(path).catch((error: unknown) => {
+  const found = await beginningOf(path).catch((error: unknown) => {
     throw new Refusal(`"${name}" could not be read.`, { cause: error })
   })
+  if (!found) throw new Refusal(`"${name}" is not a picture, video, sound or 3D model this app can open.`)
+  // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
+  if (found.extension === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
+  if (found.isCut) throw new Refusal(`"${name}" is damaged: its end is missing.`)
+  return found
+}
+
+async function beginningOf(path: string): Promise<{ extension: string; kind: MediaKind; isCut?: boolean } | undefined> {
+  const { start, size } = await startOf(path)
   // An STL that is not text says nothing but how many triangles it has, and those make its length.
   if (start.length >= 84 && size === 84 + 50 * start.readUInt32LE(80)) return { extension: 'stl', kind: '3d' }
   const text = start.toString('latin1')
   const found = BEGINNINGS.find(([begins]) => begins.test(text))
-  if (!found) throw new Refusal(`"${name}" is not a picture, video, sound or 3D model this app can open.`)
+  if (!found) return undefined
   const [, extension, kind] = found
-  // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
-  if (extension === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
-  if (extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8))) throw new Refusal(`"${name}" is damaged: its end is missing.`)
-  return { extension, kind }
+  return { extension, kind, isCut: extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8)) }
 }
 
 /** Enough to get past the remarks some programs begin a file with. */
