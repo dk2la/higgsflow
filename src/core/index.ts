@@ -18,6 +18,7 @@ import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
@@ -37,7 +38,7 @@ export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { ActivityEntry } from './activity'
 export type { Conversations } from './conversations'
-export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
+export { Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -332,7 +333,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return false
   }
 
-  const prices = new Prices(generator, now)
+  const knownFiles = new KnownFiles({ generator, files, signal: closing.signal, read: staging.read, write: staging.write })
+  const prices = new Prices(generator, now, (order) => knownFiles.known(order))
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
     Promise.race([price, stopped.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
@@ -340,7 +342,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** Jobs that are being sent. */
   const beingSent = new Set<Promise<unknown>>()
   const forJobs: ForJobs = {
-    generator, files, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
+    generator, files, knownFiles, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
     price: (order) => untilClosed(prices.now(order)),
     // Not while something else is saved: the database may be moving the files of its log.
     flush: () => inTurn(() => flushToDisk(folder)),

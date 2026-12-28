@@ -3,7 +3,7 @@ import type { CliFailure } from './higgsfield'
 
 /** Reads what Higgsfield's CLI says about Jobs. Here is decided whether one was certainly not sent, which is about the user's money. */
 
-const JOB_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** Where an answer may hold the id of a Job, or something that holds it. The first that does counts. */
 const HOLD_ID = ['id', 'job_id', 'jobId', 'ids', 'job_ids', 'jobIds', 'job', 'jobs', 'data', 'result', 'results']
@@ -12,9 +12,27 @@ const HOLD_ID = ['id', 'job_id', 'jobId', 'ids', 'job_ids', 'jobIds', 'job', 'jo
  * The id in an answer to `generate create`, or `null` if there is none to be sure of. Its documentation only says "you get the job
  * IDs", and nobody has seen an answer here. So every likely form is read, and in any other case the Job is unclear.
  */
-export function jobIdIn(stdout: string): string | null {
+export const jobIdIn = (stdout: string): string | null => idIn(stdout, HOLD_ID)
+
+/** The same for `upload create`. An entry of the list of uploads, which was seen, has its id in `id`. */
+const HOLD_UPLOAD = ['id', 'media_id', 'mediaId', 'upload_id', 'uploadId', 'media', 'upload', 'item', 'items', 'data', 'result']
+
+/** The id in an answer to `upload create`, or `null` if there is none to be sure of. */
+export const uploadIdIn = (stdout: string): string | null => idIn(stdout, HOLD_UPLOAD)
+
+function idIn(stdout: string, holdIt: string[]): string | null {
+  const firstId = (said: unknown): string | null => {
+    if (typeof said === 'string') return ID.test(said) ? said : null
+    if (typeof said !== 'object' || said === null) return null
+    const inside = Array.isArray(said) ? said : holdIt.map((name) => (said as Record<string, unknown>)[name])
+    for (const each of inside) {
+      const id = firstId(each)
+      if (id) return id
+    }
+    return null
+  }
   const text = stdout.trim()
-  if (JOB_ID.test(text)) return text
+  if (ID.test(text)) return text
   try {
     return firstId(JSON.parse(text))
   } catch {
@@ -22,16 +40,14 @@ export function jobIdIn(stdout: string): string | null {
   }
 }
 
-function firstId(said: unknown): string | null {
-  if (typeof said === 'string') return JOB_ID.test(said) ? said : null
-  if (typeof said !== 'object' || said === null) return null
-  const inside = Array.isArray(said) ? said : HOLD_ID.map((name) => (said as Record<string, unknown>)[name])
-  for (const each of inside) {
-    const id = firstId(each)
-    if (id) return id
-  }
-  return null
-}
+/** Seen from `generate cost` for the id of no file. Not here: "Job not found", which could be about the Job that was just made. */
+const UNKNOWN_FILE = /^(Image|Video|Audio|Media|Asset|File)( input)? not found\b/
+
+/**
+ * Whether the server refused a call because it does not know a file that was named in it. Then it made nothing. Only for a call
+ * that named one: "404" does not say what was not found.
+ */
+export const isAboutFile = ({ exit, message }: CliFailure): boolean => exit === 3 && (UNKNOWN_FILE.test(message) || /\(HTTP 404\)/.test(message))
 
 /** How the CLI says that a Job was refused before anything was made, by its exit code. */
 const REFUSED: Record<number, RegExp> = {
@@ -51,7 +67,7 @@ const REFUSED: Record<number, RegExp> = {
  */
 export function isRefused({ neverStarted, exit, message }: CliFailure): boolean {
   if (neverStarted || /below the minimum supported version/i.test(message)) return true
-  return exit !== null && Boolean(REFUSED[exit]?.test(message))
+  return exit !== null && (Boolean(REFUSED[exit]?.test(message)) || (exit === 3 && UNKNOWN_FILE.test(message)))
 }
 
 export const REFUSED_CONTENT = 'Higgsfield refused the content. Change the text or the pictures: the same would be refused again.'

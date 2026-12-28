@@ -19,9 +19,8 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
     }
     for (const run of await rows.all('runs', { state: 'running' })) {
       // What waited is not sent any more: nothing starts, and costs Credits, just because the app was opened.
-      for (const { id } of await rows.all('jobs', { runId: run.id, state: 'waiting' })) {
-        await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
-      }
+      const notSent = [...await rows.all('jobs', { runId: run.id, state: 'waiting' }), ...await rows.all('jobs', { runId: run.id, state: 'uploading' })]
+      for (const { id } of notSent) await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
       const accepted = await rows.all('jobs', { runId: run.id, state: 'accepted' })
       // Higgsfield goes on with these, and `acceptedJobs` lets the app do so too.
       if (accepted.length && !run.practice) continue

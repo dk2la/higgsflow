@@ -4,11 +4,11 @@ import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Resul
 export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
 
 /**
- * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
- * its Result is awaited. The others are ends: `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether
- * Higgsfield took it. No Job is ever sent twice.
+ * How far a Job is. `waiting`: not sent. `uploading`: not sent either, but Higgsfield is being given files that it needs. `sending`:
+ * Higgsfield is being asked and may have taken it. `accepted`: it was taken, and its Result is awaited. The others are ends:
+ * `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether Higgsfield took it. No Job is ever sent twice.
  */
-export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+export type JobState = 'waiting' | 'uploading' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
 
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
 interface Row {

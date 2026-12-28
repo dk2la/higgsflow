@@ -1,10 +1,14 @@
-import { isLinkedParam } from '../shared/ports'
+import { isLinkedParam, takesAssets } from '../shared/ports'
 
 /** What was sent to a Model, by parameter. The Results among it are named by their ids. */
 type Sent = Record<string, unknown>
 
 /** Texts can look like an id, so nothing is replaced in them. */
 const holdsResults = (param: string) => isLinkedParam(param) && param !== 'prompt' && param !== 'dialogue'
+
+/** The ids of the Results whose files a Model needs, once each. */
+export const resultsIn = (sent: Sent): string[] => [...new Set(Object.entries(sent).flatMap(([name, value]) =>
+  takesAssets(name) ? [value].flat().filter((id): id is string => typeof id === 'string' && id !== '') : []))]
 
 /** The same values with other ids for Results. `idOf` gives back what is not the id of one. */
 export function withResultIds(sent: Sent, idOf: (id: string) => string): Sent {

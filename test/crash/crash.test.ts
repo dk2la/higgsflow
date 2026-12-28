@@ -102,7 +102,7 @@ async function killed(folder: string, from: 'opening' | 'opened', after: number,
 function opened(left: Snapshot): Snapshot {
   const jobs = left.rows.jobs.map((job): Rows['jobs'] =>
     job.state === 'sending' ? { ...job, state: 'unclear', reason: 'HiggsFlow was closed while it was being sent.' }
-    : job.state === 'waiting' ? { ...job, state: 'failed', reason: 'HiggsFlow was closed before that.' }
+    : job.state === 'waiting' || job.state === 'uploading' ? { ...job, state: 'failed', reason: 'HiggsFlow was closed before that.' }
     : job)
   const goesOn = new Set(jobs.flatMap(({ runId, state }) => (state === 'accepted' ? [runId] : [])))
   const runs = left.rows.runs.map((run) => (run.state === 'running' && !goesOn.has(run.id) ? { ...run, state: 'interrupted' as const } : run))
@@ -305,27 +305,34 @@ it('keeps every confirmed change however the app is killed', async () => {
   rmSync(base, { recursive: true })
 }, FOLDERS * 100_000)
 
-it('sends no Job twice however the app is killed, and always knows which may have been sent', async () => {
+it('sends no Job twice however the app is killed, always knows which may have been sent, and uploads no file again without need', async () => {
   const base = mkdtempSync(join(tmpdir(), 'higgsflow-crash-'))
   const [folder, programs] = [join(base, 'data'), join(base, 'programs')]
   mkdirSync(folder)
   const cli = await standIn(programs)
   // Long enough for many kills to land between a call and its answer.
   await cli.answer('generate create', { json: ['<new id>'], after: 100 })
-  const landed = { sending: 0, 'after a Result': 0 }
+  await cli.answer('upload create', { json: { id: '<new id>' }, after: 100 })
+  const landed = { sending: 0, uploading: 0, 'after a Result': 0 }
+  /** How often a kill came while this Result was being uploaded, or before the app could have saved that it was. */
+  const cutShort = new Map<string, number>()
   for (let kill = 0; kill < SENDING_KILLS + MOST_EXTRA; kill++) {
-    if (kill >= SENDING_KILLS && landed.sending && landed['after a Result']) break
+    if (kill >= SENDING_KILLS && Object.values(landed).every(Boolean)) break
     // The first ones land before anything was sent. On a slow computer more follow, and the process lives longer each time.
     const { opened: report, changes } = await killed(folder, 'opened', ((kill + Math.random()) / SENDING_KILLS) * SENDING, [programs])
     let last = report!.snapshot
     for (const change of changes) last = applyChange(last, change)!
     if (last.rows.jobs.some(({ state }) => state === 'sending')) landed.sending++
+    const uploading = new Set(last.rows.jobs.flatMap(({ state, runId }) => (state === 'uploading' ? [runId] : [])))
+    if (uploading.size) landed.uploading++
+    const needed = last.rows.runs.flatMap(({ id, settings }) => (uploading.has(id) ? settings.image_references as string[] : []))
+    for (const id of new Set(needed)) cutShort.set(id, (cutShort.get(id) ?? 0) + 1)
     if (changes.some(({ written }) => written.some(({ table }) => table === 'results'))) landed['after a Result']++
   }
   // What was started goes on without the process that started it, and still counts.
-  await expect.poll(() => cli.running('generate create'), { timeout: 60_000 }).toBe(0)
+  for (const command of ['generate create', 'upload create']) await expect.poll(() => cli.running(command), { timeout: 60_000 }).toBe(0)
   const { opened: report } = await killed(folder, 'opened', 0, [programs])
-  const { runs, jobs } = report!.snapshot.rows
+  const { runs, jobs, results } = report!.snapshot.rows
 
   const calls = await cli.calls('generate create')
   const states: Record<string, number> = {}
@@ -344,8 +351,22 @@ it('sends no Job twice however the app is killed, and always knows which may hav
   // Nothing was sent that no Job knows of.
   const prompts = new Set(runs.map(({ prompt }) => prompt))
   expect(calls.filter((args) => !args.some((arg) => prompts.has(arg)))).toEqual([])
+  // A file is uploaded once, for all Runs in all processes, and again only after a kill in the middle of it.
+  const uploads = (await cli.calls('upload create')).map(([, , path]) => path!)
+  const own = results.filter(({ origin }) => origin === 'file')
+  for (const { id, file } of own) {
+    expect(uploads.filter((path) => path.endsWith(`/${file}`)).length, `uploads of ${file}`).toBeLessThanOrEqual(1 + (cutShort.get(id) ?? 0))
+  }
+  expect(uploads.every((path) => own.some(({ file }) => path.endsWith(`/${file}`))), 'only own pictures are uploaded').toBe(true)
+  const isWithPicture = ({ settings }: Rows['runs']) => (settings.image_references as string[] | undefined)?.length
+  const sentWithPicture = calls.filter((args) => args.includes('--image_references')).length
+  expect(sentWithPicture, 'Jobs sent with a picture').toBe(calls.filter((args) => runs.some((run) => isWithPicture(run) && args.includes(run.prompt))).length)
+  // More than were uploaded, so some went by an id that was remembered.
+  expect(sentWithPicture, 'Jobs sent with a picture').toBeGreaterThan(new Set(uploads).size)
+  console.log(`Uploads: ${uploads.length} of ${new Set(uploads).size} pictures, for ${sentWithPicture} Jobs. Kills while one went on: ${landed.uploading}.`)
   console.log(`Jobs sent: ${calls.length}. Kills while one was being sent: ${landed.sending}. What became of all Jobs: ${Object.entries(states).map(([state, count]) => `${state} ${count}`).join(', ')}.`)
   expect(landed.sending, 'kills while a Job was being sent').toBeGreaterThan(0)
+  expect(landed.uploading, 'kills while a file was uploaded').toBeGreaterThan(0)
   expect(landed['after a Result'], 'processes that brought a Result').toBeGreaterThan(0)
   rmSync(base, { recursive: true })
 }, 300_000)

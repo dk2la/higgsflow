@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { appendFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, parse, sep } from 'node:path'
@@ -462,6 +463,15 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^BM/, 'bmp', 'image'],
   [/<svg[\s>]/, 'svg', 'image'],
 ]
+
+/** The same for two files with the same content. */
+export async function hashOf(path: string): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(path), hash)
+  return hash.digest('hex')
+}
+/** The same for what is staged. Of several files it is the first. */
+export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
 
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {

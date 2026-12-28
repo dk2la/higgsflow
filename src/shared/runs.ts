@@ -12,7 +12,7 @@ export const missingResults = (run: Pick<Run, 'id' | 'count'>, results: Pick<Res
   Math.max(0, run.count - results.filter((result) => result.runId === run.id).length)
 
 /** Whether a Result may still come of the Job. */
-export const goesOn = ({ state }: Pick<Job, 'state'>): boolean => state === 'waiting' || state === 'sending' || state === 'accepted'
+export const goesOn = ({ state }: Pick<Job, 'state'>): boolean => ['waiting', 'uploading', 'sending', 'accepted'].includes(state)
 
 /** The Jobs whose Results a Node is still waiting for, those first that were sent first. `null` when it is not generating. */
 export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | null {

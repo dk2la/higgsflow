@@ -24,6 +24,7 @@ export const readPrice = defineReading({
 /** Why a Result will not come, for Jobs that do not say so themselves. */
 const WHY: Record<Exclude<JobState, 'arrived'>, string> = {
   waiting: 'It was never sent, because HiggsFlow closed before. It took no Credits.',
+  uploading: 'It was never sent, because HiggsFlow closed while it uploaded the files for it. It took no Credits.',
   sending: 'It is not known yet whether Higgsfield took it.',
   accepted: 'Higgsfield took it, but HiggsFlow closed before it arrived.',
   failed: 'Why is not known.',

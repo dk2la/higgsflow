@@ -3,7 +3,7 @@ import type { Rows } from '../shared/changes'
 import { creditsFor, sumOfCredits, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import { FewAtOnce } from './fewAtOnce'
-import { orderOf, type Generator, type Order } from './generator'
+import { orderOf, type FilesOfOrder, type Generator, type Order } from './generator'
 import { Refusal } from './refusal'
 
 /** What a Run is for. All of it is fixed when Generate is pressed. */
@@ -12,9 +12,9 @@ export type Plan = Pick<
 >
 
 /** The Credits one Job for this Order takes. Never rejects. */
-async function askPrice(generator: Generator, order: Order): Promise<Price> {
+async function askPrice(generator: Generator, order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
   try {
-    const price = await generator.price(order)
+    const price = await generator.price(order, known)
     if ('credits' in price && !(Number.isFinite(price.credits) && price.credits >= 0)) throw new Error(`${price.credits} is not a price`)
     return price
   } catch (error) {
@@ -34,14 +34,17 @@ const keyOf = ({ model, settings }: Order): string =>
 export class Prices {
   readonly #generator: Generator
   readonly #now: () => number
+  /** The files of an Order, if Higgsfield has all of them. Uploads nothing. */
+  readonly #filesOf: (order: Order) => Promise<FilesOfOrder | null>
   readonly #questions = new FewAtOnce<Price>()
   readonly #known = new Map<string, { credits: number; at: number }>()
   /** Goes up when all prices are forgotten, so that an answer from before is not remembered. */
   #round = 0
 
-  constructor(generator: Generator, now: () => number) {
+  constructor(generator: Generator, now: () => number, filesOf: (order: Order) => Promise<FilesOfOrder | null>) {
     this.#generator = generator
     this.#now = now
+    this.#filesOf = filesOf
   }
 
   /** As it was within the last hour, or else as it is now. Only for looking. */
@@ -70,7 +73,7 @@ export class Prices {
     const key = keyOf(order)
     const round = this.#round
     return this.#questions.ask(`${round} ${key}`, async () => {
-      const price = await askPrice(this.#generator, order)
+      const price = await askPrice(this.#generator, order, () => this.#filesOf(order))
       // Why one is not known may be over at any time.
       if (round === this.#round && 'credits' in price) this.#known.set(key, { credits: price.credits, at: this.#now() })
       return price

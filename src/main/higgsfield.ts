@@ -3,15 +3,14 @@ import { statSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { Refusal, Unclear, type Following, type ListedVoice, type Made, type Order } from '../core'
+import { Refusal, Unclear, UnknownFile, type FilesOfOrder, type Following, type ListedVoice, type Made, type Order } from '../core'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
-import { NO_REFERENCES_YET } from '../shared/notYet'
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
-import { cliJob, ENDS, isRefused, jobIdIn, sentenceFor } from './higgsfieldJobs'
+import { cliJob, ENDS, isAboutFile, isRefused, jobIdIn, sentenceFor, uploadIdIn } from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
 
 /** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
@@ -186,10 +185,22 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
   })
 }
 
+/** For `argumentsOf`: the ids Higgsfield has for these files. */
+const idIn = (files: FilesOfOrder) => (resultId: string): string => {
+  const file = files.get(resultId)
+  if (!file) throw new Refusal('A file it is to be made from is not on Higgsfield.')
+  return file.id
+}
+
+/** Whether this can be because the Model looks into a file before it names a price, and `NO_FILE` is none. */
+const looksIntoFiles = (error: unknown): boolean => error instanceof CliFailure && /HTTP 5\d\d|not found/i.test(error.message)
+
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
 /** Generous: when the CLI is ended before it answered, nobody knows whether the Job was taken. */
 const TIME_TO_SEND = 3 * 60_000
+/** A long video on a slow connection. */
+const TIME_TO_UPLOAD = 60 * 60_000
 
 /** Between two questions about the same Job, in milliseconds. A picture takes from a few seconds to some minutes. */
 const FIRST_PAUSE = 2000
@@ -200,11 +211,11 @@ const TIME_TO_SIGN_IN = 10 * 60_000
 
 /**
  * `programs` knows where the CLI is. A call may take `limit` milliseconds: the CLI has no limit of its own. Signing in takes
- * longer, because the user does it, and so does sending a Job. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
+ * longer, because the user does it, and so does sending a Job or a file. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
  */
 export function higgsfieldCli(
   programs: Pick<Programs, 'toStart'>, limit = 30_000, timeToSignIn = TIME_TO_SIGN_IN,
-  { timeToSend = TIME_TO_SEND, firstPause = FIRST_PAUSE, longestPause = LONGEST_PAUSE } = {},
+  { timeToSend = TIME_TO_SEND, timeToUpload = TIME_TO_UPLOAD, firstPause = FIRST_PAUSE, longestPause = LONGEST_PAUSE } = {},
 ) {
   /** Gives what the CLI prints. `stop` ends it before it is done. */
   async function call(args: string[], { timeout = limit, stop }: { timeout?: number; stop?: AbortSignal | undefined } = {}): Promise<string> {
@@ -246,6 +257,9 @@ export function higgsfieldCli(
     }
   }
 
+  /** The workspace that pays. */
+  const chosenWorkspace = async () => (await ask(z.array(cliWorkspace), 'workspace', 'list')).find((workspace) => workspace.is_selected)
+
   return {
     /** Whether the app can work with Higgsfield now, and if not, why. Never fails, and takes up to `limit`. */
     async state(): Promise<HiggsfieldState> {
@@ -276,36 +290,64 @@ export function higgsfieldCli(
       await call(['workspace', 'set', id])
     },
 
-    /** What one Job takes, or why that is not known. Uploads nothing: `NO_FILE` stands in for every file of the user. */
-    async price({ model, settings }: Order): Promise<Price> {
+    /**
+     * What one Job takes, or why that is not known. Uploads nothing: `NO_FILE` stands in for every file of the user. A few Models
+     * look into the files before they name a price. For those `known` gives the ids of the files, if Higgsfield has all of them.
+     */
+    async price({ model, settings }: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
       let hasFiles = false
       const noFile = () => { hasFiles = true; return NO_FILE }
+      const cost = (idOf: (resultId: string) => string) => ask(cliCost, 'generate', 'cost', model.id, ...argumentsOf(settings, idOf))
       try {
         if (!isPlainId(model.id)) throw new Error('Not a model id')
-        return await ask(cliCost, 'generate', 'cost', model.id, ...argumentsOf(settings, noFile))
+        return await cost(noFile).catch(async (error: unknown) => {
+          const files = hasFiles && looksIntoFiles(error) ? await known() : null
+          if (!files) throw error
+          return cost(idIn(files))
+        })
       } catch (error) {
         if (error instanceof Refusal) return { unknown: error.message }
         const { kind, words } = problemOf(error)
         if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
-        // Some Models look into the file to name a price.
-        const needsFiles = hasFiles && /HTTP 5\d\d|not found/i.test(words)
-        return { unknown: needsFiles ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
+        return { unknown: hasFiles && looksIntoFiles(error) ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
       }
     },
 
     /** What is left in the chosen workspace, or `null` if Higgsfield does not say. */
     async creditsLeft(): Promise<number | null> {
-      return (await ask(z.array(cliWorkspace), 'workspace', 'list')).find((workspace) => workspace.is_selected)?.credits ?? null
+      return (await chosenWorkspace())?.credits ?? null
+    },
+
+    /** The id of the chosen workspace. Rejects with a `Refusal` if there is none or it is not known. */
+    async workspace(): Promise<string> {
+      const chosen = await chosenWorkspace().catch((error: unknown) => { throw new Refusal(sentenceAbout(error), { cause: error }) })
+      if (!chosen) throw new Refusal(`${PROBLEM_NAMES['no-workspace']}.`)
+      return chosen.id
+    },
+
+    /**
+     * Gives Higgsfield a file of the user and gives the id it has there. Takes no Credits. Rejects with a `Refusal` if it is not
+     * known to be there, and it can then be uploaded again. `stop` ends it before it is done.
+     */
+    async upload(path: string, stop: AbortSignal): Promise<{ id: string }> {
+      try {
+        const id = uploadIdIn(await call(['upload', 'create', path, '--json'], { timeout: timeToUpload, stop }))
+        if (!id) throw notUnderstood()
+        return { id }
+      } catch (error) {
+        throw new Refusal(sentenceAbout(error), { cause: error })
+      }
     },
 
     /**
      * Sends one Job and gives Higgsfield's id for it. This spends Credits. Rejects with a `Refusal` if it is certain that nothing
-     * was made, and in every other case with an `Unclear`: then it must not be sent again.
+     * was made, and in every other case with an `Unclear`: then it must not be sent again. With an `UnknownFile` nothing was made
+     * either, because Higgsfield does not know one of the `files`.
      */
-    async send({ model, settings }: Order): Promise<{ id: string }> {
+    async send({ model, settings }: Order, files: FilesOfOrder): Promise<{ id: string }> {
       try {
         if (!isPlainId(model.id)) throw new Refusal(`"${model.name}" is no Model that Higgsfield has.`)
-        const values = argumentsOf(settings, () => { throw new Refusal(NO_REFERENCES_YET) })
+        const values = argumentsOf(settings, idIn(files))
         const id = jobIdIn(await call(['generate', 'create', model.id, ...values, '--json'], { timeout: timeToSend }))
         if (!id) throw new CliFailure(0, `${CLI} gave an answer that HiggsFlow does not understand.`)
         return { id }
@@ -315,7 +357,9 @@ export function higgsfieldCli(
         const id = error instanceof CliFailure && error.exit !== 0 ? jobIdIn(String((error.cause as { stdout?: unknown }).stdout ?? '')) : null
         if (id) return { id }
         const sentence = sentenceAbout(error)
-        if (!(error instanceof CliFailure) || isRefused(error)) throw new Refusal(sentence, { cause: error })
+        if (!(error instanceof CliFailure)) throw new Refusal(sentence, { cause: error })
+        if (files.size && isAboutFile(error)) throw new UnknownFile(sentence, { cause: error })
+        if (isRefused(error)) throw new Refusal(sentence, { cause: error })
         throw new Unclear(sentence, { cause: error })
       }
     },
