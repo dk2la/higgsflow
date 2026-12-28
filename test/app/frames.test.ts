@@ -156,9 +156,18 @@ it('gives an Agent frames, and keeps the window awake for that as long as it tak
   const sleeps = () => app.evaluate(() => (globalThis as unknown as { sleeps: boolean[] }).sleeps.splice(0))
   const frames = await Promise.all([act('save_frame', { resultId: rain, moment: 1.21 }, agent), act('save_frame', { resultId: rain }, agent)])
   expect(frames).toMatchObject([{ moment: 1.2 }, { moment: 5.96 }])
-  expect(await sleeps()).toEqual([false, true])
+  // Twice if the one was done before the other began.
+  expect((await sleeps()).join()).toMatch(/^false,true(,false,true)?$/)
   expect(await act('save_frame', { resultId: strange }, agent)).toBe('This Mac cannot play "strange.mov", so it gives no frames.')
   expect(await sleeps()).toEqual([false, true])
+})
+
+it('finds the last frame also where the sound goes on after it, and in a video that is longer than it says', async () => {
+  const last = async (file: string, x: number) => {
+    const resultId = await addVideo(file, `${file}.mp4`, `${file}.mp4`, x)
+    return (await act<{ moment: number }>('save_frame', { resultId })).moment
+  }
+  expect([await last('soundLonger', 1020), await last('beginsLater', 1360)]).toEqual([0.96, 2.46])
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))

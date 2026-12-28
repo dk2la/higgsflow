@@ -109,6 +109,11 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
    */
   needsApproval?: 'credits' | 'deletion'
   /**
+   * Whether it reads or writes a file that its input names by a path. The Agent in the chat is refused it: that one can use HiggsFlow
+   * and nothing else on the Mac, and what it reads goes to those who run its Model.
+   */
+  usesFiles?: true
+  /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.
    */
@@ -125,9 +130,13 @@ export const defineAction = <const Name extends string, Input extends z.ZodType,
 /** Said to an Agent. */
 export const ONLY_THE_USER = 'Only the user can do this. Ask them to do it in HiggsFlow.'
 
-/** Refuses an Agent what only the user may do. */
-export function needAllowed(actor: Actor, { userOnly }: Pick<Action, 'userOnly'>): void {
-  if (userOnly && actor.kind !== 'user') throw new Refusal(ONLY_THE_USER)
+/** Refuses an Agent what only the user may do, and that of the chat what it would reach files with. */
+export function needAllowed(actor: Actor, { userOnly, usesFiles }: Pick<Action, 'userOnly' | 'usesFiles'>): void {
+  if (actor.kind === 'user') return
+  if (userOnly) throw new Refusal(ONLY_THE_USER)
+  if (usesFiles && actor.message !== undefined) {
+    throw new Refusal('The Agent in the chat cannot reach files on this Mac. Ask the user to do it in HiggsFlow. They can drop a file onto the Board.')
+  }
 }
 
 const TYPES: Record<string, string> = {

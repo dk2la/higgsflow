@@ -17,6 +17,8 @@ export interface Approval {
   id: string
   /** The name of the Agent that asks. */
   agent: string
+  /** The message of the chat it asks for. `null` for an Agent the user connected. */
+  message: string | null
   /** What the user decides about: spending Credits, or deleting the Project. */
   about: 'credits' | 'deletion'
   /** May not be there yet if it is only made together with the Runs. */

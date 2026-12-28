@@ -166,26 +166,43 @@ same again by asking an Agent, while watching it work.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
 - A Budget for the Project lets an Agent go on without Approval until the Budget is used up. An Agent cannot change it. Deleting
   a Project always waits for the user.
-- An Agent can also be talked to inside the app (see [Chat](#chat)).
+- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" there, so that the Activity
+  tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that ending.
 
 ## Chat
 
 - A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
   unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
-- For now the Agent there can only talk: it can neither see nor change the Board. Later it works on it like any other Agent.
-- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages.
+- The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
+  need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
+  user does that by hand.
+- It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
+  saved nor among the arguments of the program, which every other program on the Mac can see.
+- The Nodes that are selected on the Board go along with a message, so the user can write "this one". They are shown above the
+  field, and one that is taken out there is no longer selected. With them the Agent is told which Project is open. That is apart
+  from the words of the user, because the name of a Node may have been written by somebody else.
+- What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
+  the Agent is told that it was deleted.
+- What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
+- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
+- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
+  the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
 - The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the
   text it is, a picture becomes a link, and a link opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
-- Stop ends the program at once. What it had written stays, and the conversation goes on with the next message. Quitting ends it
-  as well, and nothing goes on by itself afterwards: the message says that it was interrupted.
+- Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
+  what is not saved yet is not done. What it had written and done stays, and the conversation goes on with the next message, without
+  letting the Agent continue first. An Agent in another conversation goes on. Stopping the Agent at the top of the Board ends all of
+  its conversations. An answer that ends by itself leaves its Approvals waiting. Quitting ends the program as well, and nothing goes
+  on by itself afterwards: the message says that it was interrupted.
 - When it fails, the message says why and what to do, and "Send again" repeats it in its place. That covers a program that is
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
   A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
-  It also ignores what the user has set up for it in a terminal. If a version offers tools all the same, the app stops it. The
-  options were tried with one version, and with any other the panel says so.
+  It also ignores what the user has set up for it in a terminal, such as other servers. If a version has tools or servers all the
+  same, the app stops it. The options were tried with one version, and with any other the panel says so.
+- If the program does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time.
 - If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
 - Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
   find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
@@ -251,12 +268,15 @@ same again by asking an Agent, while watching it work.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
-  that it gives no frames.
+  that it gives no frames. If it did not open for another reason, such as a graphics card that failed, the app tries three times,
+  says the same, and looks again when the user opens it later.
 
 ### Saving a frame
 
 - The large view saves the frame that is shown as a picture, and the last frame with one press, wherever the user is. While the
   video plays, it stops at the frame that is saved.
+- It is always the frame that was asked for. When the app cannot be certain, it says that the frame could not be read and saves
+  nothing.
 - The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
   put into a Port or on the Board like any other. It costs no Credits and can be undone.
 - It remembers its video and the moment, which its large view shows. It stays when the video is gone.
