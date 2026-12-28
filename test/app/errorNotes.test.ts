@@ -2,7 +2,7 @@ import { readdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import { boardShown, newProfile, openApp, screenshot } from './open'
 
 /** Lets things go wrong in the built app. The steps depend on each other. */
@@ -23,11 +23,6 @@ beforeAll(async () => {
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
 }, 90_000)
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('shows the notes in Finder from the command menu, also before anything went wrong', async () => {
   await page.keyboard.press('ControlOrMeta+k')
