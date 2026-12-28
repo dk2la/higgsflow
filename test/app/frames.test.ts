@@ -108,6 +108,15 @@ it('saves the frame that is shown, and the last one, as pictures with the size a
   await expect.poll(assets).toBe('5')
 })
 
+it('says of a video that the app cannot play that it gives no frames', async () => {
+  await card('Strange').getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'strange.mov' })
+  await viewer.getByText('This Mac cannot play this video, so it gives no frames').waitFor()
+  expect(await viewer.getByTitle(/^Save/).count()).toBe(0)
+  await shot('3 no frames')
+  await page.keyboard.press('Escape')
+})
+
 it('puts a saved frame straight into a Port and on the Board, and tells where it is from', async () => {
   const { id } = await act('add_node', { projectId, kind: 'video', name: 'Next', x: 680, y: 0 })
   await act('choose_model', { id, modelId: 'kling3_0' })
@@ -115,11 +124,11 @@ it('puts a saved frame straight into a Port and on the Board, and tells where it
   await card('Next').getByTitle('Choose for first frame').click()
   const chosen = card('Next').getByRole('dialog').getByTitle('rain frame').first() // the newest
   await chosen.waitFor()
-  await shot('3 choosing')
+  await shot('4 choosing')
   await chosen.click()
   await card('Next').getByTitle('Remove rain frame from first frame').locator('img').waitFor()
   await expect.poll(() => frameOf(page, '[title="Remove rain frame from first frame"] img')).toBe(149)
-  await shot('4 in a port')
+  await shot('5 in a port')
 
   const nodes = await page.locator('.react-flow__node').count()
   await page.getByRole('button', { name: /^Assets/ }).click()
@@ -129,16 +138,7 @@ it('puts a saved frame straight into a Port and on the Board, and tells where it
   await panel.getByTitle('Close').click()
   await page.locator('.react-flow__node.selected .result').getByTitle('View large').click()
   await page.getByRole('dialog', { name: 'rain frame' }).getByText('rain.mp4, at 0:05.96').waitFor()
-  await shot('5 where it is from')
-  await page.keyboard.press('Escape')
-})
-
-it('says of a video that the app cannot play that it gives no frames', async () => {
-  await card('Strange').getByTitle('View large').click()
-  const viewer = page.getByRole('dialog', { name: 'strange.mov' })
-  await viewer.getByText('This Mac cannot play this video, so it gives no frames').waitFor()
-  expect(await viewer.getByTitle(/^Save/).count()).toBe(0)
-  await shot('6 no frames')
+  await shot('6 where it is from')
   await page.keyboard.press('Escape')
 })
 
