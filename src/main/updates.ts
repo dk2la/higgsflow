@@ -38,7 +38,7 @@ export interface UpdateOptions {
   folder: string
   /** `null` for a copy that cannot become another version, because it was made from the source. It never looks for one. */
   installer: Installer | null
-  /** Resolves when ending the app would break nothing off. Holds back what could wait until after the restart, unless that is called off. */
+  /** Resolves when ending the app would break nothing off. Until the restart is called off, nothing more is sent to Higgsfield. */
   idle(calledOff: AbortSignal): Promise<void>
   freeSpace?: (folder: string) => Promise<number>
 }

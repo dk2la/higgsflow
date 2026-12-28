@@ -56,7 +56,7 @@ const MOST_WRONG_FILES = 10
 /** Whether the Job is still there. Not when its Project is deleted, also if only the last step of that is missing. */
 const isWanted = async (rows: RowStore, job: Job) => rows.mayChange(job.projectId) && (await rows.get('jobs', job.id)) !== null
 
-/** Sends a waiting Job as soon as it is its turn, and brings its Result. Never rejects. */
+/** Sends a waiting Job of a Run that was just saved, as soon as it is its turn, and brings its Result. Never rejects. */
 export async function carryOut(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<void> {
   const free = await surroundings.places.take()
   try {
@@ -67,9 +67,8 @@ export async function carryOut(surroundings: Surroundings, actor: Actor, run: Ru
   }
 }
 
-/** Goes on with a Job from before the app was opened. Never rejects. */
-export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, job: Job): Promise<void> {
-  if (job.higgsfieldId === null) return carryOut(surroundings, actor, run, job)
+/** Goes on with a Job that was accepted before the app quit. Never rejects. */
+export async function goOn(surroundings: Surroundings, actor: Actor, run: Run, job: Job & { higgsfieldId: string }): Promise<void> {
   const free = surroundings.places.occupy()
   try {
     await bring(surroundings, actor, run, job, job.higgsfieldId)

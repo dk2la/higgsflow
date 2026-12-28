@@ -37,13 +37,13 @@ function Install({ release, state: { step, downloaded, problem } }: { release: R
   )
   if (step === 'ready') return (
     <>
-      <p className="hint">HiggsFlow {release.version} is installed when you quit HiggsFlow, or now with a restart.</p>
+      <p className="hint">HiggsFlow {release.version} is installed when you quit HiggsFlow, or now with a restart. Either way, what still waits for its turn is not sent any more.</p>
       <div className="answer"><button className="primary" onClick={() => void window.higgsflow.restartToUpdate()}>Restart now</button></div>
     </>
   )
   if (step === 'waiting') return (
     <>
-      <p className="hint" role="status">HiggsFlow restarts as soon as what is being sent, exported or imported is done. What waits for its turn is sent after that.</p>
+      <p className="hint" role="status">HiggsFlow restarts as soon as what is being sent, exported or imported is done.</p>
       <div className="answer">{stop}</div>
     </>
   )

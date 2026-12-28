@@ -130,7 +130,7 @@ it('sends nothing about the user or the Mac, and keeps no cookie', async () => {
   }
 })
 
-it('restarts when Higgsfield has what is being sent, and not before, and then sends what waited', async () => {
+it('restarts when Higgsfield has what is being sent, and not before, and never sends what waited', async () => {
   await button('Close').click()
   // This answer takes until the test says so.
   await cli.answer('generate create', { waits: true })
@@ -145,7 +145,7 @@ it('restarts when Higgsfield has what is being sent, and not before, and then se
   await button('Restart now').click()
   await dialog().getByText('HiggsFlow restarts as soon as').waitFor()
 
-  // The user goes on working meanwhile. What is asked for now is not sent any more before the restart.
+  // The user goes on working meanwhile. What is asked for now waits, and is not sent any more.
   await button('Close').click()
   await generateOn(cardOf(page, 'Anna')).click()
   const jobsOf = async (name: string) => {
@@ -155,7 +155,6 @@ it('restarts when Higgsfield has what is being sent, and not before, and then se
     return rows.jobs.filter(({ runId }) => runId === run?.id).map(({ state }) => state)
   }
   await expect.poll(async () => new Set(await jobsOf('Anna'))).toEqual(new Set(['waiting']))
-  const jobs = (await jobsOf('Anna')).length
   expect(await cli.calls('generate create')).toHaveLength(1)
 
   const ended = new Promise((resolve) => app.process().once('exit', resolve))
@@ -165,9 +164,11 @@ it('restarts when Higgsfield has what is being sent, and not before, and then se
   ;({ app, page } = await open())
   await boardShown(page)
   expect(await jobsOf('Max')).toEqual([expect.stringMatching(/^(accepted|arrived)$/)])
-  await expect.poll(async () => new Set(await jobsOf('Anna')), { timeout: 30_000 }).toEqual(new Set(['arrived']))
+  expect(new Set(await jobsOf('Anna'))).toEqual(new Set(['failed']))
+  await cardOf(page, 'Anna').getByText('not sent: HiggsFlow was closed before that. You can generate again.').waitFor()
   await expect.poll(() => jobsOf('Max'), { timeout: 30_000 }).toEqual(['arrived'])
-  expect(await cli.calls('generate create')).toHaveLength(1 + jobs)
+  expect(await cli.calls('generate create')).toHaveLength(1)
+  await screenshot(page, 'updates 9 after the restart')
 })
 
 it('looks by itself no more when the user switches that off', async () => {
@@ -196,7 +197,7 @@ it('says that a copy from the source does not update itself, also when the data 
   await page.waitForSelector('[role=alertdialog]', { timeout: 40_000 })
   await chooseUnderHelp('Version and updates…')
   await dialog().getByText('This copy was made from the source').waitFor()
-  await screenshot(page, 'updates 9 from the source')
+  await screenshot(page, 'updates 10 from the source')
   expect(await button('Look now').count()).toBe(0)
   expect(asked()).toHaveLength(before)
 })

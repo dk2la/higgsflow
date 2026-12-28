@@ -6,7 +6,6 @@ import { tidyAfterOpening } from './afterOpening'
 import { NoRoom, stamp, type Backups } from './backups'
 import { fillNewDatabase } from './firstStart'
 import { Refusal } from './refusal'
-import { takeWaiting } from './restart'
 import { readSnapshot, RowStore } from './rows'
 import { LATEST_VERSION, schemaVersion, upgradeSchema } from './schema'
 
@@ -31,8 +30,6 @@ const databaseIn = (folder: string) => join(folder, 'database')
  */
 export async function openDatabase(folder: string, backups: Backups, now: () => number): Promise<{ database: PGlite; backedUp: boolean }> {
   await mkdir(folder, { recursive: true })
-  // First of all, so that they are not sent from another database if this one does not open.
-  const waited = await takeWaiting(folder, now())
   const path = databaseIn(folder)
   if (await isMissing(path)) {
     if (!(await isMissing(restoredIn(folder)))) await rename(restoredIn(folder), path)
@@ -43,7 +40,7 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
 
   let backup: number | undefined
   try {
-    const database = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) }, waited)
+    const database = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) })
     return { database, backedUp: backup !== undefined }
   } catch (error) {
     // The data is as it was, and a copy from every failed start would push out the older backups.
@@ -92,11 +89,8 @@ async function createDatabase(path: string): Promise<void> {
   await rename(unfinished, path)
 }
 
-/**
- * Opens a database that is there, and makes sure that everything the window needs can be read. Of the Jobs that wait, only those that
- * `waited` for a restart still do so afterwards.
- */
-async function openAt(path: string, beforeUpgrade: () => Promise<void>, waited?: ReadonlySet<string>): Promise<PGlite> {
+/** Opens a database that is there, and makes sure that everything the window needs can be read. */
+async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise<PGlite> {
   // Without this file PGlite would write a new, empty database over what is left of this one.
   if (await isMissing(join(path, 'PG_VERSION'))) throw new Error('The database is there only in part')
   // PGlite never removes its lock file, and refuses to open when a crash left it empty.
@@ -109,7 +103,7 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>, waited?:
     await database.transaction((sql) => upgradeSchema(sql, version)).catch((error: unknown) => {
       throw error instanceof Refusal ? error : new UpgradeFailed('The schema was not upgraded', { cause: error })
     })
-    await tidyAfterOpening(database, waited)
+    await tidyAfterOpening(database)
     await database.transaction(readSnapshot)
   } catch (error) {
     // What went wrong first is what matters.
