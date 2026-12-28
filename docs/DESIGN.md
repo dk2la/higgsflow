@@ -63,9 +63,8 @@ same again by asking an Agent, while watching it work.
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
 - A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, may need files
   to be uploaded, is being sent, was accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved
-  before the next one is taken.
-  The Node shows a place for each Result that is still to come, with the step it is at. Each Result appears when it is ready, and
-  stays when another one fails.
+  before the next one is taken. The Node shows a place for each Result that is still to come, with the step it is at. Each Result
+  appears when it is ready, and stays when another one fails.
 - Up to four Jobs are on their way at once, for all Projects together, and the others wait in the order in which Generate was
   pressed. One that Higgsfield has had for a quarter of an hour no longer holds up the others.
 - No Job is sent twice. That it is being sent is on the disk before Higgsfield's CLI is started. When nobody can know whether
@@ -76,8 +75,8 @@ same again by asking an Agent, while watching it work.
   not take more than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
   again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
-  because the app was opened. The Node
-  says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that is just being sent.
+  because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
+  is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
   the Job is paid for. The Node says what is in the way meanwhile, such as a missing connection or being signed out.
 - When something did not arrive, the Node says how many Results and why, until it generates again: in a sentence of the app if it
