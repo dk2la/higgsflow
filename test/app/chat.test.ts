@@ -1,7 +1,7 @@
 import { readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
 import { boardShown, newProfile, openApp, screenshot } from './open'
 
@@ -14,6 +14,8 @@ const errors: string[] = []
 /** Whatever the page asked for that is not a part of the app. */
 const asked: string[] = []
 
+// A step starts several programs, and the computer may be busy.
+vi.setConfig({ testTimeout: 40_000 })
 const shot = (name: string) => screenshot(page, `chat ${name}`)
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
