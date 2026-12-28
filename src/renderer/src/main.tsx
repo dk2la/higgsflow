@@ -8,13 +8,14 @@ import { App } from './App'
 import { OpenedData } from './components/OpenedData'
 import { followCore } from './core'
 import { keepErrors } from './errors'
+import { followHiggsfield } from './higgsfield'
 import { tellGonePrograms } from './programs'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
 
 keepErrors()
 // The Projects of the prototype come first, so that the window opens with them.
-void importPrototype().then(followCore).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
+void importPrototype().then(followCore).then(followHiggsfield).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 followOpenedFiles()
 window.higgsflow.onClosing(saveNow)
 // Reloading the page does not ask first.

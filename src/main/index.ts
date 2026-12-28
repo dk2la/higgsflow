@@ -11,6 +11,7 @@ import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
+import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { setMenu } from './menu'
 import { isOnlyCopy } from './onlyCopy'
@@ -141,6 +142,7 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectHiggsfield(higgsfield)
   serveMedia(data.opened)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
   connectChat(chat, unseen)
