@@ -266,6 +266,7 @@ button.entry:hover { background: var(--hover); }
 /* Chat */
 .panel.wide { width: 360px; }
 .panel .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
+.panel .tabs { padding: 0; margin-left: -4px; }
 .panel h2.label { color: var(--muted); font-size: 11px; font-weight: 400; }
 .conversations { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
 .conversations .count { flex: none; }
@@ -307,6 +308,7 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .composer pre { white-space: pre-wrap; }
 .composer .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
 .composer .line .secondary { color: var(--text); }
+.composer .install { display: flex; flex-direction: column; gap: 4px; }
 .composer .primary { flex: none; }
 .composer .hint { font-size: 11px; }
 .panel .composer .note { color: var(--warning); }

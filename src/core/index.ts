@@ -39,6 +39,7 @@ import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
+export { view3d } from './actions/views'
 export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
