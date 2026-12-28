@@ -46,6 +46,11 @@ async function kept(): Promise<Record<string, number>> {
   const names = await readdir(folder).catch(() => [])
   return Object.fromEntries(await Promise.all(names.map(async (name) => [name, (await stat(join(folder, name))).mtimeMs] as const)))
 }
+/** What the app kept last of a sound. It is written only after the sound is shown, so a test has to wait for it. */
+async function lastKept(): Promise<{ length: number; peaks: number[] }> {
+  const [last] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
+  return JSON.parse(await readFile(join(profile, 'previews', last), 'utf8')) as { length: number; peaks: number[] }
+}
 /** How high the shape of a sound is in the middle of each of its three parts, beside the highest place, to the nearest quarter. */
 const shapeOf = (within: Locator) => within.locator('.shape').first().evaluate((shape) => {
   const heights = [...shape.children].map((bar) => bar.getBoundingClientRect().height)
@@ -145,16 +150,14 @@ it('does the same with one that says how long it is only at its end', async () =
   await choose('Voice', media('streamedLong.flac'))
   const long = result('Voice', 'streamedLong.flac')
   await long.getByText('11:00').waitFor()
-  const [shape] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
-  expect(JSON.parse(await readFile(join(profile, 'previews', shape), 'utf8'))).toEqual({ length: expect.closeTo(660, 0), peaks: [] })
+  await expect.poll(lastKept).toEqual({ length: expect.closeTo(660, 0), peaks: [] })
   await long.getByTitle('Move to Trash').click()
   await long.waitFor({ state: 'detached' })
   // A short one is shown like any other.
   await choose('Voice', media('streamed.flac'))
   const short = result('Voice', 'streamed.flac')
   await short.getByText('0:04').waitFor()
-  const [last] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
-  expect((JSON.parse(await readFile(join(profile, 'previews', last), 'utf8')) as { peaks: number[] }).peaks).toHaveLength(360)
+  await expect.poll(async () => (await lastKept()).peaks).toHaveLength(360)
   await short.getByTitle('Move to Trash').click()
   await short.waitFor({ state: 'detached' })
 })
