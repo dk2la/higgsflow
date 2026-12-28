@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
+import type { Transaction } from '@electric-sql/pglite'
 import { tooLong } from '../shared/board'
 import type { Actor, Change, Rows, Table } from '../shared/changes'
 import { reaches, takesMany } from '../shared/ports'
 import { existing } from './actions/board'
-import { giveUp, isLeftByUndo, markRedone, markUndone, toRedo, toUndo, type ActivityEntry } from './activity'
+import { findEntry, giveUp, isLeftByUndo, markRedone, markUndone, toRedo, toUndo, type ActivityEntry } from './activity'
 import { Refusal } from './refusal'
 import type { RowChange, RowStore } from './rows'
 import { transact, type Surroundings } from './save'
@@ -35,9 +36,12 @@ export const passOver = async (surroundings: Surroundings, actor: Actor, { entry
     },
   }))).change
 
+/** Finds the entry to undo or redo, or refuses. */
+type Find = (rows: RowStore, sql: Transaction) => Promise<ActivityEntry>
+
 /** Takes back the newest change that can be undone. See `Core.undo`. */
 export const undoNext = (surroundings: Surroundings, actor: Actor, projectId: string | null, seen?: number) =>
-  transact<Turned>(surroundings, actor, async (rows, sql) => {
+  undo(surroundings, actor, async (rows, sql) => {
     if (projectId !== null) await existing(rows, 'projects', projectId)
     const entry = await toUndo(sql, projectId)
     if (!entry) throw new Refusal('There is nothing to undo.')
@@ -45,6 +49,56 @@ export const undoNext = (surroundings: Surroundings, actor: Actor, projectId: st
       const who = entry.actor.kind === 'agent' ? entry.actor.name : 'The user'
       throw new Refusal(`${who} just did something else: ${entry.summary}. Undo again to take that back.`)
     }
+    return entry
+  })
+
+/** Brings back what was undone last. */
+export const redoNext = (surroundings: Surroundings, actor: Actor, projectId: string | null) =>
+  redo(surroundings, actor, async (rows, sql) => {
+    if (projectId !== null) await existing(rows, 'projects', projectId)
+    const entry = await toRedo(sql, projectId)
+    if (!entry) throw new Refusal('There is nothing to redo.')
+    return entry
+  })
+
+/** Takes back this step and no other. See `Core.undoStep`. */
+export const undoStep = (surroundings: Surroundings, actor: Actor, step: number) =>
+  undo(surroundings, actor, async (rows, sql) => {
+    const entry = await existingStep(rows, sql, step)
+    if (entry.state !== 'done') throw new Refusal(`Step ${step} is undone already.`)
+    if (!entry.undoable) throw new Refusal(`Step ${step} cannot be undone.`)
+    const next = (await toUndo(sql, entry.projectId))!
+    if (next.id !== step) throw new Refusal(`Only the newest change can be undone, and step ${step} is not. That is ${named(next, actor)}.`)
+    return entry
+  })
+
+/** Brings back this step and no other. */
+export const redoStep = (surroundings: Surroundings, actor: Actor, step: number) =>
+  redo(surroundings, actor, async (rows, sql) => {
+    const entry = await existingStep(rows, sql, step)
+    if (entry.state === 'done') throw new Refusal(`Step ${step} is not undone.`)
+    if (entry.state === 'replaced') throw new Refusal(`Step ${step} can no longer be redone.`)
+    const next = (await toRedo(sql, entry.projectId))!
+    if (next.id !== step) throw new Refusal(`Only what was undone last can be redone, and step ${step} was not. That is ${named(next, actor)}.`)
+    return entry
+  })
+
+async function existingStep(rows: RowStore, sql: Transaction, step: number): Promise<ActivityEntry> {
+  const entry = await findEntry(sql, step)
+  if (!entry) throw new Refusal(`There is no step ${step}.`)
+  if (entry.projectId !== null) await existing(rows, 'projects', entry.projectId)
+  return entry
+}
+
+function named(entry: ActivityEntry, actor: Actor): string {
+  const who = isDeepStrictEqual(entry.actor, actor) ? 'you' : entry.actor.kind === 'agent' ? entry.actor.name : 'the user'
+  return `step ${entry.id} by ${who}: "${entry.summary}"`
+}
+
+const undo = (surroundings: Surroundings, actor: Actor, find: Find) =>
+  transact<Turned>(surroundings, actor, async (rows, sql) => {
+    const entry = await find(rows, sql)
+    const { projectId } = entry
     return {
       result: await turn(rows, 'undo', entry, reversed(entry.changes)),
       isNews: true,
@@ -56,12 +110,10 @@ export const undoNext = (surroundings: Surroundings, actor: Actor, projectId: st
     }
   })
 
-/** Brings back what was undone last. */
-export const redoNext = (surroundings: Surroundings, actor: Actor, projectId: string | null) =>
+const redo = (surroundings: Surroundings, actor: Actor, find: Find) =>
   transact<Turned>(surroundings, actor, async (rows, sql) => {
-    if (projectId !== null) await existing(rows, 'projects', projectId)
-    const entry = await toRedo(sql, projectId)
-    if (!entry) throw new Refusal('There is nothing to redo.')
+    const entry = await find(rows, sql)
+    const { projectId } = entry
     return {
       result: await turn(rows, 'redo', entry, entry.changes),
       isNews: true,

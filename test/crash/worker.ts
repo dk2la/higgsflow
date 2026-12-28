@@ -26,7 +26,7 @@ function report(message: Report): void {
   }
 }
 
-const ACTOR: Actor = { kind: 'agent', name: 'Crash test' }
+const ACTOR: Actor = { kind: 'user' }
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!
 
 const uuid = () => crypto.randomUUID()
