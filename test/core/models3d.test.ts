@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { CoreOptions, NamedFile } from '../../src/core'
 import { cubeGlb, CUBE_IN_FILES, onePixel, SQUARE_IN_FILES } from '../media/models3d'
 import { zipOf } from '../media/zip'
+import { lackingOf } from '../../src/shared/runs'
 import { emptyFolder, newDataFolder, newProject, openTestCore, testGenerator } from './helper'
 
 /** How a 3D model that Higgsfield generated gets from the web into the Project: often as several files, which only count together. */
@@ -193,6 +194,60 @@ it.each<[string, () => Promise<Content>, string, number]>([
   expect(web.asked).toHaveLength(fetched)
   expect(await readdir(join(files, '.unfinished'))).toEqual([])
   expect(fake.sent).toHaveLength(1)
+})
+
+it('keeps a model when only a file beside it cannot be had, and says which one', async () => {
+  const web = webWith({ 'robot.obj': SQUARE_IN_FILES['square.obj'], 'broken.glb': cubeGlb().subarray(0, 900), 'page.png': '<html>Gone</html>' })
+  const { core, fake, film, files, robot, job } = await robotOn(web)
+  await film.generate(robot)
+  const names = ['preview.png', 'robot.obj', 'broken.glb', 'page.png']
+  for (let tries = 0; tries < 10; tries++) {
+    expect(await film.results()).toEqual([])
+    await fake.finish('Robot', names.map((name) => at(name)))
+  }
+  await expect.poll(() => film.results()).toEqual(['Robot: new'])
+  const [result] = (await film.board()).results
+  // Under the name it has there, although it is alone.
+  expect(result).toMatchObject({ file: 'Robot/robot.obj', parts: [] })
+  const reason = 'Higgsfield did not hand out everything that belongs to it: "preview.png", "broken.glb" and "page.png" are missing.'
+  expect(await job()).toMatchObject({ state: 'arrived', reason })
+  expect(lackingOf(result!, (await core.snapshot()).rows.jobs)).toBe(reason)
+  expect((await core.snapshot()).rows.runs[0]!.state).toBe('done')
+  expect(await core.missingFiles(film.id)).toEqual([])
+  expect(web.asked.filter((name) => name === 'robot.obj')).toHaveLength(1)
+  expect(await readdir(join(files, '.unfinished'))).toEqual([])
+  expect(fake.sent).toHaveLength(1)
+})
+
+it('gives up when the model itself is what cannot be had', async () => {
+  const web = webWith({ 'points.bin': Buffer.alloc(100), 'wood.png': PIXEL })
+  const { fake, film, files, robot, job } = await robotOn(web)
+  await film.generate(robot)
+  for (let tries = 0; tries < 10; tries++) await fake.finish('Robot', ['points.bin', 'scene.gltf', 'wood.png'].map((name) => at(name)))
+  await expect.poll(job).toMatchObject({ state: 'failed', reason: 'Higgsfield did not hand out the file. You find the result on Higgsfield’s site.' })
+  expect(await readdir(join(files, '.unfinished'))).toEqual([])
+})
+
+it('keeps a whole model of a kind the app does not know, because it is paid for, but no text', async () => {
+  const binary = Buffer.from('BLENDER-v405\0\x01\x02 and more')
+  const web = webWith({ 'robot.blend': binary, 'cloud.splat': binary, 'texture.png': PIXEL, 'error.json': '{"error":"gone"}', '7f3a': binary })
+  const { core, film, fake, files, robot, make, arrived } = await robotOn(web)
+  await make(at('robot.blend'))
+  // Under an ending that opens nothing by itself: such a file can hold a script.
+  expect(await arrived()).toMatchObject({ file: 'Robot.bin', parts: [], kind: '3d' })
+  expect(await readFile(join(files, 'Film', 'Robot.bin'))).toEqual(binary)
+  const next = async (...made: NamedFile[]) => {
+    const before = (await film.results()).length
+    await film.generate(robot)
+    await fake.finish('Robot', made)
+    await expect.poll(async () => (await film.results()).length).toBe(before + 1)
+    return (await film.board()).results.at(-1)
+  }
+  expect(await next(at('texture.png'), at('cloud.splat'))).toMatchObject({ file: 'Robot/cloud.splat', parts: ['Robot/texture.png'] })
+  expect(await next(at('7f3a'))).toMatchObject({ file: 'Robot 2.bin' })
+  await film.generate(robot)
+  await fake.finish('Robot', [at('error.json')])
+  await expect.poll(async () => (await core.snapshot()).rows.jobs.at(-1)).toMatchObject({ state: 'accepted', reason: 'What Higgsfield handed out is no 3D model this app knows.' })
 })
 
 it('does not take a model for whole that was cut off', async () => {

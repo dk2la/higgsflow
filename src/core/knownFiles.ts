@@ -126,7 +126,7 @@ export class KnownFiles {
   async #withAddress(known: KnownFile, file: string): Promise<KnownFile> {
     const { addressOf } = this.#around.generator
     if (!addressOf) return known
-    const address = await addressOf(known.id).catch((error: unknown) => {
+    const address = await addressOf(known.id, file).catch((error: unknown) => {
       throw new Refusal(`Higgsfield did not say where "${file}" is.${error instanceof Refusal ? ` ${error.message}` : ''}`, { cause: error })
     })
     return { ...known, address }

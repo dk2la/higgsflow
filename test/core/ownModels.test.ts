@@ -125,3 +125,29 @@ it('refuses a 3D model whose shape is not with it', async () => {
   expect(await add('short.gltf')).toBe('"short.gltf" is damaged.')
   expect(await film.results()).toEqual([])
 })
+
+it('refuses a 3D model whose shape is cut short', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const node = await film.add('3d', 'Robot')
+  const folder = await folderWith({ 'scene.gltf': gltf({ buffers: [{ uri: 'the%20points.bin', byteLength: 11 }] }), 'the points.bin': 'ten bytes.' })
+  expect(await refused(core, 'add_file', { nodeId: node, path: join(folder, 'scene.gltf') })).toBe('"the points.bin" is damaged: its end is missing.')
+  // Programs may write more than they say.
+  await writeFile(join(folder, 'the points.bin'), 'twelve bytes')
+  await film.act('add_file', { nodeId: node, path: join(folder, 'scene.gltf') })
+  expect(await film.results()).toHaveLength(1)
+})
+
+it('is not held up by a 3D model that somebody filled with blanks', async () => {
+  const core = await openTestCore()
+  const film = await newProject(core)
+  const node = await film.add('3d', 'Robot')
+  const [lines, blanks] = ['\n'.repeat(200_000), ' '.repeat(200_000)]
+  // Looking at each blank again from every other one would take minutes for each of these.
+  const folder = await folderWith({
+    'robot.obj': `mtllib a.mtl\nmtllib b.mtl\nmtllib c.mtl\nv 0 0 0\nmtllib ${blanks}\nusemtl a\n`,
+    'a.mtl': `newmtl a${lines}map_Kd wood.png\n`, 'b.mtl': `map_Kd ${blanks}\n`, 'c.mtl': `map_Kd ${'x '.repeat(100_000)}\n`, 'wood.png': 'wood',
+  })
+  await film.act('add_file', { nodeId: node, path: join(folder, 'robot.obj') })
+  expect((await film.board()).results[0]!.parts).toEqual(['a.mtl', 'b.mtl', 'c.mtl', 'wood.png'].map((name) => `Robot/${name}`))
+})

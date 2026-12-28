@@ -85,7 +85,7 @@ export function closeVideo(media: HTMLMediaElement): void {
 }
 
 /** The event, or an error instead. */
-const happens = (media: HTMLMediaElement, event: string): Promise<void> => new Promise((done) => {
+export const happens = (media: HTMLMediaElement, event: string): Promise<void> => new Promise((done) => {
   media.addEventListener(event, () => done(), { once: true })
   media.addEventListener('error', () => done(), { once: true })
 })

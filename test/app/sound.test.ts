@@ -155,6 +155,25 @@ it('shows only the length of a very long sound', async () => {
   await long.waitFor({ state: 'detached' })
 })
 
+it('does the same with one that says how long it is only at its end', async () => {
+  // Eleven minutes of silence. With all of them in the memory, there would be a shape.
+  await choose('Voice', media('streamedLong.flac'))
+  const long = result('Voice', 'streamedLong.flac')
+  await long.getByText('11:00').waitFor()
+  const [shape] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
+  expect(JSON.parse(await readFile(join(profile, 'previews', shape), 'utf8'))).toEqual({ length: expect.closeTo(660, 0), peaks: [] })
+  await long.getByTitle('Move to Trash').click()
+  await long.waitFor({ state: 'detached' })
+  // A short one is shown like any other.
+  await choose('Voice', media('streamed.flac'))
+  const short = result('Voice', 'streamed.flac')
+  await short.getByText('0:04').waitFor()
+  const [last] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
+  expect((JSON.parse(await readFile(join(profile, 'previews', last), 'utf8')) as { peaks: number[] }).peaks).toHaveLength(360)
+  await short.getByTitle('Move to Trash').click()
+  await short.waitFor({ state: 'detached' })
+})
+
 it('plays a sound on its Node, and only one thing at a time, sounds and videos together', async () => {
   await choose('Take', media('clip.mp4'))
   const clip = card('Take').locator('.result')

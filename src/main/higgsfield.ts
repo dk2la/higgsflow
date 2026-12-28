@@ -450,10 +450,10 @@ export function higgsfieldCli(
       }
     },
 
-    /** Where the 3D model is now that a Job made. Whoever has the address can open the file. Rejects with a `Refusal` that does not name it. */
-    async addressOf(id: string): Promise<string> {
+    /** Where the 3D model is now that a Job made, by the file that is shown of it. Whoever has the address can open the file. Rejects with a `Refusal` that does not name it. */
+    async addressOf(id: string, shown: string): Promise<string> {
       if (!isPlainId(id)) throw new Error('Not the id of a Job')
-      return addressOf3d(await ask(cliJob, 'generate', 'get', id).catch((error: unknown) => { throw new Refusal(sentenceAboutJob(error), { cause: error }) }))
+      return addressOf3d(await ask(cliJob, 'generate', 'get', id).catch((error: unknown) => { throw new Refusal(sentenceAboutJob(error), { cause: error }) }), shown)
     },
 
     async listModels(): Promise<ModelSummary[]> {

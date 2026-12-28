@@ -109,10 +109,11 @@ export interface Generator {
    */
   upload?(path: string, signal: AbortSignal): Promise<{ id: string }>
   /**
-   * Where the 3D model is that a Job made. Takes no Credits. Asked before each Job that changes it. Rejects with a `Refusal` that says why
-   * it is not known. Left out by one that makes no 3D models.
+   * Where the 3D model is that a Job made. Takes no Credits. Asked before each Job that changes it. `shown` is the file the user sees, by
+   * where it is in the Project: of a Job with several files it is that one. Rejects with a `Refusal` that says why it is not known. Left
+   * out by one that makes no 3D models.
    */
-  addressOf?(id: string): Promise<string>
+  addressOf?(id: string, shown: string): Promise<string>
   /**
    * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. `files` has every file its settings name.
    * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any

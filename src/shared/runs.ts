@@ -1,7 +1,6 @@
 import type { Rows } from './changes'
 import { sumOfCredits } from './credits'
-import { isOfVoice, label } from './params'
-import { isLinkedParam } from './ports'
+import { isNoSetting, label } from './params'
 import { doing, taskOf, type Task } from './resultRuns'
 
 type Run = Rows['runs']
@@ -130,6 +129,10 @@ function missingOf(run: Run, jobs: Job[], results: Pick<Result, 'runId'>[], ifOv
   return [`Interrupted: HiggsFlow closed before ${which} arrived.`, ...again].join(' ')
 }
 
+/** What Higgsfield did not hand out of a Result that is there, in a sentence. `null` if that is nothing. */
+export const lackingOf = ({ jobId }: Pick<Result, 'jobId'>, jobs: Pick<Job, 'id' | 'state' | 'reason'>[]): string | null =>
+  jobs.find(({ id, state }) => id === jobId && state === 'arrived')?.reason ?? null
+
 /** The id of the voice that spoke, which some Models take beside the text. */
 export function voiceIn({ voice_id: id, dialogue }: Record<string, unknown>): string | null {
   const [first] = Array.isArray(dialogue) ? (dialogue as unknown[]) : []
@@ -144,7 +147,7 @@ export function voiceIn({ voice_id: id, dialogue }: Record<string, unknown>): st
 export function shownSettings(settings: Record<string, unknown> | null, nameOfVoice: (id: string) => string | undefined): [name: string, value: string][] {
   const voice = voiceIn(settings ?? {})
   const others = Object.entries(settings ?? {}).flatMap(([name, value]): [string, string][] => {
-    if (isLinkedParam(name) || isOfVoice(name) || name === 'folder_id' || value === null || value === '') return []
+    if (isNoSetting(name) || value === null || value === '') return []
     if (typeof value === 'boolean') return [[label(name), value ? 'on' : 'off']]
     return typeof value === 'string' || typeof value === 'number' ? [[label(name), String(value)]] : []
   })

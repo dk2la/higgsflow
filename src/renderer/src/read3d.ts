@@ -77,9 +77,20 @@ async function readGltf(content: ArrayBuffer, { manager, find }: OtherFiles): Pr
     if (found === null) throw new NotReadable(`The model asks for a file it did not come with: ${address}`)
     return found
   })
-  const compressed = compressionOf(jsonOf(content))
+  const json = jsonOf(content)
+  const compressed = compressionOf(json)
   if (compressed) throw new NotReadable(`The model is compressed with ${compressed}`)
+  if (pointsWithoutContent(json) > MOST_WITHOUT_CONTENT) throw new NotReadable('The model has too many points that are not in its file')
   return (await new GLTFLoader(manager).parseAsync(content, '')).scene
+}
+
+/** The library makes room for them all at once, however small the file is. Honest models have only few of them. */
+const MOST_WITHOUT_CONTENT = 1e6
+/** How many points, or the like, a glTF names without giving them. They are all zero then. */
+function pointsWithoutContent(json: string): number {
+  const { accessors } = JSON.parse(json) as { accessors?: unknown }
+  return (Array.isArray(accessors) ? (accessors as ({ bufferView?: unknown; count?: unknown } | null)[]) : [])
+    .reduce((sum, each) => sum + (each?.bufferView === undefined ? Number(each?.count) || 0 : 0), 0)
 }
 
 /** What a glTF file says about itself. */
@@ -97,7 +108,8 @@ async function readObj(content: ArrayBuffer, { manager, find }: OtherFiles): Pro
   const findNamed = (name: string) => find(name.startsWith('data:') ? name : name.split(/[\\/]/).map(encodeURIComponent).join('/'))
   // An address where nothing is, so that the rest of the model is shown.
   manager.setURLModifier((name) => findNamed(name) ?? 'blob:nothing')
-  const [, name] = /^\s*mtllib\s+(.*\S)/m.exec(text) ?? []
+  // Anybody may have written it: a pattern that goes over empty lines would look at the same ones again and again.
+  const name = /^[ \t]*mtllib[ \t]+(\S.*)/m.exec(text)?.[1]?.trimEnd()
   const url = name === undefined ? null : findNamed(name)
   const known = url === null ? null : new MTLLoader(manager).parse(await (await fetch(url)).text(), name!.slice(0, name!.search(/[^\\/]*$/)))
   if (known) {

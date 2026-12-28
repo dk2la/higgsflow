@@ -8,7 +8,7 @@ import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
 import { taskOf } from '../../shared/resultRuns'
-import { creditsUsed, shownSettings } from '../../shared/runs'
+import { creditsUsed, lackingOf, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { BudgetLeft } from './components/Budget'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
@@ -75,7 +75,8 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 /** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
   const { cameFrom } = result
-  const { nodes, results } = useProject()
+  const { nodes, results, jobs } = useProject()
+  const lacking = lackingOf(result, jobs)
   const original = results.find(({ id }) => id === cameFrom?.resultId)
   const source = original?.name
   const voices = useVoices()
@@ -90,6 +91,7 @@ function Details({ result }: { result: Rows['results'] }) {
     ] as [string, ReactNode]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings, nameOfVoice),
+    ...(lacking ? [['incomplete', lacking] as [string, string]] : []),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (

@@ -1,5 +1,6 @@
 import type { SoundShape } from '../../shared/sounds'
-import { closeVideo, Damaged, openSound, playsToTheEnd } from './videos'
+import { THE_END } from './frames'
+import { closeVideo, Damaged, happens, openSound, playsToTheEnd } from './videos'
 
 /** What the window can do with a sound that is not being played. */
 
@@ -59,12 +60,19 @@ export async function shapeOf(src: string): Promise<Blob | null> {
   const sound = await openSound(src)
   if (sound === 'unplayable') return null
   if (sound === 'damaged') throw new Damaged('A sound is damaged')
-  const { duration } = sound
+  const length = await lengthOf(sound)
   closeVideo(sound)
-  // One that was written while it was recorded may not say how long it is.
-  const whole = duration > LONGEST && Number.isFinite(duration) ? null : await decoded(await (await fetch(src)).arrayBuffer())
-  const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length: duration, peaks: [] }
+  const whole = length > LONGEST ? null : await decoded(await (await fetch(src)).arrayBuffer())
+  const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length, peaks: [] }
   return new Blob([JSON.stringify(shape)])
+}
+
+/** One that was written while it was recorded may not say how long it is before its end was reached. */
+async function lengthOf(sound: HTMLAudioElement): Promise<number> {
+  if (Number.isFinite(sound.duration)) return sound.duration
+  sound.currentTime = THE_END
+  await happens(sound, 'seeked')
+  return Number.isFinite(sound.duration) ? sound.duration : sound.currentTime
 }
 
 function peaksOf(sound: AudioBuffer): number[] {

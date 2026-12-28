@@ -7,7 +7,7 @@ import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
 import { taskOf, type Task } from '../shared/resultRuns'
-import { heldUp, ONLY_USER_SETTLES, unfinished, unfinishedWork, unsettled, waitingResults, workOnResults } from '../shared/runs'
+import { heldUp, lackingOf, ONLY_USER_SETTLES, unfinished, unfinishedWork, unsettled, waitingResults, workOnResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
@@ -115,9 +115,13 @@ const putInPorts = (look: Look, node: Node, bytes: number) =>
   listed('putInPorts', Object.entries(node.attached ?? {}).flatMap(([port, ids]) => ids.map((id) => ({ port, id }))), bytes, ({ port, id }) => ({
     port, ...named(look.board.results.find((result) => result.id === id)!),
   }))
-const lookOf = (look: Look, result: Result) => ({
-  ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
-})
+function lookOf(look: Look, result: Result) {
+  const lacking = lackingOf(result, look.jobs)
+  return {
+    ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
+    ...(lacking && { incomplete: shorten(lacking, 400) }),
+  }
+}
 
 /** What an answer says of a Result that was upscaled or lost its background. */
 const MADE_FROM: Record<Task, string> = { upscale_result: 'upscaledFrom', remove_background: 'backgroundRemovedFrom' }

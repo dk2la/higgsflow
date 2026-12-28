@@ -32,6 +32,8 @@ export interface Staged {
   readonly extension: string
   /** The names in the folder of a Result of several files, the one to show first. */
   readonly inside?: string[]
+  /** What Higgsfield did not hand out of it, in a sentence for the user. */
+  readonly lacks?: string
   /** Set while it is placed. `madeFolder` is there if the folder had to be made for it. */
   placed?: { path: string; madeFolder?: string }
 }
@@ -62,6 +64,9 @@ const TRASHED = '.trashed-folders'
 const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
+/** Of 3D models that the app keeps without knowing them. None of them can run anything. */
+export const UNKNOWN_FORMATS_3D = ['splat', 'ksplat', 'spz', 'abc', '3ds']
+
 const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
 /**
  * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
@@ -71,6 +76,7 @@ const MEDIA_EXTENSIONS = new Set([
   ...Object.values(EXTENSIONS), 'bin', 'fbx', 'usdz',
   // What 3D models consist of.
   'mtl', 'usd', 'usda', 'usdc', 'dae', '3mf', 'vrm', 'jpeg', 'tga', 'tif', 'tiff', 'exr', 'hdr', 'ktx2', 'dds', 'json', 'txt',
+  ...UNKNOWN_FORMATS_3D,
 ])
 const isPlainName = (name: string): boolean =>
   // oxlint-disable-next-line no-control-regex
@@ -135,10 +141,11 @@ export class Files {
   /**
    * Writes what was generated, from the web or from data URLs. Stops when the signal says so. A file from the web has to be of this
    * kind, and a video has to be whole. One that this Mac cannot play is kept as well, because it is paid for: the window says so. Only
-   * 3D models can have several files. `fetched` has what is already there of them.
+   * 3D models can have several files. `fetched` has what is already there of them. With `isLast` no other try follows, so that a model
+   * is taken without what cannot be had.
    */
-  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal, fetched: Fetched): Promise<Staged> {
-    if (typeof src !== 'string') return stageModel(this, src, fetched, signal)
+  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal, fetched: Fetched, isLast: boolean): Promise<Staged> {
+    if (typeof src !== 'string') return stageModel(this, src, fetched, signal, isLast)
     return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
   }
 
@@ -200,13 +207,12 @@ export class Files {
   }
 
   /** Makes staged files into what one Result has: a folder with all of them, or the file itself if there is only one. Moves them. */
-  async gather(pieces: Piece[]): Promise<Staged> {
+  async gather(pieces: Piece[], inFolder = pieces.length > 1): Promise<Staged> {
     const path = join(this.#root, UNFINISHED, crypto.randomUUID())
-    const [first, ...others] = pieces
-    const staged = others.length ? { path, extension: '', inside: pieces.map(({ name }) => name) } : { path, extension: endingOf(first!.name) }
+    const staged = inFolder ? { path, extension: '', inside: pieces.map(({ name }) => name) } : { path, extension: endingOf(pieces[0]!.name) }
     try {
       for (const { path: from, name } of pieces) {
-        const to = others.length ? join(path, name) : path
+        const to = inFolder ? join(path, name) : path
         await mkdir(dirname(to), { recursive: true })
         await rename(from, to)
       }
@@ -338,11 +344,14 @@ export class Files {
     }
   }
 
-  /** Tells the content of a staged file from any other. */
-  async contentOf({ path, placed }: Staged): Promise<string> {
-    const hash = createHash('sha256')
-    await pipeline(createReadStream(placed?.path ?? path), hash)
-    return hash.digest('hex')
+  /** Tells what is staged from anything else, by all of its files and what they are called. */
+  async hashOfAll({ path, placed, inside }: Staged): Promise<string> {
+    const at = placed?.path ?? path
+    if (!inside) return hashOf(at)
+    const hashes: string[] = []
+    // One after the other, because there can be thousands.
+    for (const name of inside) hashes.push(await hashOf(join(at, name)))
+    return JSON.stringify([inside, hashes])
   }
 
   /** Removes the content of what was staged and is not placed. */
@@ -510,7 +519,7 @@ export async function hashOf(path: string): Promise<string> {
   await pipeline(createReadStream(path), hash)
   return hash.digest('hex')
 }
-/** The same for what is staged. Of several files it is the first. */
+/** The same for what is staged. Of several files it is the first, by which Higgsfield knows all of them. */
 export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
 
 /**
@@ -521,9 +530,11 @@ export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashO
 async function otherSound(path: string, extension: string | undefined): Promise<string | null> {
   if (extension === 'mp4' || extension === 'mov') return 'm4a'
   if (extension) return extension === 'webm' ? 'bin' : null
-  const { start } = await startOf(path)
-  return start.some((byte) => byte < 9) ? 'bin' : null
+  return isText((await startOf(path)).start) ? null : 'bin'
 }
+
+/** Whether nothing in it speaks against it. */
+export const isText = (start: Buffer): boolean => !start.some((byte) => byte < 9)
 
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {

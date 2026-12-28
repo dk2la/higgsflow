@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Refusal, type NamedFile, type RecentJob } from '../core'
-import { endingOf, firstModel, placeOfModel } from '../shared/media'
+import { endingOf, placeOfModel } from '../shared/media'
+import { nameAmongParts } from '../shared/parts'
 import { label } from '../shared/params'
 import type { MediaKind } from '../shared/types'
 import type { CliFailure } from './higgsfield'
@@ -143,14 +144,23 @@ function nameIn(address: string): string {
   }
 }
 
-/** Where the 3D model is that a Job made, as a Model that changes one can take it: the same file that the app shows. */
-export function addressOf3d(job: z.infer<typeof cliJob>): string {
+/**
+ * Where the 3D model is that a Job made, as a Model that changes one can take it: the same file that the app shows. That one was chosen
+ * by what is in the files, which only their names say here. The Job is paid for, so it must not work on another one.
+ */
+export function addressOf3d(job: z.infer<typeof cliJob>, shown: string): string {
   const files = job.status === 'completed' ? filesOf3d(job) : []
-  const best = firstModel(files, ({ name }) => placeOfModel(name, false))
-  if (!best || !best.src.startsWith('https://')) throw new Refusal('It gave no address that is safe.')
-  if (endingOf(best.name) === 'zip') throw new Refusal('It has it only in an archive, which no Model takes.')
-  return best.src
+  const isShown = files.length === 1 ? files : files.filter(({ name }) => isCalled(nameAmongParts(shown), name))
+  if (files.length && isShown.length !== 1) throw new Refusal('HiggsFlow cannot tell which of the files it has there is the one you see.')
+  const [file] = isShown
+  if (!file?.src.startsWith('https://')) throw new Refusal('It gave no address that is safe.')
+  if (endingOf(file.name) === 'zip') throw new Refusal('It has it only in an archive, which no Model takes.')
+  return file.src
 }
+
+/** Whether the app calls a file like this that has that name at Higgsfield. It gets an ending if its name does not say what it is. */
+const isCalled = (shown: string, name: string): boolean =>
+  shown === name || (placeOfModel(name, false) === Infinity && [name, name.replace(/\.bin$/i, '')].includes(shown.slice(0, -endingOf(shown).length - 1)))
 
 /** The ends without a Result. Any other word than these and `completed` means that the Job goes on. */
 export const ENDS = new Map([

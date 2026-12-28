@@ -209,7 +209,7 @@ async function bringWith(surroundings: Surroundings, actor: Actor, run: Run, job
     }
     try {
       const [staged, workspace] = await Promise.all([
-        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched), run.practice ? null : knownFiles.workspace(),
+        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched, wrongFiles === MOST_WRONG_FILES - 1), run.practice ? null : knownFiles.workspace(),
       ])
       return await receive(surroundings, actor, run, job, made, staged, workspace === null ? null : { id, workspace }, held)
     } catch (error) {
@@ -265,7 +265,7 @@ async function receive(
           cameFrom: run.resultId === null ? null : { resultId: run.resultId }, position: await rows.nextPosition(),
         })
         if (known && content !== null) await knownFiles.remember(sql, known.workspace, content, { id: known.id, uploaded: false })
-        await endJob(rows, job, { state: 'arrived', reason: null })
+        await endJob(rows, job, { state: 'arrived', reason: staged?.lacks ?? null })
       }
       return { actions: [RECEIVE_RESULT], summary: `receive a Result of ${run.name}`, result: null }
     }, (error) => held(error instanceof Refusal ? error.message : 'The result could not be saved.'))

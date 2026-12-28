@@ -387,14 +387,18 @@ same again by asking an Agent, while watching it work.
 - A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it. The same
   goes for a 3D model the app cannot show.
 - A glTF or OBJ file often names others: its shape, what it is made of, pictures. When the user adds one, those beside it or in
-  folders there are copied along. A picture that is not there is left out, and a glTF without its shape is refused.
+  folders there are copied along. A picture that is not there is left out, and a glTF whose shape is missing or cut short is refused.
 - A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
 - Of the files of a 3D model that was generated, the one the app shows best is shown: GLB, glTF, OBJ, PLY, STL, in this order. One that is
   compressed in a way the app cannot read comes after these, and formats that only other programs open come last. The Result is there
-  only when all files are.
+  only when all files are. If only files beside the model cannot be had, the model is kept without them, because it is paid for: its card
+  says "Incomplete", and the large view and Agents hear what is missing.
+- A whole file of a kind the app does not know is kept like such a sound, and never under an ending that runs something. A page, a text and
+  pictures alone are no 3D model.
+- A Model that changes a 3D model gets the file the user sees. If HiggsFlow cannot tell which one that is at Higgsfield, nothing is sent.
 - A 3D model that comes as a ZIP archive is unpacked, because nothing could show it otherwise. Nothing is written outside the
   folder of the Result, whatever the archive says, and links in it are left out. One with more than 2000 files or 2 GB in it is refused.
 - A generated file is downloaded as soon as it is ready, only over https and only from the address Higgsfield names. It gets its
@@ -594,7 +598,9 @@ same again by asking an Agent, while watching it work.
 - HiggsFlow starts programs that others made and the user installed: Higgsfield's CLI, Claude Code, Codex and Blender. It finds
   them by itself, also when it was opened from Finder and does not get the paths of the user's shell.
 - It looks in the usual folders first. For a command that is not there it asks the user's shell for its folders, once, and
-  gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder.
+  gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder. Anybody can call an app Blender, so one that
+  somebody else may have put there counts as not found: the app and the folders above it have to belong to the user or the system, and
+  no other user may write to them. Neither does it start one from another disk by itself. The user can still choose any of them.
 - "Installed programs" in the command menu shows where each one is. The user can choose another place, or have the app look again,
   which asks the shell anew. So does coming back to the window while it shows how to install Higgsfield's CLI.
 - A place the user chose is remembered on this Mac, outside the database, so restoring a backup does not change it. When nothing is
@@ -688,6 +694,7 @@ same again by asking an Agent, while watching it work.
 - "Download and install" gets the new version in the background, which the user can cancel. A download that broke off begins anew the
   next time. Then its size and hash are compared with what the release says, and its signature with the one of the running app. What
   is damaged, from another developer or older is refused with a sentence, nothing of it is kept, and the present version goes on.
+- A version that needs a newer macOS than the Mac has is refused before anything is downloaded, because it would not open.
 - The new version takes the place of the old one when the user quits, or at once with "Restart now". Quitting is as always. A restart
   waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
   stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
