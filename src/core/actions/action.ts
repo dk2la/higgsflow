@@ -53,7 +53,7 @@ export interface Staging {
   freeSpaceAt(folder: string): Promise<number>
   /** The Projects that are deleted except for the last step, each with why nothing in it can be changed. */
   halfDeleted: Map<string, string>
-  /** Tells what takes long to stop, because the app quits. */
+  /** Tells what takes long to stop, because the app quits or the user stops the Agent. */
   signal: AbortSignal
 }
 
@@ -63,6 +63,8 @@ export interface Ready<Found = unknown> {
   found?: Found
   /** Takes back what `stage` did if the Action is not done after all. May give a sentence to say instead of the usual one. */
   cancel?(): Promise<string | undefined>
+  /** Whether everything is done by now and only has to be written down. Then it is too late to stop the Agent before it. */
+  isDone?: true
 }
 
 /** Thrown in `run` when what `stage` got ready is out of date. Both are then tried again; the message is for giving up. */
