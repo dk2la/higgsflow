@@ -184,7 +184,7 @@ export const changeSetting = defineAction({
 
 export const chooseVoice = defineAction({
   name: 'choose_voice',
-  description: 'Chooses who speaks the text of a media Node, if its Model lets a voice be chosen. It sets both the voice and its type. It is refused for a Model with a list of its own, which has a setting for it.',
+  description: 'Chooses who speaks the text of a media Node: a voice built into Higgsfield, or one the user cloned there. It is refused if the Model takes no voice, if the Model has voices of its own, which are chosen in its setting "voice", and if Higgsfield does not list the voice.',
   input: z.strictObject({
     id: nodeId,
     voiceId: z.string().nullable().describe('The id of a voice that Higgsfield lists. null takes the voice away.'),

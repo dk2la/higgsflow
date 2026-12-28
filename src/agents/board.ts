@@ -2,13 +2,14 @@ import { z } from 'zod'
 import { Refusal, type Core } from '../core'
 import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problems, runParams } from '../shared/board'
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
-import { shownProject, type Rows, type Snapshot } from '../shared/changes'
+import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
 import { unfinished, waitingResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
+import { findProject, projectHead, projectId } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, partOf, Room, shorten } from './size'
 import { defineReading, goOnFrom } from './tool'
 
@@ -31,11 +32,10 @@ interface Look {
 /** `find` says which Project, or why there is none. */
 async function lookAt(core: Core, find: (snapshot: Snapshot) => string): Promise<Look> {
   const snapshot = await core.snapshot()
-  const { rows, lastProjectId } = snapshot
+  const { rows } = snapshot
   const id = find(snapshot)
-  const project = rows.projects.find((each) => each.id === id)!
   return {
-    project: { ...named(project), ...(id === shownProject(rows, lastProjectId)?.id && { open: true }) },
+    project: projectHead(snapshot, findProject(snapshot, id)),
     board: boardOf(rows, id),
     runs: rows.runs.filter((run) => run.projectId === id),
     jobs: rows.jobs.filter((job) => job.projectId === id),
@@ -51,6 +51,7 @@ const ONE: Record<Kind, string> = { text: 'one text', image: 'one image', video:
 const SEVERAL: Record<Kind, string> = { text: 'several texts', image: 'several images', video: 'several videos', audio: 'several sounds', '3d': 'several 3D files' }
 const takes = ({ label, kind, many, unsupported }: Port) =>
   `${label}, ${unsupported ? 'which this Model does not take' : (many ? SEVERAL : ONE)[kind]}`
+export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */
 function wrong({ board, models, voices, missing }: Look, node: Node, model: Model | null): string[] {
@@ -80,6 +81,8 @@ function basics(look: Look, node: Node) {
       ...(generating !== null && { generating }),
       ...(generating === null && model && isOutdated(board, node, model) && { outdated: true }),
       ...(lastRun && { lastRun }),
+      // For whoever wants to wait for it, or to know why something did not arrive.
+      ...((generating !== null || lastRun) && { run: runs.findLast((run) => run.nodeId === node.id)!.id }),
     },
   }
 }
@@ -103,7 +106,7 @@ const headOf = (look: Look, node: Node, model: Model | null) => ({
   ...(node.modelId && { model: { id: shorten(node.modelId, 120), name: nameOf(look.models.get(node.modelId) ?? { name: node.modelId }) } }),
   ...(node.voice && model && takesVoice(model) && { voice: named({ id: node.voice.id, name: nameOfVoice(node.voice, look.voices) }) }),
   ...(node.kind !== 'text' && { variants: node.variants }),
-  ...((node.kind === 'text' || model) && { ports: Object.fromEntries(inputPorts(node, model ?? undefined, look.board.links).map((port) => [port.id, takes(port)])) }),
+  ...((node.kind === 'text' || model) && { ports: portsOf(inputPorts(node, model ?? undefined, look.board.links)) }),
 })
 
 /** How many of the newest Results the Board shows on a Node. */
@@ -166,16 +169,12 @@ export const readBoard = defineReading({
   name: 'read_board',
   description: `Reads the Board of a Project: its Nodes with their Models, Ports, newest Results and what keeps them from generating, and its Links. A Result with the status "kept" is an Asset, and only Assets reach a Port. Long texts are shortened; read_node gives them in full. A large Board comes in its short form, which only says what each Node gets and how it stands.`,
   input: z.strictObject({
-    projectId: z.string().optional().describe('Left out, it is the Project the user has open.'),
+    projectId,
     form: z.enum(['full', 'short']).optional().describe('Left out, it is "full" if all of the Board fits into one answer, else "short".'),
     from: goOnFrom.optional(),
   }),
-  async read({ projectId, form, from = 0 }, core) {
-    const look = await lookAt(core, ({ rows, lastProjectId }) => {
-      const project = projectId === undefined ? shownProject(rows, lastProjectId) : rows.projects.find(({ id }) => id === projectId)
-      if (!project) throw new Refusal(projectId === undefined ? 'There is no Project.' : 'This Project no longer exists.')
-      return project.id
-    })
+  async read({ projectId: id, form, from = 0 }, core) {
+    const look = await lookAt(core, (snapshot) => findProject(snapshot, id).id)
     if (form) return partOfBoard(look, form, from).answer
     const { answer, next } = partOfBoard(look, 'full', 0)
     return next === null ? answer : partOfBoard(look, 'short', from).answer

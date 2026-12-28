@@ -61,7 +61,7 @@ beforeAll(async () => {
     { action: 'write_text', input: { id, text: 'Hold the door!' } },
   ])
   await picker('Line').waitFor()
-}, 60_000)
+})
 
 it('finds a voice by its name and chooses it with one undo', async () => {
   expect(await picker('Line').textContent()).toBe('Choose a voice')
@@ -169,6 +169,6 @@ it('names a voice without a connection, and shows it as missing once Higgsfield 
   await card('Line').locator('.node.failed').waitFor()
   await page.keyboard.press('Escape')
   await shot('5-missing')
-}, 60_000)
+})
 
 it('logged no errors', () => expect(errors).toEqual([]))

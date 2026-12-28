@@ -82,9 +82,22 @@ same again by asking an Agent, while watching it work.
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
-- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
-  and the pictures themselves, so that they can compare Results. What was only practice is marked, in place of the Credits it took.
+- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, the voices,
+  prices, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
+- An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
+  Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
+  itself, and what a Model needs that the app does not support.
+- It finds [voices](#voices) by words in their names, with those used last first and those of the user marked. The list is read from
+  Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
+- What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
+  needs.
+- An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
+  than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
+- An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
+  and of each other one why it did not.
+- The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
+  which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
