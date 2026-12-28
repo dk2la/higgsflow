@@ -19,12 +19,14 @@ import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
 import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
+import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions } from './actions'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
+export type { ListedVoice, VoiceSource } from './voices'
 export { Refusal } from './refusal'
 
 const HOUR = 60 * 60 * 1000
@@ -48,6 +50,8 @@ export interface CoreOptions {
   moveToTrash?: (path: string) => Promise<void>
   /** Describes the Models. What it says is remembered, so that the Board also works without it. */
   models?: ModelSource
+  /** Lists the voices. They are remembered too. */
+  voices?: VoiceSource
   generator?: Generator
 }
 
@@ -75,6 +79,8 @@ export interface Core {
   snapshot(): Promise<Snapshot>
   /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
   fileOf(resultId: string): Promise<string | null>
+  /** The address of an example of a voice on the web. `null` if Higgsfield has none. */
+  exampleOf(voiceId: string): Promise<string | null>
   /** Where the files of a Project are. `null` until it has any, and when the folder is gone. */
   folderOf(projectId: string): Promise<string | null>
   /** The ids of the Results of a Project whose files are not there. Nothing tells when that changes: ask again. */
@@ -83,6 +89,8 @@ export interface Core {
   useProject(id: string): Promise<void>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
+  /** Reads the list of voices again. False if Higgsfield did not answer. Asked for twice at once, it is read once. */
+  refreshVoices(): Promise<boolean>
   /**
    * Brings in what the user made in the prototype: `stored` is the text it kept in the browser storage. Once only, whatever
    * became of it since. Listeners hear of its Results before these have files, so take a snapshot afterwards. Never rejects: gives a sentence for the user if it did not work, else `null`.
@@ -139,7 +147,7 @@ export async function restoreBackup(folder: string, at: number, options: Pick<Co
  * Rejects with a `Refusal`, whose message is a sentence for the user; with a `CannotOpen` when a backup may help.
  */
 export async function openCore(folder: string, options: CoreOptions = {}): Promise<Core> {
-  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, generator = NO_GENERATOR } = options
+  const { now = Date.now, freeSpace: freeSpaceAt = freeSpaceOf, models = NO_MODELS, voices = NO_VOICES, generator = NO_GENERATOR } = options
   const { moveToTrash = () => Promise.reject(new Error('This core was given no Trash')) } = options
   const freeSpace = () => freeSpaceAt(folder)
   const backups = new Backups(folder, freeSpace)
@@ -212,10 +220,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }),
   }
 
-  /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models. */
+  /** Saves what no Action asked for: Results that arrive, and what Higgsfield says about its Models and voices. */
   const saveNews = (actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: null }>) =>
     inTurn(async () => tell((await save(surroundings, actor, work)).change))
-  const aboutModels = (work: (rows: RowStore) => Promise<void>) =>
+  const aboutHiggsfield = (work: (rows: RowStore) => Promise<void>) =>
     saveNews(null, async (rows) => {
       await work(rows)
       return { actions: [], summary: '', result: null }
@@ -223,8 +231,21 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   const reader = new ModelReader(async (id) => {
     const model = await models.get(id)
-    await aboutModels((rows) => rememberModel(rows, model))
+    await aboutHiggsfield((rows) => rememberModel(rows, model))
   })
+
+  let readingVoices: Promise<boolean> | undefined
+  async function readVoices(): Promise<boolean> {
+    try {
+      const list = await voices()
+      await aboutHiggsfield((rows) => rememberVoices(rows, list))
+      return true
+    } catch {
+      return false
+    } finally {
+      readingVoices = undefined
+    }
+  }
 
   /** Until the end of a Run is saved, its Node cannot generate again. So this goes on until it works or the app quits. */
   async function saveEnd(actor: Actor, run: Rows['runs'], state: 'done' | 'failed'): Promise<void> {
@@ -350,6 +371,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       const [result] = found.rows
       return result ? files.find(result.folder, result.file) : null
     },
+    async exampleOf(voiceId) {
+      const { rows } = await inTurn(() => database.query<{ example: string | null }>('SELECT example FROM voices WHERE id = $1', [voiceId]))
+      return rows[0]?.example ?? null
+    },
     folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'file'> & { folder: string | null }>(
@@ -365,7 +390,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     async refreshModels() {
       try {
         const list = await models.list()
-        await aboutModels((rows) => rememberList(rows, list))
+        await aboutHiggsfield((rows) => rememberList(rows, list))
       } catch {
         return false
       }
@@ -373,6 +398,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       await Promise.all(rows.map(({ id }) => reader.read(id)))
       return true
     },
+    refreshVoices: () => (readingVoices ??= readVoices()),
     importPrototype: (stored) => inTurn(async () => {
       try {
         if (await isImported(database)) return null

@@ -16,7 +16,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
-import { useCopy, useModels, useOpenRow, useProject } from './copy'
+import { useCopy, useModels, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { useCanPlay } from './previews'
@@ -58,9 +58,13 @@ const credits = (amount: number) => `${amount} ${amount === 1 ? 'credit' : 'cred
 
 /** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const voices = useVoices()
+  const { nodes } = useProject()
+  // One of another account is known only from the Node it is chosen on.
+  const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
-    ...shownSettings(result.settings),
+    ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', credits(result.credits)] as [string, string]] : []),
   ]
   return (

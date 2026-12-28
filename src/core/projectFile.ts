@@ -27,8 +27,11 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-/** 2: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and `location_image`. */
-const VERSION = 2
+/**
+ * 2: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and `location_image`.
+ * 3: A Node has a voice.
+ */
+const VERSION = 3
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -58,7 +61,9 @@ const howMade = z.string().refine((text) => {
 
 const node = z.strictObject({
   id: z.string(), kind: z.enum(KINDS), name: z.string(), text: z.string(), modelId: z.string().nullable(),
-  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])), variants: count, x: z.number(), y: z.number(),
+  settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+  voice: z.strictObject({ id: z.string(), name: z.string(), type: z.string() }).nullable().default(null),
+  variants: count, x: z.number(), y: z.number(),
 }) satisfies z.ZodType<Packed<'nodes'>>
 const link = z.strictObject({ id: z.string(), from: z.string(), to: z.string(), port: z.string() }) satisfies z.ZodType<Packed<'links'>>
 const attachedAsset = z.strictObject({
@@ -161,7 +166,7 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
  */
 export const fingerprintOf = (data: ProjectData): string =>
   createHash('sha256').update(JSON.stringify({
-    ...data, version: 1, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
+    ...data, version: 1, nodes: data.nodes.map(({ voice, ...node }) => (voice ? { ...node, voice } : node)), runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
   })).digest('hex')
 
 interface Media { name: string; source: string; size: number }

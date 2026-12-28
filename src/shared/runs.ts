@@ -1,5 +1,5 @@
 import type { Rows } from './changes'
-import { label } from './params'
+import { isOfVoice, label } from './params'
 import { isLinkedParam } from './ports'
 
 type Run = Rows['runs']
@@ -27,10 +27,23 @@ export function unfinished(runs: Run[], results: Result[], nodeId: string): stri
     : `${run.count === 1 ? 'The result' : which} did not arrive. You can generate again.`
 }
 
-/** The settings a Result was made with, to show them: names and values, without what came through Ports. */
-export const shownSettings = (settings: Record<string, unknown> | null): [name: string, value: string][] =>
-  Object.entries(settings ?? {}).flatMap(([name, value]) => {
-    if (isLinkedParam(name) || name === 'folder_id' || value === null || value === '') return []
+/** The id of the voice that spoke, which some Models take beside the text. */
+function voiceIn({ voice_id: id, dialogue }: Record<string, unknown>): string | null {
+  const [first] = Array.isArray(dialogue) ? (dialogue as unknown[]) : []
+  const found = id ?? (first as { voice_id?: unknown } | null | undefined)?.voice_id
+  return typeof found === 'string' ? found : null
+}
+
+/**
+ * The settings a Result was made with, to show them: names and values, without what came through Ports. `nameOfVoice` knows the
+ * names of voices by their ids.
+ */
+export function shownSettings(settings: Record<string, unknown> | null, nameOfVoice: (id: string) => string | undefined): [name: string, value: string][] {
+  const voice = voiceIn(settings ?? {})
+  const others = Object.entries(settings ?? {}).flatMap(([name, value]): [string, string][] => {
+    if (isLinkedParam(name) || isOfVoice(name) || name === 'folder_id' || value === null || value === '') return []
     if (typeof value === 'boolean') return [[label(name), value ? 'on' : 'off']]
     return typeof value === 'string' || typeof value === 'number' ? [[label(name), String(value)]] : []
   })
+  return voice === null ? others : [['voice', nameOfVoice(voice) ?? 'not known here'], ...others]
+}

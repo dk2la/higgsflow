@@ -87,7 +87,7 @@ export const putResultOnBoard = defineAction({
     const { projectId, kind, name } = result
     const newNode = await idFor(rows, 'nodes', chosen)
     await rows.insert('nodes', {
-      id: newNode, projectId, kind, name, text: '', modelId: await models.favourite(kind), settings: {}, variants: 1, x, y,
+      id: newNode, projectId, kind, name, text: '', modelId: await models.favourite(kind), settings: {}, voice: null, variants: 1, x, y,
       position: await rows.nextPosition(),
     })
     const copy: Rows['results'] = {

@@ -9,6 +9,7 @@ export const CORE_CHANGE = 'core:change'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
+export const CORE_REFRESH_VOICES = 'core:refresh-voices'
 export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
@@ -35,14 +36,19 @@ export type FileToShow = { resultId: string; projectId?: never } | { projectId: 
 /** With the name of a Project, where to export it to. Without, a file to import. */
 export type FileToChoose = { exportOf?: string }
 
-/** The app's own protocol, through which the window gets the files of Results. */
+/** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
 export const MEDIA_SCHEME = 'higgsflow-media'
 export const mediaUrl = (resultId: string): string => `${MEDIA_SCHEME}://result/${encodeURIComponent(resultId)}`
+export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
 /** `null` if the address does not name a Result. */
-export function resultInUrl(url: string): string | null {
+export const resultInUrl = (url: string): string | null => namedInUrl(url, 'result')
+/** `null` if the address does not name a voice. */
+export const voiceInUrl = (url: string): string | null => namedInUrl(url, 'voice')
+
+function namedInUrl(url: string, what: 'result' | 'voice'): string | null {
   const { host, pathname } = new URL(url)
   try {
-    return host === 'result' ? decodeURIComponent(pathname.slice(1)) : null
+    return host === what ? decodeURIComponent(pathname.slice(1)) : null
   } catch {
     return null
   }

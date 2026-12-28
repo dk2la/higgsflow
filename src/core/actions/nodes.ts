@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { LONGEST_TEXT } from '../../shared/board'
 import type { Rows } from '../../shared/changes'
-import { label, settingParams } from '../../shared/params'
+import { hasOwnVoices, label, settingParams, takesVoice } from '../../shared/params'
 import { KINDS, type Param, type Setting } from '../../shared/types'
+import { missingVoice } from '../../shared/voices'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
@@ -30,7 +31,7 @@ export const addNode = defineAction({
     await existing(rows, 'projects', projectId)
     const node: Rows['nodes'] = {
       id: await idFor(rows, 'nodes', chosen), projectId, kind, name, text: '', modelId: await models.favourite(kind),
-      settings: {}, variants: 1, x, y, position: await rows.nextPosition(),
+      settings: {}, voice: null, variants: 1, x, y, position: await rows.nextPosition(),
     }
     await rows.insert('nodes', node)
     return { summary: `add ${nameOf(node)}`, result: { id: node.id } }
@@ -123,7 +124,7 @@ export const writeText = defineAction({
 
 export const chooseModel = defineAction({
   name: 'choose_model',
-  description: 'Chooses the Model of a media Node. Its settings start again from the defaults of the Model. Links and Assets stay, also those the Model cannot use.',
+  description: 'Chooses the Model of a media Node. Its settings start again from the defaults of the Model. Links and Assets stay, also those the Model cannot use, and so does the voice.',
   input: z.strictObject({
     id: nodeId, modelId: z.string().describe('The id of a Model that makes what the Node is for.'),
     groupId: z.string().optional().describe('The Model group it was chosen from. Its preferred format is used if the Model offers it.'),
@@ -158,7 +159,7 @@ function wrongValue(param: Param, value: Setting): string | null {
 
 export const changeSetting = defineAction({
   name: 'change_setting',
-  description: 'Changes one setting of a media Node. Which there are depends on its Model.',
+  description: 'Changes one setting of a media Node. Which there are depends on its Model. The voice is chosen with choose_voice, unless the Model has a setting called "voice".',
   input: z.strictObject({
     id: nodeId, name: z.string().describe('The name of the setting as the Model has it, such as "aspect_ratio".'),
     value: z.union([z.string(), z.number(), z.boolean()], 'A setting is text, a number, or true or false.').nullable()
@@ -177,6 +178,32 @@ export const changeSetting = defineAction({
     }
     await rows.update('nodes', id, { settings })
     return { summary: `change the ${label(name)} of ${nameOf(node)}`, field: `setting ${name} of ${id}` }
+  },
+})
+
+export const chooseVoice = defineAction({
+  name: 'choose_voice',
+  description: 'Chooses who speaks the text of a media Node, if its Model lets a voice be chosen. It sets both the voice and its type. It is refused for a Model with a list of its own, which has a setting for it.',
+  input: z.strictObject({
+    id: nodeId,
+    voiceId: z.string().nullable().describe('The id of a voice that Higgsfield lists. null takes the voice away.'),
+  }),
+  async run({ input: { id, voiceId }, rows, models, now }) {
+    const node = await mediaNode(rows, id)
+    if (voiceId === null) {
+      await rows.update('nodes', id, { voice: null })
+      return { summary: `take the voice away from ${nameOf(node)}` }
+    }
+    const model = await modelOf(models, node)
+    if (!takesVoice(model)) {
+      throw new Refusal(hasOwnVoices(model) ? `${model.name} has voices of its own. Choose one in its setting "voice".` : `${model.name} has no voice to choose.`)
+    }
+    const voice = await rows.get('voices', voiceId)
+    if (!voice) throw new Refusal('This voice is not known. Choose one that Higgsfield lists.')
+    if (!voice.listed) throw new Refusal(missingVoice(voice, [voice]))
+    await rows.update('nodes', id, { voice: { id: voice.id, name: voice.name, type: voice.type } })
+    await rows.update('voices', voice.id, { usedAt: now })
+    return { summary: `change the voice of ${nameOf(node)}` }
   },
 })
 

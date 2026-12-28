@@ -15,6 +15,8 @@ export interface Answer {
   cutOff?: true
   /** No answer comes. */
   hangs?: true
+  /** For a list that comes in pages: what it says to each `--cursor`, and with `''` to a call without one. */
+  pages?: Record<string, Answer>
 }
 
 /** A Model as Higgsfield described it when it was recorded, for tests that need no CLI. */

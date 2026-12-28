@@ -2,12 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { PROGRAM_NAMES } from '../shared/programs'
+import type { ListedVoice } from '../core'
 import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
 import type { Programs } from './programs'
 
 /**
  * Higgsfield's own CLI, and the only place that talks to it. The prototype must never spend credits, so this file only
- * calls `model list` and `model get`.
+ * calls `model list`, `model get` and `voices list`.
  */
 const run = promisify(execFile)
 
@@ -35,6 +36,8 @@ function failureOf(error: unknown): CliFailure {
   return failed(code, said || `${CLI} ended with code ${code}.`)
 }
 
+const notUnderstood = (cause?: unknown) => new CliFailure(0, `${CLI} gave an answer that HiggsFlow does not understand.`, { cause })
+
 const cliModelSummary = z.object({ job_type: z.string(), display_name: z.string(), type: z.string() })
 
 const cliModel = cliModelSummary.extend({
@@ -47,6 +50,23 @@ const cliModel = cliModelSummary.extend({
   })),
   rules: z.array(z.object({ cel: z.string(), message: z.string() })).default([]),
 })
+
+const voicePage = z.object({
+  /** What to ask for the next page with. One that begins like this would be taken for a file or a flag. */
+  cursor: z.string().regex(/^[^@-]/).nullish(),
+  items: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    voice_type: z.string(),
+    status: z.string().optional(),
+    // Never seen for a voice (CLI 1.2.5). The CLI calls it so in its other lists that have something to preview.
+    preview_url: z.string().nullish(),
+  })),
+})
+/** What Higgsfield says of something it has not made, or not yet. Any other word may be new, and the voice fine. */
+const NOT_READY = ['queued', 'in_progress', 'failed', 'canceled', 'nsfw']
+/** The most it gives at once. */
+const PAGE = '100'
 
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
@@ -71,7 +91,7 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
     try {
       return form.parse(JSON.parse(stdout))
     } catch (error) {
-      throw new CliFailure(0, `${CLI} gave an answer that HiggsFlow does not understand.`, { cause: error })
+      throw notUnderstood(error)
     }
   }
 
@@ -87,6 +107,23 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
       const model = await ask(cliModel, 'model', 'get', id)
       if (!isMedia(model.type)) throw new Error(`${id} makes ${model.type}, which has no node`)
       return { id, name: model.display_name, kind: model.type, params: model.params, rules: model.rules }
+    },
+
+    /** All voices, or a failure: with a part of them, the others would seem to be gone. */
+    async listVoices(): Promise<ListedVoice[]> {
+      const voices: ListedVoice[] = []
+      const seen = new Set<string>()
+      for (let cursor: string | null | undefined = ''; ;) {
+        const page: z.infer<typeof voicePage> = await ask(voicePage, 'voices', 'list', '--size', PAGE, ...(cursor ? ['--cursor', cursor] : []))
+        for (const { id, name, voice_type: type, status, preview_url: example } of page.items) {
+          if (status && NOT_READY.includes(status)) continue
+          voices.push({ id, name, type, example: example?.startsWith('https://') ? example : null })
+        }
+        cursor = page.cursor
+        if (!cursor) return voices
+        if (seen.has(cursor)) throw notUnderstood()
+        seen.add(cursor)
+      }
     },
   }
 }

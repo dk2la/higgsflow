@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
-  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
+  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_REFRESH_VOICES, CORE_RUN, CORE_SNAPSHOT,
   CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PREVIEW_KEEP, PREVIEW_READ,
   PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
   type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
@@ -61,6 +61,8 @@ const api = {
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
+  /** Reads the voices from Higgsfield again. False if it did not answer. */
+  refreshVoices: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_VOICES),
   /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
   importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
   /** The window closes only when what `save` returns is done. */

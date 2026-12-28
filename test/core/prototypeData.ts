@@ -6,7 +6,8 @@ import type { BoardNode, Link, Model, ModelGroup, Result } from '../../src/share
  * Its Results held the picture itself.
  */
 export type PrototypeResult = Omit<Result, 'file'> & { src: string | null }
-export interface PrototypeProject { id: string; name: string; nodes: BoardNode[]; links: Link[]; results: PrototypeResult[] }
+type PrototypeNode = Omit<BoardNode, 'voice'>
+export interface PrototypeProject { id: string; name: string; nodes: PrototypeNode[]; links: Link[]; results: PrototypeResult[] }
 export interface PrototypeState {
   projects: PrototypeProject[]
   projectId: string
@@ -14,7 +15,7 @@ export interface PrototypeState {
   details: Record<string, Model>
 }
 
-export const prototypeNode = (id: string, kind: BoardNode['kind'], name: string, x: number, y: number, more: Partial<BoardNode> = {}): BoardNode => ({
+export const prototypeNode = (id: string, kind: BoardNode['kind'], name: string, x: number, y: number, more: Partial<PrototypeNode> = {}): PrototypeNode => ({
   id, kind, name, x, y, text: '', modelId: null, settings: {}, variants: 1, ...more,
 })
 export const prototypeResult = (id: string, nodeId: string, name: string, more: Partial<PrototypeResult> = {}): PrototypeResult => ({

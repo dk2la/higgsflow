@@ -106,6 +106,7 @@ function start(): void {
   const higgsfield = higgsfieldCli(programs)
   const data = openData(join(app.getPath('userData'), 'data'), {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
+    voices: higgsfield.listVoices,
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,

@@ -110,7 +110,7 @@ it('shows the example with all its links', async () => {
 
 it('reads the Models and those on the Board from Higgsfield', async () => {
   expect(await page.locator('.status').textContent()).toMatch(/\d{3} models from Higgsfield/)
-  const asked = (await cli.calls()).map((args) => args.join(' '))
+  const asked = (await cli.calls('model')).map((args) => args.join(' '))
   expect(asked[0]).toBe('model list --json')
   expect(asked.slice(1).sort()).toEqual(['model get gpt_image_2_5 --json', 'model get seedance_2_0 --json'])
 })

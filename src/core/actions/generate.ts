@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { fingerprint, fullText, linkedAssets, problems, runParams } from '../../shared/board'
+import { takesVoice } from '../../shared/params'
+import { missingVoiceOf } from '../../shared/voices'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
 import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
@@ -24,6 +26,8 @@ export const generate = defineAction({
         found.push(`The file "${asset.file ?? asset.name}" is missing from the folder of this Project. Put it back, or use another Asset.`)
       }
     }
+    const missing = missingVoiceOf(node, model, await rows.all('voices'))
+    if (missing) found.push(missing)
     if (found.length) throw new Refusal(found)
 
     // Everything is fixed now: the user may go on editing while it runs.
@@ -34,6 +38,8 @@ export const generate = defineAction({
       modelId: model.id, modelName: model.name, settings, credits: credits(model.kind, settings),
       madeFrom: fingerprint(board, node, model), count: node.variants, startedAt: now, position: await rows.nextPosition(),
     })
+    const voice = takesVoice(model) && node.voice && (await rows.get('voices', node.voice.id))
+    if (voice) await rows.update('voices', voice.id, { usedAt: now })
     return { summary: `generate ${nameOf(node)}`, result: { id } }
   },
 })
