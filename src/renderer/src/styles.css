@@ -56,7 +56,6 @@ h2, p { margin: 0; }
 .topbar .title { width: 260px; font-weight: 550; }
 .topbar .status { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
 .topbar .status button:hover { color: var(--text); }
-.demo { color: var(--warning); }
 .bare { width: 100%; padding: 3px 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; background: none; text-overflow: ellipsis; }
 .bare:hover { border-color: var(--border); }
 .bare:focus { outline: none; border-color: var(--border-strong); background: var(--canvas); }

@@ -12,7 +12,7 @@ import { Turning } from './Viewer3d'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
 
-/** PROTOTYPE ONLY: a cube to turn, for what the fake generator makes in place of a 3D model. */
+/** A cube to turn, for what older versions made in place of a 3D model. */
 function Cube({ seed }: { seed: number }) {
   const [turn, setTurn] = useState({ x: -22, y: 32 })
   const hue = (seed * 47) % 360

@@ -50,6 +50,8 @@ beforeAll(async () => {
 }, 90_000)
 
 it('says what it cannot generate yet, and marks placeholders from before', async () => {
+  // A Project where nothing was generated yet has used nothing, but nowhere does it say that generating is free.
+  expect(await page.locator('.topbar').innerText()).not.toMatch(/placeholder|nothing is spent/i)
   await card('Scene 1').getByText('HiggsFlow cannot generate videos yet.').waitFor()
   expect(await card('Anna').getByText('Practice', { exact: true }).count()).toBe(2)
   await act({ action: 'link', input: { from: 'anna', to: 'max', port: 'image_references' } })
