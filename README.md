@@ -53,8 +53,8 @@ workspace, or see what to do.
 - **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards and change them as you can. What it does appears at once,
-  and you can undo it. It cannot generate or delete a project.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models and prices, and look
+  at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
 
 | Keys | |
 |---|---|
