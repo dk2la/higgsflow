@@ -3,6 +3,7 @@ import type { Approval } from '../../src/shared/approvals'
 import type { Price } from '../../src/shared/credits'
 import { ask, askedAnew, filmWithAnna, runs, stands } from './asking'
 import { AGENT, USER } from './helper'
+import { filmWithAnna as filmWithPortrait } from './portrait'
 
 it('asks anew when it takes more Credits or would be made from something else, and does nothing until that is approved', async () => {
   const { fake, core, film, anna } = await filmWithAnna()
@@ -78,6 +79,19 @@ it('asks anew before it overwrites or deletes what was changed since the user wa
   expect(await texts()).toEqual([['Anna', 'blue coat', 3], ['Maximilian', 'long beard', 1]])
   expect((await film.node(max)).settings).toEqual({ aspect_ratio: '1:1', resolution: '2k' })
   expect(await runs(core)).toMatchObject([{ prompt: 'blue coat', count: 3 }])
+})
+
+it('asks anew about what was changed also when the Credits are for a Result', async () => {
+  const at = await filmWithPortrait()
+  const { core, project, anna, runs } = at
+  const { id } = await at.portrait()
+  const first = await ask(core, [['write_text', { id: anna, text: 'blue coat' }], ['remove_background', { id, credits: 1 }]])
+  await project.act('write_text', { id: anna, text: 'green coat' })
+  const second = await askedAnew(core, first)
+  expect(second.again).toBe('"Anna" was changed since you were asked, and that would be lost.')
+  expect((await project.node(anna)).text).toBe('green coat')
+  expect(await core.approve(USER, second.id)).toEqual({ ok: true })
+  expect((await runs()).at(-1)).toMatchObject({ resultId: id })
 })
 
 it('asks anew about what was changed also when the Agent asked for the same again meanwhile', async () => {

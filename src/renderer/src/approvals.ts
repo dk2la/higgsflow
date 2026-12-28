@@ -22,6 +22,9 @@ interface Approvals {
 }
 export const useApprovals = create<Approvals>(() => ({ approvals: [], settling: false, answering: [], whys: {} }))
 
+/** Forgets the Approval whose notification was clicked. */
+let stopWaiting = () => {}
+
 /** Shows what Agents ask, from now on. */
 export function followApprovals(): void {
   let settled: ReturnType<typeof setTimeout> | undefined
@@ -33,8 +36,17 @@ export function followApprovals(): void {
     settled = setTimeout(() => useApprovals.setState({ settling: false }), SETTLES_MS)
   })
   window.higgsflow.onShowApproval((id) => {
-    const approval = useApprovals.getState().approvals.find((each) => each.id === id)
-    if (approval) leadTo(approval)
+    /** A window that was only opened for this has neither the Approval nor its Project yet. */
+    const lead = () => {
+      const approval = useApprovals.getState().approvals.find((each) => each.id === id)
+      if (!approval || !useCopy.getState().rows) return
+      stopWaiting()
+      leadTo(approval)
+    }
+    stopWaiting()
+    const waiting = [useApprovals.subscribe(lead), useCopy.subscribe(lead)]
+    stopWaiting = () => { for (const stop of waiting) stop() }
+    lead()
   })
 }
 

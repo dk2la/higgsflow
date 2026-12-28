@@ -43,6 +43,7 @@ async function generate(...ids: string[]): Promise<Asked> {
 interface Told { title: string; body: string; closed: boolean; click: () => void }
 type Test = typeof globalThis & { notifications?: Told[] }
 const notifications = () => app.evaluate(() => ((globalThis as Test).notifications ?? []).map(({ title, body, closed }) => ({ title, body, closed })))
+const selectedNames = () => page.locator('.react-flow__node.selected input[aria-label="Node name"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 /** The window is never shown, so the Mac would never say that it is in front. */
 const setInFront = (isInFront: boolean) => app.evaluate(({ BrowserWindow }, focus) => {
   for (const window of BrowserWindow.getAllWindows()) window.isFocused = () => focus
@@ -216,13 +217,30 @@ it('has the Mac tell a user who is in another program, and leads from there to t
   await shot('7 for another Project')
   expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: 'Rain on Anna · 0.25 credits', closed: false }])
   await app.evaluate(() => (globalThis as Test).notifications![0]!.click())
-  await expect.poll(() => page.locator('.react-flow__node.selected input[aria-label="Node name"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value)))
-    .toEqual(['Rain on Anna'])
+  await expect.poll(selectedNames).toEqual(['Rain on Anna'])
   expect(await app.evaluate(() => (globalThis as { timesBroughtForward?: number }).timesBroughtForward)).toBe(1)
   await cards().getByRole('button', { name: 'Decline' }).click()
   await waitFor(approval.id)
   expect((await notifications()).map(({ closed }) => closed)).toEqual([true])
   await setInFront(true)
+})
+
+it.runIf(process.platform === 'darwin')('leads there also when the window was closed meanwhile', async () => {
+  // Another Project is the one that opens.
+  await page.getByTitle('New project').click()
+  await page.getByText('Start with a text or an image').waitFor()
+  await page.close()
+  await expect.poll(() => app.windows().length).toBe(0)
+  const before = (await notifications()).length
+  const { approval } = await generate(anna)
+  await expect.poll(async () => (await notifications()).length).toBe(before + 1)
+  const opens = app.waitForEvent('window')
+  await app.evaluate(() => (globalThis as Test).notifications!.at(-1)!.click())
+  page = await opens
+  await expect.poll(selectedNames).toEqual(['Rain on Anna'])
+  await setInFront(true)
+  await cards().getByRole('button', { name: 'Decline' }).click()
+  await waitFor(approval.id)
 })
 
 it('lets the user say why while a Result is shown large', async () => {
