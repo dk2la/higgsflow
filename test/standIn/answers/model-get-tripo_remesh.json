@@ -1,0 +1,50 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "tripo_remesh"
+  ],
+  "json": {
+    "display_name": "Tripo Remesh",
+    "job_type": "tripo_remesh",
+    "params": [
+      {
+        "name": "bake",
+        "type": "boolean",
+        "default": true,
+        "required": false
+      },
+      {
+        "name": "face_limit",
+        "type": "integer|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "model_url",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "part_names",
+        "type": "array|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "quad",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      }
+    ],
+    "rules": [
+      {
+        "cel": "!params.quad || params.face_limit == null || params.face_limit <= 10000",
+        "message": "face_limit must be at most 10000 with quad=true"
+      }
+    ],
+    "type": "3d"
+  }
+}
