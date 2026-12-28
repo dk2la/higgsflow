@@ -261,7 +261,7 @@ it('declines what the Agent asked the user for when it is stopped, but not befor
   await asksFor(anna)
   const asked = vi.fn()
   await send('film', 'Generate Anna after all', film.id)
-  await vi.waitFor(() => expect(answer).toBeDefined())
+  await expect.poll(() => typeof answer).toBe('function')
   await stop('film')
   core.onApprovals((open) => asked(open.length))
   answer({ credits: 2 })
