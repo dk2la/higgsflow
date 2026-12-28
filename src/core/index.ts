@@ -5,7 +5,7 @@ import type { Actor, Change, Outcome, Rows, Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
-import { readActivity, type ActivityEntry } from './activity'
+import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
 import { finishDeletions } from './deleting'
@@ -26,6 +26,7 @@ import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './
 export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
+export { shownEntry, type ActivityEntry } from './activity'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
@@ -107,6 +108,11 @@ export interface Core {
   importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
+  /**
+   * One page of what was done in a Project, or with `null` to the Model groups, newest first. For the next page give the id of the
+   * last entry as `before`: it stays right when something is done meanwhile.
+   */
+  activityOf(projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
@@ -426,6 +432,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
+    activityOf: (projectId, limit, before) => inTurn(() => database.transaction((sql) => readActivityOf(sql, projectId, limit, before))),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

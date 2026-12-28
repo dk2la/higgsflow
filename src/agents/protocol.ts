@@ -25,9 +25,10 @@ const said = (text: string) => ({ content: [{ type: 'text' as const, text: short
 
 /**
  * Speaks MCP with Agents, in both forms that are in use: 2026-07-28, and those before it, which begin with `initialize`. Every
- * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`.
+ * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`, and hears in `onWork`
+ * when an Agent uses a tool and when it has its answer.
  */
-export function speakProtocol(core: Core, version: string): McpHttpHandler {
+export function speakProtocol(core: Core, version: string, onWork: (agent: string) => void): McpHttpHandler {
   return createMcpHandler(({ authInfo }) => {
     const actor = { kind: 'agent', name: authInfo!.clientId } as const
     // Not the library's `McpServer`: that one checks inputs itself, and an Agent would not get the sentence the user would see.
@@ -36,12 +37,15 @@ export function speakProtocol(core: Core, version: string): McpHttpHandler {
     server.setRequestHandler('tools/call', async ({ params }) => {
       const tool = BY_NAME.get(params.name)
       if (!tool) return said(`There is no tool called "${params.name}".`)
+      onWork(actor.name)
       try {
         return { content: await tool.run(params.arguments ?? {}, { core, actor }) }
       } catch (error) {
         if (error instanceof Refusal) return said(error.message)
         console.error(`An Agent got no answer from ${tool.name}`, error)
         return said('HiggsFlow could not answer because something went wrong. Try again, and tell the user if it keeps happening.')
+      } finally {
+        onWork(actor.name)
       }
     })
     return server

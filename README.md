@@ -51,7 +51,10 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can. What it does appears at once,
-  and you can undo it. It cannot generate or delete a project.
+  with its name on the nodes it changes, and you can undo it. It cannot generate or delete a project.
+- **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
+  moving the board ends that.
+- **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
 
 | Keys | |
 |---|---|
@@ -63,7 +66,7 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
-| `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `F`, `G` then `A` / `T` / `M` / `Y` / `C` | whole board, open Assets / Trash / Model groups / Activity / Chat |
 | `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |
 | `Space`, `←` `→` | play or pause, one second back or on |

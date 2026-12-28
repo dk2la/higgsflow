@@ -8,9 +8,10 @@ import { followCore } from './core'
 import { tellGonePrograms } from './programs'
 import { importPrototype } from './prototype'
 import { saveNow } from './unsaved'
+import { watchAgents } from './watching'
 
 // The Projects of the prototype come first, so that the window opens with them.
-void importPrototype().then(followCore).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
+void importPrototype().then(followCore).then(watchAgents).then(() => Promise.all([tellGonePrograms(), tellIfNoAgentCanConnect()]))
 window.higgsflow.onClosing(saveNow)
 // Reloading the page does not ask first.
 window.addEventListener('beforeunload', () => void saveNow())

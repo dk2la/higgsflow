@@ -1,9 +1,9 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import type { Core } from '../core'
+import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
-import type { Actor, Outcome } from '../shared/changes'
+import { ACTIVITY_PAGE, type Actor, type Outcome, type ShownEntry } from '../shared/changes'
 import {
-  CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
+  CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO,
   CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
@@ -37,6 +37,8 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
       return failure(error)
     }
   })
+  ipcMain.handle(CORE_ACTIVITY, async (_event, projectId: string | null, before?: number): Promise<ShownEntry[]> =>
+    (await (await opening).activityOf(projectId, ACTIVITY_PAGE, before)).map(shownEntry))
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
   // If the data cannot be opened, the window hears so when it asks for a snapshot.

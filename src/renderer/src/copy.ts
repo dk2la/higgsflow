@@ -11,13 +11,15 @@ interface Copy {
   rows: Snapshot['rows'] | null
   /** What can be undone and redone. */
   steps: Snapshot['steps']
+  /** Which Agents started the Runs that go on. */
+  startedBy: Snapshot['startedBy']
   /** Why there is no snapshot. */
   failure: string | null
   /** Whether Higgsfield told us its Models since the window opened. */
   models: 'reading' | 'fresh' | 'remembered'
 }
 
-export const useCopy = create<Copy>(() => ({ rows: null, steps: {}, failure: null, models: 'reading' }))
+export const useCopy = create<Copy>(() => ({ rows: null, steps: {}, startedBy: {}, failure: null, models: 'reading' }))
 
 /** Works something out again only when what it is made from is different. Then components see that nothing changed. */
 function remember<From extends unknown[], Made>(make: (...from: From) => Made): (...from: From) => Made {

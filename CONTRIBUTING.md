@@ -99,7 +99,8 @@ data folder it kept.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
-  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
+  what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
@@ -107,6 +108,8 @@ data folder it kept.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
   says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
   by itself, and one that only the user may do says `userOnly`.
+- macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
+  App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.

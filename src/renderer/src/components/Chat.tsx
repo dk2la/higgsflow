@@ -4,6 +4,7 @@ import type { ChatMessage } from '../../../shared/chat'
 import { followChat, sendDraft, useChat, write } from '../chat'
 import { useProject } from '../copy'
 import { findProgram, usePrograms } from '../programs'
+import { timeOf } from '../time'
 import { useView } from '../view'
 import { Markdown } from './Markdown'
 import { Panel } from './Panel'
@@ -59,13 +60,6 @@ function useStayAtEnd(content: unknown): ComponentProps<'div'> {
     return () => size.disconnect()
   }, [content])
   return { ref: box, onScroll: look }
-}
-
-/** In the words of a clock, with the day if it is not today. */
-function timeOf(at: number): string {
-  const date = new Date(at)
-  if (date.toDateString() === new Date().toDateString()) return `at ${date.toLocaleTimeString('en-GB', { timeStyle: 'short' })}`
-  return `on ${date.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
 }
 
 function Message({ projectId, message: { text, answer, state, problem, until }, isLast }: { projectId: string; message: ChatMessage; isLast: boolean }) {

@@ -79,8 +79,15 @@ same again by asking an Agent, while watching it work.
 - Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
   and the pictures themselves, so that they can compare Results. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
-- The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
-  name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
+- The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
+  Node carries the name of the Agent that changed it last for a few seconds, and for as long as a Run goes on there that an
+  Agent started.
+- The view, the selection and the cursor stay with the user. They can choose to follow an Agent: then the view goes to what it
+  changes, except while the user types in a Node or holds something, until they move the view themselves.
+- The Agents at work stand at the top of the Board, from the first thing they ask for until a minute after the last. One that
+  changes another Project than the open one is shown with the name of that Project, which one press opens. Following an Agent
+  does not open another Project by itself, because `⌘Z` would then mean something else from one moment to the next.
+- Which Agent is at work, its name on a Node, and following are neither saved nor Actions.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
 - **Credits need Approval.** When an Agent asks to generate, the app shows how many Results and the total
   price, and waits. A Budget for the Project lets it go on until the Budget is used up. An Agent cannot
@@ -245,6 +252,15 @@ same again by asking an Agent, while watching it work.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## Activity
+
+- The Activity panel lists what was done in the open Project, newest first, and says who did it and when. What was undone stays in
+  the list, crossed out, with who undid it. Older entries come page by page.
+- Changes to Model groups belong to no Project, so the panel shows them apart.
+- Pressing an entry selects the Nodes it changed and brings them into view. When only a Link, a Port or a Result was changed,
+  these are the Nodes it is on. An entry whose Nodes are all gone leads nowhere.
+- The list follows what happens while it is open, also when an entry changes: by undo, by redo, or by more typing in the same field.
 
 ## Undo
 

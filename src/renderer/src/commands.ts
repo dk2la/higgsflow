@@ -12,6 +12,7 @@ import { toggleChat } from './chat'
 import { currentProject } from './copy'
 import { showInFinder } from './files'
 import { useView, type Panel } from './view'
+import { stopFollowing } from './watching'
 
 export interface Command {
   name: string
@@ -138,10 +139,11 @@ export function commands(flow: ReactFlowInstance): Command[] {
     },
     ...LARGE_VIEW.map(([name, keys]): Command => ({ name, group: 'Large view', keys, elsewhere: true })),
     { name: 'Command menu', group: 'Go to', keys: 'mod+k', whileTyping: true, run: () => useView.setState({ dialog: { type: 'commands' } }) },
-    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) },
+    { name: 'Whole board', group: 'Go to', keys: 'f', run: () => { stopFollowing(); void flow.fitView({ ...WHOLE_BOARD, duration: 200 }) } },
     { name: 'Assets', group: 'Go to', keys: 'g a', run: toggle('assets') },
     { name: 'Trash', group: 'Go to', keys: 'g t', run: toggle('trash') },
     { name: 'Model groups', group: 'Go to', keys: 'g m', run: toggle('models') },
+    { name: 'Activity', group: 'Go to', keys: 'g y', run: toggle('activity') },
     { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },

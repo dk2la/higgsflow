@@ -12,10 +12,10 @@ const wordsOf = (error: unknown) => (error instanceof Error ? error.message : St
 export function followCore(): void {
   follower = follow(
     window.higgsflow,
-    ({ rows, steps, lastProjectId }) => {
+    ({ rows, steps, startedBy, lastProjectId }) => {
       // The user goes on where they stopped.
       if (!useCopy.getState().rows) useView.setState({ projectId: lastProjectId })
-      useCopy.setState({ rows, steps, failure: null })
+      useCopy.setState({ rows, steps, startedBy, failure: null })
     },
     (error) => {
       if (useCopy.getState().rows) useView.setState({ notice: wordsOf(error) })

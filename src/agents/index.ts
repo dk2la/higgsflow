@@ -22,6 +22,8 @@ export interface AgentServerOptions {
   now?: () => number
   /** Of the app. Agents may show it. */
   version?: string
+  /** Hears the name of an Agent when it uses a tool, and again when that has answered, which may take a while. */
+  onWork?: (agent: string) => void
 }
 
 /** Lets Agents use the core over MCP. It knows nothing of Electron or the window. Rejects with a `Refusal`, a sentence for the user. */
@@ -39,9 +41,9 @@ export interface AgentServer {
 }
 
 export async function openAgentServer(core: Core, options: AgentServerOptions): Promise<AgentServer> {
-  const { now = Date.now, version = '0' } = options
+  const { now = Date.now, version = '0', onWork = () => {} } = options
   const connected = await ConnectedAgents.open(options.folder, now)
-  const protocol = speakProtocol(core, version)
+  const protocol = speakProtocol(core, version, onWork)
 
   let port = connected.port ?? options.port
   let problem: string | null = null

@@ -1,11 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
-import type { Change, Outcome, Snapshot } from '../shared/changes'
+import type { Change, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage } from '../shared/chat'
 import {
-  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
-  CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS,
+  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
+  CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS,
   CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW,
   LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN,
   TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
@@ -35,6 +35,8 @@ const api = {
     ipcRenderer.on(CORE_CHANGE, hear)
     return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
   },
+  /** What was done in a Project, or with `null` to the Model groups: the newest entries, or those before one of them. */
+  activity: (projectId: string | null, before?: number): Promise<ShownEntry[]> => ipcRenderer.invoke(CORE_ACTIVITY, projectId, before),
   /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
   pathOf: (file: File): string => {
     const path = webUtils.getPathForFile(file)
@@ -87,6 +89,12 @@ const api = {
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
   removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
+  onAgentAtWork: (listener: (name: string) => void): (() => void) => {
+    const hear = (_event: unknown, name: string) => listener(name)
+    ipcRenderer.on(AGENTS_AT_WORK, hear)
+    return () => ipcRenderer.removeListener(AGENTS_AT_WORK, hear)
+  },
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),

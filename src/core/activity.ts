@@ -1,5 +1,5 @@
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Steps } from '../shared/changes'
+import type { Actor, Rows, ShownEntry, StartedBy, Steps, Turn } from '../shared/changes'
 import type { RowChange } from './rows'
 
 /**
@@ -19,22 +19,37 @@ export interface ActivityEntry {
   /** The rows without this entry and with it, as they were when it was last done, undone or redone. */
   changes: RowChange[]
   undoable: boolean
-  /** `replaced` was undone, and cannot be redone because something else was done after that. */
-  state: 'done' | 'undone' | 'replaced'
+  state: ShownEntry['state']
   /** What was typed into, if more typing there may join this entry. */
   field: string | null
   /** Every time it was undone or redone since, oldest first. */
   turns: Turn[]
 }
 
-export interface Turn {
-  what: 'undone' | 'redone'
-  actor: Actor
-  at: number
-}
-
 /** Undo and redo leave Runs and their Jobs alone, because their Credits are spent. Their Results come with an entry of their own. */
 export const isLeftByUndo = ({ table }: RowChange): boolean => table === 'runs' || table === 'jobs'
+
+/** The changes that take these back, in the same order. */
+export const reversed = (changes: RowChange[]): RowChange[] =>
+  changes.map(({ table, id, before, after }) => ({ table, id, before: after, after: before }) as RowChange)
+
+/** The Nodes these changes are about. See `Change.nodeIds`. */
+export function nodesOf(changes: RowChange[]): string[] {
+  const nodes = changes.filter(({ table }) => table === 'nodes')
+  const written = nodes.flatMap(({ id, after }) => (after ? [id] : []))
+  if (written.length) return written
+  const deleted = new Set(nodes.map(({ id }) => id))
+  const around = changes.flatMap(({ table, before, after }) => {
+    const row = (after ?? before)!
+    if (table === 'links') return [(row as Rows['links']).to]
+    return table === 'attachedAssets' || table === 'results' || table === 'runs' ? [(row as Rows['attachedAssets' | 'results' | 'runs']).nodeId] : []
+  })
+  return [...new Set(around)].filter((id) => id && !deleted.has(id))
+}
+
+/** An entry for the user to read. */
+export const shownEntry = ({ id, at, actor, summary, state, turns, changes }: ActivityEntry): ShownEntry =>
+  ({ id, at, actor, summary, state, turns, nodeIds: nodesOf(state === 'done' ? changes : reversed(changes)) })
 
 /** Stands in the Activity for a Result that arrived, or for the end of a Job without one. Nobody can ask for it as an Action. */
 export const RECEIVE_RESULT = 'receive_result'
@@ -62,6 +77,10 @@ export const findEntry = async (sql: Transaction, id: number): Promise<ActivityE
 
 /** Newest first. */
 export const readActivity = (sql: Transaction, limit: number): Promise<ActivityEntry[]> => find(sql, 'ORDER BY id DESC LIMIT $1', [limit])
+
+/** The entries of one Project, or with `null` of the Model groups, newest first. With `before`, only those older than that entry. */
+export const readActivityOf = (sql: Transaction, projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]> =>
+  find(sql, `WHERE ${within(projectId)} AND ($3::bigint IS NULL OR id < $3) ORDER BY id DESC LIMIT $2`, [projectId, limit, before ?? null])
 
 /** The newest entry somebody made on purpose: a Result that arrives does not interrupt typing. */
 export async function newestEntry(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
@@ -110,6 +129,15 @@ export async function joinEntry(sql: Transaction, id: number, changes: RowChange
   if (changes.length) await sql.query('UPDATE activity SET changes = $2, at = $3 WHERE id = $1', [id, changes, new Date(at)])
   else await sql.query('DELETE FROM activity WHERE id = $1', [id])
   return changes.length ? id : undefined
+}
+
+/** Which Agents started the Runs that go on. */
+export async function readStartedBy(sql: Transaction): Promise<StartedBy> {
+  const { rows } = await sql.query<{ id: string; name: string }>(
+    `SELECT runs.id, actor->>'name' AS name FROM runs JOIN activity ON activity.project_id = runs.project_id
+     WHERE runs.state = 'running' AND actor->>'kind' = 'agent' AND changes @> jsonb_build_array(jsonb_build_object('table', 'runs', 'id', runs.id))`,
+  )
+  return Object.fromEntries(rows.map(({ id, name }) => [id, name]))
 }
 
 export async function readSteps(sql: Transaction, projectId: string | null): Promise<Steps> {
