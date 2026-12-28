@@ -194,7 +194,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":5')
+  expect(bytes).toContain('"format":"higgsflow-project","version":6')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
