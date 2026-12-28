@@ -125,6 +125,8 @@ inside the app.
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
   media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac. The Jobs of its Runs are
   in it without Higgsfield's ids for them.
+- Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
+  there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
   when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
@@ -202,7 +204,9 @@ inside the app.
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
-- One copy of the app runs at a time. Starting it again brings the open window forward.
+- One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
+  the open window forward, and a Project file opened with the second copy is imported there. If the copies cannot reach each other,
+  the second one says that HiggsFlow is open already, and ends.
 - Text is saved after a short pause, on leaving the field, before the next Action and before the window closes, not letter
   by letter. A change arriving from elsewhere does not replace what the user is typing. Text that could not be saved stays
   in its field and is tried again.
@@ -221,6 +225,15 @@ inside the app.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## The app on the Mac
+
+- HiggsFlow is one app for Macs with Apple silicon, which can be moved to any folder. The user's data is not in it, so removing
+  the app leaves the Projects and files, and installing it again finds them.
+- The data is in `~/Library/Application Support/higgsflow`, where it was before there was an app to install, and the app started
+  from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
+- Finder shows Project files as "HiggsFlow Project" and opens them with the app.
+- The icon is two Nodes with the Link between them.
 
 ## Undo
 
