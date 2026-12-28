@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -43,6 +44,10 @@ export async function standIn(folder: string) {
       await writeFile(`${path}.new`, JSON.stringify(answer))
       await rename(`${path}.new`, path)
     },
+    /** How many calls that begin with these words have not come to an end. */
+    running: (command: string): Promise<number> => new Promise((resolve) => {
+      execFile('pgrep', ['-f', `${file} ${command}`], (_error, pids) => resolve(pids.split('\n').filter(Boolean).length))
+    }),
     /** The arguments of every call so far, oldest first. With a command, such as `generate create`, only of those. */
     async calls(command = ''): Promise<string[][]> {
       const lines = await readFile(join(folder, 'calls.jsonl'), 'utf8').catch(() => '')

@@ -100,14 +100,24 @@ const TIME_TO_SIGN_IN = 10 * 60_000
  * longer, because the user does it. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
  */
 export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_000, timeToSignIn = TIME_TO_SIGN_IN) {
-  /** Gives what the CLI prints. */
-  async function call(args: string[], { timeout = limit, signal }: { timeout?: number; signal?: AbortSignal | undefined } = {}): Promise<string> {
+  /** Gives what the CLI prints. `stop` ends it before it is done. */
+  async function call(args: string[], { timeout = limit, stop }: { timeout?: number; stop?: AbortSignal | undefined } = {}): Promise<string> {
     // In full: the short alias `higgs` used to be this project's old CLI.
     const { file, env } = await programs.toStart('higgsfield')
-    const answer = run(file, args, { env, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
+    stop?.throwIfAborted()
+    const answer = run(file, args, { env, timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
+    // Given to `execFile`, the signal would only ask the CLI to end, whatever `killSignal` says.
+    const end = () => { answer.child.kill('SIGKILL') }
+    stop?.addEventListener('abort', end)
     // While its standard input is open, the CLI can wait forever for something to be typed.
     answer.child.stdin?.end()
-    return (await answer.catch((error: unknown) => { throw failureOf(error) })).stdout
+    try {
+      return (await answer).stdout
+    } catch (error) {
+      throw failureOf(error)
+    } finally {
+      stop?.removeEventListener('abort', end)
+    }
   }
 
   /**
@@ -144,7 +154,7 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
      * is not asked for JSON, which could hold the token, and what it prints goes nowhere: `state` tells whether it worked.
      */
     async signIn(stop?: AbortSignal): Promise<void> {
-      await call(['auth', 'login'], { timeout: timeToSignIn, signal: stop })
+      await call(['auth', 'login'], { timeout: timeToSignIn, stop })
     },
 
     /** The CLI remembers it, so it also applies where the user calls it in a terminal. */

@@ -119,6 +119,7 @@ await cli.answer('model get', null)                        // what was recorded 
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+expect(await cli.running('auth login')).toBe(0)            // none was left behind
 await cli.remove()                                         // no CLI, while the app is open; cli.install() brings it back
 ```
 

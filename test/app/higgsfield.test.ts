@@ -1,6 +1,4 @@
-import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
@@ -73,6 +71,7 @@ it('signs in through the browser, which the user can also leave', async () => {
   await place().getByRole('button', { name: 'Cancel' }).click()
   await place().getByRole('button', { name: 'Sign in' }).waitFor()
   expect(await place().getByRole('alert').count()).toBe(0)
+  await expect.poll(() => cli.running('auth login')).toBe(0)
 
   await cli.answer('auth login', { exit: 3, stderr: 'Error: Authorization failed: invalid state.\n' })
   await place().getByRole('button', { name: 'Sign in' }).click()
@@ -176,18 +175,14 @@ it('warns of a version of the CLI that was not tested, and works with it', async
 })
 
 it('does not leave the sign-in waiting when the app is closed', async () => {
-  /** What runs of our stand-in for the CLI, by the arguments it was started with. */
-  const running = () => new Promise<string>((resolve) => {
-    execFile('pgrep', ['-f', `${join(cli.folder, 'higgsfield')} auth login`], (_error, stdout) => resolve(stdout.trim()))
-  })
   await cli.answer('workspace list', signedOutElsewhere)
   await cli.answer('auth login', { hangs: true })
   await place().getByRole('button', { name: 'Close' }).click()
   await status(FRESH).click()
   await place().getByRole('button', { name: 'Sign in' }).click()
-  await expect.poll(running).not.toBe('')
+  await expect.poll(() => cli.running('auth login')).toBe(1)
   await app.close()
-  await expect.poll(running).toBe('')
-})
+  await expect.poll(() => cli.running('auth login')).toBe(0)
+}, 30_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))
