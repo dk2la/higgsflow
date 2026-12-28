@@ -17,6 +17,7 @@ import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { setMenu } from './menu'
 import { isOnlyCopy } from './onlyCopy'
 import { connectOpenedFiles, importOpened, takeOpened } from './openedFiles'
+import { windowPictures } from './pictures'
 import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -133,7 +134,9 @@ function start(showErrorNotes: () => void): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
+    voices: higgsfield.listVoices,
     generator: fakeGenerator,
+    pictures: windowPictures,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
   })

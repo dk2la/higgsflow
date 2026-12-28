@@ -16,15 +16,15 @@ const FILES: Record<MediaKind, [file: string, node: string]> = {
 /** Called `add_picture` until it took other files too, which older entries of the Activity still say. */
 export const addFile = defineAction({
   name: 'add_file',
-  description: 'Adds a picture, video or sound of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
+  description: 'Adds a picture, video, sound or 3D model of the user\'s own as an Asset: of a Node of its kind, or straight into a Port of any Node. Returns the id of the Result.',
   input: z.strictObject({
     id: newId, nodeId,
     port: z.string().optional().describe('The Port to put it into, such as "start_image". Left out, it becomes an Asset of the Node itself.'),
     path: z.string().startsWith('/', 'Give the full path of the file, starting with "/".')
-      .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards.'),
+      .describe('The full path of the file on this Mac. It is copied unchanged, so the original is not needed afterwards. The files a 3D model names are copied too, if they are beside it.'),
   }),
-  async stage(input, { files }) {
-    const { staged, kind } = await files.stageFile(input.path)
+  async stage(input, { files, signal }) {
+    const { staged, kind } = await files.stageFile(input.path, signal)
     return { staged: [staged], found: kind }
   },
   async run({ input, rows, models, staged, found: kind, place, newId, now }) {
@@ -87,7 +87,7 @@ export const putResultOnBoard = defineAction({
     const { projectId, kind, name } = result
     const newNode = await idFor(rows, 'nodes', chosen)
     await rows.insert('nodes', {
-      id: newNode, projectId, kind, name, text: '', modelId: await models.favourite(kind), settings: {}, variants: 1, x, y,
+      id: newNode, projectId, kind, name, text: '', modelId: await models.favourite(kind), settings: {}, voice: null, variants: 1, x, y,
       position: await rows.nextPosition(),
     })
     const copy: Rows['results'] = {

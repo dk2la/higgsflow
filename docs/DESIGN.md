@@ -82,12 +82,14 @@ same again by asking an Agent, while watching it work.
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
-- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, prices, the
-  pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
+- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, the voices,
+  prices, the pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
   Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
   itself, and what a Model needs that the app does not support.
+- It finds [voices](#voices) by words in their names, with those used last first and those of the user marked. The list is read from
+  Higgsfield again for that. Of a Model it learns whether it speaks with one of them.
 - What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
   needs.
 - An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
@@ -165,14 +167,18 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- The user's own pictures, videos, sounds and 3D models are copied unchanged, so the originals are not needed any more. One that
+  is damaged is refused when the user adds it: the app first draws the whole picture or model, or opens the video or sound and
+  plays its end. A sound also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing
+  end is not noticed.
+- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it. The same
+  goes for a 3D model the app cannot show.
+- A glTF or OBJ file often names others: its shape, what it is made of, pictures. When the user adds one, those beside it or in
+  folders there are copied along. A picture that is not there is left out, and a glTF without its shape is refused.
 - A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
-- The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
-  is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
-  also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
-- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
@@ -204,11 +210,28 @@ same again by asking an Agent, while watching it work.
   and the other way round. The part that was played is brighter.
 - In the large view a click on the shape jumps to that place. The keys are those for videos, without the ones for frames.
 
+## Looking at 3D models
+
+- A Node shows a still picture of a 3D model, always from the same side. It is made once and kept in the same cache as those of
+  videos. What was generated for practice stays a cube to turn.
+- In the large view the user turns, moves and zooms the model with the mouse or the keys, and sees how many faces it has. It can
+  be shown without its colours, to judge the shape alone.
+- How the model is turned is only about looking. It is neither saved nor an Action, and opening it again starts from the same side.
+- **Save view** saves what is seen as a picture of 1920 × 1080, without the controls. It is an Asset of the Project right away, can
+  be put into a Port as a frame or reference, and belongs to no Node. This is an Action, so it can be undone, and an Agent can do
+  it from any side without the user looking at the model. The window draws the picture, so the app has to be open.
+- The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
+  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
+- Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
+  shown without it, and the large view says that some of its files are missing.
+- Animations are not played: a model stands as it is saved.
+
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
   media. It does not hold the Activity, the conversations of the chat, the Model groups, or anything about the user's account
-  or Mac. The Jobs of its Runs are in it without Higgsfield's ids for them.
+  or Mac, except the names and ids of the [voices](#voices) chosen in it. The Jobs of its Runs are in it without Higgsfield's
+  ids for them.
 - Opening a Project file in Finder imports it in the same way, also when that starts the app: it waits until the Projects are
   there. Several are imported one after the other, the last one stays open, and the app says which were refused.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
@@ -251,7 +274,26 @@ same again by asking an Agent, while watching it work.
   connection. Before the first answer from Higgsfield it knows a few samples.
 - Descriptions are read four at a time, those an Action waits for first. Quitting waits for none of them: a chosen Model is
   saved without the format of its group, and a Link or Generate that needs the description is refused.
-- A Node shows format, duration, resolution, variants and what its Model requires. Other settings are under "More settings".
+- A Node shows format, duration, resolution, variants, the voice and what its Model requires. Other settings are under "More settings".
+
+## Voices
+
+- A Node whose Model speaks shows one field for the voice, and the user chooses it by its name. Higgsfield asks for an id and a
+  type, which the app sets together. Choosing is one Action.
+- The list comes from Higgsfield's CLI and is searched like that of the Models. The up to five voices used last come first. Using one
+  means choosing it or generating with it, in any Project, and undo does not change that. Voices the user cloned on Higgsfield
+  say "mine".
+- A Model that has a list of its own shows that one instead.
+- The app remembers the voices, so their names are there without a connection. It reads them at start, after the user signed in or
+  chose another workspace, and whenever the list is opened, because the user may just have cloned one.
+- A voice that Higgsfield no longer lists is shown as missing, with its last name, and the Node cannot generate with it. It works
+  again when Higgsfield lists it again. Until the voices were read once, nothing is said to be missing.
+- Changing the Model keeps the voice, also while the new Model takes none. Where a Model can do without one, the user can go back
+  to "No voice".
+- If Higgsfield has an example of a voice, it can be played in the list, without choosing the voice. It stops when the list closes.
+- For a dialogue the app sends the whole text as one line with one voice.
+- Voices belong to the user's account and to no Project. A Project file holds the id and the name of those chosen in it, so on
+  another account a cloned one is shown as missing.
 
 ## Higgsfield
 
@@ -287,7 +329,7 @@ same again by asking an Agent, while watching it work.
   README has them too.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
-- In the large view the keys are those of a video player, and only `K`, `X` and Esc mean the same as on the Board.
+- In the large view the keys are those of a video player, or turn a 3D model, and only `K`, `X` and Esc mean the same as on the Board.
 
 ## Saving
 

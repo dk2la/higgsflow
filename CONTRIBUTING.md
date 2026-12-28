@@ -102,9 +102,9 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
-- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
-  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
-  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
+  belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
@@ -126,6 +126,12 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
+- The 3D library (three.js) is only used in `src/renderer/src/read3d.ts` and `models3d.ts`, which are loaded when a model is to be
+  shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
+  security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
+  the decoders for compressed models.
+- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
+  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
@@ -160,6 +166,9 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.
+- `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the
+  middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
+  above, cyan below.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
   only the stand-ins.
@@ -189,7 +198,9 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   installed and signed in.
 - **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
-  balances and workspaces it cannot check, so take care of them yourself.
+  balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
+  those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
+  said to each `--cursor`, and with `""` to a call without one.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

@@ -56,3 +56,9 @@ export const defineReading = <Input extends z.ZodType>({ name, description, inpu
 
 /** An input for lists that come in parts. */
 export const goOnFrom = z.int('Give a whole number to go on from.').min(0, 'There is nothing before 0.').describe('Where to go on, as the answer before said.')
+
+/** Whether each of these words is somewhere in a text, as in the lists of the window. Without words, every text will do. */
+export function findsIn(words = ''): (text: string) => boolean {
+  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean)
+  return (text) => wanted.every((word) => text.toLowerCase().includes(word))
+}

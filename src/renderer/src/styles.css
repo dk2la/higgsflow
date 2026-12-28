@@ -154,8 +154,11 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .passed span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .passed pre { margin: 0; max-height: 200px; overflow-y: auto; font: inherit; color: var(--text); white-space: pre-wrap; user-select: text; }
 .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
-.settings label { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--muted); font-size: 11px; }
+.settings :is(label, .wide) { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--muted); font-size: 11px; }
+.settings .wide { grid-column: 1 / -1; }
 .settings .field { color: var(--text); font-size: 12px; }
+.gone { color: var(--danger); }
+.gone small { margin-left: 7px; font-size: 11px; }
 .picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .more { align-self: flex-start; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .more:hover { color: var(--text); }
@@ -175,7 +178,7 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .selected .result.next { outline: 2px solid var(--text); outline-offset: -1px; }
 .result .open { display: block; width: 100%; }
 .result img { display: block; width: 100%; max-height: 210px; object-fit: cover; }
-.video { position: relative; display: block; }
+.still { position: relative; display: block; }
 .result img:not([src]) { aspect-ratio: 16 / 9; }
 .result video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card-player { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 8px; padding: 5px; pointer-events: none; }
@@ -219,6 +222,7 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .model-line .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popover { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; display: flex; flex-direction: column; max-height: 300px; padding: 6px; }
 .options { min-height: 0; overflow-y: auto; margin-top: 4px; }
+.option { display: flex; align-items: center; }
 .options .row { color: var(--text); }
 .options .row:hover { background: none; }
 .options .row.current { background: rgb(255 255 255 / 8%); }
@@ -308,6 +312,10 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .viewer img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
 .viewer img:not([src]) { aspect-ratio: 16 / 9; }
 .viewer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.viewer .still.kind-3d { flex: none; width: min(100%, calc(60vh * 16 / 9)); margin: 0 auto; }
+.viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; cursor: grab; }
+.viewer canvas:active { cursor: grabbing; }
+.viewer canvas[data-open='false'] { visibility: hidden; }
 .viewer .sound { flex: none; height: 200px; padding: 20px; border-radius: 7px; background: var(--canvas); }
 /* The whole shape is the control, and what is dragged is a line over it. */
 .sound input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; }
@@ -317,6 +325,8 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .player input { flex: 1; min-width: 0; margin: 0 8px; accent-color: var(--text); }
 .player .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .player .icon + .time { margin: 0 auto 0 8px; }
+.player .about { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.player .about.hint { margin-left: auto; padding: 0 10px; }
 .player .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
 .variants { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .viewer .prompt { white-space: pre-wrap; color: var(--muted); user-select: text; }

@@ -10,7 +10,7 @@ export async function findProgram(id: ProgramId): Promise<void> {
   const place = await window.higgsflow.findProgram(id)
   const before = usePrograms.getState()[id]
   usePrograms.setState({ [id]: place })
-  // Another CLI can be signed in differently, and know other Models.
+  // Another CLI can be signed in differently, and know other Models and voices.
   if (id === 'higgsfield' && before && before.path !== place.path) void checkHiggsfield({ models: true })
 }
 
