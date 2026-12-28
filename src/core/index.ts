@@ -106,12 +106,13 @@ export interface Core {
    * Stops an Agent, given by its name: whatever it asks for from now on is refused, what it asked for and is not saved yet is not
    * done, and what waits for the user is declined. Runs that began go on, because their Credits are spent. Holds at once, and
    * answers when nothing of the Agent is being saved any more. Not for Agents, and not saved: see `AgentServer.stop`.
+   * With a `message` of the chat it is only about what the Agent does for that one.
    */
-  stopAgent(name: string): Promise<void>
+  stopAgent(name: string, message?: string): Promise<void>
   /** Does again what this Agent asks for. What was given up when it was stopped stays so. Not for Agents. */
   letAgentContinue(name: string): void
   /** Aborted when this Agent is stopped, with the `Refusal` for it as the reason. For what only reads, which asks nobody else. */
-  untilStopped(name: string): AbortSignal
+  untilStopped(agent: ActingAgent): AbortSignal
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
@@ -518,14 +519,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return approvals.decline(id, why) ? { ok: true } : notAsked
     },
     approval: (agent, id) => approvals.find(agent, id),
-    async stopAgent(name) {
-      stops.stop(name)
-      for (const { id, agent } of approvals.open) if (agent === name) approvals.decline(id, BEFORE_IT_WAS_DONE)
+    async stopAgent(name, message) {
+      stops.stop({ kind: 'agent', name, message })
+      for (const { id, agent, message: of } of approvals.open) {
+        if (agent === name && (message === undefined || message === of)) approvals.decline(id, BEFORE_IT_WAS_DONE)
+      }
       // What is being saved just now is saved completely.
       await inTurn(async () => {})
     },
     letAgentContinue: (name) => stops.letContinue(name),
-    untilStopped: (name) => stops.of({ kind: 'agent', name }).signal,
+    untilStopped: (agent) => stops.of(agent).signal,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),

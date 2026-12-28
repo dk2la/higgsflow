@@ -11,6 +11,11 @@ export type Step =
   | { print: string }
   /** Printed as an error. */
   | { error: string }
+  /**
+   * Connects to HiggsFlow with what the program was started with, and really uses this tool. "$approval.id" in the input stands for
+   * what the last tool answered there.
+   */
+  | { uses: string; input: Record<string, unknown> }
   /** Goes on when the test says so, with `goOn`. */
   | { waitFor: string }
   | { exit: number }
@@ -47,11 +52,15 @@ export async function claudeStandIn(folder: string) {
       writeFile(join(folder, 'claude-forgotten.json'), JSON.stringify({ session, saysSo })),
     /** Lets every start go on that waits for this. */
     goOn: (name: string) => writeFile(join(folder, `claude-may-${name}`), ''),
-    /** How it was started so far, oldest first. */
+    /** How it was started so far, oldest first. `message` is what the user wrote, and `data` what the app says before that. */
     async starts() {
       const lines = await readFile(join(folder, 'claude-starts.jsonl'), 'utf8').catch(() => '')
-      return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line) as {
-        args: string[]; message: string; pid: number; folder: string; files: string[]; variables: string[]
+      return lines.split('\n').filter(Boolean).map((line) => {
+        const start = JSON.parse(line) as {
+          args: string[]; message: string; servers: Record<string, unknown>; secret: string; pid: number; folder: string; files: string[]; variables: string[]
+        }
+        const [, data, message] = /^<higgsflow>(.*)<\/higgsflow>\n\n([^]*)$/.exec(start.message)!
+        return { ...start, message: message!, data: JSON.parse(data!) as { project: object; selectedNodes: object[] }, line: data! }
       })
     },
   }

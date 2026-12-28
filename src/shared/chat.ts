@@ -1,14 +1,30 @@
-import type { ProgramId } from './programs'
+import { PROGRAM_NAMES, type ProgramId } from './programs'
+
+/** What the Agent in the chat is called on the Board and in the Activity, apart from the same program in a terminal. */
+export const nameInChat = (program: ProgramId): string => `${PROGRAM_NAMES[program]} (chat)`
 
 /** What an Agent said and did, in the order it came. The text is Markdown. A program wrote it, so nothing in it is trusted. */
 export type AnswerPart =
   | { kind: 'text'; text: string }
-  | { kind: 'action'; id: string; name: string; input: unknown; state: 'running' | 'done' | 'failed' }
+  | {
+    kind: 'action'; id: string; name: string; input: unknown
+    /** `asked` when nothing was done yet, because the user has to approve it. */
+    state: 'running' | 'done' | 'failed' | 'asked'
+    /** What it did, in the words of undo, such as "rename Anna". */
+    did?: string
+    /** The ids of what it made or changed, as far as its input does not have them. */
+    made?: string[]
+  }
+
+/** A Node the user sent along with a message. The name is the one it had then. */
+export interface SentNode { id: string; name: string }
 
 /** One message of the user, with the answer to it. */
 export interface ChatMessage {
   id: string
   text: string
+  /** The Nodes that were selected when it was sent. */
+  nodes: SentNode[]
   /** When it was sent, or sent again. */
   sentAt: number
   answer: AnswerPart[]

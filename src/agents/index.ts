@@ -5,7 +5,7 @@ import type { Core } from '../core'
 import type { AgentAccess, ConnectedAgent } from '../shared/agents'
 import { noteError } from '../shared/errorNotes'
 import type { Looks } from '../shared/looks'
-import { ConnectedAgents } from './connected'
+import { ConnectedAgents, type ChatAccess } from './connected'
 import { refusal, send, toRequest } from './http'
 import { speakProtocol } from './protocol'
 
@@ -38,6 +38,11 @@ export interface AgentServer {
   state(): AgentAccess
   /** Lets an Agent in. Its secret is given here and never again. */
   connect(name: string): Promise<{ agent: ConnectedAgent; secret: string }>
+  /**
+   * Lets in the Agent of the chat for one start of its program, and says where. It does what it does for this message. Its secret
+   * is not saved, and has to be ended with the program. `stop` ends the program, for a user who stops the Agent somewhere else.
+   */
+  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess & { address: string }
   /** Takes the access of an Agent away, and declines what it waits for. The others notice nothing. */
   remove(id: string): Promise<void>
   /**
@@ -71,7 +76,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     const agent = connected.enter(/^Bearer (.+)$/i.exec(authorization ?? '')?.[1] ?? '')
     if (!agent) return refusal(401, NOT_KNOWN)
     if (incoming.url !== PATH) return refusal(404, `HiggsFlow answers at ${PATH}.`)
-    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.name, scopes: [] } })
+    return protocol.fetch(toRequest(incoming, outgoing), { authInfo: { token: '', clientId: agent.name, scopes: [], extra: { agent } } })
   }
 
   // An Agent thinks for longer than the usual five seconds. If a connection was closed just then, its next request would fail.
@@ -107,23 +112,27 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     }
   }
   await listenAt(port)
+  const address = () => `http://${HOST}:${port}${PATH}`
 
   return {
-    state: () => ({ address: `http://${HOST}:${port}${PATH}`, problem, agents: connected.list }),
+    state: () => ({ address: address(), problem, agents: connected.list }),
     async connect(name) {
       const given = await connected.add(name, port)
       // One with this name may have been removed.
       core.letAgentContinue(given.agent.name)
       return given
     },
+    letIn: (name, message, stop) => ({ address: address(), ...connected.letIn(name, message, stop) }),
     async remove(id) {
       const agent = connected.list.find((each) => each.id === id)
       await connected.remove(id)
       if (agent) await core.stopAgent(agent.name)
     },
     async stop(name) {
-      if (!connected.list.some((agent) => agent.name === name)) return
-      await Promise.all([core.stopAgent(name), connected.stop(name)])
+      if (connected.list.some((agent) => agent.name === name)) return void (await Promise.all([core.stopAgent(name), connected.stop(name)]))
+      await connected.stopInChat(name)
+      // An answer that has ended may still wait for the user.
+      await core.stopAgent(name)
     },
     async letContinue(name) {
       if (await connected.letContinue(name)) core.letAgentContinue(name)

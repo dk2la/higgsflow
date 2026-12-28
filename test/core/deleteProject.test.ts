@@ -251,7 +251,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
   expect(await core.undo(USER, film.id)).toMatchObject({ ok: false, reason: REASON })
   expect(await core.conversations.keep({ id: 'talk', projectId: film.id, program: 'claude', session: null }, {
-    id: 'm1', text: 'A fox', sentAt: NOON, answer: [], state: 'working', problem: null, until: null, notes: [], startsAnew: false,
+    id: 'm1', text: 'A fox', nodes: [], sentAt: NOON, answer: [], state: 'working', problem: null, until: null, notes: [], startsAnew: false,
   })).toBe(REASON)
   await fake.finish('Anna', 'late')
   await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
