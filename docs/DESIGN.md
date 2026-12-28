@@ -127,8 +127,9 @@ same again by asking an Agent, while watching it work.
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
-- The user's own pictures and videos are copied unchanged, so the originals are not needed any more. One that is damaged is
-  refused when the user adds it: the app first draws the whole picture, or opens the video and plays its end.
+- The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
+  is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
+  also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
 - A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
@@ -148,6 +149,18 @@ same again by asking an Agent, while watching it work.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
+
+## Playing sounds
+
+- The user can add MP3, M4A, AAC, WAV, FLAC and Ogg files. One that is fine but packed in a way the app cannot play, such as Apple
+  Lossless, is added too. It says so and offers "Show in Finder".
+- A sound shows its shape, which is how loud it is from its beginning to its end, and its length. The loudest moment is as high as
+  the shape gets, so a quiet voice can be seen too. Of a sound longer than ten minutes only the length is shown, because all of it
+  would have to be in the memory at once.
+- Shape and length are worked out once and kept in the same cache as the still pictures of videos.
+- Sounds play like videos, on the Node or in the large view, and share one player with them: a sound that starts stops a video,
+  and the other way round. The part that was played is brighter.
+- In the large view a click on the shape jumps to that place. The keys are those for videos, without the ones for frames.
 
 ## Project files
 

@@ -1,5 +1,5 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
-import { ChevronRight, FilePlay, ImagePlus } from 'lucide-react'
+import { ChevronRight, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { fullText, isOutdated, label, passedDown, runParams, settingParams, unsupportedLinks } from '../../../shared/board'
 import { inCredits } from '../../../shared/credits'
@@ -102,7 +102,7 @@ function Generator({ node, model }: { node: BoardNode; model: Model }) {
         {own && (
           <>
             <button className="secondary" title={`Use my own ${own.called}`} onClick={() => ownFile.current?.click()}>
-              {node.kind === 'image' ? <ImagePlus /> : <FilePlay />}
+              {node.kind === 'image' ? <ImagePlus /> : node.kind === 'audio' ? <FileMusic /> : <FilePlay />}
             </button>
             <input ref={ownFile} type="file" accept={own.accept} hidden onChange={(event) => {
               const file = event.target.files?.[0]
