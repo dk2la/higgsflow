@@ -128,7 +128,7 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
   return {
     /** Whether the app can work with Higgsfield now, and if not, why. Never fails, and takes up to `limit`. */
     async state(): Promise<HiggsfieldState> {
-      // Together they need neither a chosen workspace nor many calls, and the first one needs no connection.
+      // Two calls tell everything. The list also comes when no workspace is chosen, and the version without a connection.
       const [says, workspaces] = await Promise.allSettled([call(['version']), ask(z.array(cliWorkspace), 'workspace', 'list')])
       const answered = workspaces.status === 'fulfilled' ? workspaces.value : []
       const nothingChosen = answered.some((workspace) => workspace.is_selected) ? null : NO_WORKSPACE

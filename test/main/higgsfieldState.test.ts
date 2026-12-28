@@ -1,10 +1,12 @@
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { higgsfieldCli } from '../../src/main/higgsfield'
+import { higgsfieldCli, problemOf } from '../../src/main/higgsfield'
 import { findPrograms, onlyIn } from '../../src/main/programs'
 import { emptyFolder } from '../core/helper'
 import { standIn, type Answer } from '../standIn'
-import { noNetworkElsewhere, noWorkspace, serverBroken, signedOutElsewhere, versionTooOld } from '../standIn/failures'
+import {
+  noNetwork, noNetworkElsewhere, noWorkspace, serverBroken, signedOut, signedOutElsewhere, unknownModel, versionTooOld, workspaceGone,
+} from '../standIn/failures'
 
 /** What the app knows about the state of Higgsfield, on a stand-in for the CLI in the only folder where programs are looked for. */
 async function connected(...limits: number[]) {
@@ -23,7 +25,7 @@ it('has no problem when the CLI is signed in and a workspace is chosen', async (
 })
 
 it('says what is wrong, by the exit code where the words are the same', async () => {
-  const { cli, higgsfield } = await connected(3000)
+  const { cli, higgsfield } = await connected()
   const workspace = { id: STUDIO.id, name: STUDIO.name, plan_type: 'team', is_selected: false }
   for (const [answer, kind, words] of [
     [signedOutElsewhere, 'signed-out', 'higgsfield: request failed (no response received)'],
@@ -32,7 +34,6 @@ it('says what is wrong, by the exit code where the words are the same', async ()
     [{ json: [workspace] }, 'no-workspace', 'No workspace selected.'],
     [serverBroken, 'other', 'Higgsfield API error (HTTP 500). request failed with status 500 Internal Server Error'],
     [{ json: { items: [] } }, 'other', 'Higgsfield’s CLI gave an answer that HiggsFlow does not understand.'],
-    [{ hangs: true }, 'other', 'Higgsfield’s CLI did not answer in time.'],
     [versionTooOld, 'too-old', expect.stringContaining('Required: 1.4.0 or newer')],
   ] as [Answer, string, string][]) {
     await cli.answer('workspace list', answer)
@@ -44,6 +45,23 @@ it('says what is wrong, by the exit code where the words are the same', async ()
   // Once it is solved, nothing is left of it.
   await cli.answer('workspace list', null)
   expect(await higgsfield.state()).toMatchObject({ problem: null, workspaces: [STUDIO, UNNAMED] })
+})
+
+it('says so when Higgsfield does not answer in time', async () => {
+  const { cli, higgsfield } = await connected(1000)
+  await cli.answer('workspace list', { hangs: true })
+  expect((await higgsfield.state()).problem).toEqual({ kind: 'other', words: 'Higgsfield’s CLI did not answer in time.' })
+})
+
+it('tells the same from any other call that failed', async () => {
+  const { cli, higgsfield } = await connected()
+  for (const [answer, kind] of [
+    [signedOut, 'signed-out'], [noNetwork, 'no-connection'], [noWorkspace, 'no-workspace'], [workspaceGone, 'no-workspace'],
+    [versionTooOld, 'too-old'], [unknownModel, 'other'],
+  ] as const) {
+    await cli.answer('model get', answer)
+    expect(problemOf(await higgsfield.getModel('kling3_0').catch((error: unknown) => error))).toMatchObject({ kind })
+  }
 })
 
 it('says when there is no CLI, or none any more where the user chose it', async () => {

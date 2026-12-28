@@ -34,7 +34,7 @@ it('plays the answer for the longest beginning, what the test told before what w
   expect(await run('model', 'get', 'kling3_0', '--json')).toEqual(kling)
 })
 
-it('answers other commands differently once one has succeeded, if the test said so', async () => {
+it('answers other commands differently once one was called, if the test said so', async () => {
   const { cli, run } = await started()
   await cli.answer('workspace list', { exit: 2, stderr: 'Error: signed out\n' })
   await cli.answer('auth login', { stdout: 'Successfully authenticated.\n', afterwards: { 'workspace list': null, 'model get': { json: 'this' } } })
