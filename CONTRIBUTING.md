@@ -228,6 +228,7 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
   `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
   `src/main/higgsfield.ts`.
+- No two things are in the same place of a Port. `placeInPort` in `src/shared/ports.ts` says what that is, for undo and for Project files.
 - Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
   belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
   Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
@@ -235,20 +236,20 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - The one exception is `src/shared/resultRuns.ts`: Higgsfield does not say which Models upscale or remove a background, so they are
   listed there, the one to take first at the front. It also says how large each of the sizes is that Higgsfield names only in a word.
 - A Run belongs to a Node, or to a Result that is upscaled or loses its background. Then it has a `resultId`, does not keep the Node
-  from generating, and what comes of it says so in `cameFrom`. Do not tell them apart by the Model: a Node can have the same one.
+  from generating, and what comes of it says so in `cameFrom`. Which Action started it is in its `action`. Do not tell that by the Model: a
+  Node can have the same one, and the lists of Models change.
   `src/core/actions/startRun.ts` is the only place that starts either, and has the checks of the Credits.
+- What the kinds, their files and a Project without a name are called is in `src/shared/names.ts`, for the user and for Agents.
 - `src/core/mediaSize.ts` reads how large a picture or video is out of the file, because the core cannot open one.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
   The importers have other names in other versions of Blender. They were read in its source, from 3.6 to 5.2. A file of ours that
   another program reads is imported with `?asset&asarUnpack`, and `build/pack.mjs` keeps it out of the archive of the packed app.
-- `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
-  one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
-  with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
-- `src/main/chatRunner.ts` starts the program of the chat, whichever it is. What is particular to one is in `src/main/claudeCode.ts` or
-  `src/main/codex.ts`, and what the user has to know of it in `src/renderer/src/components/chatPrograms.ts`. Nothing else asks
-  which program it is.
+- `src/main/chatRunner.ts` starts the program of an Agent for the chat, whichever it is, and ends it with everything it started. What is
+  particular to one, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts` or `src/main/codex.ts`, and what the
+  user has to know of it in `src/renderer/src/components/chatPrograms.ts`. Nothing else asks which program it is. The options belong to
+  the version named in the adapter, and some keep the user's files from being sent. Change none without trying them by hand again.
 - The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process, or at the press on Stop. The secret is only in
   its environment: every program on the Mac can see arguments, and a file may stay behind, so the settings with the server
   name the variable instead. `src/main/chat.ts` ends the secret first, then the process, then what the Agent had asked
@@ -296,9 +297,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/core/unclear.ts` says which Jobs on Higgsfield may be an unclear one, for the user to choose from. Only what is surely another
   value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Files are compared by
   the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
-- What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
-- Practice never goes to Higgsfield. `problems` in `src/shared/board.ts` sees to that for every kind of file in a Port. What takes a
-  Result past the Ports says it with `onlyPractice` from there.
+- Practice is only in Projects from before and in the example, and never goes to Higgsfield. `problems` in `src/shared/board.ts` sees to
+  that for every kind of file in a Port. What takes a Result past the Ports says it with `onlyPractice` from there. A test gets some
+  with `asPractice` in `test/core/projectFileParts.ts`.
 - What a Result has to be before it is saved is in `#stageFromWeb` in `src/core/files.ts`, and how much room it needs on the disk in
   `ROOM_FOR_RESULT` in `src/core/generating.ts`, both by kind. The core cannot play a video, so `src/core/wholeVideo.ts` reads
   where its parts begin and end, without loading them. Only a live WebM that never says how long it is may be cut unnoticed.
@@ -334,10 +335,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
-  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code](#the-stand-in-for-claude-code) and
-  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Nothing
-  it asks for over https leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and
-  everything else is not found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or
+  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code, Codex](#the-stand-ins-for-claude-code-and-codex)
+  and [Blender](#the-stand-in-for-blender). It refuses to start without them, and with one of these programs in that folder that is not
+  ours. Nothing it asks for over https leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the
+  stand-in, and everything else is not found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or
   shown as a notification. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also
   saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that

@@ -1,24 +1,23 @@
 # HiggsFlow: plan
 
-Steps 2 to 7 are built **in parallel**. Their numbers are names, not an order. No step waits for another one to be
-finished, released or tried by the user, who tries whatever is ready.
+All steps are built, and the user tries them. Steps 2 to 7 were built **in parallel**: their numbers are names, not an order. What to
+build now is in the GitHub issues.
 
-| Step | Specification | Status | Can start now | Joins with |
-|---|---|---|---|---|
-| 0. Clickable prototype | | done, the user likes it | | |
-| 1. Projects that last | #75 | built | | |
-| 2. Agents | #92 | open | everything, with fake Credits | 3 for real Credits |
-| 3. Real images | #93 | open | everything | |
-| 4. Real video: with 2 and 3, version 1 is done | #94 | open | playing, saving frames, Ports, adding files | 3 for generating, upscaling and backgrounds; 2 for Approvals |
-| 5. Chat in the app | #95 | open | running the Agent, the panel, conversations | 2 for the server, Approvals and undoing a part |
-| 6. Audio and 3D | #96 | open | voices, the sound player, the 3D viewer, Blender | 3 for generating; 4 shares the player |
-| 7. An app to install | #97 | open | packaging, signing, updates, the app test in CI | 3 for signing in to Higgsfield |
+| Step | Specification | Status |
+|---|---|---|
+| 0. Clickable prototype | | done, the user likes it |
+| 1. Projects that last | #75 | built |
+| 2. Agents | #92 | built |
+| 3. Real images | #93 | built |
+| 4. Real video | #94 | built |
+| 5. Chat in the app | #95 | built |
+| 6. Audio and 3D | #96 | built |
+| 7. An app to install | #97 | built |
 
 How parallel work fits together:
 
-- "Joins with" holds back only the part it names. Until the other side is merged, build against a stand-in for it.
-- What two steps share is agreed and merged first, as a small pull request of its own: how the core asks for prices and Jobs
-  (3), how a secret for an Agent is made (2), and the player (4).
+- One step holds back only the part of another that needs it. Until that is merged, build against a stand-in for it.
+- What two steps share is agreed and merged first, as a small pull request of its own.
 - Each step has its own branches and merges into `develop` in small pull requests, as soon as each is green. Changes of the
   database are numbered in the order they are merged.
 - "Check first" holds back only what depends on the answer. The rest of the step goes on.
@@ -50,8 +49,6 @@ can be undone.
 
 ## 2. Agents
 
-Results are still fake, so an Agent can practise without spending anything.
-
 - The app's own MCP server, on this computer only and protected by a secret. A "Connect an agent" screen gives
   the line to paste for Claude Code and Codex.
 - Every Action as a tool, plus reading: the Board, Models, prices, pictures. A test compares the two lists.
@@ -65,7 +62,7 @@ Results are still fake, so an Agent can practise without spending anything.
   up after one. So a request returns at once with an id, and waiting for its end takes up to 45 seconds at a time.
 
 **Done when** Claude Code and Codex each build a scenario, two characters and a scene from one request, while the
-user watches, approves the fake Credits, and undoes a part of it.
+user watches, approves the Credits, and undoes a part of it.
 
 ## 3. Real images
 
@@ -74,7 +71,7 @@ user watches, approves the fake Credits, and undoes a part of it.
 - The button shows the real credits. A price is asked for only after a short pause in typing.
 - A Run is written to the database before it is sent. After a restart, Jobs that Higgsfield accepted are picked up
   again. **A create that ended without an answer is never repeated by itself**, because it may have been
-  charged: the app looks for it in `generate list` and asks.
+  charged: the Node says so, and when the user asks for it, the app looks in `generate list` for what it may have made.
 - Results are downloaded at once, because it is unknown how long Higgsfield keeps them.
 - Clear messages for: signed out, no workspace, not enough credits, refused content, no network.
 

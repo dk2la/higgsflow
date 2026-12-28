@@ -21,7 +21,7 @@ function rulesOfPorts(model: Model): { rule: Rule; names: Set<string>; withSetti
 }
 
 /**
- * The mode of a Model, if it has to match what is in the Ports, such as `text-to-video`. Any other, such as `pro`, can cost
+ * The mode of a Model, if it has to match what is in the Ports, such as `text-to-video`. Any other, such as `pro`, can take
  * more, so it is only the user's to choose.
  */
 export function modeOfPorts(model: Model): Param | undefined {
@@ -31,7 +31,7 @@ export function modeOfPorts(model: Model): Param | undefined {
 
 /**
  * The first mode that fits what is in the Ports, or the one that comes closest. The default goes before others. A rule that also names
- * a setting has no say: another mode can cost more, and the setting can be changed.
+ * a setting has no say: another mode can take more Credits, and the setting can be changed.
  */
 export function fittingMode(model: Model, values: Values): unknown {
   const mode = modeOfPorts(model)

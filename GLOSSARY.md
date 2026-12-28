@@ -84,7 +84,8 @@ Said of a Job of which nobody knows whether Higgsfield took it. Only the user ca
 _Avoid_: lost, unknown, pending
 
 **Practice**:
-Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent. Only older versions made them.
+Said of Runs and Results made without Higgsfield: placeholders for which no Credits were spent. Only older versions made them, and the
+example has some.
 _Avoid_: demo, trial
 
 **Result**:
@@ -116,7 +117,11 @@ _Avoid_: category, folder, preset
 
 **Credits**:
 The unit in which a Higgsfield subscription pays for a Run.
-_Avoid_: price, cost, tokens
+_Avoid_: tokens
+
+**Price**:
+The Credits one Run takes, as Higgsfield says before it is started. What it did take is only said in Credits.
+_Avoid_: cost, estimate
 
 ### The app
 

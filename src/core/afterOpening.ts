@@ -18,7 +18,7 @@ export async function tidyAfterOpening(database: PGlite): Promise<void> {
       await rows.update('jobs', id, { state: 'unclear', reason: 'HiggsFlow was closed while it was being sent.' })
     }
     for (const run of await rows.all('runs', { state: 'running' })) {
-      // What waited is not sent any more: nothing starts, and costs Credits, just because the app was opened.
+      // What waited is not sent any more: nothing starts, and takes Credits, just because the app was opened.
       const notSent = [...await rows.all('jobs', { runId: run.id, state: 'waiting' }), ...await rows.all('jobs', { runId: run.id, state: 'uploading' })]
       for (const { id } of notSent) {
         await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })

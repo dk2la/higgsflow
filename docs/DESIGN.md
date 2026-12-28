@@ -99,7 +99,7 @@ same again by asking an Agent, while watching it work.
   in several formats, and 100 MB for anything else. One that waited more than a minute for its turn is only sent if it does not take more
   than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
-  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
+  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and takes credits,
   because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
   is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
@@ -121,12 +121,12 @@ same again by asking an Agent, while watching it work.
   Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
-  prompt or duration, because modes such as `pro` cost more. If the mode does not take a setting, the Node says so.
+  prompt or duration, because modes such as `pro` take more credits. If the mode does not take a setting, the Node says so.
 
 ### Files that a Run is made from
 
 - A file of the user leaves the Mac only for a Run that was started, when it is the turn of its Job. Putting it into a Port, linking
-  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading costs no credits. The Node
+  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading takes no credits. The Node
   says "Uploading files…" meanwhile.
 - A file is uploaded once, however many Results, Nodes and Projects have it, also when several Runs need it at the same moment, and
   after a restart. The app tells files apart by what is in them. So one that another program changed is uploaded as a new one.
@@ -258,8 +258,7 @@ same again by asking an Agent, while watching it work.
     approves. Once the Budget is used up, a free Run needs Approval as well.
   - A Run takes the Credits that were agreed for it, also for Jobs that still wait for their turn. Those of a Job go back once it is
     certain that Higgsfield did not take it: it was never sent, for whatever reason, or it was refused. Those of one that was taken,
-    or may have been, do not, whatever became of it, and whatever the user answers about an unclear one. Practice counts like the
-    rest, so that Agents can try a Budget out.
+    or may have been, do not, whatever became of it, and whatever the user answers about an unclear one.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
     Budget, or does the same with the same Result, the older question is gone, so that nobody approves the same Run twice. The Agent
     is told that this was not the user.
@@ -445,7 +444,7 @@ same again by asking an Agent, while watching it work.
 - It is always the frame that was asked for. When the app cannot be certain, it says that the frame could not be read and saves
   nothing.
 - The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
-  put into a Port or on the Board like any other. It costs no Credits and can be undone.
+  put into a Port or on the Board like any other. It takes no Credits and can be undone.
 - It remembers its video and the moment, which its large view shows. It stays when the video is gone.
 - It has the colours the video was made with. A video that plays may look a little lighter or paler, because macOS and the
   browser inside the app adapt it to the screen. That is not saved: a clip that goes on from such a picture would become a
