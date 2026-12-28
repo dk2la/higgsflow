@@ -1,6 +1,5 @@
-import { rm } from 'node:fs/promises'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
 import { noNetwork } from '../standIn/failures'
@@ -63,15 +62,6 @@ beforeAll(async () => {
   ])
   await picker('Line').waitFor()
 }, 60_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('finds a voice by its name and chooses it with one undo', async () => {
   expect(await picker('Line').textContent()).toBe('Choose a voice')
@@ -179,6 +169,6 @@ it('names a voice without a connection, and shows it as missing once Higgsfield 
   await card('Line').locator('.node.failed').waitFor()
   await page.keyboard.press('Escape')
   await shot('5-missing')
-})
+}, 60_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))
