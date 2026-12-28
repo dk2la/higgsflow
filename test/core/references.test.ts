@@ -184,22 +184,17 @@ it('uploads nothing for a Job of a Project that is deleted right before that', a
   expect(fake.uploaded).toEqual([])
 })
 
-it('does not wait for an upload before a restart, and uploads and sends after it', async () => {
-  const { fake, core, film, id, own, folder } = await scene()
+it('does not wait for an upload before a restart, and sends nothing after it', async () => {
+  const { fake, core, film, id, folder } = await scene()
   slowUpload(fake)
-  await film.act('change_variants', { id, variants: 2 })
   await film.generate(id)
   await expect.poll(() => fake.uploaded).toHaveLength(1)
   await core.idle(new AbortController().signal)
   await core.close()
-  expect(fake.sent).toEqual([])
-
   const next = testGenerator()
   const again = await openTestCore(folder, { generator: next.generator })
-  await expect.poll(() => next.sentFiles).toEqual([{ [own]: 'upload-1' }, { [own]: 'upload-1' }])
-  expect(next.uploaded).toHaveLength(1)
-  for (let result = 0; result < 2; result++) await next.finish('Scene')
-  await expect.poll(() => statesOf(again)).toEqual(['arrived', 'arrived'])
+  expect(await jobsOf(again)).toMatchObject([{ state: 'failed', sentAt: null, reason: 'HiggsFlow was closed before that.' }])
+  expect([fake.sent, next.uploaded, next.sent]).toEqual([[], [], []])
 })
 
 it('sends nothing when an upload ends right before a restart, until that is called off', async () => {

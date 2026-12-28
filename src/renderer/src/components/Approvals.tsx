@@ -1,8 +1,7 @@
 import { Bot } from 'lucide-react'
-import { useState } from 'react'
 import { inResults, questionOf, type Approval } from '../../../shared/approvals'
 import { inCreditsOrFree } from '../../../shared/credits'
-import { approve, decline, leadTo, useApprovals } from '../approvals'
+import { approve, decline, isOff, leadTo, useApprovals, writeWhy } from '../approvals'
 import { useCopy, useOpenRow } from '../copy'
 import { BeforeDeleting } from './Dialogs'
 
@@ -33,26 +32,19 @@ function Runs({ approval }: { approval: Approval }) {
   )
 }
 
-function Asked({ approval }: { approval: Approval }) {
+/** The question, and what answers it. It may be shown in more than one place. */
+export function Asked({ approval }: { approval: Approval }) {
   const { about, project, credits, others, again, state } = approval
-  const [why, setWhy] = useState('')
-  /** From the press on, so that a double click is one answer. */
-  const [answering, setAnswering] = useState(false)
-  const settling = useApprovals((view) => view.settling)
+  const why = useApprovals(({ whys }) => whys[approval.id] ?? '')
   const isElsewhere = useOpenRow()?.id !== project.id
   const deletes = about === 'deletion'
   // Not `disabled`: then the focus of a user who is already there would be lost.
-  const off = settling || answering || state !== 'waiting'
-  function answer(work: () => Promise<void>): void {
-    if (off) return
-    setAnswering(true)
-    void work().finally(() => setAnswering(false))
-  }
+  const off = useApprovals((view) => isOff(view, approval))
   const doing = deletes ? 'Deleting…' : 'Starting…'
   return (
     <form
       className="approval floating" role="group" aria-label={questionOf(approval)}
-      onSubmit={(event) => { event.preventDefault(); answer(() => decline(approval, why)) }}
+      onSubmit={(event) => { event.preventDefault(); decline(approval) }}
       // ⌘↵ would generate on the selected Node.
       onKeyDown={(event) => { if (event.key === 'Enter') event.stopPropagation() }}
     >
@@ -62,9 +54,9 @@ function Asked({ approval }: { approval: Approval }) {
       {!deletes && isElsewhere && <p className="hint">In “{project.name}”</p>}
       {others > 0 && <p className="hint">{others === 1 ? 'One other change is' : `${others} other changes are`} made with it.</p>}
       <div className="answer">
-        <input className="field" aria-label="Why not" placeholder="If not, why?" value={why} onChange={(event) => setWhy(event.target.value)} />
+        <input className="field" aria-label="Why not" placeholder="If not, why?" value={why} onChange={(event) => writeWhy(approval, event.target.value)} />
         <button className="secondary" aria-disabled={off}>Decline</button>
-        <button type="button" className={deletes ? 'secondary danger' : 'primary'} aria-disabled={off} onClick={() => answer(() => approve(approval))}>
+        <button type="button" className={deletes ? 'secondary danger' : 'primary'} aria-disabled={off} onClick={() => approve(approval)}>
           {state === 'waiting' ? (deletes ? 'Delete project' : `Approve · ${inCreditsOrFree(credits)}`) : doing}
         </button>
       </div>

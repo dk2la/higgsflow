@@ -240,6 +240,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process. The secret is only in
+  its environment: every program on the Mac can see arguments, and a file may stay behind, so the file with the server
+  (`chat.json`) names the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
+  for. What the app tells the Agent about the Board goes through `asData` there, never between the words of the user.
 - `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
   written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
   of the core has no conversations, so a tool that reads them does not compile.
@@ -282,7 +286,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
+  the Agent in the chat does not get it.
 - An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
@@ -310,7 +315,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
-  then blue. `unplayable.mov` is ProRes, which the app cannot play.
+  then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
+  sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
+- On a busy computer a video says that it has arrived somewhere before its frame is there. `test/app/lateFrames.test.ts` makes the
+  page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` (4 seconds) does not say how long it is.
@@ -370,9 +378,13 @@ const claude = await claudeStandIn(folder)                 // beside the one for
 await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
 await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
 await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+await claude.plays(BEGINS, { uses: 'rename_node', input: { id, name: 'Fox' } }, ENDS) // really does it, over MCP
 await claude.forgets(session, 'with the result')           // it no longer knows this session; or: 'as an error'
 expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
 ```
+
+With `uses` it connects as the real one would, with nothing but what the app gave it. `'$approval.id'` in an input stands for what the
+tool before answered there.
 
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before

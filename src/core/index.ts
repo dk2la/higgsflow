@@ -9,7 +9,7 @@ import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
-import { unfinishedJobs } from './afterOpening'
+import { acceptedJobs } from './afterOpening'
 import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { conversationsIn, type Conversations } from './conversations'
@@ -28,7 +28,6 @@ import { Places } from './places'
 import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
-import { rememberWaiting } from './restart'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
@@ -62,13 +61,6 @@ const JOBS_AT_ONCE = 4
 const HOLDS_UP_MS = 15 * 60_000
 /** How long quitting waits for Higgsfield to say that it took a Job. Without the answer nobody knows whether it did. */
 const TIME_TO_ANSWER_MS = 10_000
-
-/** A restart that the user asked for. */
-interface Restart {
-  calledOff: Promise<void>
-  /** Whether nothing is in its way any more. */
-  isReady: boolean
-}
 
 /** What the core needs from outside. */
 export interface CoreOptions {
@@ -127,12 +119,13 @@ export interface Core {
    * Stops an Agent, given by its name: whatever it asks for from now on is refused, what it asked for and is not saved yet is not
    * done, and what waits for the user is declined. Runs that began go on, because their Credits are spent. Holds at once, and
    * answers when nothing of the Agent is being saved any more. Not for Agents, and not saved: see `AgentServer.stop`.
+   * With a `message` of the chat it is only about what the Agent does for that one.
    */
-  stopAgent(name: string): Promise<void>
+  stopAgent(name: string, message?: string): Promise<void>
   /** Does again what this Agent asks for. What was given up when it was stopped stays so. Not for Agents. */
   letAgentContinue(name: string): void
   /** Aborted when this Agent is stopped, with the `Refusal` for it as the reason. For what only reads, which asks nobody else. */
-  untilStopped(name: string): AbortSignal
+  untilStopped(agent: ActingAgent): AbortSignal
   /**
    * Takes back the newest change of a Project, or with `null` of the Model groups, whoever made it. Give in `seen` the id
    * of the step the actor means: a newer one by somebody else is then not undone, but named. The result of both this and
@@ -201,8 +194,8 @@ export interface Core {
    * answer, exports and imports among them, and every Job that was being sent was taken by Higgsfield, with its id saved, or has ended.
    * Does not wait for Results, and refuses nothing meanwhile.
    *
-   * From now on no other Job is sent, until the restart is `calledOff`. If the core is closed instead, once this has resolved, they are
-   * sent after the next start. After any other end of the app they are not.
+   * From now on no other Job is sent, until the restart is `calledOff`. Those that still wait when the core is closed are not sent any
+   * more, as after quitting.
    */
   idle(calledOff?: AbortSignal): Promise<void>
   /**
@@ -392,14 +385,14 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   /** Jobs that are being sent. */
   const beingSent = new Set<Promise<unknown>>()
-  /** The one that is about to come. */
-  let restart: Restart | null = null
+  /** While the app is about to restart: resolves when that is called off. */
+  let calledOff: Promise<void> | null = null
   const forJobs: ForJobs = {
     generator, files, knownFiles, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
     price: (order) => untilClosed(prices.now(order)),
     // Not while something else is saved: the database may be moving the files of its log.
     flush: () => inTurn(() => flushToDisk(folder)),
-    heldBack: () => restart && Promise.race([restart.calledOff, isClosing]),
+    heldBack: () => calledOff && Promise.race([calledOff, isClosing]),
     beforeQuitting(work) {
       const done = work()
       beingSent.add(done)
@@ -530,13 +523,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  async function rememberForRestart(): Promise<void> {
-    const { rows } = await database.query<{ id: string }>(
-      "SELECT jobs.id FROM jobs JOIN runs ON runs.id = jobs.run_id WHERE jobs.state IN ('waiting', 'uploading') AND runs.state = 'running'")
-    if (rows.length) await rememberWaiting(folder, rows.map(({ id }) => id), now())
-  }
-
-  for (const { run, job, actor } of await database.transaction(unfinishedJobs)) void goOn(forJobs, actor, run, job)
+  for (const { run, job, actor } of await database.transaction(acceptedJobs)) void goOn(forJobs, actor, run, job)
 
   // The one made before an upgrade counts as the one at start.
   const atStart = backedUp ? Promise.resolve() : inTurn(() => backups.make(lastBackup))
@@ -573,14 +560,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return approvals.decline(id, why) ? { ok: true } : notAsked
     },
     approval: (agent, id) => approvals.find(agent, id),
-    async stopAgent(name) {
-      stops.stop(name)
-      for (const { id, agent } of approvals.open) if (agent === name) approvals.decline(id, BEFORE_IT_WAS_DONE)
+    async stopAgent(name, message) {
+      stops.stop({ kind: 'agent', name, message })
+      for (const { id, agent, message: of } of approvals.open) {
+        if (agent === name && (message === undefined || message === of)) approvals.decline(id, BEFORE_IT_WAS_DONE)
+      }
       // What is being saved just now is saved completely.
       await inTurn(async () => {})
     },
     letAgentContinue: (name) => stops.letContinue(name),
-    untilStopped: (name) => stops.of({ kind: 'agent', name }).signal,
+    untilStopped: (agent) => stops.of(agent).signal,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
@@ -663,19 +652,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    async idle(calledOff) {
+    async idle(signal) {
       const { promise, resolve } = Promise.withResolvers<void>()
-      const mine: Restart = { calledOff: promise, isReady: false }
-      restart = mine
-      calledOff?.addEventListener('abort', () => {
-        if (restart === mine) restart = null
+      calledOff = promise
+      signal?.addEventListener('abort', () => {
+        if (calledOff === promise) calledOff = null
         resolve()
       }, { once: true })
       while (working.size || beingSent.size) await Promise.allSettled([...working, ...beingSent])
-      mine.isReady = true
     },
     close: () => (closed ??= (async () => {
-      const restarts = restart?.isReady ?? false
       closing.abort()
       reader.stop()
       prices.stop()
@@ -683,7 +669,6 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       await Promise.allSettled(working)
       await Promise.race([Promise.allSettled(beingSent), wait(TIME_TO_ANSWER_MS, undefined, { ref: false })])
       await backingUp
-      if (restarts) await inTurn(rememberForRestart).catch((error: unknown) => noteError('What waits is not sent after the restart', error))
       await inTurn(() => database.close())
     })()),
   }

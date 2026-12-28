@@ -5,11 +5,8 @@ import { SAMPLE_MODELS } from '../shared/sampleModels'
 import { endInterruptedAnswers } from './conversations'
 import { RowStore } from './rows'
 
-/**
- * Puts right what the last use left behind, before anybody reads. It is not in the Activity: nobody did it. The Jobs that `waited` when
- * the user restarted the app are left as they are.
- */
-export async function tidyAfterOpening(database: PGlite, waited: ReadonlySet<string> = new Set()): Promise<void> {
+/** Puts right what the last use left behind, before anybody reads. It is not in the Activity: nobody did it. */
+export async function tidyAfterOpening(database: PGlite): Promise<void> {
   await database.transaction(async (sql) => {
     const rows = new RowStore(sql)
     // Without a list yet, a few Models keep the Board usable when Higgsfield's CLI is missing or signed out.
@@ -21,18 +18,15 @@ export async function tidyAfterOpening(database: PGlite, waited: ReadonlySet<str
       await rows.update('jobs', id, { state: 'unclear', reason: 'HiggsFlow was closed while it was being sent.' })
     }
     for (const run of await rows.all('runs', { state: 'running' })) {
-      let goesOnNow = false
-      for (const job of (await rows.all('jobs', { runId: run.id })).filter(goesOn)) {
-        // Higgsfield goes on with what it accepted. What waited is not sent any more: nothing starts, and costs Credits, just because
-        // the app was opened. Only a restart is no reason to give up what the user asked for.
-        if (!run.practice && (job.state === 'accepted' || waited.has(job.id))) {
-          goesOnNow = true
-          // The upload ended with the app, and begins again when it is the turn of the Job.
-          if (job.state === 'uploading') await rows.update('jobs', job.id, { state: 'waiting' })
-        } else await rows.update('jobs', job.id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
+      // What waited is not sent any more: nothing starts, and costs Credits, just because the app was opened.
+      const notSent = [...await rows.all('jobs', { runId: run.id, state: 'waiting' }), ...await rows.all('jobs', { runId: run.id, state: 'uploading' })]
+      for (const { id } of notSent) {
+        await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
       }
-      // `unfinishedJobs` finds them.
-      if (goesOnNow) continue
+      const accepted = await rows.all('jobs', { runId: run.id, state: 'accepted' })
+      // Higgsfield goes on with these, and `acceptedJobs` lets the app do so too.
+      if (accepted.length && !run.practice) continue
+      for (const { id } of accepted) await rows.update('jobs', id, { state: 'failed', reason: 'HiggsFlow was closed before that.' })
       const missing = missingResults(run, await rows.all('results', { runId: run.id }))
       await rows.update('runs', run.id, { state: missing ? 'interrupted' : 'done' })
     }
@@ -40,19 +34,18 @@ export async function tidyAfterOpening(database: PGlite, waited: ReadonlySet<str
   })
 }
 
-/**
- * After tidying: every Job to go on with, and who asked for it. Those that Higgsfield has come first, because they are on their way.
- */
-export async function unfinishedJobs(sql: Transaction): Promise<{ run: Rows['runs']; job: Rows['jobs']; actor: Actor }[]> {
+/** Everything Higgsfield took before the app quit and whose Result is still to come, with who asked for it. */
+export async function acceptedJobs(sql: Transaction): Promise<{ run: Rows['runs']; job: Rows['jobs'] & { higgsfieldId: string }; actor: Actor }[]> {
   const rows = new RowStore(sql)
-  const found: { run: Rows['runs']; job: Rows['jobs']; actor: Actor }[] = []
+  const found = []
   for (const run of await rows.all('runs', { state: 'running' })) {
     const { rows: [begun] } = await sql.query<{ actor: Actor }>(
       'SELECT actor FROM activity WHERE project_id = $1 AND changes @> $2 ORDER BY id LIMIT 1', [run.projectId, [{ table: 'runs', id: run.id }]],
     )
     for (const job of await rows.all('jobs', { runId: run.id })) {
-      if (goesOn(job)) found.push({ run, job, actor: begun?.actor ?? { kind: 'user' } })
+      const { higgsfieldId } = job
+      if (goesOn(job) && higgsfieldId !== null) found.push({ run, job: { ...job, higgsfieldId }, actor: begun?.actor ?? { kind: 'user' } as const })
     }
   }
-  return found.toSorted((a, b) => Number(a.job.state === 'waiting') - Number(b.job.state === 'waiting'))
+  return found
 }

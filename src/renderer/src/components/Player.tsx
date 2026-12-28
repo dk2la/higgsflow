@@ -1,5 +1,5 @@
 import { Camera, Check, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
@@ -8,6 +8,7 @@ import {
   goTo, isSaved, openPlayer, playInCard, playOrPause, saveLastFrame, saveShownFrame, step, switchLoop, switchSound, usePlayer,
 } from '../player'
 import { notRead } from '../previews'
+import { NotNow } from '../videos'
 import { Keys } from './Dialogs'
 
 /** Plays the file of a Result, over whatever stands for it. What played before stops. A sound is only heard. */
@@ -17,7 +18,8 @@ export function Playing({ result }: { result: Result }) {
   const loop = usePlayer((player) => player.loop)
   const muted = usePlayer((player) => player.muted)
   useLayoutEffect(() => openPlayer(media.current!, id), [id])
-  const same = { src: mediaUrl(id), loop, muted, preload: 'auto', onError: () => void notRead(id) }
+  const onError = ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) => void notRead(id, new NotNow('A video or sound stopped', currentTarget))
+  const same = { src: mediaUrl(id), loop, muted, preload: 'auto', onError }
   if (isSound(result)) return <audio ref={media as RefObject<HTMLAudioElement>} {...same} />
   return (
     <video
