@@ -2,21 +2,24 @@ import { z } from 'zod'
 import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
 import { creditsUsed, goesOn, heldUp } from '../shared/runs'
+import { budgetOf, findProject } from './projects'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
 import { secondsToWait, waitFor } from './waiting'
 
 export const readPrice = defineReading({
   name: 'read_price',
-  description: 'Says how many Credits generating on a Node would take now, for all its Results together. "credits" is null when that is not known, and "reason" says why, for example what the Node still needs. Nothing is generated and nothing is spent.',
+  description: 'Says how many Credits generating on a Node would take now, for all its Results together. "credits" is null when that is not known, and "reason" says why, for example what the Node still needs. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project: a Run that takes no more starts without Approval. If it is missing, there is no Budget, and the user is asked about every Run.',
   input: z.strictObject({ nodeId: z.string().describe('The id of the Node.') }),
   async read({ nodeId }, core) {
-    const node = (await core.snapshot()).rows.nodes.find(({ id }) => id === nodeId)
+    const snapshot = await core.snapshot()
+    const node = snapshot.rows.nodes.find(({ id }) => id === nodeId)
     if (!node) throw new Refusal('This Node no longer exists.')
     const price = await core.price(nodeId)
     return {
       node: named(node), ...(node.kind !== 'text' && { results: node.variants }),
       ...('unknown' in price ? { credits: null, reason: shorten(price.unknown, 1500) } : price),
+      ...budgetOf(snapshot, findProject(snapshot, node.projectId)),
     }
   },
 })

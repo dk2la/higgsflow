@@ -51,6 +51,8 @@ const MOST_MODELS = 300
 /** A row as it is in the file: its Project is the only one there, and its place in the list says its position. */
 type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'jobs' | 'results'
 type Packed<T extends PackedTable> = Omit<Rows[T], 'projectId' | 'position'>
+/** Without what the user of this Mac lets their Agents spend. */
+type PackedRun = Omit<Packed<'runs'>, 'budgetId'>
 /** Without Higgsfield's id and words, which belong to the account of whoever exports. */
 type PackedJob = Omit<Packed<'jobs'>, 'higgsfieldId' | 'reason'>
 
@@ -81,7 +83,7 @@ const run = z.strictObject({
   id: z.string(), nodeId: z.string(), state: z.enum(['running', 'done', 'failed', 'interrupted']), kind: mediaKind, name: z.string(),
   prompt: z.string(), modelId: z.string(), modelName: z.string(), settings: sent, credits: amount, madeFrom: howMade, count,
   startedAt: z.int(), practice: z.boolean(),
-}) satisfies z.ZodType<Packed<'runs'>>
+}) satisfies z.ZodType<PackedRun>
 const job = z.strictObject({
   id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
   sentAt: z.int().nullable(),
@@ -179,6 +181,11 @@ async function pack(rows: RowStore, sql: Transaction, projectId: string): Promis
   return packProject(rows, project)
 }
 
+function withoutBudget(all: Packed<'runs'>): PackedRun {
+  const { budgetId: _, ...run } = all
+  return run
+}
+
 export async function packProject(rows: RowStore, { id: projectId, name }: Rows['projects']): Promise<ProjectData> {
   const all = async <T extends PackedTable>(table: T) =>
     (await rows.all(table, { projectId } as Partial<Rows[T]>)).map((each) => {
@@ -188,7 +195,7 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
   return {
     format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
-    runs: await all('runs'), jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state, sentAt })),
+    runs: (await all('runs')).map(withoutBudget), jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state, sentAt })),
     results: await all('results'),
   }
 }

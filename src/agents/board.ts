@@ -19,7 +19,7 @@ type Result = BoardOfRows['results'][number]
 
 /** A Project as it is now, with what it takes to describe it. */
 interface Look {
-  project: { id: string; name: string; open?: true }
+  project: ReturnType<typeof projectHead>
   board: BoardOfRows
   runs: Rows['runs'][]
   jobs: Rows['jobs'][]
