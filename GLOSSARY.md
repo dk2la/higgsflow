@@ -72,7 +72,7 @@ _Avoid_: limit, quota
 ### Results
 
 **Run**:
-One press of Generate on a Node, asking for one or more Results.
+One press of Generate on a Node, asking for one or more Results, or one time a Result is upscaled or loses its background.
 _Avoid_: request, generation
 
 **Job**:
