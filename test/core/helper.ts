@@ -103,6 +103,7 @@ export function testGenerator() {
   const waiting: { order: Order; resolve: (made: Made) => void; reject: (error: Error) => void }[] = []
   const asked: Order[] = []
   const sent: Order[] = []
+  const followed: { job: string; name: string }[] = []
   const answers = {
     price: async (_order: Order): Promise<Price> => ({ credits: 2 }),
     /** The Credits left. Enough for everybody, unless a test says otherwise. */
@@ -114,7 +115,10 @@ export function testGenerator() {
     price: (order) => { asked.push(order); return answers.price(order) },
     creditsLeft: () => answers.left(),
     async send(order) { sent.push(order); return { id: await answers.send(order) } },
-    follow: (_id, order) => new Promise((resolve, reject) => { waiting.push({ order, resolve, reject }) }),
+    follow: (job, order) => new Promise((resolve, reject) => {
+      followed.push({ job, name: order.name })
+      waiting.push({ order, resolve, reject })
+    }),
   }
   /** Whoever pressed Generate is told before the Jobs are sent, so this waits for them. */
   const next = async (name: string) => {
@@ -130,9 +134,13 @@ export function testGenerator() {
     asked,
     /** Every Job that was sent, whatever became of it. */
     sent,
+    /** Every time somebody began to wait for a Job. */
+    followed,
     /** Finishes the oldest Result a Node of this name waits for. The file holds this text, unless several are given. */
     finish: async (name: string, made: string | NamedFile[] = 'picture', type = 'image/png') =>
       (await next(name)).resolve({ src: typeof made === 'string' ? `data:${type},${made}` : made, seed: 7 }),
+    /** The same for a file on the web. */
+    finishAt: async (name: string, address: string) => (await next(name)).resolve({ src: address, seed: 0 }),
     fail: async (name: string, reason = new Error('no')) => (await next(name)).reject(reason),
   }
 }

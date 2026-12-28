@@ -95,12 +95,16 @@ it('asks above the Board while the user types, and takes neither the focus nor a
 
 it('generates once the user approves', async () => {
   const { approval } = await generate(anna, max)
+  const sent = async () => (await cli.calls('generate create')).map((args) => args[args.indexOf('--prompt') + 1]).toSorted()
+  expect(await sent()).toEqual([])
   await cards().getByRole('button', { name: `Approve · ${approval.credits} credits` }).click()
   const { state, results } = await waitFor(approval.id)
   expect(state).toBe('done')
   await expect.poll(() => cards().count()).toBe(0)
   for (const { id } of results!) await agent.read('wait_for_run', { id })
   for (const name of ['Rain on Anna', 'Rain on Max']) await cardOf(page, name).locator('.result').waitFor()
+  // Real Jobs, each sent once.
+  expect(await sent()).toEqual(['Rain on Anna in the rain', 'Rain on Max in the rain'])
   // The name stays for a few seconds after the last change.
   await expect.poll(() => page.locator('.agent-mark').count()).toBe(0)
   await shot('2 approved')

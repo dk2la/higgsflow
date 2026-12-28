@@ -1,7 +1,8 @@
 import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { jobIs } from '../standIn'
+import { boardShown, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
 
 /** The user watches a real MCP client work. The steps share one window, which is never shown, and depend on each other. */
 let page: Page
@@ -9,6 +10,7 @@ const errors: string[] = []
 let agent: Awaited<ReturnType<typeof enterAt>>
 let projectId: string
 let access: { address: string; secret: string }
+let cli: StandIn
 
 const NAME = 'Claude at home'
 const shot = (name: string) => screenshot(page, `watching ${name}`)
@@ -37,8 +39,9 @@ const add = async (name: string, x: number, y: number, into = projectId) =>
 const connect = async () => { agent = await enterAt(access.address, access.secret) }
 
 beforeAll(async () => {
-  const { profile } = await newProfile()
-  ;({ page } = await openApp(profile, errors))
+  const made = await newProfile()
+  cli = made.cli
+  ;({ page } = await openApp(made.profile, errors))
   await boardShown(page)
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   const dialog = page.getByRole('dialog', { name: 'Connect an agent' })
@@ -184,10 +187,13 @@ it('names an Agent on a Node while it asks the user, and for as long as its Run 
   await atWork().getByText(`${NAME} asks you`).waitFor()
   await page.keyboard.press('f')
   await shot('6 asks')
+  // The Run goes on until it was looked at. The stand-in would be done with it in a moment.
+  await cli.answer('generate get', jobIs('in_progress'))
   const generating = card('Anna').locator('.agent-mark[data-why="generating"]').getByText(NAME, { exact: true }).waitFor({ state: 'attached' })
   await page.getByRole('region', { name: 'Approvals' }).getByRole('button', { name: /^Approve/ }).click()
   await generating
   await atWork().getByText(`${NAME} is working`).waitFor()
+  await cli.answer('generate get', null)
   await card('Anna').getByRole('button', { name: /^Generate/ }).waitFor()
   await expect.poll(() => markOn('Anna').count()).toBe(0)
 })

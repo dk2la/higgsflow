@@ -72,7 +72,7 @@ user watches, approves the fake Credits, and undoes a part of it.
 - `src/main/higgsfield.ts` gains `generate cost`, `create`, `get` and `upload`.
 - Approvals and Budgets now count real Credits.
 - The button shows the real credits. A price is asked for only after a short pause in typing.
-- A Run is written to the database before it is sent. After a restart, unfinished Jobs are picked up
+- A Run is written to the database before it is sent. After a restart, Jobs that Higgsfield accepted are picked up
   again. **A create that ended without an answer is never repeated by itself**, because it may have been
   charged: the app looks for it in `generate list` and asks.
 - Results are downloaded at once, because it is unknown how long Higgsfield keeps them.

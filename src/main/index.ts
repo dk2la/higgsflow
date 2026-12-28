@@ -1,17 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, net } from 'electron'
 import { CHAT_PROGRAMS } from '../shared/chat'
 import { HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
+import { notYet } from '../shared/notYet'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
 import { connectBlender } from './blenderConnection'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
-import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { connectFirstStart } from './firstStartConnection'
@@ -28,6 +28,7 @@ import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { answerForTheWeb } from './unseenWeb'
 import { connectUpdates } from './updatesConnection'
 import { connectWindow } from './windowConnection'
 
@@ -141,6 +142,7 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(showErrorNotes: () => void): void {
+  if (unseen) answerForTheWeb(join(standIns!, 'files'))
   setMenu([
     { label: 'Version and updates…', click: () => showPlace(UPDATES_SHOW) },
     { label: 'Set up Higgsfield…', click: () => showPlace(HIGGSFIELD_SET_UP) },
@@ -152,8 +154,12 @@ function start(showErrorNotes: () => void): void {
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
     voices: higgsfield.listVoices,
-    // Prices and what is left are real already. What is made is not, and spends nothing.
-    generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
+    generator: {
+      notYet: ({ model, settings }) => notYet({ kind: model.kind, settings }),
+      price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, send: higgsfield.send, follow: higgsfield.follow,
+    },
+    // That of Chromium, which knows the proxy and the certificates of the Mac.
+    fetch: (address, init) => net.fetch(address, init),
     pictures: windowPictures,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
