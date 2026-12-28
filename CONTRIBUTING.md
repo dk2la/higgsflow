@@ -232,6 +232,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
   Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
   and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
+- The one exception is `src/shared/resultRuns.ts`: Higgsfield does not say which Models upscale or remove a background, so they are
+  listed there, the one to take first at the front. It also says how large each of the sizes is that Higgsfield names only in a word.
+- A Run belongs to a Node, or to a Result that is upscaled or loses its background. Then it has a `resultId`, does not keep the Node
+  from generating, and what comes of it says so in `cameFrom`. Do not tell them apart by the Model: a Node can have the same one.
+  `src/core/actions/startRun.ts` is the only place that starts either, and has the checks of the Credits.
+- `src/core/mediaSize.ts` reads how large a picture or video is out of the file, because the core cannot open one.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
@@ -349,7 +355,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
   `streamed.flac` and `streamed.webm` (4 seconds) do not say how long they are. `single.mp4` (1280 × 720, red) has one frame, and
-  `hour.mp4` (blue) lasts an hour with a frame every ten seconds.
+  `hour.mp4` (blue) lasts an hour with a frame every ten seconds. `cutout.png` (160 × 100) is transparent, but for a white disc on
+  the left and a black one on the right. `cutout.webm` (160 × 90, 25 frames a second, 2 seconds) is transparent too, with a white
+  square that moves to the right.
 - On a busy computer a video says that it has arrived somewhere before its frame is there. `letVideosBeLate` in `test/app/late.ts`
   makes a page do so each time. Code that reads a frame goes through `Frames` in `src/renderer/src/frames.ts`, which waits for it.
 - `test/media/models3d.ts` makes small 3D models while the tests run. The cube has a side of each colour, so its colour in the

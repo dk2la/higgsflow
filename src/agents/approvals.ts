@@ -10,7 +10,9 @@ import { secondsToWait, waitFor } from './waiting'
 const whatOf = ({ about, project, runs, results, credits }: Approval) => ({
   project: named(project),
   ...(about === 'deletion' ? { deletes: 'the Project' } : {
-    ...listed('runs', runs, 8000, (run) => ({ node: { id: run.nodeId, name: nameOf(run) }, results: run.count, credits: run.credits })),
+    ...listed('runs', runs, 8000, (run) => ({
+      ...(run.nodeId && { node: { id: run.nodeId, name: nameOf(run) } }), ...(run.does !== 'generate' && { action: run.does }), results: run.count, credits: run.credits,
+    })),
     results, credits,
   }),
 })
@@ -37,7 +39,7 @@ function describe({ approval, end }: ApprovalState) {
       id, state: end.state, results: end.results, ...(end.step && { step: { id: end.step.id, summary: shorten(end.step.summary, 400) } }),
       ...(end.withinBudget && {
         withinBudget: true,
-        next: 'Nobody was asked any more, because you generated on the same Node within the Budget meanwhile. Only what the results name was done.',
+        next: 'Nobody was asked any more, because you did the same within the Budget meanwhile. Only what the results name was done.',
       }),
     }
   }
@@ -54,7 +56,7 @@ const NOT_KNOWN = 'HiggsFlow knows no such Approval of yours. What was not answe
 
 export const waitForApproval = defineReading({
   name: 'wait_for_approval',
-  description: 'Waits until the user has answered an Approval you asked for by generating or deleting a Project, and says what became of it: "done" with the result of each Action, "declined" with the reason if the user gave one, or "refused" if they approved but it could not be done any more. When the time is up before, it says so: then ask again. The user may take long. If "askedAnew" is there, they have to approve once more, and it says why: it would take more Credits than they approved, or something else would be generated, or what was changed on the Board meanwhile would be lost, and the id is then another one, or something is wrong with Higgsfield that they can put right.',
+  description: 'Waits until the user has answered an Approval you asked for by spending Credits or deleting a Project, and says what became of it: "done" with the result of each Action, "declined" with the reason if the user gave one, or "refused" if they approved but it could not be done any more. When the time is up before, it says so: then ask again. The user may take long. If "askedAnew" is there, they have to approve once more, and it says why: it would take more Credits than they approved, or something else would be generated, or what was changed on the Board meanwhile would be lost, and the id is then another one, or something is wrong with Higgsfield that they can put right.',
   input: z.strictObject({ id: z.string().describe('The id of the Approval.'), seconds: secondsToWait }),
   async read({ id, seconds }, core, { actor, signal }) {
     /** The one that waited when the Agent began to wait. When the user is asked anew, the Agent is told. */

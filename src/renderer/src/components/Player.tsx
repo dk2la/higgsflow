@@ -1,5 +1,5 @@
 import { Camera, Check, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { mediaUrl } from '../../../shared/connection'
 import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
@@ -18,6 +18,11 @@ export function Playing({ result }: { result: Result }) {
   const loop = usePlayer((player) => player.loop)
   const muted = usePlayer((player) => player.muted)
   useLayoutEffect(() => openPlayer(media.current!, id), [id])
+  // From its first frame on it hides the still picture below it, which would be seen through one that is partly transparent.
+  useEffect(() => {
+    const video = media.current
+    if (video instanceof HTMLVideoElement) video.requestVideoFrameCallback(() => { video.dataset.shown = '' })
+  }, [id])
   const onError = ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) => void notRead(id, new NotNow('A video or sound stopped', currentTarget))
   const same = { src: mediaUrl(id), loop, muted, preload: 'auto', onError }
   if (isSound(result)) return <audio ref={media as RefObject<HTMLAudioElement>} {...same} />

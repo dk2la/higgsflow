@@ -13,6 +13,7 @@ import { voices } from './migrations/11-voices'
 import { cameFrom } from './migrations/12-came-from'
 import { budgets } from './migrations/13-budgets'
 import { knownFiles } from './migrations/14-known-files'
+import { resultRuns } from './migrations/15-result-runs'
 import { Refusal } from './refusal'
 
 /**
@@ -21,6 +22,7 @@ import { Refusal } from './refusal'
  */
 const MIGRATIONS = [
   modelGroups, board, files, prototype, undo, deletions, turns, jobs, parts, conversations, voices, cameFrom, budgets, knownFiles,
+  resultRuns,
 ]
 export const LATEST_VERSION = MIGRATIONS.length
 

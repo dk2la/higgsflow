@@ -5,7 +5,7 @@ import { existing } from './actions/board'
 import { ApprovalNeeded, creditsOf, needApproved, wantedRuns, type Wanted } from './approvals'
 import { takeFromBudget } from './budget'
 import { projectName } from './deleting'
-import { missingIn, type Files } from './files'
+import { measureIn, missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
 import { overwrittenBy } from './overwritten'
@@ -110,6 +110,7 @@ export async function runActions(
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
           newId: () => (ids[made++] ??= crypto.randomUUID()),
           missing: missingIn(files, sql),
+          measure: measureIn(files, sql),
         }).catch((error: unknown) => {
           // The others go on, so that the prices of all are asked for at once, or none if one of them is refused.
           if (error instanceof PriceNeeded) return void (unpriced = error)

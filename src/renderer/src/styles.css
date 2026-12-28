@@ -17,6 +17,8 @@
   --video-kind: oklch(72% 0.16 305);
   --audio-kind: oklch(76% 0.15 155);
   --three-kind: oklch(72% 0.17 350);
+  /* Behind what is partly transparent: neither black nor white, so that both can be seen on it. */
+  --nothing: repeating-conic-gradient(#626262 0 25%, #525252 0 50%) 50% / 16px 16px;
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--canvas);
@@ -143,6 +145,7 @@ body:has(.approval) .at-work { max-width: max(200px, min(420px, calc(50% - 232px
 .react-flow__node:has(.popover) { z-index: 1000 !important; }
 .thumb { position: relative; display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--canvas); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb img[style] { background: var(--nothing); background-size: 8px 8px; }
 .thumb.small { width: 26px; border-radius: 5px; }
 .thumb.removable > :last-child { position: absolute; margin: auto; color: white; opacity: 0; }
 .thumb.removable:is(:hover, :focus-visible) > :first-child { opacity: 0.3; }
@@ -193,6 +196,7 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .result .open { display: block; width: 100%; }
 .result img { display: block; width: 100%; max-height: 210px; object-fit: cover; }
 .still { position: relative; display: block; }
+.result :is(img[style], .still[style] > img), .result video[data-shown] { background: var(--nothing); }
 .result img:not([src]) { aspect-ratio: 16 / 9; }
 .result video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card-player { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 8px; padding: 5px; pointer-events: none; }
@@ -215,9 +219,10 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .result .missing, .viewer .missing { min-height: 90px; }
 .result .tools { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; opacity: 0; }
 .result:hover .tools, .result:focus-within .tools { opacity: 1; }
-.result .marks { position: absolute; top: 5px; left: 5px; display: flex; gap: 4px; pointer-events: none; }
-.practice { display: flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: rgb(10 10 10 / 78%); color: white; font-size: 11px; }
-.result .badge { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
+.result .marks { position: absolute; top: 5px; left: 5px; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 10px); pointer-events: none; }
+.pill { max-width: 100%; height: 20px; padding: 0 7px; border-radius: 10px; overflow: hidden; background: rgb(10 10 10 / 78%); color: white; font-size: 11px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.pill.wrong { color: var(--warning); }
+.result .badge { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--audio-kind); color: #0a0a0a; pointer-events: none; }
 /* So that they fit on one of two in a row. */
 .tools:has(> :nth-child(5)) { gap: 2px; }
 .tools:has(> :nth-child(5)) .icon { width: 22px; height: 22px; }
@@ -332,6 +337,16 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .found img, .found .missing { width: 100%; max-height: none; aspect-ratio: 1; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); object-fit: contain; }
 .found .missing { padding: 8px; font-size: 12px; text-align: center; }
 .found .hint { padding: 0; }
+.work-on { padding: 4px 8px 10px; }
+.work-on h2 { font-size: 13px; font-weight: 550; }
+.work-on .line { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.work-on .tabs { flex: none; padding: 0; margin-left: -4px; }
+.work-on .count { white-space: nowrap; }
+.work-on select.field { width: auto; }
+.work-on .primary { flex: none; margin-left: auto; }
+.work-on .hint { padding: 0; text-align: left; overflow-wrap: anywhere; }
+.work-on button.hint:hover { color: var(--text); }
+.dialog > header .line { display: flex; align-items: center; gap: 8px; }
 .secondary.danger { border-color: var(--danger); color: oklch(77% 0.12 23); }
 .tabs { display: flex; gap: 2px; padding-bottom: 8px; }
 .tabs button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; color: var(--muted); }
@@ -398,9 +413,12 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .viewer { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 48px; background: rgb(0 0 0 / 72%); }
 .viewer .card { display: flex; flex-direction: column; gap: 12px; width: min(760px, 100%); max-height: 100%; padding: 14px; overflow-y: auto; }
 .viewer .card:focus { outline: none; }
-.viewer img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
-.viewer img:not([src]) { aspect-ratio: 16 / 9; }
-.viewer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.viewer .card img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
+.viewer .card img:not([src]) { aspect-ratio: 16 / 9; }
+/* As wide as the picture itself, so that what is behind it ends where it ends. */
+.viewer .card :is(img, .still.kind-video)[style] { flex: none; width: min(100%, calc(60vh * var(--ratio))); margin: 0 auto; }
+.viewer .card :is(img[style], .still[style] > img, video[data-shown]) { background: var(--nothing); }
+.viewer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
 .viewer .still.kind-3d { flex: none; width: min(100%, calc(60vh * 16 / 9)); margin: 0 auto; }
 .viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; cursor: grab; }
 .viewer canvas:active { cursor: grabbing; }
@@ -424,11 +442,14 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .player .about.hint { margin-left: auto; padding: 0 10px; }
 .player .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
 .variants { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.viewer .hint { color: var(--muted); }
+.viewer .card > .actions { flex-wrap: wrap; }
 .viewer .prompt { white-space: pre-wrap; color: var(--muted); user-select: text; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; user-select: text; }
 .facts div { display: flex; gap: 6px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+.facts .inline { text-decoration: underline; text-underline-offset: 2px; }
 .panel.wide ~ .viewer:not(.top) { right: 360px; }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
 

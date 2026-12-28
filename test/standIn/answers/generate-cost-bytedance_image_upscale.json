@@ -1,0 +1,14 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "bytedance_image_upscale",
+    "--image_references",
+    "00000000-0000-4000-8000-000000000000",
+    "--resolution",
+    "2k"
+  ],
+  "json": {
+    "credits": 2
+  }
+}

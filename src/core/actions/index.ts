@@ -11,6 +11,7 @@ import {
 import { putInPort, takeOutOfPort } from './ports'
 import { exportProjectAction, importProject } from './projectFiles'
 import { createProject, deleteProject, renameProject, setBudget } from './projects'
+import { removeBackground, upscaleResult } from './resultRuns'
 import { addFile, keepResult, putResultOnBoard, restoreResult, trashResult } from './results'
 import { answerUnclearJob } from './unclearJobs'
 import { saveView } from './views'
@@ -20,7 +21,8 @@ const ACTIONS = [
   createProject, renameProject, setBudget, deleteProject, exportProjectAction, importProject,
   addNode, moveNodes, renameNode, duplicateNode, deleteNodes, writeText, chooseModel, changeSetting, chooseVoice, changeVariants,
   link, unlink, putInPort, takeOutOfPort,
-  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveFrame, saveView, generate, answerUnclearJob,
+  addFile, keepResult, trashResult, restoreResult, putResultOnBoard, saveFrame, saveView, generate, upscaleResult, removeBackground,
+  answerUnclearJob,
   createModelGroup, changeModelGroup, deleteModelGroup,
 ]
 

@@ -2,17 +2,18 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/approvals'
 import type { ActingAgent } from '../shared/changes'
 import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
+import { taskOf } from '../shared/resultRuns'
 import { nameOf } from './actions/board'
 import { lostSince, type Overwritten } from './overwritten'
-import type { Plan, PlannedRuns } from './prices'
+import { keyOfRun, type Plan, type PlannedRuns } from './prices'
 import type { Kept } from './run'
 
 /** What Actions of an Agent would do, as far as the user has to decide about it. */
 export interface Wanted {
   about: Approval['about']
   project: Approval['project']
-  /** With everything that goes into each. */
-  runs: (AskedRun & { madeFrom: string })[]
+  /** With everything that goes into each. Only one with the same `key` can take the place of a Run. */
+  runs: (AskedRun & { madeFrom: string; key: string })[]
   others: number
   /** What is in the files that are added, because the Runs may be made from them. */
   files: string[]
@@ -25,7 +26,8 @@ export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ 
 /** The Runs that were planned, as the user hears of them. */
 export const wantedRuns = (runs: PlannedRuns): Wanted['runs'] =>
   runs.begun.map(({ plan, each }) => ({
-    nodeId: plan.nodeId, name: nameOf(plan), count: plan.count, credits: creditsFor(each, plan.count), madeFrom: madeFromOf(plan),
+    nodeId: plan.nodeId, name: nameOf(plan), does: plan.resultId === null ? 'generate' as const : taskOf(plan.modelId), count: plan.count,
+    credits: creditsFor(each, plan.count), madeFrom: madeFromOf(plan), key: keyOfRun(plan),
   }))
 /** The Node may have got another Model meanwhile, or make more variants. */
 const madeFromOf = ({ madeFrom, count }: Plan): string => JSON.stringify([madeFrom, count])
@@ -48,7 +50,7 @@ export class ApprovalNeeded extends Error {
 /** Lets nothing through but what the user approved, for at most as many Credits. */
 export function needApproved(wanted: Wanted, approved: Wanted | null): void {
   if (!approved) throw new ApprovalNeeded(wanted, null)
-  const madeFrom = (each: Wanted) => [each.about, each.project.id, each.files, each.runs.map((run) => [run.nodeId, run.madeFrom])]
+  const madeFrom = (each: Wanted) => [each.about, each.project.id, each.files, each.runs.map((run) => [run.key, run.madeFrom])]
   const [now, before] = [creditsOf(wanted), creditsOf(approved)]
   // The Actions are done already, so what somebody wrote in a Node meanwhile no longer shows in what the Run is made from.
   const lost = lostSince(wanted.overwritten, approved.overwritten)
@@ -69,11 +71,11 @@ function plain({ asked, wanted }: Pick<Request, 'asked' | 'wanted'>): string {
   return asked.flatMap(({ ids }) => ids).reduce((rest, id, index) => rest.replaceAll(id, `made ${index}`), text)
 }
 
-/** Whether both are about one of the same Nodes, or about deleting the same Project. */
+/** Whether both are about Runs of the same Node or for the same Result, or about deleting the same Project. */
 const overlap = (one: Wanted, other: Wanted): boolean =>
   one.about === 'deletion' || other.about === 'deletion'
     ? one.about === other.about && one.project.id === other.project.id
-    : one.runs.some(({ nodeId }) => other.runs.some((run) => run.nodeId === nodeId))
+    : one.runs.some(({ key }) => other.runs.some((run) => run.key === key))
 
 /** All conversations with one program have the same name, but each is asked about and stopped for itself. */
 const isSameAsker = (one: ActingAgent, other: ActingAgent): boolean => one.name === other.name && one.conversation === other.conversation
@@ -111,9 +113,8 @@ export class Approvals {
   }
 
   /**
-   * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node, and in the
-   * chat one in each conversation: what it asked for before on one
-   * of them gives way to this.
+   * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node, and for each thing to do with a
+   * Result, in the chat in each conversation: what it asked for before gives way to this.
    */
   ask(agent: ActingAgent, asked: Kept[], wanted: Wanted): Approval {
     return this.#ask(agent, asked, wanted, null)
@@ -126,7 +127,7 @@ export class Approvals {
     if (same) return same.approval
     const { about, project, runs, others } = wanted
     const approval: Approval = {
-      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, count, credits }) => ({ nodeId, name, count, credits })),
+      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, does, count, credits }) => ({ nodeId, name, does, count, credits })),
       results: runs.reduce((sum, { count }) => sum + count, 0), credits: creditsOf(wanted), others, again, askedAt: this.#now(), state: 'waiting',
     }
     this.#all.set(approval.id, { agent, asked, wanted, approval, end: null })
@@ -185,12 +186,12 @@ export class Approvals {
   }
 
   /**
-   * This Agent started Runs on these Nodes without asking, so what it asked about one of them before no longer waits: approving that
+   * This Agent started Runs with these keys without asking, so what it asked about one of them before no longer waits: approving that
    * would start another Run. Whoever still asks for it is told of the `end` of these.
    */
-  settle(agent: ActingAgent, nodeIds: string[], end: ApprovalEnd): void {
+  settle(agent: ActingAgent, keys: string[], end: ApprovalEnd): void {
     const old = [...this.#all.values()].filter(({ agent: other, approval: { id }, wanted }) =>
-      isSameAsker(other, agent) && this.#waiting(id) && wanted.runs.some(({ nodeId }) => nodeIds.includes(nodeId)))
+      isSameAsker(other, agent) && this.#waiting(id) && wanted.runs.some(({ key }) => keys.includes(key)))
     for (const each of old) this.finish(each, end)
   }
 

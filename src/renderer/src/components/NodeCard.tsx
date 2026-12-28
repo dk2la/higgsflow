@@ -1,14 +1,14 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import type { Rows } from '../../../shared/changes'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
-import { inCreditsLeft, inCreditsOrFree, type Price } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import { generatingSince, heldUp, unfinished } from '../../../shared/runs'
-import type { Rows } from '../../../shared/changes'
+import type { Task } from '../../../shared/resultRuns'
+import { generatingSince, heldUp, unfinished, unfinishedWork, workOnResults } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
 import { generate, waitingFor } from '../actions/generate'
@@ -16,7 +16,6 @@ import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
 import { useModel, useProject, useVoices } from '../copy'
-import { usePayingWorkspace } from '../higgsfield'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
 import { everyMinuteOf, howLong } from '../time'
@@ -25,10 +24,12 @@ import { AgentMark } from './AgentMark'
 import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
+import { AboutPrice, amountOf } from './Price'
 import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
 import { Unsettled } from './UnclearJobs'
 import { VoiceField } from './VoicePicker'
+import { stageOf } from './WorkOnResult'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
@@ -69,45 +70,24 @@ function SettingField({ node, param, value, follows }: { node: BoardNode; param:
 const Problems = ({ reasons }: { reasons: string[] | undefined }) =>
   reasons?.length ? <ul className="problems" role="alert">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null
 
-/** What the button says that generating takes. */
-function amountOf(price: Price | null): string {
-  if (!price) return '… credits'
-  if ('unknown' in price) return '? credits'
-  return inCreditsOrFree(price.credits)
-}
-
 /** How long a Run has been going on. Only these words are drawn anew, once a minute, and nothing else on the Board. */
 function GoingOn({ since }: { since: number }) {
   const eachMinute = useMemo(() => everyMinuteOf(since, document), [since])
   return useSyncExternalStore(eachMinute, () => howLong(Date.now() - since))
 }
 
-/** What a place says that waits for a Result. */
-const STAGES: Partial<Record<Rows['jobs']['state'], string>> = {
-  waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…',
-}
-
-/** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
-function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
-  const left = usePayingWorkspace()?.credits ?? null
-  if (!price) return null
-  if ('credits' in price) {
-    return left !== null && price.credits > left ? <div className="note">Not enough credits: you have {inCreditsLeft(left)} left.</div> : null
-  }
-  if (said.some((reason) => price.unknown.includes(reason))) return null
-  const why = `Credits not known: ${price.unknown}`
-  if (!price.problem) return <div className="hint">{why}</div>
-  return <button className="hint" title="Put this right" onClick={() => useView.setState({ dialog: { type: 'higgsfield' } })}>{why}</button>
-}
-
 /** `wrong` is what the Model does not take, whether or not Generate was pressed. */
 function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
   const project = useProject()
-  const waiting = waitingFor(project, node.id) ?? []
   const since = generatingSince(project.runs, node.id)
   const running = since !== null
   const held = heldUp(project.runs, project.jobs, node.id)
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
+  const ofNode = project.runs.filter((run) => run.nodeId === node.id)
+  // What is made of its Results does not keep it from generating.
+  const works = workOnResults(ofNode, project.jobs, () => true)
+  const notDone = unfinishedWork(ofNode, project.jobs, project.results)
+  const places: { job: Rows['jobs']; task?: Task }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const ownFile = useRef<HTMLInputElement>(null)
@@ -163,9 +143,10 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {practice.map((each) => !errors.includes(each) && <div key={each} className="hint">{each}</div>)}
       {later && !errors.includes(later) && <div className="hint">{later}</div>}
-      <Unsettled nodeId={node.id} />
+      <Unsettled runs={ofNode} />
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}
+      {notDone.map(({ run, says }) => <div key={run.id} className="note">{says}</div>)}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
@@ -185,9 +166,9 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
           </>
         )}
       </div>
-      {results.length + waiting.length > 0 && (
-        <div className={`results ${results.length + waiting.length === 1 ? 'single' : ''}`}>
-          {waiting.map((job) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{STAGES[job.state]}</div>)}
+      {results.length + places.length > 0 && (
+        <div className={`results ${results.length + places.length === 1 ? 'single' : ''}`}>
+          {places.map(({ job, task }) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{stageOf(job, task)}</div>)}
           {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}
@@ -273,7 +254,7 @@ export function NodeCard({ id }: NodeProps) {
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}
         {!model && <Problems reasons={problems} />}
-        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <><div className="note">Reading this model’s settings…</div><Unsettled nodeId={id} /></>)}
+        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <><div className="note">Reading this model’s settings…</div><Unsettled runs={project.runs.filter((run) => run.nodeId === id)} /></>)}
       </div>
     </div>
   )

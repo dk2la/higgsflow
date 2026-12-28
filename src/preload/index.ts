@@ -34,6 +34,7 @@ import {
   CORE_IMPORT_PROTOTYPE,
   CORE_LOOK_FOR_JOBS,
   CORE_MISSING_FILES,
+  CORE_OFFER,
   CORE_PART_TO_UNDO,
   CORE_PRICE,
   CORE_REDO,
@@ -93,6 +94,7 @@ import type { ErrorNote } from '../shared/errorNotes'
 import type { FoundJobs } from '../shared/foundJobs'
 import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
+import type { Offer, OfferAsked } from '../shared/resultRuns'
 import type { UpdateState } from '../shared/updates'
 
 const api = {
@@ -134,6 +136,8 @@ const api = {
    * because Higgsfield is asked. What was asked before is remembered for a while.
    */
   price: (nodeId: string): Promise<Price> => ipcRenderer.invoke(CORE_PRICE, nodeId),
+  /** With which Models a Result can be upscaled or lose its background now, how large it would be and what it takes, or why it cannot be done. */
+  offer: (asked: OfferAsked): Promise<Offer> => ipcRenderer.invoke(CORE_OFFER, asked),
   /**
    * Looks for the unclear Jobs of a Run among the newest ones on Higgsfield, which can take seconds. Rejects only if the data cannot
    * be read.
