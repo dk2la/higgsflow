@@ -2,12 +2,12 @@ import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterAll, beforeAll, inject, onTestFinished, vi } from 'vitest'
-import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures } from '../../src/core'
+import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures, type RecentJobs } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
 import type { Actor } from '../../src/shared/changes'
 import type { Price } from '../../src/shared/credits'
-import type { Kind } from '../../src/shared/types'
+import type { Kind, MediaKind } from '../../src/shared/types'
 import type { PictureSize, View3d } from '../../src/shared/view3d'
 
 /** A real database takes seconds to create when the computer is busy. */
@@ -132,10 +132,13 @@ export function testGenerator() {
     upload: async (_path: string, _signal: AbortSignal): Promise<string> => `upload-${uploaded.length}`,
     /** Which one pays. */
     workspace: async (): Promise<string> => 'studio',
+    /** The newest Jobs of the user. None, unless a test says otherwise. */
+    recent: async (_kind: MediaKind): Promise<RecentJobs> => ({ jobs: [], isAll: true }),
   }
   const generator: Generator = {
     price: (order) => { asked.push(order); return answers.price(order) },
     creditsLeft: () => answers.left(),
+    recent: (kind) => answers.recent(kind),
     workspace: () => answers.workspace(),
     async upload(path, signal) { uploaded.push(path); return { id: await answers.upload(path, signal) } },
     async send(order, files) {

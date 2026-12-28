@@ -31,6 +31,12 @@ export const jobIs = (status: string, address = status === 'completed' ? 'https:
   json: { id: '<id>', job_type: 'z_image', display_name: 'Z Image', status, params: {}, result_url: address, min_result_url: null },
 })
 
+/** A Job as `generate list` has it, finished and made with nothing but a text, unless the test says otherwise. */
+export const listedJob = (more: Record<string, unknown> = {}) => ({
+  id: '<new id>', job_type: 'z_image', display_name: 'Z Image', status: 'completed', created_at: '2026-12-28T09:30:00.123456Z',
+  params: { prompt: 'a red fox' }, result_url: 'https://example.com/fox.png', min_result_url: null, ...more,
+})
+
 /** A Model as Higgsfield described it when it was recorded, for tests that need no CLI. */
 export function recordedModel(id: string): Model {
   const { json } = JSON.parse(readFileSync(join(import.meta.dirname, 'answers', `model-get-${id}.json`), 'utf8')) as {

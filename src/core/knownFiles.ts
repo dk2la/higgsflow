@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import { missingFile } from '../shared/board'
 import type { Rows } from '../shared/changes'
@@ -25,6 +26,9 @@ interface Needed {
   file: string
   content: string
 }
+
+/** In place of the workspace of an id that Higgsfield does not know any more. */
+const FORGOTTEN = 'forgotten'
 
 /**
  * Under which ids Higgsfield knows the files of the user: that of an upload, or for what it generated that of the Job.
@@ -85,21 +89,38 @@ export class KnownFiles {
     )
   }
 
-  /** For when Higgsfield does not know them any more. */
+  /** For when Higgsfield does not know them any more. They are never sent again, but `sentAs` still finds them. */
   async forget(sql: Transaction, files: FilesOfOrder): Promise<void> {
-    await sql.query('DELETE FROM known_files WHERE id = ANY($1)', [[...files.values()].map(({ id }) => id)])
+    await sql.query('UPDATE known_files SET workspace = $2 WHERE id = ANY($1)', [[...files.values()].map(({ id }) => id), FORGOTTEN])
+  }
+
+  /**
+   * For each file of an Order that was sent at this time, every id it may have been sent under, whoever paid. None for one that was
+   * changed since or is gone: nobody can tell any more what it was.
+   */
+  async sentAs({ settings }: Pick<Order, 'settings'>, at: number): Promise<string[][]> {
+    return Promise.all((await this.#results(settings)).map(async ({ resultId, result, folder }) => {
+      const file = await this.#onDisk(resultId, result, folder).catch(() => null)
+      const changedAt = file && (await stat(file.path).catch(() => null))?.ctimeMs
+      if (!changedAt || changedAt > at) return []
+      const { rows } = await this.#around.read((_, sql) => sql.query<{ id: string }>('SELECT id FROM known_files WHERE content = $1', [file.content]))
+      return rows.map(({ id }) => id)
+    }))
   }
 
   #workspace = async (): Promise<string> => (await this.#around.generator.workspace?.()) ?? ''
 
-  async #needed({ settings }: Order): Promise<Needed[]> {
+  async #results(settings: Order['settings']): Promise<{ resultId: string; result: Rows['results'] | null; folder: string | null }[]> {
     const ids = this.#around.generator.upload ? resultsIn(settings) : []
     if (!ids.length) return []
-    const found = await this.#around.read((rows, sql) => Promise.all(ids.map(async (id) => {
+    return this.#around.read((rows, sql) => Promise.all(ids.map(async (id) => {
       const result = await rows.get('results', id)
       return { resultId: id, result, folder: result && (await folderOf(sql, result.projectId)) }
     })))
-    return Promise.all(found.map(({ resultId, result, folder }) => this.#onDisk(resultId, result, folder)))
+  }
+
+  async #needed({ settings }: Order): Promise<Needed[]> {
+    return Promise.all((await this.#results(settings)).map(({ resultId, result, folder }) => this.#onDisk(resultId, result, folder)))
   }
 
   async #onDisk(resultId: string, result: Rows['results'] | null, folder: string | null): Promise<Needed> {

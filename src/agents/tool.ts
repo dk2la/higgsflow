@@ -7,10 +7,13 @@ import type { Looks } from '../shared/looks'
 /**
  * What a tool may use. Not what was said in the chat: an Agent that could read or write there could direct another one. Neither
  * what the user decides about Approvals and about stopping an Agent, nor what other Agents wait for. Nor undoing a part, which goes
- * past what the user did since.
+ * past what the user did since. Nor what the user has on Higgsfield, also made without this app: looking for an unclear Job is for
+ * whoever settles it.
  */
 export type CoreForAgents = Omit<
-  Core, 'conversations' | 'approvals' | 'approve' | 'decline' | 'stopAgent' | 'letAgentContinue' | 'untilStopped' | 'partToUndo' | 'undoPart'
+  Core,
+  | 'conversations' | 'approvals' | 'approve' | 'decline' | 'stopAgent' | 'letAgentContinue' | 'untilStopped' | 'partToUndo' | 'undoPart'
+  | 'lookForJobs' | 'pictureOfJob'
 >
 
 /** Who calls a tool, and what it works on. */

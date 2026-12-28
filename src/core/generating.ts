@@ -134,7 +134,8 @@ async function sendWith(
     if (signal.aborted) return null
     try {
       const isSaved = await save(null, async (rows) => {
-        const wanted = await isWanted(rows, job)
+        // Whatever led here, one that is any further may have been taken before.
+        const wanted = (await isWanted(rows, job)) && ['waiting', 'uploading'].includes((await rows.get('jobs', job.id))!.state)
         if (wanted) await rows.update('jobs', job.id, { state: 'sending', sentAt: now() })
         return { ...NOT_IN_ACTIVITY, result: wanted }
       })

@@ -7,6 +7,7 @@ import {
 } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
+import type { FoundJobs } from '../shared/foundJobs'
 import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
@@ -35,6 +36,7 @@ import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, ty
 import { save, type Entry } from './save'
 import { BEFORE_IT_WAS_DONE, refusedByStop, Stops, type Stop } from './stopping'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
+import { firstSent, lookAmong } from './unclear'
 import { lookAtPart, needUser, NotWhatWasSeen, undoPart } from './undoPart'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
@@ -45,7 +47,9 @@ export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Conversations } from './conversations'
-export { Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
+export {
+  Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order, type RecentJob, type RecentJobs,
+} from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -178,6 +182,14 @@ export interface Core {
    * uploads nothing. The Action asks again before it sends anything.
    */
   price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
+  /**
+   * Looks among the newest Jobs the user has on Higgsfield for those that may be the unclear ones of this Run, and gives those closest
+   * in time first. Which one it is, only the user can say, with the Action `answer_unclear_job`. Not for Agents: it can show what the
+   * user made elsewhere.
+   */
+  lookForJobs(runId: string): Promise<FoundJobs>
+  /** Where a picture of a Job that `lookForJobs` found is on the web. `null` for any other. */
+  pictureOfJob(id: string): string | null
   /** Why this version of the app cannot generate this at all, in a sentence for the user, or `null` if it can. */
   notYet(order: Order): string | null
   /** Asks for all prices anew from now on, because another workspace pays. */
@@ -402,6 +414,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
 
   const knownFiles = new KnownFiles({ generator, files, signal: closing.signal, read: staging.read, write: staging.write })
   const prices = new Prices(generator, now, (order) => knownFiles.known(order))
+  /** Where the pictures of the Jobs are that were found while looking for an unclear one. */
+  const picturesOfJobs = new Map<string, string>()
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
     Promise.race([price, isClosing.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
@@ -528,7 +542,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       try {
         const { outcome, wanted } = await withDescriptions(() => inTurn(attempt), unavailable, stop)
         for (const id of wanted) void reader.read(id)
-        if (outcome.ok) sendJobs(actor, outcome.change)
+        if (outcome.ok) {
+          sendJobs(actor, outcome.change)
+          await goOnWithTaken(outcome.change)
+        }
         return outcome
       } catch (error) {
         if (!(error instanceof PriceNeeded)) throw error
@@ -537,12 +554,23 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     }
   }
 
-  /** Only those of Runs that just began. An import also writes Jobs, which are nobody's to send. */
+  /** Only those of Runs that just began. Other Actions write Jobs too, which are nobody's to send. */
   function sendJobs(actor: Actor, change: Change): void {
     const begun = new Map(runsBegunBy(change).map((run) => [run.id, run]))
     for (const { table, row } of change.written) {
-      const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
+      const run = table === 'jobs' && row?.state === 'waiting' ? begun.get(row.runId) : undefined
       if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
+    }
+  }
+
+  /** Waits for the Results of the unclear Jobs that the user just recognised. */
+  async function goOnWithTaken({ written }: Change): Promise<void> {
+    const taken = new Set(written.flatMap(({ table, id, row }) => (table === 'jobs' && row?.state === 'accepted' ? [id] : [])))
+    if (!taken.size) return
+    try {
+      for (const { run, job, actor } of await inTurn(() => database.transaction(acceptedJobs))) if (taken.has(job.id)) void goOn(forJobs, actor, run, job)
+    } catch (error) {
+      noteError('The app does not wait for a Job that was recognised. The next start does', error)
     }
   }
 
@@ -646,6 +674,23 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         throw error
       }
     },
+    async lookForJobs(runId) {
+      const [run, unclear] = await staging.read((rows) => Promise.all([rows.get('runs', runId), rows.all('jobs', { runId, state: 'unclear' })]))
+      if (!run) return { unknown: 'This Run no longer exists.' }
+      const recent = await Promise.race([generator.recent?.(run.kind), isClosing])
+        .catch((error: unknown) => noteError('The newest Jobs were not read', error))
+      if (!recent) return { unknown: 'HiggsFlow could not look at your Jobs on Higgsfield.' }
+      if ('unknown' in recent) return recent
+      const sent = await knownFiles.sentAs(run, firstSent(unclear))
+      // Only now, so that a Job that was accepted meanwhile is not taken for another one.
+      const { found, reachesBack } = await staging.read((rows) => lookAmong(rows, run, recent, sent))
+      for (const { id, picture } of found) if (picture !== null) picturesOfJobs.set(id, picture)
+      return {
+        jobs: found.map(({ id, madeAt, state, hasPicture, jobId }) => ({ id, madeAt, state, hasPicture, jobId })),
+        reachesBack, ...(recent.workspace !== undefined && { workspace: recent.workspace }),
+      }
+    },
+    pictureOfJob: (id) => picturesOfJobs.get(id) ?? null,
     notYet: (order) => generator.notYet?.(order) ?? null,
     forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
