@@ -30,3 +30,29 @@ jobs:
       - run: npm test
       - run: npm run test:crash
       - run: npm run build
+
+  walk:
+    name: Walk through the app
+    # With Apple silicon, like the Macs the app is for.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Otherwise the first test to start the app would fetch it, and those running beside it as well.
+      - run: npx install-electron
+      - run: npm run test:app -- --reporter=verbose
+        # Less than the job has, so that the screenshots are also kept when it hangs.
+        timeout-minutes: 10
+        env:
+          HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
