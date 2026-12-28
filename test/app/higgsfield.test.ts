@@ -1,6 +1,5 @@
-import { rm } from 'node:fs/promises'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { noNetworkElsewhere, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
@@ -8,7 +7,6 @@ import { boardShown, newProfile, openApp, screenshot, type StandIn } from './ope
 /** Puts right, like a user, what can be wrong with Higgsfield. The steps share one window and depend on each other. */
 let app: ElectronApplication
 let page: Page
-let profile: string
 let cli: StandIn
 const errors: string[] = []
 
@@ -36,20 +34,12 @@ const workspaces = (chosen: string | null) => ({
 })
 
 beforeAll(async () => {
-  ;({ profile, cli } = await newProfile())
+  const made = await newProfile()
+  cli = made.cli
   await cli.answer('workspace list', signedOutElsewhere)
-  ;({ app, page } = await openApp(profile, errors))
+  ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
 }, 60_000)
-
-afterEach(async ({ task }) => {
-  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
-})
-
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
 
 it('opens the Board while the user is signed out, and says so', async () => {
   await status('Signed out of Higgsfield').waitFor()
