@@ -268,8 +268,10 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .higgsfield .workspaces { padding: 0 0 4px; }
 .higgsfield .row { color: var(--text); }
 .higgsfield h2 { padding: 8px 8px 0; font-size: 13px; font-weight: 550; }
+.higgsfield summary { padding: 0 8px 8px; color: var(--muted); font-size: 12px; }
+.higgsfield summary:hover { color: var(--text); }
 /* The first start: the step to take now, then the names of the others. */
-.higgsfield ol { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 20px; border-top: 1px solid var(--border); }
+.higgsfield ol { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 8px 20px; border-top: 1px solid var(--border); }
 .higgsfield li::marker { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .higgsfield li:not([aria-current]) h2 { padding: 4px 8px; color: var(--muted); font-weight: 400; }
 .dialog > header:focus { outline: none; }

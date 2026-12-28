@@ -13,12 +13,27 @@ import { Piece } from './Piece'
 const SCRIPT = 'curl -fsSL https://raw.githubusercontent.com/higgsfield-ai/cli/main/install.sh | sh'
 /** The first works on every Mac. */
 const WAYS = [
-  { name: 'With Higgsfield’s own script, which may ask for the password of your Mac', install: SCRIPT, update: SCRIPT },
+  { name: 'With Higgsfield’s own script', install: SCRIPT, update: SCRIPT },
   { name: 'With Homebrew', install: 'brew install higgsfield-ai/tap/higgsfield', update: 'brew update && brew upgrade higgsfield' },
   { name: 'With npm', install: 'npm install -g @higgsfield/cli', update: 'npm install -g @higgsfield/cli@latest' },
 ]
 
-const Commands = ({ to }: { to: 'install' | 'update' }) => WAYS.map((way) => <Piece key={way.name} label={way.name} text={way[to]} />)
+const Command = ({ to, name, ...way }: { to: 'install' | 'update' } & typeof WAYS[number]) => <Piece label={name} text={way[to]} />
+/** The user knows how they installed it. */
+const UpdateCommands = () => WAYS.map((way) => <Command key={way.name} to="update" {...way} />)
+/** One command is enough for whoever has none of the other programs. */
+function InstallCommands() {
+  const [first, ...others] = WAYS
+  return (
+    <>
+      <Command to="install" {...first!} />
+      <details>
+        <summary>With Homebrew or npm</summary>
+        {others.map((way) => <Command key={way.name} to="install" {...way} />)}
+      </details>
+    </>
+  )
+}
 
 /** A button for what may take a moment. */
 function Look({ name, look }: { name: string; look: () => Promise<void> }) {
@@ -42,10 +57,10 @@ function GetCli({ problem }: { problem: HiggsfieldProblem }) {
       {problem.kind === 'no-cli' && (
         <>
           <p className="hint">
-            HiggsFlow reaches Higgsfield through this small program, which Higgsfield makes. To install it, open the Terminal
-            app of your Mac, paste one of these lines and press Return:
+            HiggsFlow reaches Higgsfield through this program, which Higgsfield makes. To install it, open the Terminal app of
+            your Mac, paste this line and press Return. It may ask for the password of your Mac.
           </p>
-          <Commands to="install" />
+          <InstallCommands />
           <p className="hint">Then come back: HiggsFlow notices when it is there.</p>
         </>
       )}
@@ -61,7 +76,7 @@ function UpdateCli({ problem }: { problem: HiggsfieldProblem }) {
   return (
     <>
       <p className="hint">Higgsfield does not take this version of its CLI any more. To update it, copy the line for the way you installed it into the Terminal app of your Mac:</p>
-      <Commands to="update" />
+      <UpdateCommands />
       <p className="hint words">{problem.words}</p>
       <div className="answer"><Look name="Look again" look={checkHiggsfield} /></div>
     </>
@@ -168,7 +183,7 @@ function Version({ version, untested }: HiggsfieldState) {
         If something fails without a clear reason, this may be why.
         {untested === 'newer' ? ' A newer HiggsFlow may know it.' : ' To update it, copy the line for the way you installed it into the Terminal app of your Mac:'}
       </p>
-      {untested === 'older' && <Commands to="update" />}
+      {untested === 'older' && <UpdateCommands />}
     </>
   )
 }

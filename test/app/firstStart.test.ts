@@ -54,6 +54,8 @@ it('says what HiggsFlow needs and who does not make it, and how to install the C
   expect(await steps()).toEqual(['Install Higgsfield’s CLI', 'Sign in to Higgsfield', SEVERAL])
   await shot('1 no CLI')
   const command = welcome().getByRole('group', { name: 'With Homebrew' })
+  expect(await command.count()).toBe(0)
+  await welcome().getByText('With Homebrew or npm').click()
   await command.getByRole('button', { name: 'Copy' }).click()
   await command.getByRole('button', { name: 'Copied' }).waitFor()
   expect(await app.evaluate(() => (globalThis as { copied?: string[] }).copied)).toEqual(['brew install higgsfield-ai/tap/higgsfield'])
