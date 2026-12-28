@@ -22,7 +22,8 @@ export const addNode = defineAction({
   name: 'add_node',
   description: 'Adds a Node to the Board of a Project. A media Node starts with the first Model of its kind in the Model groups. Returns its id.',
   input: z.strictObject({
-    id: newId, projectId: z.string().describe('The id of the Project.'), kind: z.enum(KINDS),
+    id: newId, projectId: z.string().describe('The id of the Project.'),
+    kind: z.enum(KINDS).describe('A Text Node holds text and passes it down. The others are media Nodes: they generate and hold files of their kind.'),
     name: z.string().optional().describe('Left out, it is named after its kind.'), x, y,
   }),
   async run({ input: { id: chosen, projectId, kind, name = KIND_NAMES[kind], x, y }, rows, models }) {
@@ -39,7 +40,7 @@ export const addNode = defineAction({
 export const moveNodes = defineAction({
   name: 'move_nodes',
   description: 'Moves Nodes to other places on their Board.',
-  input: z.strictObject({ nodes: z.array(z.strictObject({ id: nodeId, x, y })).min(1, 'Say which Nodes.') }),
+  input: z.strictObject({ nodes: z.array(z.strictObject({ id: nodeId, x, y })).min(1, 'Say which Nodes.').describe('The Nodes, each with its new place.') }),
   async run({ input, rows }) {
     const moved = new Map<string, Rows['nodes']>()
     for (const { id, x, y } of input.nodes) {
@@ -53,7 +54,7 @@ export const moveNodes = defineAction({
 export const renameNode = defineAction({
   name: 'rename_node',
   description: 'Renames a Node.',
-  input: z.strictObject({ id: nodeId, name: z.string() }),
+  input: z.strictObject({ id: nodeId, name: z.string().describe('The new name.') }),
   async run({ input, rows }) {
     const node = await existing(rows, 'nodes', input.id)
     await rows.update('nodes', node.id, { name: input.name })
@@ -107,7 +108,7 @@ export const deleteNodes = defineAction({
 export const writeText = defineAction({
   name: 'write_text',
   description: `Replaces the text of a Text Node, or the own prompt of a media Node. Text passed down by Links comes before it. No Node may get more than ${LONGEST_TEXT} characters in all.`,
-  input: z.strictObject({ id: nodeId, text: z.string() }),
+  input: z.strictObject({ id: nodeId, text: z.string().describe('The whole new text, not only what is added.') }),
   async run({ input, rows }) {
     const node = await existing(rows, 'nodes', input.id)
     if (input.text.length > node.text.length) {
@@ -183,7 +184,7 @@ const HOW_MANY = 'A Node can make 1 to 4 variants at once.'
 export const changeVariants = defineAction({
   name: 'change_variants',
   description: 'Changes how many Results one press of Generate on a media Node asks for.',
-  input: z.strictObject({ id: nodeId, variants: z.int(HOW_MANY).min(1, HOW_MANY).max(4, HOW_MANY) }),
+  input: z.strictObject({ id: nodeId, variants: z.int(HOW_MANY).min(1, HOW_MANY).max(4, HOW_MANY).describe('How many Results, from 1 to 4.') }),
   async run({ input: { id, variants }, rows }) {
     const node = await mediaNode(rows, id)
     await rows.update('nodes', id, { variants })

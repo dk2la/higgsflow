@@ -41,6 +41,7 @@ export const generate = defineAction({
     credits: z.number().nonnegative().describe('The Credits that were shown for all Results of the Run together.'),
   }),
   undoable: 'stays',
+  needsApproval: 'credits',
   async run({ input, rows, models, runs, practice, isMissing, now }) {
     const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
     if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).length) {

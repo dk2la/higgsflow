@@ -46,8 +46,12 @@ One thing that can be done in the app, such as adding a Node, keeping a Result o
 _Avoid_: command, tool, operation
 
 **Agent**:
-An AI program the user connects to HiggsFlow, such as Claude Code or Codex.
+An AI program the user connects to HiggsFlow or talks to in its Chat, such as Claude Code or Codex.
 _Avoid_: bot, assistant, AI
+
+**Chat**:
+The panel beside the Board in which the user talks to an Agent whose program HiggsFlow starts for them.
+_Avoid_: terminal, prompt, console
 
 **Activity**:
 The list of Actions done in a Project and who did them: the user or a named Agent.

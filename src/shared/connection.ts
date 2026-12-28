@@ -31,6 +31,15 @@ export const HIGGSFIELD_STATE = 'higgsfield:state'
 export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
 export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
 export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
+export const CHAT_MESSAGES = 'chat:messages'
+export const CHAT_SEND = 'chat:send'
+/** Sends the newest message once more, after it failed. */
+export const CHAT_AGAIN = 'chat:again'
+export const CHAT_STOP = 'chat:stop'
+/** Tells the window a message that is new or different. */
+export const CHAT_CHANGE = 'chat:change'
+/** Opens a page in the user's browser. */
+export const LINK_OPEN = 'link:open'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'

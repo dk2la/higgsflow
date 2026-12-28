@@ -76,10 +76,11 @@ it('takes a value that begins with @ for a file, like the real one', async () =>
 })
 
 it('holds nothing about an account', async () => {
-  // Made-up ones: 00000000-0000-4000-8000-000000000001, anna@example.com, https://example.com/fox.png.
-  const suspicious = /(?!00000000-0000-4000-8000-)\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|[\w.+-]+@(?!example\.com\b)[\w-]+\.\w+|https?:\/\/(?!example\.com\/)[^\s"]*/gi
-  const files = await readdir(join(import.meta.dirname, 'answers'))
-  for (const file of [...files.map((name) => join('answers', name)), 'failures.ts']) {
+  // Made-up ones: 00000000-0000-4000-8000-000000000001, anna@example.com, https://example.com/fox.png, /Users/anna.
+  const suspicious = /\/Users\/(?!anna\b)\w+|(?!00000000-0000-4000-8000-)\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|[\w.+-]+@(?!example\.com\b)[\w-]+\.\w+|https?:\/\/(?!example\.com\/)[^\s"]*/gi
+  const recorded = await Promise.all(['answers', 'claude-streams'].map(async (folder) =>
+    (await readdir(join(import.meta.dirname, folder))).map((name) => join(folder, name))))
+  for (const file of [...recorded.flat(), 'failures.ts']) {
     expect((await readFile(join(import.meta.dirname, file), 'utf8')).match(suspicious), file).toBeNull()
   }
 })

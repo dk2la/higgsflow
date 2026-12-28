@@ -21,9 +21,9 @@ import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Prepared } from './run'
 import { save, type Entry } from './save'
-import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
+import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
 
-export { listActions } from './actions'
+export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
@@ -76,6 +76,14 @@ export interface Core {
   undo(actor: Actor, projectId: string | null, seen?: number): Promise<Outcome>
   /** Brings back what was undone last, unless something else was done since. */
   redo(actor: Actor, projectId: string | null): Promise<Outcome>
+  /**
+   * Takes back this step and never another one: `step` is the `entry` of an `Outcome`, or the id of one in the Activity. Refused
+   * with the name of the step that comes first, if there is a newer one, whoever made it. For Agents, which have not seen on the
+   * screen what they would undo. Otherwise like `undo`.
+   */
+  undoStep(actor: Actor, step: number): Promise<Outcome>
+  /** Brings back this step and never another one, if it is the one that was undone last. */
+  redoStep(actor: Actor, step: number): Promise<Outcome>
   snapshot(): Promise<Snapshot>
   /** Where the file of a Result is on the disk. `null` if it has none, or it is missing or outside the folder of its Project. */
   fileOf(resultId: string): Promise<string | null>
@@ -366,6 +374,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     runTogether,
     undo: (actor, projectId, seen) => step('undo', actor, () => undoNext(surroundings, actor, projectId, seen)),
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
+    undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
+    redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     async fileOf(resultId) {
       const found = await inTurn(() => database.query<{ folder: string | null; file: string | null }>(

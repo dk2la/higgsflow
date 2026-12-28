@@ -6,7 +6,7 @@ videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliate
 **Status: clickable prototype.** Results are placeholders, and nothing is spent. The models, their settings and the credits
 they take are real if Higgsfield's CLI is installed and signed in; otherwise a few sample models are shown. Projects and Model groups are
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
-`~/HiggsFlow`.
+`~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
 ## Run it
 
@@ -48,8 +48,11 @@ workspace, or see what to do.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied.
 - **Choose favourite models** under Model groups → Choose models.
+- **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
+  on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
-  HiggsFlow is open, the agent can then read your projects and boards. It cannot change anything yet.
+  HiggsFlow is open, the agent can then read your projects and boards and change them as you can. What it does appears at once,
+  and you can undo it. It cannot generate or delete a project.
 
 | Keys | |
 |---|---|
@@ -61,7 +64,8 @@ workspace, or see what to do.
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
-| `F`, `G` then `A` / `T` / `M` | whole board, open Assets / Trash / Model groups |
+| `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |
 | `Space`, `←` `→` | play or pause, one second back or on |
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
