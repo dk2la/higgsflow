@@ -11,6 +11,11 @@ export type Step =
   | { print: string }
   /** Printed as an error. */
   | { error: string }
+  /**
+   * Connects to HiggsFlow with what the program was started with, and really uses this tool. "$approval.id" in the input stands for
+   * what the last tool answered there.
+   */
+  | { uses: string; input: Record<string, unknown> }
   /** Goes on when the test says so, with `goOn`. */
   | { waitFor: string }
   | { exit: number }
@@ -51,7 +56,7 @@ export async function claudeStandIn(folder: string) {
     async starts() {
       const lines = await readFile(join(folder, 'claude-starts.jsonl'), 'utf8').catch(() => '')
       return lines.split('\n').filter(Boolean).map((line) => JSON.parse(line) as {
-        args: string[]; message: string; pid: number; folder: string; files: string[]; variables: string[]
+        args: string[]; message: string; servers: Record<string, unknown>; secret?: string; pid: number; folder: string; files: string[]; variables: string[]
       })
     },
   }
