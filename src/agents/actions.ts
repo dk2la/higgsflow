@@ -28,8 +28,10 @@ export const actionTools = (actions: ActionDescription[]): Tool[] => {
   return [...open.map(actionTool), doTogether(open.filter(({ alone }) => !alone).map(({ name }) => name)), undo, redo]
 }
 
-const actionTool = ({ name, description, input }: ActionDescription): Tool => ({
-  name, description, input, readOnly: false,
+const ASKS = ' The user is asked for their Approval first. The answer has its id, and wait_for_approval tells what became of it.'
+
+const actionTool = ({ name, description, input, needsApproval }: ActionDescription): Tool => ({
+  name, description: needsApproval ? description + ASKS : description, input, readOnly: false,
   async run(given, { core, actor }) {
     const outcome = await core.run(actor, name, given)
     if (!outcome.ok && outcome.approval) return askedUser(outcome.approval)
@@ -83,7 +85,7 @@ function turn(name: 'undo' | 'redo', description: string, which: string, go: (co
 const undo = turn(
   'undo',
   'Takes back one step: an Action, or several sent as one. Only the newest step of a Project, or of the Model groups, can be taken back, whoever made it. If another one came after the step you name, nothing is undone and you are told which it is: do not take back what the user did unless they want that. Runs and their Results stay.',
-  'The id of the step, as the tool that made it answered.',
+  'The id of the step, as the tool that made it answered. read_activity has it too.',
   (core, actor, step) => core.undoStep(actor, step),
 )
 

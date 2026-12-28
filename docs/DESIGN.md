@@ -20,8 +20,8 @@ same again by asking an Agent, while watching it work.
 - Five kinds of Node: Text, Image, Video, Audio, 3D. There are no technical nodes such as samplers.
 - Ports are coloured by kind and come from the Model's own description. A Link fits only a Port of its
   kind, and loops are refused.
-- Which Port a Link ends on decides its role: first frame, last frame or reference. When the user does
-  not aim at one, references come before frames.
+- Which Port a Link ends on decides its role: first frame, last frame, reference, or what else the Model takes, such as
+  characters, a place or a video to work on. When the user does not aim at one, references come before frames.
 - Text passes down: a "Characters" text linked to Anna and Max is put before both their prompts.
   Several texts go in the order they were linked, then the Node's own text, with an empty line between.
   The Node names each source and shows the full prompt on request.
@@ -38,7 +38,12 @@ same again by asking an Agent, while watching it work.
 - The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
   sent and the Node says so, with the new number or the reason. Credits can be fractions.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
-- A Node that cannot run turns red and says what to do.
+- A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
+  Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
+  what to add, take out or set. This comes from the rules in the Model's description. What only Higgsfield knows arrives as a refusal.
+- A setting that a Model requires and has no default for is shown on the Node, which names those that are not set.
+- A Model that requires something the app does not support, such as the numbers of ready-made animations, says so at once and
+  cannot generate.
 - A changed input marks the Node Outdated. It never runs again by itself.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
@@ -56,8 +61,9 @@ same again by asking an Agent, while watching it work.
   practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
   Higgsfield makes until pictures are real.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
-- If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
-  unless the user set it.
+- If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
+  unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
+  prompt, because modes such as `pro` cost more.
 
 ## Agents
 
@@ -76,9 +82,20 @@ same again by asking an Agent, while watching it work.
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
-- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
-  and the pictures themselves, so that they can compare Results. What was only practice is marked, in place of the Credits it took.
+- Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models, the Model groups, prices, the
+  pictures themselves, the Activity, and how a Run stands. What was only practice is marked, in place of the Credits it took.
   A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
+- An Agent finds Models by kind and by words in their names. Those in the user's Model groups come first. Of one Model it reads the
+  Ports, settings and rules, which are read from Higgsfield first if that was never done. It is told which mode HiggsFlow picks by
+  itself, and what a Model needs that the app does not support.
+- What a Run would take is asked for as for the button. If it is not known, the Agent gets the reason, such as what the Node still
+  needs.
+- An Agent looks at one Result at a time and gets it as an image, drawn as the user sees it on the Board. One with a side of more
+  than 1568 pixels is made smaller. This works without the window. Videos, sounds and 3D models it cannot look at yet.
+- An Agent can wait for the end of a Run, up to 45 seconds at a time, and is then told to ask again. It learns which Results came,
+  and of each other one why it did not.
+- The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
+  which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
@@ -135,8 +152,9 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
-- The user's own pictures and videos are copied unchanged, so the originals are not needed any more. One that is damaged is
-  refused when the user adds it: the app first draws the whole picture, or opens the video and plays its end.
+- The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
+  is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
+  also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
 - A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
@@ -155,6 +173,18 @@ same again by asking an Agent, while watching it work.
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder".
+
+## Playing sounds
+
+- The user can add MP3, M4A, AAC, WAV, FLAC and Ogg files. One that is fine but packed in a way the app cannot play, such as Apple
+  Lossless, is added too. It says so and offers "Show in Finder".
+- A sound shows its shape, which is how loud it is from its beginning to its end, and its length. The loudest moment is as high as
+  the shape gets, so a quiet voice can be seen too. Of a sound longer than ten minutes only the length is shown, because all of it
+  would have to be in the memory at once.
+- Shape and length are worked out once and kept in the same cache as the still pictures of videos.
+- Sounds play like videos, on the Node or in the large view, and share one player with them: a sound that starts stops a video,
+  and the other way round. The part that was played is brighter.
+- In the large view a click on the shape jumps to that place. The keys are those for videos, without the ones for frames.
 
 ## Project files
 
@@ -199,7 +229,7 @@ same again by asking an Agent, while watching it work.
   connection. Before the first answer from Higgsfield it knows a few samples.
 - Descriptions are read four at a time, those an Action waits for first. Quitting waits for none of them: a chosen Model is
   saved without the format of its group, and a Link or Generate that needs the description is refused.
-- A Node shows format, duration, resolution and variants. Other settings are under "More settings".
+- A Node shows format, duration, resolution, variants and what its Model requires. Other settings are under "More settings".
 
 ## Installed programs
 
@@ -281,6 +311,19 @@ same again by asking an Agent, while watching it work.
 - An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
   goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
   one it is.
+
+## Error notes
+
+- What goes wrong in the app is written into one file, `HiggsFlow errors.txt`, in the app's own folder. "Show error notes in Finder"
+  shows it, so that the user can send it to somebody. It is in the command menu, and under Help in the menu of the Mac, which is
+  also there when the data does not open. HiggsFlow itself sends it to nobody.
+- A note says when it was and in which version, what the app was doing, and of the error its kind, its code, what caused it and
+  where in the app it happened. The message of an error is left out, because it can hold a prompt, a secret, the name of a Project
+  or the output of a program. The top of the file says so.
+- An Action that is refused because the user or an Agent has to do something else is not an error, and is not noted.
+- The file has at most 256 KB. When it is full, the older half goes. The same error is noted once in ten minutes, with how often it
+  came back.
+- When the disk is full, nothing is noted, and nothing else fails because of that.
 
 ## Look
 

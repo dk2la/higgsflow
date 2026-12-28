@@ -6,6 +6,8 @@ import {
   AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, TEXT_COPY,
   type AgentsAnswer, type ConnectAnswer,
 } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
+import { drawPicture } from './drawPicture'
 
 /** Where Agents connect, unless the user had to choose another port. Below those that macOS hands out by itself. */
 const PORT = 43569
@@ -16,8 +18,8 @@ const PORT = 43569
  */
 export function connectAgents(opening: Promise<Core>, folder: string, unseen: boolean): { close(): Promise<void> } {
   let starting: Promise<AgentServer> | undefined
-  const started = opening.then((core) => (starting = openAgentServer(core, { folder, port: unseen ? 0 : PORT, version: app.getVersion() })))
-  started.catch((error: unknown) => console.error('Agents cannot connect', error))
+  const started = opening.then((core) => (starting = openAgentServer(core, { folder, port: unseen ? 0 : PORT, version: app.getVersion(), drawPicture })))
+  started.catch((error: unknown) => noteError('Agents cannot connect', error))
 
   const answer = async <Extra extends object>(work: (server: AgentServer) => Promise<Extra | void>) => {
     try {

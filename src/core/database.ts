@@ -1,6 +1,7 @@
 import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import { noteError } from '../shared/errorNotes'
 import { tidyAfterOpening } from './afterOpening'
 import { NoRoom, stamp, type Backups } from './backups'
 import { fillNewDatabase } from './firstStart'
@@ -44,7 +45,7 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
   } catch (error) {
     // The data is as it was, and a copy from every failed start would push out the older backups.
     if (backup !== undefined && error instanceof UpgradeFailed) {
-      await backups.remove(backup).catch((problem: unknown) => console.error('A backup was not removed', problem))
+      await backups.remove(backup).catch((problem: unknown) => noteError('A backup was not removed', problem))
     }
     throw error
   }
@@ -111,7 +112,7 @@ export async function newestThatOpens(folder: string, backups: Backups): Promise
         return at
       } catch (error) {
         if (error instanceof NoRoom) throw error
-        console.error(`The backup ${stamp(at)} does not open`, error)
+        noteError('A backup does not open', error, { madeAt: new Date(at) })
       }
     }
     return null

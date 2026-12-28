@@ -13,7 +13,7 @@ it('has a tool for every Action that is not for the user only, as the Action des
     if (userOnly) expect(tool, `"${name}" is for the user only, so no Agent may get a tool for it`).toEqual([])
     else {
       expect(tool, `Agents need exactly one tool called "${name}". If only the user may do it, say \`userOnly: true\` in the Action; if another tool has this name, rename one of them`).toHaveLength(1)
-      expect(tool[0]).toMatchObject({ description, inputSchema: input })
+      expect(tool[0]).toMatchObject({ description: expect.stringContaining(description), inputSchema: input })
     }
   }
 })
@@ -70,6 +70,8 @@ it('tells programs which tools only read, and that none needs a question of thei
   for (const name of ['delete_nodes', 'do_together', 'generate', 'delete_project']) {
     expect(hints(name)).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
   }
+  // They say instead that HiggsFlow asks.
+  expect(tools.filter(({ name, description }) => name !== 'wait_for_approval' && description!.includes('wait_for_approval')).map(({ name }) => name)).toEqual(['delete_project', 'generate'])
 })
 
 it('does several Actions as one, or none of them', async () => {

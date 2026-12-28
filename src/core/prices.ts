@@ -1,5 +1,6 @@
 import type { Rows } from '../shared/changes'
 import type { Price } from '../shared/credits'
+import { noteError } from '../shared/errorNotes'
 import { orderOf, type Generator, type Order } from './generator'
 import { Refusal } from './refusal'
 
@@ -16,7 +17,7 @@ export async function askPrice(generator: Generator, order: Order): Promise<Pric
     return price
   } catch (error) {
     if (error instanceof Refusal) return { unknown: error.message }
-    console.error('A price could not be read', error)
+    noteError('A price could not be read', error)
     return { unknown: 'The price could not be read from Higgsfield. Check your connection and try again.' }
   }
 }

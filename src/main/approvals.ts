@@ -3,6 +3,7 @@ import type { Core } from '../core'
 import { pricesOf, questionOf, type Answered, type Approval } from '../shared/approvals'
 import type { Actor } from '../shared/changes'
 import { APPROVALS_APPROVE, APPROVALS_CHANGE, APPROVALS_DECLINE, APPROVALS_FOLLOW, APPROVALS_SHOW } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
 
 const USER: Actor = { kind: 'user' }
 
@@ -58,7 +59,7 @@ function showNotification(title: string, body: string, click: () => void, unseen
   const notification = new Notification({ title, body })
   notification.on('click', click)
   // The Approval is still in the window. The Mac shows nothing for an app without a signature.
-  notification.on('failed', (_event, error) => console.error('The Mac did not show a notification', error))
+  notification.on('failed', (_event, error) => noteError('The Mac did not show a notification', new Error(error)))
   notification.show()
   return notification
 }

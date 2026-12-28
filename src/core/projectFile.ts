@@ -11,6 +11,7 @@ import * as yazl from 'yazl'
 import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
 import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
@@ -29,7 +30,8 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-const VERSION = 2
+/** 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and `location_image`. */
+const VERSION = 3
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -85,7 +87,7 @@ const result = z.strictObject({
 
 const projectData = z.strictObject({
   format: z.literal(FORMAT),
-  version: z.literal(VERSION),
+  version: z.int().min(2).max(VERSION),
   name: z.string(),
   nodes: z.array(node),
   links: z.array(link),
@@ -137,7 +139,7 @@ export async function exportProject(projectId: string, path: string, { files, re
     return data
   } catch (error) {
     await rm(unfinished, { force: true }).catch(() => {})
-    if (error instanceof NotAProjectFile) console.error('An exported Project could not be read again', error.cause)
+    if (error instanceof NotAProjectFile) noteError('An exported Project could not be read again', error)
     else if (error instanceof Refusal) throw error
     throw new Refusal(diskIsFull(error)
       ? 'The Project was not exported because the disk is full. Free some space and try again.'

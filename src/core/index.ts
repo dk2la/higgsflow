@@ -4,9 +4,11 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Answered, Approval, ApprovalState } from '../shared/approvals'
 import { madeStep, type ActingAgent, type Actor, type Change, type Outcome, type Rows, type Snapshot } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
+import { noteError } from '../shared/errorNotes'
+import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { planRun } from './actions/generate'
-import { readActivity, type ActivityEntry } from './activity'
+import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { ApprovalNeeded, Approvals } from './approvals'
 import { Backups, CannotOpen, NoRoom } from './backups'
 import { newestThatOpens, openDatabase, restore, UpgradeFailed } from './database'
@@ -29,6 +31,7 @@ export { listActions, type ActionDescription } from './actions'
 export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
+export type { ActivityEntry } from './activity'
 export type { Generator, Made, Order } from './generator'
 export type { ModelSource } from './models'
 export { Refusal } from './refusal'
@@ -119,6 +122,8 @@ export interface Core {
   missingFiles(projectId: string): Promise<string[]>
   /** Remembers the Project the user is looking at, for the next start. Not an Action: it changes nothing in the Project. */
   useProject(id: string): Promise<void>
+  /** What a Model takes, read from Higgsfield if that was never done. `null` if it cannot be read, or there is no such Model. */
+  describeModel(id: string): Promise<Model | null>
   /** Reads the list of Models and the descriptions of those in use again. False if Higgsfield did not answer. */
   refreshModels(): Promise<boolean>
   /**
@@ -128,6 +133,11 @@ export interface Core {
   importPrototype(stored: string): Promise<string | null>
   /** Newest first. */
   activity(limit?: number): Promise<ActivityEntry[]>
+  /**
+   * One page of what was done in a Project, or with `null` to the Model groups, newest first. For the next page give the id of the
+   * last entry as `before`: it stays right when something is done meanwhile.
+   */
+  activityOf(projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]>
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
@@ -148,7 +158,7 @@ async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => P
     backup = await newestThatOpens(folder, backups)
   } catch (problem) {
     if (problem instanceof NoRoom) return new Refusal(NO_ROOM, { cause: error })
-    console.error('The backups could not be read', problem)
+    noteError('The backups could not be read', problem)
     backup = null
   }
   const reason = backup !== null
@@ -188,7 +198,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const halfDeleted = new Map<string, string>()
   // Before anybody can change the Project again, and before the backup at start.
   await finishDeletions({ database, now, freeSpace, files, halfDeleted })
-    .catch((error: unknown) => console.error('A Project was not deleted completely. The next start tries again', error))
+    .catch((error: unknown) => noteError('A Project was not deleted completely. The next start tries again', error))
   try {
     await files.tidy()
     needSpace(await freeSpace())
@@ -196,7 +206,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     await movePictures(database, files)
   } catch (error) {
     // The Board works without them, and the next start tries again.
-    console.error('Not all pictures were moved into files', error)
+    noteError('Not all pictures were moved into files', error)
   }
   const surroundings = { database, now, freeSpace, generator, files, halfDeleted }
   const listeners = new Set<(change: Change) => void>()
@@ -217,7 +227,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   function backUp(work: (at: number) => Promise<unknown>): void {
     const at = (lastBackup = now())
     backingUp = backingUp.then(() => work(at)).then(() => backups.removeOld())
-      .catch((error: unknown) => console.error('No backup was made', error))
+      .catch((error: unknown) => noteError('No backup was made', error))
   }
   const backUpDuringWork = () => backUp(async (at) => {
     await backups.prepare()
@@ -232,7 +242,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         listener(change)
       } catch (error) {
         // The change is saved whatever a listener makes of it.
-        console.error('A listener failed', error)
+        noteError('A listener failed', error)
       }
     }
   }
@@ -276,7 +286,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       try {
         return void (await saveNews(actor, work))
       } catch (error) {
-        if (!closed && !isSaid) console.error('What became of a Job was not saved. It is tried again', error)
+        if (!closed && !isSaid) noteError('What became of a Job was not saved. It is tried again', error)
         isSaid = true
         await wait(SAVE_AGAIN_MS, undefined, { signal: closing.signal }).catch(() => {})
       }
@@ -350,7 +360,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         if (outcome.ok) return outcome
       } catch (error) {
         if (!(error instanceof StageAgain)) throw error
-        if (closed || tries === TRIES) outcome = failedOutcome(error, asked.map(({ action }) => action).join(', '))
+        if (closed || tries === TRIES) outcome = failedOutcome(error, prepared[0]?.action.name)
       } finally {
         await files.discard(prepared.flatMap(({ staged }) => staged))
       }
@@ -405,7 +415,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return { ok: true, change, result }
       } catch (error) {
         if (error instanceof DoesNotFit) {
-          await passOver(surroundings, actor, error).then(tell, (problem: unknown) => console.error('A step was not passed over', problem))
+          await passOver(surroundings, actor, error).then(tell, (problem: unknown) => noteError('A step was not passed over', problem))
         }
         return failedOutcome(error, what)
       }
@@ -463,6 +473,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       needSpace(await freeSpace())
       await database.query('UPDATE app_state SET last_project_id = id FROM projects WHERE id = $1', [id])
     }),
+    async describeModel(id) {
+      const unavailable = new Set<string>()
+      return withDescriptions(() => inTurn(() => database.transaction((sql) => new KnownModels(new RowStore(sql), unavailable).describe(id))), unavailable)
+    },
     async refreshModels() {
       try {
         const list = await models.list()
@@ -479,14 +493,15 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         if (await isImported(database)) return null
         tell((await save(surroundings, null, (rows, sql) => importPrototype(rows, sql, stored))).change)
         // The rest is saved already, so this may fail: the next start goes on with it.
-        await movePictures(database, files).catch((error: unknown) => console.error('Not all pictures were moved into files', error))
+        await movePictures(database, files).catch((error: unknown) => noteError('Not all pictures were moved into files', error))
         return null
       } catch (error) {
-        if (!(error instanceof Refusal)) console.error('The prototype was not imported', error)
+        if (!(error instanceof Refusal)) noteError('The prototype was not imported', error)
         return notImported(isAlmostFull(await freeSpace().catch(() => Infinity)))
       }
     }),
     activity: (limit = 100) => inTurn(() => database.transaction((sql) => readActivity(sql, limit))),
+    activityOf: (projectId, limit, before) => inTurn(() => database.transaction((sql) => readActivityOf(sql, projectId, limit, before))),
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

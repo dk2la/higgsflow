@@ -2,6 +2,7 @@ import type { ContentBlock } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { checkInput, type Core } from '../core'
 import type { ActingAgent } from '../shared/changes'
+import type { DrawPicture } from './pictures'
 
 /** Who calls a tool, and what it works on. */
 export interface Call {
@@ -13,6 +14,7 @@ export interface Call {
    * call off is not noticed, because no request knows of another. So nothing may wait for long.
    */
   signal: AbortSignal
+  drawPicture: DrawPicture
 }
 
 export interface Tool {
