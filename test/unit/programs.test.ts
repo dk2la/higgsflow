@@ -96,6 +96,18 @@ it('finds Blender among the apps, or else where the Mac knows it', async () => {
   expect(await readFile(mac.at('looked for'), 'utf8')).toBe("kMDItemCFBundleIdentifier == 'org.blenderfoundation.blender'\n")
   expect((await mac.start({ spotlight: mac.at('none') }).find('blender')).path).toBeNull()
 
+  // Anybody can call an app Blender. It is not started where others can write, unless the user chooses it.
+  for (const open of [mac.at('Downloads'), elsewhere, join(elsewhere, 'Contents', 'MacOS'), join(elsewhere, 'Contents', 'MacOS', 'Blender')]) {
+    await chmod(open, 0o777)
+    expect((await programs.find('blender')).path, open).toBeNull()
+    await chmod(open, 0o755)
+    expect((await programs.find('blender')).path, open).toBe(elsewhere)
+  }
+  await chmod(mac.at('Downloads'), 0o777)
+  await programs.choose('blender', elsewhere)
+  expect((await programs.find('blender')).path).toBe(elsewhere)
+  await programs.choose('blender', null)
+
   await mac.program(mac.at('Applications', 'Blender.app', 'Contents', 'MacOS', 'Blender'))
   expect((await programs.find('blender')).path).toBe(mac.at('Applications', 'Blender.app'))
   expect(await mac.timesAsked()).toBe(0)

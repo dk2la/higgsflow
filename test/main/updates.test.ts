@@ -27,7 +27,7 @@ async function installed({ byItself = false, ...options }: Partial<UpdateOptions
   if (!byItself) await writeFile(join(folder, 'updates.json'), '{"looksByItself":false}')
   const installer = testInstaller()
   const start = () => {
-    const updates = openUpdates({ version: '1.2.0', address: github.address, fetch, folder, installer, idle: async () => {}, ...options })
+    const updates = openUpdates({ version: '1.2.0', macOS: '13.7.2', address: github.address, fetch, folder, installer, idle: async () => {}, ...options })
     onTestFinished(() => updates.close())
     return updates
   }
@@ -244,6 +244,21 @@ it('goes on with the present version when the new one is not from the same devel
   await updates.restart()
   expect(installer.restarts).toBe(0)
   expect(await leftOver()).toEqual([])
+})
+
+it('keeps the version that works when the Mac is too old for the new one', async () => {
+  const { github, archivePath, installer, updates } = await found()
+  for (const macOS of ['15.0', '13.10', '14']) {
+    github.publish('1.3.0', { macOS })
+    await updates.install()
+    expect(updates.state()).toMatchObject({ step: 'none', problem: `Version 1.3.0 needs macOS ${macOS} or newer, and this Mac has 13.7.2.`, release: { version: '1.3.0' } })
+  }
+  // That was known before anything was downloaded.
+  expect(github.requests.map(({ path }) => path)).not.toContain(archivePath)
+  github.publish('1.3.0', { macOS: '13.7.2' })
+  await updates.install()
+  expect(updates.state()).toMatchObject({ step: 'ready', problem: null })
+  expect(installer.prepared).toHaveLength(1)
 })
 
 it('needs room for the new version, so that the database never runs out of it', async () => {

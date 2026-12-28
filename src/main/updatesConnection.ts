@@ -27,7 +27,7 @@ export function connectUpdates({ idle, bringBack, unseen }: { idle(calledOff: Ab
 
   const opened = installer().then((installer) => {
     const updates = openUpdates({
-      version: app.getVersion(), address: elsewhere || GITHUB, folder: app.getPath('userData'), installer, idle,
+      version: app.getVersion(), macOS: process.getSystemVersion(), address: elsewhere || GITHUB, folder: app.getPath('userData'), installer, idle,
       fetch: fetch as typeof globalThis.fetch,
     })
     updates.onChange((state) => {

@@ -31,6 +31,8 @@ export interface Installer {
 export interface UpdateOptions {
   /** The version that runs. */
   version: string
+  /** The version of macOS it runs on. */
+  macOS: string
   /** Where GitHub tells what the newest release is. */
   address: string
   fetch: typeof fetch
@@ -75,7 +77,10 @@ const RELEASE = z.object({
 })
 /** What `build/downloads.mjs` writes into `update.json`. */
 const FEED = z.object({ releases: z.array(z.object({
-  updateTo: z.object({ version: z.string(), url: ADDRESS, sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.int().positive() }),
+  updateTo: z.object({ version: z.string(), url: ADDRESS, sha256: z.string().regex(/^[0-9a-f]{64}$/), size: z.int().positive(),
+    // The oldest macOS it runs on.
+    minimumSystemVersion: z.string().optional(),
+  }),
 })) })
 
 /** Something was not answered, or not as it should be. That is no error of the app. */
@@ -84,17 +89,19 @@ class NoAnswer extends Error {}
 /** Before this heading, `build/draft.mjs` says how to install the app by hand. */
 const newsIn = (text: string): string => text.replace(/^[^]*?^## What is new\s*$\s*/m, '')
 
-/** `null` for anything but a version that was released, such as one for a trial. */
-const numbersOf = (version: string): number[] | null => (/^\d+\.\d+\.\d+$/.test(version) ? version.split('.').map(Number) : null)
+/** Not for one for a trial, for example. */
+const isReleased = (version: string): boolean => /^\d+\.\d+\.\d+$/.test(version)
 
-function isNewer(version: string, than: string): boolean {
-  const [numbers, others] = [numbersOf(version), numbersOf(than)]
-  const different = numbers?.findIndex((number, index) => number !== others?.[index]) ?? -1
-  return different >= 0 && others !== null && numbers![different]! > others[different]!
+/** Goes by one number after the other. One that is not there counts as 0. */
+function isLower(version: string, than: string): boolean {
+  const [numbers, others] = [version, than].map((each) => each.split('.').map(Number)) as [number[], number[]]
+  const different = others.findIndex((number, index) => number !== (numbers[index] ?? 0))
+  return different >= 0 && (numbers[different] ?? 0) < others[different]!
 }
+const isNewer = (version: string, than: string): boolean => isReleased(version) && isReleased(than) && isLower(than, version)
 
 /** Finds newer versions of the app and installs one when the user agrees. Requests carry nothing but what is asked for. */
-export function openUpdates({ version, address, fetch, folder, installer, idle, freeSpace = freeSpaceOf }: UpdateOptions): Updates {
+export function openUpdates({ version, macOS, address, fetch, folder, installer, idle, freeSpace = freeSpaceOf }: UpdateOptions): Updates {
   const settings = join(folder, 'updates.json')
   const downloads = join(folder, 'update')
   let state: UpdateState = {
@@ -149,6 +156,11 @@ export function openUpdates({ version, address, fetch, folder, installer, idle, 
     const { releases } = FEED.parse(await (await ask(feed, signal)).json())
     const update = releases.find(({ updateTo }) => updateTo.version === version)?.updateTo
     if (!update) throw new Error('This release describes another version')
+    const { minimumSystemVersion: needed } = update
+    // The Mac would not open it, and the version that works would be gone.
+    if (needed !== undefined && isLower(macOS, needed)) {
+      throw new Refusal(`Version ${update.version} needs macOS ${needed} or newer, and this Mac has ${macOS}.`)
+    }
     needRoom(await freeSpace(folder), update.size * TIMES_THE_SIZE)
 
     const { body } = await ask(update.url, signal)

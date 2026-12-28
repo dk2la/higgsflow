@@ -47,7 +47,7 @@ it('is a disk image for people and an archive for updates, which are refused wit
     releases: [{ version, updateTo: {
       version, name: `HiggsFlow ${version}`,
       url: `https://github.com/dk2la/higgsflow/releases/download/v${version}/${NAME}.zip`,
-      sha256: createHash('sha256').update(await readFile(archive)).digest('hex'), size: (await stat(archive)).size,
+      sha256: createHash('sha256').update(await readFile(archive)).digest('hex'), size: (await stat(archive)).size, minimumSystemVersion: '13.0',
     } }],
   })
 

@@ -66,7 +66,7 @@ version. The tag without a release stays; delete its draft if there is one.
 |---|---|
 | `HiggsFlow-X.Y.Z-apple-silicon.dmg` | People |
 | `HiggsFlow-X.Y.Z-apple-silicon.zip` | Updates: the same app |
-| `update.json` | Installed apps, which find the archive with it and compare its size and `sha256` |
+| `update.json` | Installed apps, which find the archive with it and compare its size and `sha256`. It also says which macOS the version needs: on an older one the app keeps the version it has |
 
 ### Trying an update before it is published
 
@@ -354,7 +354,7 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
-  `streamed.flac` and `streamed.webm` (4 seconds) do not say how long they are. `single.mp4` (1280 × 720, red) has one frame, and
+  `streamed.flac` and `streamed.webm` (4 seconds) do not say how long they are, nor does `streamedLong.flac` (11 minutes of silence). `single.mp4` (1280 × 720, red) has one frame, and
   `hour.mp4` (blue) lasts an hour with a frame every ten seconds. `cutout.png` (160 × 100) is transparent, but for a white disc on
   the left and a black one on the right. `cutout.webm` (160 × 90, 25 frames a second, 2 seconds) is transparent too, with a white
   square that moves to the right.
