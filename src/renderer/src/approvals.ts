@@ -5,6 +5,7 @@ import { useCopy } from './copy'
 import { tell } from './core'
 import { lookAgain } from './prices'
 import { saveNow } from './unsaved'
+import { useView } from './view'
 import { leadToNodes } from './watching'
 
 /** How long nothing can be answered after another Approval came to where the user may be pressing just now. */
@@ -61,6 +62,7 @@ async function doApprove({ id, about, project, runs }: Approval): Promise<void> 
     const answer = await answered(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
     tell(answer.ok || answer.approval ? null : [answer.reason])
+    if (!answer.ok && answer.problem) useView.setState({ dialog: { type: 'higgsfield' } })
     if (!answer.ok && about === 'credits') lookAgain(...runs.map(({ nodeId }) => nodeId))
     return answer.ok
   }

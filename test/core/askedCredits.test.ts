@@ -29,9 +29,9 @@ it('names what Higgsfield asks for these Runs now, and not what it asked before'
 it('asks nobody about Runs that do not fit together into what is left, or whose price is not known', async () => {
   const { fake, core, both, whyNot } = await filmWithTwo()
   fake.answers.left = async () => 7.5
-  expect(await whyNot()).toBe('"Max" takes 2 credits, but you have only 1.5 credits left for it. Nothing was sent.')
+  expect(await whyNot()).toBe('"Max" takes 2 credits, but the user has fewer left for it. Nothing was sent.')
   fake.answers.left = async () => 1
-  expect(await whyNot()).toBe('"Anna" takes 6 credits, but you have only 1 credit left for it. Nothing was sent.')
+  expect(await whyNot()).toBe('"Anna" takes 6 credits, but the user has fewer left for it. Nothing was sent.')
   fake.answers.left = async () => 8
   fake.answers.price = async ({ name }) => (name === 'Max' ? { unknown: 'No connection to Higgsfield.', problem: 'no-connection' } : { credits: 2 })
   expect(await whyNot()).toBe('It is not known how many credits "Max" takes, so nothing was sent. No connection to Higgsfield.')
@@ -64,7 +64,8 @@ it('sends nothing the user approved when too few Credits are left by then, and t
   const approval = await ask(core, both)
   fake.answers.left = async () => 7
   expect(await core.approve(USER, approval.id)).toMatchObject({ ok: false, reason })
-  expect(stands(core, approval)).toMatchObject({ end: { state: 'refused', reason } })
+  // What is on the account is for the user alone.
+  expect(stands(core, approval)).toMatchObject({ end: { state: 'refused', reason: '"Max" takes 2 credits, but the user has fewer left for it. Nothing was sent.' } })
   // Nor is the user asked anew about a higher price they could not pay.
   fake.answers.left = async () => 8
   const next = await ask(core, both)

@@ -54,7 +54,7 @@ const NOT_KNOWN = 'HiggsFlow knows no such Approval of yours. What was not answe
 
 export const waitForApproval = defineReading({
   name: 'wait_for_approval',
-  description: 'Waits until the user has answered an Approval you asked for by generating or deleting a Project, and says what became of it: "done" with the result of each Action, "declined" with the reason if the user gave one, or "refused" if they approved but it could not be done any more. When the time is up before, it says so: then ask again. The user may take long. If it would take more Credits than they approved, or something else would be generated, they are asked anew: "askedAnew" says why, and the id is another one.',
+  description: 'Waits until the user has answered an Approval you asked for by generating or deleting a Project, and says what became of it: "done" with the result of each Action, "declined" with the reason if the user gave one, or "refused" if they approved but it could not be done any more. When the time is up before, it says so: then ask again. The user may take long. If "askedAnew" is there, they have to approve once more, and it says why: it would take more Credits than they approved, or something else would be generated, and the id is then another one, or something is wrong with Higgsfield that they can put right.',
   input: z.strictObject({ id: z.string().describe('The id of the Approval.'), seconds: secondsToWait }),
   async read({ id, seconds }, core, { actor, signal }) {
     /** The one that waited when the Agent began to wait. When the user is asked anew, the Agent is told. */

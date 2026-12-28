@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import type { Approval } from '../../src/shared/approvals'
+import type { Price } from '../../src/shared/credits'
 import { ask, askedAnew, filmWithAnna, runs, stands } from './asking'
 import { AGENT, USER } from './helper'
 
@@ -70,4 +72,41 @@ it('has one waiting Approval of an Agent for a Node: the one that waits for the 
   expect(newer).toMatchObject({ again: null })
   const second = await ask(core, [['generate', { id: max, credits: 2 }]])
   expect(core.approvals()).toEqual([other, newer, second])
+})
+
+it('has the same wait again when Higgsfield has a problem, unless the Agent asked for something else on the Node meanwhile or was stopped', async () => {
+  const { fake, core, film, anna } = await filmWithAnna()
+  const first = await ask(core, [['generate', { id: anna, credits: 2 }]])
+  /** Approves, and while the price is asked for does this. */
+  async function approveWhile(id: string, meanwhile: () => Promise<unknown>) {
+    const price = Promise.withResolvers<Price>()
+    const asked = fake.asked.length
+    fake.answers.price = () => price.promise
+    const answer = core.approve(USER, id)
+    await expect.poll(() => fake.asked.length).toBe(asked + 1)
+    fake.answers.price = async () => ({ credits: 2 })
+    await meanwhile()
+    price.resolve({ unknown: 'Signed out of Higgsfield.', problem: 'signed-out' })
+    return answer
+  }
+  const again = 'It was approved, but nothing was done: Signed out of Higgsfield.'
+  expect(await approveWhile(first.id, async () => expect(core.approvals()).toMatchObject([{ state: 'approved' }])))
+    .toMatchObject({ ok: false, problem: 'signed-out', approval: { ...first, again } })
+  expect(core.approvals()).toEqual([{ ...first, again }])
+  // The same is still the same.
+  expect(await ask(core, [['generate', { id: anna, credits: 2 }]])).toMatchObject({ id: first.id })
+
+  let other: Approval
+  const answer = await approveWhile(first.id, async () => {
+    await film.act('write_text', { id: anna, text: 'blue coat' })
+    other = await ask(core, [['generate', { id: anna, credits: 2 }]])
+  })
+  expect(answer).toMatchObject({ ok: false, problem: 'signed-out', approval: { id: other!.id } })
+  expect(core.approvals()).toEqual([other!])
+  expect(stands(core, first)).toEqual({ approval: other!, end: null })
+
+  expect(await approveWhile(other!.id, () => core.stopAgent(AGENT.name))).toMatchObject({ ok: false, reason: 'Claude Code was stopped before it was done, so nothing was changed.' })
+  expect(core.approvals()).toEqual([])
+  expect(stands(core, first)).toMatchObject({ end: { state: 'declined' } })
+  expect([await runs(core), fake.sent]).toEqual([[], []])
 })

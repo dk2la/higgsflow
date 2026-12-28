@@ -64,7 +64,7 @@ export function unsettled(runs: Run[], jobs: Job[], nodeId: string): { run: Run;
 }
 
 /** What an Agent is told beside it. */
-export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then.'
+export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then, so do not generate the same again before they have.'
 
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
 function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): string {

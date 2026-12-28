@@ -312,7 +312,8 @@ export function higgsfieldCli(
         if (error instanceof Refusal) return { unknown: error.message }
         const { kind, words } = problemOf(error)
         if (kind !== 'other') return { unknown: `${PROBLEM_NAMES[kind]}.`, problem: kind }
-        return { unknown: hasFiles && looksIntoFiles(error) ? `${words}. It may need the files themselves, which HiggsFlow does not send only to ask.` : words }
+        const sentence = sentenceFor(words)
+        return { unknown: hasFiles && looksIntoFiles(error) ? `${sentence}. It may need the files themselves, which HiggsFlow does not send only to ask.` : sentence }
       }
     },
 

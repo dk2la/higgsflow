@@ -50,7 +50,7 @@ it.each<keyof typeof FORMS>(['2026-07-28', '2025-06-18'])('lets an Agent wait un
   expect(await wait(agent, run, 0)).toEqual({ id: run, node, state: 'running', asked: 2, awaited: 2, more: 'It is not over yet. Ask again to go on waiting.' })
 
   await finish('Anna')
-  await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+  await expect.poll(() => film.results()).toHaveLength(1)
   const [first] = (await film.board()).results
   expect(await wait(agent, run, 0.1)).toMatchObject({ state: 'running', awaited: 1, results: [{ id: first!.id, name: 'Anna', status: 'new' }] })
 
@@ -77,10 +77,10 @@ it.each<keyof typeof FORMS>(['2026-07-28', '2025-06-18'])('does not go on waitin
   const agent = await enter(server, (await server.connect('Codex')).secret, form)
   const before = listening
   const waiting = wait(agent, run.id).catch(() => 'gone')
-  await vi.waitFor(() => expect(listening).toBe(before + 1))
+  await expect.poll(() => listening).toBe(before + 1)
   await agent.client.close()
   expect(await waiting).toBe('gone')
-  await vi.waitFor(() => expect(listening).toBe(before))
+  await expect.poll(() => listening).toBe(before)
   await finish('Anna')
 })
 
@@ -95,12 +95,12 @@ it('says of each Result that did not arrive why', async () => {
   await finish('Anna')
   await fail('Anna')
   const over = await waiting
-  expect(over).toMatchObject({ state: 'failed', asked: 4, creditsUsed: 8, results: [{ name: 'Anna' }] })
+  expect(over).toMatchObject({ state: 'failed', asked: 4, creditsUsed: 6, results: [{ name: 'Anna' }] })
   expect(over.notArrived).toHaveLength(3)
   expect(over.notArrived).toEqual(expect.arrayContaining([
-    { state: 'failed', reason: 'Higgsfield refused the picture.' },
-    { state: 'failed', reason: 'Why is not known.' },
-    { state: 'unclear', reason: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.' },
+    { state: 'failed', reason: 'Higgsfield refused the picture.', credits: 0 },
+    { state: 'failed', reason: 'Why is not known.', credits: 2 },
+    { state: 'unclear', reason: 'Nobody can know whether Higgsfield took it, so it counts as paid. HiggsFlow does not send it again.', credits: 2 },
   ]))
   expect(await agent.read('read_node', { id: anna })).toMatchObject({ run, lastRun: expect.stringContaining('1 of 4 results did not arrive: Higgsfield refused the picture.') })
   logged.mockRestore()

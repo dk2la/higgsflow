@@ -1,6 +1,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
+import { signedOut, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, cardOf, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
 
 /** An Agent asks for what only the user can decide, while the user works. The steps share one window and depend on each other. */
@@ -154,9 +155,10 @@ it('follows what Higgsfield takes and what is left, before and after the user ap
   await cli.answer('workspace list', workspace(1))
   await canAnswer()
   await approveFor('1.5 credits').click()
-  const tooFew = '"Rain on Max" takes 1.5 credits, but you have only 1 credit left for it. Nothing was sent.'
-  await page.locator('.notice').getByText(tooFew).waitFor()
+  await page.locator('.notice').getByText('"Rain on Max" takes 1.5 credits, but you have only 1 credit left for it. Nothing was sent.').waitFor()
   await page.locator('.status').getByRole('button', { name: '1 credit left', exact: true }).waitFor()
+  // The Agent does not hear how many there are.
+  const tooFew = '"Rain on Max" takes 1.5 credits, but the user has fewer left for it. Nothing was sent.'
   expect(await waitFor(asked.approval.id)).toMatchObject({ state: 'refused', reason: tooFew })
   // Asked again, the Agent hears it at once, and the user nothing.
   expect(await agent.refused('generate', { id: max, credits: 1.5 })).toContain(tooFew)
@@ -173,6 +175,36 @@ it('follows what Higgsfield takes and what is left, before and after the user ap
   for (const command of ['generate cost', 'workspace list']) await cli.answer(command, null)
 })
 
+it('leads to what is wrong with Higgsfield when the user approves, and goes on asking until that is put right', async () => {
+  const dialog = page.getByRole('dialog', { name: 'Higgsfield', exact: true })
+  const before = (await cli.calls('generate create')).length
+  const { approval } = await generate(anna)
+  await cli.answer('generate cost', signedOut)
+  await cli.answer('workspace list', signedOutElsewhere)
+  await canAnswer()
+  await cards().getByRole('button', { name: 'Approve · 0.25 credits' }).click()
+  await dialog.getByRole('button', { name: 'Sign in' }).waitFor()
+  await shot('6 signed out')
+  // The card says it, so nothing else has to.
+  await cards().getByText('It was approved, but nothing was done: Signed out of Higgsfield.').waitFor()
+  expect(await page.locator('.notice').count()).toBe(0)
+  expect(await waitFor(approval.id, 0)).toMatchObject({ id: approval.id, state: 'waiting' })
+  expect(await cli.calls('generate create')).toHaveLength(before)
+
+  await cli.answer('auth login', { afterwards: { 'workspace list': null, 'generate cost': null } })
+  await dialog.getByRole('button', { name: 'Sign in' }).click()
+  await dialog.getByText('HiggsFlow is connected to Higgsfield.').waitFor()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => dialog.count()).toBe(0)
+  await cards().getByRole('button', { name: 'Approve · 0.25 credits' }).click()
+  const { state, results } = await waitFor(approval.id)
+  expect(state).toBe('done')
+  await agent.read('wait_for_run', { id: results![0]!.id })
+  expect(await cli.calls('generate create')).toHaveLength(before + 1)
+  await cardOf(page, 'Rain on Anna').locator('.result').nth(1).waitFor()
+  await cli.answer('auth login', null)
+})
+
 it('has the Mac tell a user who is in another program, and leads from there to the Node', async () => {
   await setInFront(false)
   // Another Project is open.
@@ -181,7 +213,7 @@ it('has the Mac tell a user who is in another program, and leads from there to t
   const { approval } = await generate(anna)
   await cards().getByText('In “').waitFor()
   await canAnswer()
-  await shot('6 for another Project')
+  await shot('7 for another Project')
   expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: 'Rain on Anna · 0.25 credits', closed: false }])
   await app.evaluate(() => (globalThis as Test).notifications![0]!.click())
   await expect.poll(() => page.locator('.react-flow__node.selected input[aria-label="Node name"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value)))
@@ -201,7 +233,7 @@ it('lets the user say why while a Result is shown large', async () => {
   await page.keyboard.type('kx more fog')
   expect(await cards().getByPlaceholder('If not, why?').inputValue()).toBe('kx more fog')
   await canAnswer()
-  await shot('7 over the large view')
+  await shot('8 over the large view')
   await page.keyboard.press('Escape')
   expect(await page.getByRole('dialog').count()).toBe(1)
   await cards().getByRole('button', { name: 'Decline' }).click()
@@ -215,7 +247,7 @@ it('deletes a Project only after the user approves', async () => {
   const name = await page.getByLabel('Project name').inputValue()
   await card(`Claude Code wants to delete “${name}”`).waitFor()
   await canAnswer()
-  await shot('8 a deletion')
+  await shot('9 a deletion')
   expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(0)
   await cards().getByRole('button', { name: 'Delete project' }).click()
   await page.getByRole('status').filter({ hasText: `“${name}” is in the Trash of your Mac.` }).waitFor()

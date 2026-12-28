@@ -86,9 +86,12 @@ const SENTENCES: [says: RegExp, sentence: string][] = [
   [/\bnsfw\b|ip_detected|content.policy|moderation/i, REFUSED_CONTENT],
 ]
 
+/** Those of the web and of email. Agents read these sentences too, and may not know whose account it is. */
+const ADDRESSES = /https?:\/\/[^\s"'<>]+|[^\s"'<>(),;:]+@[^\s"'<>(),;:]+/gi
+
 /** What to tell the user: a sentence of the app if the problem is known, or else what Higgsfield said, without addresses. */
 export const sentenceFor = (words: string): string =>
-  SENTENCES.find(([says]) => says.test(words))?.[1] ?? words.replace(/https?:\/\/[^\s"'<>]+/gi, '…')
+  SENTENCES.find(([says]) => says.test(words))?.[1] ?? words.replace(ADDRESSES, '…')
 
 /** What `generate get` says about a Job, as far as the app needs it. It has no reason for one that failed. */
 export const cliJob = z.object({ status: z.string(), result_url: z.string().nullish() })
