@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fingerprint, fullText, linkedAssets, problems, runParams } from '../../shared/board'
+import { fingerprint, fullText, linkedAssets, missingFile, problems, runParams } from '../../shared/board'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
 import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
@@ -20,9 +20,7 @@ export const generate = defineAction({
     const found = problems(board, node, model)
     const needed = new Set(Object.values(linkedAssets(board, node, model)).flat().map((asset) => asset.id))
     for (const asset of board.results.filter(({ id }) => needed.has(id))) {
-      if (await isMissing(asset)) {
-        found.push(`The file "${asset.file ?? asset.name}" is missing from the folder of this Project. Put it back, or use another Asset.`)
-      }
+      if (await isMissing(asset)) found.push(missingFile(asset))
     }
     if (found.length) throw new Refusal(found)
 
