@@ -1,14 +1,12 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { z } from 'zod'
+import type { HiggsfieldProblem, HiggsfieldState } from '../shared/higgsfield'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
-import type { Programs } from './programs'
+import { ProgramMissing, type Programs } from './programs'
 
-/**
- * Higgsfield's own CLI, and the only place that talks to it. The prototype must never spend credits, so this file only
- * calls `model list` and `model get`.
- */
+/** Higgsfield's own CLI, and the only place that talks to it. The prototype must never spend credits, so nothing here does. */
 const run = promisify(execFile)
 
 const CLI = PROGRAM_NAMES.higgsfield
@@ -22,6 +20,11 @@ export class CliFailure extends Error {
     super(message, options)
     this.exit = exit
   }
+
+  /** Nothing was sent then. */
+  get neverStarted(): boolean {
+    return Boolean((this.cause as { syscall?: string } | undefined)?.syscall?.startsWith('spawn'))
+  }
 }
 
 function failureOf(error: unknown): CliFailure {
@@ -33,6 +36,40 @@ function failureOf(error: unknown): CliFailure {
   // `Error: <what is wrong>`, then often `Hint: Run: higgsfield …`, which is for people in a terminal.
   const said = stderr?.replace(/^Hint: .*$/gm, '').replace(/^Error: /, '').trim()
   return failed(code, said || `${CLI} ended with code ${code}.`)
+}
+
+/** HiggsFlow was tested with the first version. Before the second it expects no surprises. CONTRIBUTING.md says when to raise them. */
+const TESTED = { from: '1.2.5', before: '1.3.0' }
+
+const isOlder = (version: string, than: string) => version.localeCompare(than, 'en', { numeric: true }) < 0
+
+/** One that does not say its number is nothing that was tested either. */
+function versionIn(says: string): Pick<HiggsfieldState, 'version' | 'untested'> {
+  const version = /^higgsfield (\d+\.\d+\.\d+)/.exec(says)?.[1] ?? null
+  if (version === null || !isOlder(version, TESTED.before)) return { version, untested: 'newer' }
+  return { version, untested: isOlder(version, TESTED.from) ? 'older' : null }
+}
+
+/** In Higgsfield's words, for when only its list of workspaces shows it. */
+const NO_WORKSPACE: HiggsfieldProblem = { kind: 'no-workspace', words: 'No workspace selected.' }
+
+/**
+ * What a failed call says about the state of Higgsfield. `other` if that is not known to be the reason: the words are then all
+ * there is to show. Being signed out goes by the exit code, because its words can be those of a missing connection.
+ */
+export function problemOf(error: unknown): HiggsfieldProblem {
+  const words = error instanceof Error ? error.message : String(error)
+  const kind = (): HiggsfieldProblem['kind'] => {
+    if (error instanceof ProgramMissing) return error.chosen === null ? 'no-cli' : 'cli-moved'
+    if (!(error instanceof CliFailure)) return 'other'
+    if (error.neverStarted) return 'no-cli'
+    if (/below the minimum supported version/i.test(words)) return 'too-old'
+    if (error.exit === 2) return 'signed-out'
+    if (error.exit === 3 && /no response received|API request failed\./i.test(words)) return 'no-connection'
+    if (error.exit === 4 && /^(No workspace selected|Selected workspace was not found)/.test(words)) return 'no-workspace'
+    return 'other'
+  }
+  return { kind: kind(), words }
 }
 
 const cliModelSummary = z.object({ job_type: z.string(), display_name: z.string(), type: z.string() })
@@ -48,13 +85,31 @@ const cliModel = cliModelSummary.extend({
   rules: z.array(z.object({ cel: z.string(), message: z.string() })).default([]),
 })
 
+const cliWorkspace = z.object({ id: z.string(), name: z.string().nullable(), plan_type: z.string().nullish(), is_selected: z.boolean() })
+
+/** It becomes a command argument, so it must not look like a flag. */
+const isPlainId = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9_.-]*$/i.test(id)
+
 const isMedia = (type: string): type is ModelSummary['kind'] => type !== 'text' && KINDS.includes(type as Kind)
 
+/** Long enough to look for a password, or to make an account. */
+const TIME_TO_SIGN_IN = 10 * 60_000
+
 /**
- * `programs` knows where the CLI is. A call may take `limit` milliseconds: the CLI has no limit of its own. If there is no CLI,
- * a call fails with the sentence of `programs`.
+ * `programs` knows where the CLI is. A call may take `limit` milliseconds: the CLI has no limit of its own. Signing in takes
+ * longer, because the user does it. If there is no CLI, a call fails with the `ProgramMissing` of `programs`.
  */
-export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_000) {
+export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_000, timeToSignIn = TIME_TO_SIGN_IN) {
+  /** Gives what the CLI prints. */
+  async function call(args: string[], { timeout = limit, signal }: { timeout?: number; signal?: AbortSignal | undefined } = {}): Promise<string> {
+    // In full: the short alias `higgs` used to be this project's old CLI.
+    const { file, env } = await programs.toStart('higgsfield')
+    const answer = run(file, args, { env, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
+    // While its standard input is open, the CLI can wait forever for something to be typed.
+    answer.child.stdin?.end()
+    return (await answer.catch((error: unknown) => { throw failureOf(error) })).stdout
+  }
+
   /**
    * Asks for an answer of this form. One in another form, or only half of one, is a failure too.
    *
@@ -62,12 +117,7 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
    * what is in it. With a space before it, it stays a text.
    */
   async function ask<T>(form: z.ZodType<T>, ...args: string[]): Promise<T> {
-    // In full: the short alias `higgs` used to be this project's old CLI.
-    const { file, env } = await programs.toStart('higgsfield')
-    const answer = run(file, [...args, '--json'], { env, timeout: limit, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
-    // While its standard input is open, the CLI can wait forever for something to be typed.
-    answer.child.stdin?.end()
-    const { stdout } = await answer.catch((error: unknown) => { throw failureOf(error) })
+    const stdout = await call([...args, '--json'])
     try {
       return form.parse(JSON.parse(stdout))
     } catch (error) {
@@ -76,14 +126,40 @@ export function higgsfieldCli(programs: Pick<Programs, 'toStart'>, limit = 30_00
   }
 
   return {
+    /** Whether the app can work with Higgsfield now, and if not, why. Never fails, and takes up to `limit`. */
+    async state(): Promise<HiggsfieldState> {
+      // Together they need neither a chosen workspace nor many calls, and the first one needs no connection.
+      const [says, workspaces] = await Promise.allSettled([call(['version']), ask(z.array(cliWorkspace), 'workspace', 'list')])
+      const answered = workspaces.status === 'fulfilled' ? workspaces.value : []
+      const nothingChosen = answered.some((workspace) => workspace.is_selected) ? null : NO_WORKSPACE
+      return {
+        problem: workspaces.status === 'fulfilled' ? nothingChosen : problemOf(workspaces.reason),
+        ...(says.status === 'fulfilled' ? versionIn(says.value) : { version: null, untested: null }),
+        workspaces: answered.map(({ id, name, plan_type: plan, is_selected: chosen }) => ({ id, name, plan: plan ?? null, chosen })),
+      }
+    },
+
+    /**
+     * Starts the CLI's own sign-in, which opens the browser and ends when the user is done there, and `stop` ends it before. It
+     * is not asked for JSON, which could hold the token, and what it prints goes nowhere: `state` tells whether it worked.
+     */
+    async signIn(stop?: AbortSignal): Promise<void> {
+      await call(['auth', 'login'], { timeout: timeToSignIn, signal: stop })
+    },
+
+    /** The CLI remembers it, so it also applies where the user calls it in a terminal. */
+    async chooseWorkspace(id: unknown): Promise<void> {
+      if (!isPlainId(id)) throw new Error('Not a workspace')
+      await call(['workspace', 'set', id])
+    },
+
     async listModels(): Promise<ModelSummary[]> {
       const models = await ask(z.array(cliModelSummary), 'model', 'list')
       return models.flatMap(({ job_type: id, display_name: name, type }) => (isMedia(type) ? [{ id, name, kind: type }] : []))
     },
 
     async getModel(id: unknown): Promise<Model> {
-      // The id becomes a command argument, so it must not look like a flag.
-      if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_.-]*$/i.test(id)) throw new Error('Not a model id')
+      if (!isPlainId(id)) throw new Error('Not a model id')
       const model = await ask(cliModel, 'model', 'get', id)
       if (!isMedia(model.type)) throw new Error(`${id} makes ${model.type}, which has no node`)
       return { id, name: model.display_name, kind: model.type, params: model.params, rules: model.rules }

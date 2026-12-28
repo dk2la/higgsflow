@@ -41,11 +41,22 @@ export function placesOnMac(): PlacesToLook {
 /** For tests: a folder with stand-ins, so that no program of the user is started. */
 export const onlyIn = (folder: string): PlacesToLook => ({ folders: [folder], apps: [folder], shell: null, spotlight: null })
 
+/** There is nothing to start. The message is a sentence for the user. */
+export class ProgramMissing extends Error {
+  /** Where the user chose it, if they did. */
+  readonly chosen: string | null
+
+  constructor(message: string, chosen: string | null) {
+    super(message)
+    this.chosen = chosen
+  }
+}
+
 /** Finds the programs of others that HiggsFlow starts, also when it was opened from Finder and does not get the paths of the shell. */
 export interface Programs {
   /** Where the program is now. The user may move, remove or install it at any time. */
   find(id: ProgramId): Promise<ProgramPlace>
-  /** What to start it with. Fails with a sentence for the user if it is not there. */
+  /** What to start it with. Fails with a `ProgramMissing` if it is not there. */
   toStart(id: ProgramId): Promise<{ file: string; env: NodeJS.ProcessEnv }>
   /** Remembers the place the user chose, or with `null` looks by itself again. Fails with a sentence if nothing there can be started. */
   choose(id: ProgramId, path: string | null): Promise<void>
@@ -89,7 +100,7 @@ export function findPrograms(remembered: string, places: PlacesToLook): Programs
     find,
     async toStart(id) {
       const place = await find(id)
-      if (!place.path) throw new Error(place.chosen ? isGone(id, place.chosen) : `${PROGRAM_NAMES[id]} was not found on this Mac.`)
+      if (!place.path) throw new ProgramMissing(place.chosen ? isGone(id, place.chosen) : `${PROGRAM_NAMES[id]} was not found on this Mac.`, place.chosen)
       const file = fileOf(id, place.path)
       // Another program reads a script, such as Node.js, and that one can be in a folder only the shell knows.
       if (await isScript(file)) await askOnce()

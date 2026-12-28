@@ -22,6 +22,10 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+export const HIGGSFIELD_STATE = 'higgsfield:state'
+export const HIGGSFIELD_SIGN_IN = 'higgsfield:sign-in'
+export const HIGGSFIELD_STOP_SIGNING_IN = 'higgsfield:stop-signing-in'
+export const HIGGSFIELD_CHOOSE_WORKSPACE = 'higgsfield:choose-workspace'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'

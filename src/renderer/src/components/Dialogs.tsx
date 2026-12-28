@@ -1,6 +1,6 @@
 import { useReactFlow } from '@xyflow/react'
 import { Trash2, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramPlace } from '../../../shared/programs'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
@@ -11,24 +11,14 @@ import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
+import { HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
+import { close, Modal } from './Modal'
 import { SearchList, type Section } from './SearchList'
-import { useDismiss } from './useDismiss'
-
-const close = () => useView.setState({ dialog: null })
 
 export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
 )
-
-function Modal({ label, children }: { label: string; children: ReactNode }) {
-  const root = useDismiss<HTMLDivElement>(true, close)
-  return (
-    <div className="viewer top">
-      <div className="dialog floating" role="dialog" aria-modal="true" aria-label={label} ref={root}>{children}</div>
-    </div>
-  )
-}
 
 const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
 
@@ -88,6 +78,15 @@ function Shortcuts() {
         ))}
       </div>
       <p className="hint">Esc leaves a text field, so that single letters work again.</p>
+    </Modal>
+  )
+}
+
+function Higgsfield() {
+  return (
+    <Modal label="Higgsfield">
+      <header>Higgsfield<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+      <HiggsfieldNow />
     </Modal>
   )
 }
@@ -190,6 +189,7 @@ export function OpenDialog() {
   const groups = useModelGroups()
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
+  if (dialog?.type === 'higgsfield') return <Higgsfield />
   if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)

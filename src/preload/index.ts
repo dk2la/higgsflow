@@ -3,9 +3,11 @@ import type { AskedAction } from '../core/actions'
 import type { Change, Outcome, Snapshot } from '../shared/changes'
 import {
   APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
-  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PROGRAMS_CHOOSE, PROGRAMS_FIND,
-  PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
+  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, HIGGSFIELD_CHOOSE_WORKSPACE,
+  HIGGSFIELD_SIGN_IN, HIGGSFIELD_STATE, HIGGSFIELD_STOP_SIGNING_IN, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE,
+  PROGRAMS_LOOK_AGAIN, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
+import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
 const api = {
@@ -52,6 +54,14 @@ const api = {
   forgetProgram: (id: ProgramId): Promise<string | null> => ipcRenderer.invoke(PROGRAMS_FORGET, id),
   /** A sentence for each program that is not where the user chose it any more. */
   gonePrograms: (): Promise<string[]> => ipcRenderer.invoke(PROGRAMS_GONE),
+  /** How things stand with Higgsfield now. Can take seconds, because Higgsfield is asked. */
+  higgsfieldState: (): Promise<HiggsfieldState> => ipcRenderer.invoke(HIGGSFIELD_STATE),
+  /** Opens Higgsfield's page in the browser and answers when the user is done there: why it did not work, or `null`. */
+  signIn: (): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_SIGN_IN),
+  /** `signIn` then answers with `null`. */
+  stopSigningIn: (): Promise<void> => ipcRenderer.invoke(HIGGSFIELD_STOP_SIGNING_IN),
+  /** Returns why that did not work, or `null`. */
+  chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
   /** Remembers which Project to open at the next start. */
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */

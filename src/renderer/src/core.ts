@@ -22,7 +22,6 @@ export function followCore(): void {
       else useCopy.setState({ failure: wordsOf(error) })
     },
   )
-  void readModels()
 }
 
 /** Has the Models read from Higgsfield, and shows whether that worked. */

@@ -6,6 +6,7 @@ import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
+import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
@@ -113,6 +114,7 @@ function start(): void {
   connectFileDialogs(chosenFiles, unseen)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectHiggsfield(higgsfield)
   serveMedia(data.opened)
   closeBeforeQuitting(data)
   // Lets a test act as somebody other than the user of the window.
