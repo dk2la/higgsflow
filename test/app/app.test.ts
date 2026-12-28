@@ -132,6 +132,10 @@ it('marks a Node outdated when the text passed down to it changes', async () => 
 
 it('trashes and restores a result', async () => {
   const made = card('Max').locator('.result:not(.kept)')
+  // Pictures that came after the Board was fitted into the window made the Nodes taller, and the bar below may cover them.
+  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('f')
+  await boardStill(page)
   await made.hover()
   await made.getByTitle('Move to Trash').click()
   await page.getByRole('button', { name: /^Trash/ }).click()
