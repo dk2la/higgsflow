@@ -1,9 +1,10 @@
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
 import { enterAt } from '../agents/helper'
 import { boardShown, newProfile, openApp, screenshot, type StandIn } from './open'
 
 /** The user lets Agents spend some Credits without asking. The steps share one window and depend on each other. */
+let app: ElectronApplication
 let page: Page
 let cli: StandIn
 let agent: Awaited<ReturnType<typeof enterAt>>
@@ -30,7 +31,7 @@ async function generate(credits: number): Promise<Answer> {
 beforeAll(async () => {
   const made = await newProfile()
   cli = made.cli
-  ;({ page } = await openApp(made.profile, errors))
+  ;({ app, page } = await openApp(made.profile, errors))
   await boardShown(page)
   const answer = await page.evaluate(() => window.higgsflow.connectAgent('Claude Code'))
   if (!answer.ok) throw new Error(answer.reason)
@@ -68,6 +69,20 @@ it('lets the Agent generate without asking, and shows what is left', async () =>
   await expect.poll(() => cards().count()).toBe(0)
 })
 
+it('shows it in the smallest window as well', async () => {
+  const resize = (width: number, height: number) => app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]!.setContentSize(...size), [width, height] as [number, number])
+  const [width, height] = await page.evaluate(() => [innerWidth, innerHeight] as const)
+  await resize(960, 640)
+  await page.waitForFunction(() => innerWidth === 960)
+  await shot('smallest window')
+  const bar = (await page.locator('.topbar').boundingBox())!
+  const button = (await status('Budget: 5 credits left').boundingBox())!
+  expect(button.y).toBeGreaterThanOrEqual(bar.y)
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height)
+  expect(button.x + button.width).toBeLessThanOrEqual(960)
+  await resize(width, height)
+})
+
 it('asks about a Run that does not fit, which does not lower the Budget', async () => {
   const { approval } = await generate(6)
   await cards().getByText('The budget has only 5 credits left. What you approve here does not lower it.').waitFor()
@@ -90,7 +105,7 @@ it('says when it is used up', async () => {
 
 it('changes it and ends it at any time', async () => {
   await status('Budget used up').click()
-  await dialog().getByText('Used up.').waitFor()
+  await dialog().getByText('Used up.', { exact: true }).waitFor()
   await field().fill('12.5')
   await dialog().getByRole('button', { name: 'Change budget' }).click()
   await status('Budget: 12.5 credits left').click()
