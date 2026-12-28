@@ -88,6 +88,22 @@ it('is offered for a 3D model that Blender can import, and for nothing else', as
   expect(await button('Picture').count()).toBe(0)
   await card("Anna's 1st -- robot").locator('.result').first().hover()
   await shot('1 on its node')
+
+  // Beside the others also where a Result is small and has the most of them.
+  const assets = page.getByRole('button', { name: /^Assets/ })
+  await assets.click()
+  const asset = page.getByRole('complementary', { name: 'Assets' }).locator('.result').filter({ has: page.getByTitle('Open in Blender') }).first()
+  await asset.hover()
+  await shot('1 among the Assets')
+  const { width } = (await asset.boundingBox())!
+  const tools = await asset.locator('.tools button').evaluateAll((all) => all.map((tool) => {
+    const { left, right } = tool.getBoundingClientRect()
+    const card = tool.closest('.result')!.getBoundingClientRect()
+    return { title: (tool as HTMLElement).title, left: left - card.left, right: right - card.left }
+  }))
+  expect(tools.map(({ title }) => title)).toEqual(['Add to the board', 'Show in Finder', 'Open in Blender', 'Stop keeping', 'Move to Trash'])
+  for (const { title, left, right } of tools) expect(left >= 0 && right <= width, `${title}: ${left} to ${right} of ${width}`).toBe(true)
+  await assets.click()
 })
 
 it('says that Blender is not there, and opens the model once the user has shown where it is', async () => {

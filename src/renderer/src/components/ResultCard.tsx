@@ -20,8 +20,10 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
   const canPlay = useCanPlay(result)
   const missing = useIsMissing(result.id)
   const isCube = isPlaceholder(result)
-  // The cube is turned with the mouse, and in place of a file that cannot be shown there is a button.
-  const opens = !isCube && (usePreview(result) !== 'unreadable' || missing)
+  // In its place there is "Show in Finder".
+  const unreadable = usePreview(result) === 'unreadable' && !missing
+  // The cube is turned with the mouse.
+  const opens = !isCube && !unreadable
   return (
     <div
       className={`result nodrag ${kept ? 'kept' : ''} ${next ? 'next' : ''}`}
@@ -45,7 +47,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       <div className="tools">
         {children}
         {!opens && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
-        {result.file && (
+        {result.file && !unreadable && (
           <button className="icon" title="Show in Finder" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen /></button>
         )}
         {opensInBlender(result) && (
