@@ -18,7 +18,7 @@ async function filmWithBudget(credits: number, names: string[], folder?: string)
 
 it('gives the chat the Budget of the Project, for every message and conversation, and also after a restart', async () => {
   const folder = await newDataFolder()
-  const { core, film, generate, nodes } = await filmWithBudget(9, ['Anna', 'Max', 'Tram', 'Fox', 'Rain'], folder)
+  const { fake, core, film, generate, nodes } = await filmWithBudget(9, ['Anna', 'Max', 'Tram', 'Fox', 'Rain'], folder)
   expect(await generate('message-1', 'Anna')).toMatchObject({ ok: true })
   expect(await generate('message-2', 'Max')).toMatchObject({ ok: true })
   expect(core.approvals()).toEqual([])
@@ -26,6 +26,8 @@ it('gives the chat the Budget of the Project, for every message and conversation
   // It is not the chat's own: every Agent takes from the same.
   expect(await core.run(AGENT, 'generate', { id: nodes.Tram, credits: 2 })).toMatchObject({ ok: true })
   expect(await left(core, film.id)).toBe(3)
+  // What was not sent by the time the app quits would go back to the Budget.
+  await expect.poll(() => fake.followed).toHaveLength(3)
   await core.close()
 
   const again = await openTestCore(folder, { generator: testGenerator().generator })

@@ -23,11 +23,13 @@ it('has the user decide about deleting a Project whatever its Budget is, and kee
 
 it('ends the Budget when a backup is restored, because nobody knows what was taken from it since', async () => {
   const folder = await newDataFolder()
-  const { generator } = testGenerator()
+  const { generator, followed } = testGenerator()
   const first = await openTestCore(folder, { generator })
   const film = await newProject(first)
   await film.act('set_budget', { id: film.id, credits: 10 })
   await accepted(first, 'generate', { id: await film.add('image', 'Anna', 'red coat'), credits: 2 }, AGENT)
+  // What was not sent by the time the app quits would go back to the Budget.
+  await expect.poll(() => followed).toHaveLength(1)
   await first.close()
   // Opening the app again leaves it alone, and makes the backup.
   const second = await openTestCore(folder, { generator, now: () => NOON + HOUR })
