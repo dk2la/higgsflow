@@ -17,6 +17,8 @@ const LEFT: Record<JobState, [withoutId: number, withId: number]> = {
   accepted: [8, 8],
   arrived: [8, 8],
   unclear: [8, 8],
+  // Higgsfield may have taken it, whatever the user finds there.
+  unrecognised: [8, 8],
   // It was never sent, or Higgsfield refused it. With an id, Higgsfield had taken it.
   failed: [10, 8],
 }

@@ -3,14 +3,14 @@ import { statSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { Refusal, Unclear, UnknownFile, type FilesOfOrder, type Following, type ListedVoice, type Made, type Order } from '../core'
+import { Refusal, Unclear, UnknownFile, type FilesOfOrder, type Following, type ListedVoice, type Made, type Order, type RecentJobs } from '../core'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
-import { KINDS, type Kind, type Model, type ModelSummary } from '../shared/types'
-import { cliJob, ENDS, isAboutFile, isRefused, jobIdIn, sentenceFor, uploadIdIn } from './higgsfieldJobs'
+import { KINDS, type Kind, type MediaKind, type Model, type ModelSummary } from '../shared/types'
+import { cliJob, cliListedJob, ENDS, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn } from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
 
 /** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
@@ -87,6 +87,9 @@ function sentenceAbout(error: unknown): string {
   const { kind, words } = problemOf(error)
   return kind === 'other' ? sentenceFor(words) : `${PROBLEM_NAMES[kind]}.`
 }
+
+/** The kinds of Jobs that can be listed by themselves. */
+const ONLY: Partial<Record<MediaKind, string>> = { image: '--image', video: '--video', audio: '--audio' }
 
 const cliModelSummary = z.object({ job_type: z.string(), display_name: z.string(), type: z.string() })
 
@@ -402,6 +405,24 @@ export function higgsfieldCli(
             : sentenceAbout(error))
         }
         await wait(pause, undefined, { signal })
+      }
+    },
+
+    /** The newest Jobs of this kind in the chosen workspace. It has no pages, only a size, and `PAGE` is the most. */
+    async recent(kind: MediaKind): Promise<RecentJobs> {
+      const [listed, workspaces] = await Promise.allSettled([
+        ask(z.array(cliListedJob), 'generate', 'list', '--size', PAGE, ...(ONLY[kind] ? [ONLY[kind]] : [])),
+        ask(z.array(cliWorkspace), 'workspace', 'list'),
+      ])
+      if (listed.status === 'rejected') {
+        const { kind: problem } = problemOf(listed.reason)
+        return { unknown: sentenceAbout(listed.reason), ...(problem !== 'other' && { problem }) }
+      }
+      const all = workspaces.status === 'fulfilled' ? workspaces.value : []
+      const chosen = all.length > 1 ? all.find((workspace) => workspace.is_selected) : undefined
+      return {
+        jobs: listed.value.map((job) => recentJob(job, kind)), isAll: listed.value.length < Number(PAGE),
+        ...(chosen && { workspace: chosen.name ?? '' }),
       }
     },
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState, Rows } from '../../src/shared/changes'
-import { creditsUsed, generatingSince, jobsGoingOn, shownSettings, unfinished } from '../../src/shared/runs'
+import { creditsUsed, generatingSince, jobsGoingOn, shownSettings, unfinished, unsettled } from '../../src/shared/runs'
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
   id, projectId: 'film', nodeId: 'anna', state: 'done', kind: 'image', name: 'Anna', prompt: '', modelId: 'm', modelName: 'M',
@@ -32,7 +32,6 @@ describe('the Credits used', () => {
 
 describe('what a Node says about its newest Run', () => {
   const said = (runs: Rows['runs'][], jobs: Rows['jobs'][] = [], results: Rows['results'][] = []) => unfinished(runs, jobs, results, 'anna')
-  const UNCLEAR = 'It may have cost credits, so HiggsFlow does not send it again. Look on Higgsfield’s site first.'
 
   it('tells how many Results are missing, and why', () => {
     const failed = run('a', { state: 'failed' })
@@ -41,14 +40,12 @@ describe('what a Node says about its newest Run', () => {
     expect(said([failed], [job('a', 'failed', null, 'Signed out of Higgsfield.')])).toBe('The result was not sent: Signed out of Higgsfield. You can generate again.')
     // Higgsfield's own words often have no full stop.
     expect(said([failed], [job('a', 'failed', 5, 'duration: Too long')])).toBe('The result did not arrive: duration: Too long. You can generate again.')
-    expect(said([failed], [job('a', 'unclear', 5, 'Higgsfield did not answer.')]))
-      .toBe(`It is not known whether Higgsfield made the result: Higgsfield did not answer. ${UNCLEAR} You can generate again.`)
   })
 
   it('says the same only once for several, and each thing for itself', () => {
-    const jobs = [job('a', 'arrived'), job('a', 'failed', null, 'Closed.'), job('a', 'unclear'), job('a', 'failed', null, 'Closed.')]
+    const jobs = [job('a', 'arrived'), job('a', 'failed', null, 'Closed.'), job('a', 'failed', 5, 'Refused.'), job('a', 'failed', null, 'Closed.')]
     expect(said([run('a', { state: 'interrupted', count: 4 })], jobs))
-      .toBe(`2 of 4 results were not sent: Closed. It is not known whether Higgsfield made 1 of 4 results. ${UNCLEAR} You can generate again.`)
+      .toBe('2 of 4 results were not sent: Closed. 1 of 4 results did not arrive: Refused. You can generate again.')
   })
 
   it('says it also while others are still to come', () => {
@@ -58,6 +55,12 @@ describe('what a Node says about its newest Run', () => {
 
   it('knows what was imported from a Project in which it was still waiting', () => {
     expect(said([run('a', { state: 'interrupted', count: 2 })], [job('a', 'waiting', null), job('a', 'arrived')])).toBe('1 of 2 results was not sent. You can generate again.')
+  })
+
+  it('leaves what the user still has to settle to its own question, and does not say to generate that again', () => {
+    expect(said([run('a', { state: 'failed' })], [job('a', 'unclear')])).toBeNull()
+    expect(said([run('a', { state: 'failed', count: 2 })], [job('a', 'unclear'), job('a', 'failed', 5, 'Refused.')]))
+      .toBe('1 of 2 results did not arrive: Refused. You can generate again.')
   })
 
   it('tells only the number for a Run from before there were Jobs', () => {
@@ -72,6 +75,31 @@ describe('what a Node says about its newest Run', () => {
     expect(said([old, run('b')])).toBeNull()
     expect(said([{ ...old, nodeId: 'max' }])).toBeNull()
   })
+})
+
+describe('the question about unclear Jobs', () => {
+  const asked = (runs: Rows['runs'][], jobs: Rows['jobs'][]) => unsettled(runs, jobs, 'anna').map(({ run, jobs, says }) => [run.id, jobs.length, says])
+  const NOT_AGAIN = 'HiggsFlow does not send it again, because it may have cost credits.'
+
+  it('says of how many Results nobody knows what became, and why', () => {
+    const failed = run('a', { state: 'failed' })
+    expect(asked([failed], [job('a', 'unclear', 5, 'No connection to Higgsfield.')]))
+      .toEqual([['a', 1, `It is not known whether Higgsfield made the result: No connection to Higgsfield. ${NOT_AGAIN}`]])
+    const some = [job('a', 'unclear', 5, 'Closed.'), job('a', 'arrived'), job('a', 'unclear'), job('a', 'unclear', 5, 'Closed.')]
+    expect(asked([{ ...failed, count: 4 }], some))
+      .toEqual([['a', 3, `It is not known whether Higgsfield made 2 of 4 results: Closed. It is not known whether Higgsfield made 1 of 4 results. ${NOT_AGAIN}`]])
+  })
+
+  it('stays for each Run of the Node until the user has answered, also while it generates again', () => {
+    const runs = [run('a', { state: 'failed' }), run('b', { state: 'done' }), run('c', { state: 'running', count: 2 }), run('d', { nodeId: 'max' })]
+    expect(asked(runs, [job('a', 'unclear'), job('b', 'arrived'), job('c', 'accepted'), job('c', 'unclear'), job('d', 'unclear')]).map(([id]) => id)).toEqual(['a', 'c'])
+    expect(asked([run('a', { practice: true })], [job('a', 'unclear')])).toEqual([])
+  })
+})
+
+it('waits for the Results of every Run of a Node that goes on', () => {
+  const runs = [run('a', { state: 'running' }), run('b', { state: 'running' })]
+  expect(jobsGoingOn(runs, [job('a', 'accepted'), job('b', 'waiting', null)], 'anna')!.map(({ runId }) => runId)).toEqual(['a', 'b'])
 })
 
 it('tells what a Node is still waiting for, first what was sent', () => {

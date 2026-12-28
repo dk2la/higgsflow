@@ -18,6 +18,7 @@ import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
+import { UnclearJobs } from './UnclearJobs'
 import { UndoMessageDialog } from './UndoMessage'
 import { UndoPart } from './UndoPart'
 
@@ -216,6 +217,7 @@ export function OpenDialog() {
   if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
+  if (dialog?.type === 'unclear') return <UnclearJobs runId={dialog.runId} />
   if (dialog?.type === 'undo') return <UndoPart entry={dialog.entry} />
   if (dialog?.type === 'undoMessage') return <UndoMessageDialog message={dialog.message} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)

@@ -157,7 +157,7 @@ function start(showErrorNotes: () => void): void {
     generator: {
       notYet: ({ model }) => notYet(model.kind),
       price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, workspace: higgsfield.workspace, upload: higgsfield.upload,
-      send: higgsfield.send, follow: higgsfield.follow,
+      send: higgsfield.send, follow: higgsfield.follow, recent: higgsfield.recent,
     },
     // That of Chromium, which knows the proxy and the certificates of the Mac.
     fetch: (address, init) => net.fetch(address, init),

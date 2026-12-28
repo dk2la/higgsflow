@@ -1,6 +1,7 @@
 const isToday = (date: Date) => date.toDateString() === new Date().toDateString()
 
-export const clock = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { timeStyle: 'short' })
+/** `medium` is with the seconds. */
+export const clock = (at: number, timeStyle: 'short' | 'medium' = 'short'): string => new Date(at).toLocaleTimeString('en-GB', { timeStyle })
 
 /** In the words of a clock, with the day if it is not today. */
 export function timeOf(at: number): string {

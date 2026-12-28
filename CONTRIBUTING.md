@@ -287,6 +287,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/higgsfieldJobs.ts` decides whether a call of `generate create` that failed surely made nothing (`REFUSED`). Only words that
   are known to be a refusal belong there: whatever is not in it is unclear, and the user is not told to try again for free. Every
   entry has a case in `test/main/sending.test.ts`.
+- `src/core/unclear.ts` says which Jobs on Higgsfield may be an unclear one, for the user to choose from. Only what is surely another
+  value speaks against a Job: hiding the right one lets the user pay again, and one too many only takes a look. Files are compared by
+  the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - Practice never goes to Higgsfield. `problems` in `src/shared/board.ts` sees to that for every kind of file in a Port. What takes a
   Result past the Ports says it with `onlyPractice` from there.
@@ -295,7 +298,7 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   where its parts begin and end, without loading them. Only a live WebM that never says how long it is may be cut unnoticed.
 - A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
   rows it writes; only one that creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that
-  spends Credits `undoable: 'stays'`.
+  spends Credits, or says what became of them, `undoable: 'stays'`.
 - Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
   `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
   somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
@@ -314,7 +317,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
   their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
   Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state
-  before sending counts, or an Agent could spend the same Credits twice.
+  before sending counts, or an Agent could spend the same Credits twice. So a Job that Higgsfield may have taken never becomes
+  `failed` without its id: it is `unclear`, and `unrecognised` once the user has found it in nothing that Higgsfield has.
 - macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
   App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
@@ -369,6 +373,7 @@ await cli.answer('model get', null)                        // what was recorded 
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
                                                            // waits: true (until the test tells another one), after: 100 (ms)
 await cli.answer('generate get', jobIs('in_progress'))     // what became of every Job, or of one: `generate get ${id}`
+await cli.answer('generate list', { json: [listedJob()] }) // the newest Jobs of the user, each made up
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind
