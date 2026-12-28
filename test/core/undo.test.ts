@@ -374,7 +374,7 @@ it('keeps the file of an added picture for redo, and gives its name to no other 
   const anna = await film.add('image', 'Anna', 'red coat')
   await film.generate(anna)
   const own = await pictureFile('own.png')
-  const { id } = await film.act('add_picture', { nodeId: anna, path: own })
+  const { id } = await film.act('add_file', { nodeId: anna, path: own })
   const path = (await core.fileOf(id))!
   await undo(core, film.id)
   expect(await core.fileOf(id)).toBeNull()
@@ -393,4 +393,20 @@ it('keeps the file of an added picture for redo, and gives its name to no other 
   const files = (await film.board(core)).results.map((result) => [result.name, result.file])
   expect(files).toEqual([['own.png', 'Anna.png'], ['Anna', 'Anna 2.png']])
   expect(await core.missingFiles(film.id)).toEqual([id])
+})
+
+it('still reads, undoes and redoes a picture that was added when that Action had another name', async () => {
+  const folder = await newDataFolder()
+  const core = await openTestCore(folder)
+  const film = await newProject(core)
+  await film.picture(await film.add('image', 'Anna'), 'own.png')
+  await core.close()
+  await inDatabase(folder, `UPDATE activity SET actions = '["add_picture"]' WHERE actions ? 'add_file'`)
+
+  const again = await openTestCore(folder)
+  expect((await again.activity(1))[0]).toMatchObject({ actions: ['add_picture'], summary: 'add own.png to Anna', actor: USER })
+  await undo(again, film.id)
+  expect(await film.results(again)).toEqual([])
+  await redo(again, film.id)
+  expect(await film.results(again)).toEqual(['own.png: kept'])
 })

@@ -247,7 +247,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
   failing.mockRestore()
 
   expect(await refused(core, 'write_text', { id: anna, text: 'blue coat' })).toBe(REASON)
-  expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
+  expect(await refused(core, 'add_file', { nodeId: anna, path: await pictureFile('late.png') })).toBe(REASON)
   expect(await refused(core, 'delete_project', { id: film.id })).toBe(REASON)
   expect(await core.undo(USER, film.id)).toMatchObject({ ok: false, reason: REASON })
   await fake.finish('Anna', 'late')

@@ -86,6 +86,8 @@ data folder it kept.
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
+- `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
+  until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
@@ -94,11 +96,15 @@ data folder it kept.
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
-- `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
+- `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder with the
-  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them.
+  [stand-in](#the-stand-in-for-higgsfields-cli) for Higgsfield's CLI. It refuses to start without them. `test/app/open.ts` makes these
+  folders and starts the app with them, for every walk in `test/app`.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
+- `test/media` has small videos made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
+  number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
+  then blue. `unplayable.mov` is ProRes, which the app cannot play.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits.** They never start Higgsfield's real CLI, only the stand-in.
 

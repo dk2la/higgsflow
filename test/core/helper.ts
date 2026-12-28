@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { inject, onTestFinished, vi } from 'vitest'
@@ -36,6 +36,13 @@ export const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
 export async function pictureFile(name: string, content = Buffer.concat([PNG, Buffer.from(name)])): Promise<string> {
   const path = join(await emptyFolder(), name)
   await writeFile(path, content)
+  return path
+}
+
+/** A real video somewhere on the user's disk, a copy of one in `test/media`. Returns its path. */
+export async function videoFile(name: string, original = 'clip.mp4'): Promise<string> {
+  const path = join(await emptyFolder(), name)
+  await copyFile(join(import.meta.dirname, '..', 'media', original), path)
   return path
 }
 
@@ -114,7 +121,7 @@ export async function newProject(core: Core, name = 'Film') {
     },
     /** Adds a picture as an Asset of an Image Node. Returns its id. */
     picture: async (nodeId: string, file: string, port?: string) =>
-      (await act('add_picture', { nodeId, path: await pictureFile(file), port })).id,
+      (await act('add_file', { nodeId, path: await pictureFile(file), port })).id,
     board: async (from = core) => boardOf((await from.snapshot()).rows, id),
     /** Presses Generate, by default whatever it takes. */
     generate: (nodeId: string, credits = ENOUGH) => act('generate', { id: nodeId, credits }),

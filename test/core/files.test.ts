@@ -2,7 +2,9 @@ import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
-import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER } from './helper'
+import {
+  accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER, videoFile,
+} from './helper'
 
 /** A core with its own empty HiggsFlow folder. */
 async function openWithFiles(folder?: string, more = {}) {
@@ -20,7 +22,7 @@ it('copies a picture of the user byte for byte, and does not need the original a
   const anna = await film.add('image', 'Anna')
   const bytes = Buffer.concat([PNG, Buffer.from(Array.from({ length: 300_000 }, (_, index) => (index * 7) % 256))])
   const original = await pictureFile('IMG_0042.png', bytes)
-  const { id } = await film.act('add_picture', { nodeId: anna, path: original })
+  const { id } = await film.act('add_file', { nodeId: anna, path: original })
   await rm(original)
   await core.close()
 
@@ -29,6 +31,20 @@ it('copies a picture of the user byte for byte, and does not need the original a
   expect(await readFile((await again.fileOf(id))!)).toEqual(bytes)
   expect(await readdir(join(files, 'Film'))).toEqual(['Anna.png'])
   expect((await readdir(files)).filter((name) => !name.startsWith('.'))).toContain('Film')
+})
+
+it('copies a video of the user byte for byte, and names it by what it is', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const clip = await film.add('video', 'Clip')
+  // The name says something else.
+  for (const [name, original, extension] of [['take.png', 'clip.mp4', 'mp4'], ['take.mp4', 'unplayable.mov', 'mov']] as const) {
+    const path = await videoFile(name, original)
+    const { id } = await film.act('add_file', { nodeId: clip, path })
+    expect((await film.board()).results.at(-1)).toMatchObject({ id, name, nodeId: clip, kind: 'video', status: 'kept', origin: 'file', file: `Clip.${extension}` })
+    expect(await readFile((await core.fileOf(id))!)).toEqual(await readFile(path))
+  }
+  expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Clip.mov', 'Clip.mp4'])
 })
 
 it('writes generated Results as files, each with an extension that says what it is', async () => {
@@ -84,7 +100,7 @@ it('leaves the folder of a renamed Project where it is', async () => {
   await film.act('rename_project', { id: film.id, name: 'Rain' })
   await core.close()
   const again = await open()
-  await accepted(again, 'add_picture', { nodeId: anna, path: await pictureFile('b.png') })
+  await accepted(again, 'add_file', { nodeId: anna, path: await pictureFile('b.png') })
   expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Anna 2.png', 'Anna.png'])
   expect(await readdir(files)).not.toContain('Rain')
   expect(await again.fileOf(first)).toMatch(/Film\/Anna\.png$/)
@@ -169,9 +185,9 @@ it('leaves no file and no folder behind when a picture is refused', async () => 
   const film = await newProject(core)
   const scene = await film.add('video', 'Scene')
   const path = await pictureFile('a.png')
-  expect(await refused(core, 'add_picture', { nodeId: scene, path })).toMatch(/cannot hold a picture/)
+  expect(await refused(core, 'add_file', { nodeId: scene, path })).toMatch(/cannot hold a picture/)
   const outcome = await core.runTogether(USER, [
-    { action: 'add_picture', input: { nodeId: scene, path, port: 'start_image' } },
+    { action: 'add_file', input: { nodeId: scene, path, port: 'start_image' } },
     { action: 'keep_result', input: { id: 'gone' } },
   ])
   expect(outcome.ok).toBe(false)
@@ -186,7 +202,7 @@ it('says so when a file cannot be written, and changes nothing', async () => {
   const anna = await film.add('image', 'Anna')
   await chmod(files, 0o500)
   try {
-    expect(await refused(core, 'add_picture', { nodeId: anna, path: await pictureFile('a.png') })).toBe(
+    expect(await refused(core, 'add_file', { nodeId: anna, path: await pictureFile('a.png') })).toBe(
       'The file could not be saved in the HiggsFlow folder. Check that the folder can be written to, and try again.',
     )
   } finally {
