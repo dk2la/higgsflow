@@ -13,9 +13,11 @@ import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
 import { alike } from '../shared/parts'
 import { isPortName } from '../shared/ports'
+import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
 import { needRoom } from './diskSpace'
 import { folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
+import { wasPractice } from './practice'
 import { diskIsFull, Refusal } from './refusal'
 import type { RowStore } from './rows'
 
@@ -29,8 +31,7 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-/** 2: a Result can have several files. */
-const VERSION = 2
+const VERSION = 3
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -42,8 +43,10 @@ const MOST_ROWS = 100_000
 const MOST_MODELS = 300
 
 /** A row as it is in the file: its Project is the only one there, and its place in the list says its position. */
-type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'results'
+type PackedTable = 'nodes' | 'links' | 'attachedAssets' | 'runs' | 'jobs' | 'results'
 type Packed<T extends PackedTable> = Omit<Rows[T], 'projectId' | 'position'>
+/** Without Higgsfield's id and words, which belong to the account of whoever exports. */
+type PackedJob = Omit<Packed<'jobs'>, 'higgsfieldId' | 'reason'>
 
 const amount = z.number().nonnegative()
 const mediaKind = z.enum(['image', 'video', 'audio', '3d'])
@@ -69,26 +72,38 @@ const attachedAsset = z.strictObject({
 const run = z.strictObject({
   id: z.string(), nodeId: z.string(), state: z.enum(['running', 'done', 'failed', 'interrupted']), kind: mediaKind, name: z.string(),
   prompt: z.string(), modelId: z.string(), modelName: z.string(), settings: sent, credits: amount, madeFrom: howMade, count,
-  startedAt: z.int(),
+  startedAt: z.int(), practice: z.boolean(),
 }) satisfies z.ZodType<Packed<'runs'>>
+const job = z.strictObject({
+  id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
+  sentAt: z.int().nullable(),
+}) satisfies z.ZodType<PackedJob>
 const result = z.strictObject({
-  id: z.string(), nodeId: z.string(), runId: z.string().nullable(), kind: mediaKind, status: z.enum(['new', 'kept', 'trashed']),
-  origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
-  // Not in version 1.
-  parts: z.array(z.string().refine(isMediaFile)).default([]), seed: z.int(),
+  id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
+  status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
+  parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
-  madeFrom: howMade.nullable(), createdAt: z.int(),
+  madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
   format: z.literal(FORMAT),
-  version: z.int().min(1).max(VERSION),
+  version: z.literal(VERSION),
   name: z.string(),
   nodes: z.array(node),
   links: z.array(link),
   attachedAssets: z.array(attachedAsset),
   runs: z.array(run),
+  jobs: z.array(job),
   results: z.array(result),
+})
+/** From before a Result could have several files. */
+const dataOfVersion2 = projectData.extend({ version: z.literal(2), results: z.array(result.omit({ parts: true })) })
+/** From before there were Jobs. Everything generated then was practice. */
+const dataOfVersion1 = projectData.omit({ jobs: true }).extend({
+  version: z.literal(1),
+  runs: z.array(run.omit({ practice: true })),
+  results: z.array(result.omit({ parts: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
 export type ProjectData = z.infer<typeof projectData>
@@ -157,18 +172,23 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
   return {
     format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
-    runs: await all('runs'), results: await all('results'),
+    runs: await all('runs'), jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state, sentAt })),
+    results: await all('results'),
   }
 }
 
 /**
- * The same for the same content of a Project. The end of a Run does not count: importing one that was running finds out by
- * itself how it ended. That some Results will never arrive does.
+ * What importing makes of the data: nobody goes on with a Run that was exported while it was running. A Job that may have been
+ * sent keeps its Credits, but its Result can no longer be asked for.
  */
-export const fingerprintOf = (data: ProjectData): string =>
-  createHash('sha256').update(JSON.stringify({
-    ...data, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
-  })).digest('hex')
+export const settled = (data: ProjectData): ProjectData => ({
+  ...data,
+  runs: data.runs.map((run) => (run.state === 'running' ? { ...run, state: missingResults(run, data.results) ? 'interrupted' : 'done' } : run)),
+  jobs: data.jobs.map((job) => (['sending', 'accepted', 'unclear'].includes(job.state) ? { ...job, state: 'failed' } : job)),
+})
+
+/** The same when importing would make the same Project. */
+export const fingerprintOf = (data: ProjectData): string => createHash('sha256').update(JSON.stringify(settled(data))).digest('hex')
 
 interface Media { name: string; source: string; size: number }
 const sizeOf = (all: { size: number }[]) => all.reduce((sum, { size }) => sum + size, 0)
@@ -251,7 +271,7 @@ async function openProjectFile(path: string): Promise<OpenProjectFile> {
     if (version > VERSION) {
       throw new Refusal(`"${basename(path)}" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.`)
     }
-    const data = checkData(json)
+    const data = checkData(json, version)
 
     entries.delete(DATA)
     const files = filesIn(data)
@@ -321,21 +341,23 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 }
 
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
-function checkData(json: unknown): ProjectData {
+function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = projectData.parse(json)
-  const { nodes, links, attachedAssets, runs, results } = data
-  const lists = [nodes, links, attachedAssets, runs, results]
+  const data = version === VERSION ? projectData.parse(json) : fromVersion2(version === 1 ? fromVersion1(json) : dataOfVersion2.parse(json))
+  const { nodes, links, attachedAssets, runs, jobs, results } = data
+  const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
-  const [nodeIds, , , runIds, resultIds] = lists.map((list) => {
+  const [nodeIds, , , runIds, jobIds, resultIds] = lists.map((list) => {
     const ids = new Set(list.map(({ id }) => id))
     // The empty id stands for no Node.
     if (ids.size !== list.length || ids.has('')) throw new Error('Two things have the same id')
     return ids
-  }) as [Set<string>, Set<string>, Set<string>, Set<string>, Set<string>]
+  }) as [Set<string>, Set<string>, Set<string>, Set<string>, Set<string>, Set<string>]
   if (!links.every(({ from, to }) => nodeIds.has(from) && nodeIds.has(to))) throw new Error('A Link has no Node')
   if (!attachedAssets.every(({ nodeId, resultId }) => nodeIds.has(nodeId) && resultIds.has(resultId))) throw new Error('An Asset is in no Port')
+  if (!jobs.every(({ runId }) => runIds.has(runId))) throw new Error('A Job has no Run')
   if (!results.every(({ runId }) => runId === null || runIds.has(runId))) throw new Error('A Result has no Run')
+  if (!results.every(({ jobId }) => jobId === null || jobIds.has(jobId))) throw new Error('A Result has no Job')
   if (!results.every(isTogether)) throw new Error('The files of a Result are not in one folder of their own')
   if (hasLoop(links)) throw new Error('Its Links make a loop')
   // On a disk that does not tell them apart, one would show up in place of the other.
@@ -348,6 +370,18 @@ function checkData(json: unknown): ProjectData {
 function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
   const folders = new Set([file ?? '', ...parts].map((path) => path.slice(0, path.indexOf('/') + 1)))
   return folders.size === 1 && folders.has('') === !parts.length
+}
+
+const fromVersion2 = (data: z.infer<typeof dataOfVersion2>): ProjectData =>
+  ({ ...data, version: VERSION, results: data.results.map((result) => ({ ...result, parts: [] })) })
+
+function fromVersion1(json: unknown): z.infer<typeof dataOfVersion2> {
+  const { runs, results, ...data } = dataOfVersion1.parse(json)
+  return {
+    ...data, version: 2, jobs: [],
+    runs: runs.map((run) => ({ ...run, practice: true })),
+    results: results.map((result) => ({ ...result, jobId: null, practice: wasPractice(result) })),
+  }
 }
 
 /** The database takes neither a zero character nor half of a pair. */

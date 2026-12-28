@@ -2,7 +2,7 @@ import { readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'nod
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
 import type { CoreOptions } from '../../src/core'
-import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, USER } from './helper'
 import { redo, undo } from './undoing'
 
 /** A model as a Model of Higgsfield could deliver it. Its files refer to each other by these names. */
@@ -23,8 +23,8 @@ async function robotFactory(options: CoreOptions = {}) {
     /** Generates one Result of these files. Returns its row. */
     async deliver(content: Record<string, string> = ROBOT) {
       const before = (await film.board()).results.length
-      await film.act('generate', { id: robot })
-      fake.finish((await film.node(robot)).name, madeOf(content))
+      await film.generate(robot)
+      await fake.finish((await film.node(robot)).name, madeOf(content))
       await expect.poll(async () => (await core.snapshot()).rows.runs.at(-1)!.state).toBe('done')
       const { results } = await film.board()
       expect(results).toHaveLength(before + 1)
@@ -123,12 +123,12 @@ it('says which of its files are missing, also when a Node needs them, until they
   await film.act('keep_result', { id })
   await film.act('link', { from: robot, to: rigged })
   const missing = (file: string) => `The file "${file}" is missing from the folder of this Project. Put it back, or use another Asset.`
-  expect(await core.run(USER, 'generate', { id: rigged })).toMatchObject({ ok: false, reasons: [missing('Robot/scene.gltf'), missing(texture[0]!)] })
+  expect(await core.run(USER, 'generate', { id: rigged, credits: ENOUGH })).toMatchObject({ ok: false, reasons: [missing('Robot/scene.gltf'), missing(texture[0]!)] })
 
   await rename(at('elsewhere'), at('textures'))
   await writeFile(at('scene.gltf'), 'the shape')
   expect(await core.missingFiles(film.id)).toEqual([])
-  await film.act('generate', { id: rigged })
+  await film.generate(rigged)
 })
 
 it('exports and imports all files of a Result, and says after it too which part was missing', async () => {

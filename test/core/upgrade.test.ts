@@ -8,6 +8,8 @@ import { prototype } from '../../src/core/migrations/4-prototype'
 import { undo as undoable } from '../../src/core/migrations/5-undo'
 import { deletions } from '../../src/core/migrations/6-deletions'
 import { turns } from '../../src/core/migrations/7-turns'
+import { jobs } from '../../src/core/migrations/8-jobs'
+import { creditsUsed } from '../../src/shared/runs'
 import { emptyFolder, openTestCore, USER } from './helper'
 import { next, redo, rowsOf, undo } from './undoing'
 
@@ -45,7 +47,7 @@ async function versionSix(): Promise<string> {
   return folder
 }
 
-it('upgrades a database of the version before with what is in it, and can undo what was sent together with generating', async () => {
+it('upgrades an older database with what is in it, and can undo what was sent together with generating', async () => {
   const core = await openTestCore(await versionSix())
   const before = await rowsOf(core)
   expect(before.projects.map(({ name }) => name)).toEqual(['Film', 'Other'])
@@ -65,22 +67,64 @@ it('upgrades a database of the version before with what is in it, and can undo w
   expect((await rowsOf(core)).projects[1]!.name).toBe('Another')
 })
 
-it('brings back a Result that was undone before Results could have several files', async () => {
+/** A Result as it was before Jobs, in the Activity. */
+const result = (id: string, more: object) => ({
+  id, projectId: 'film', nodeId: 'anna', runId: null, kind: 'image', status: 'kept', origin: 'file', name: id, file: `${id}.png`, seed: 7,
+  prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: 0, position: 4, ...more,
+})
+
+/** A database of version 7, with every kind of Result there was. The user has just undone adding two of them. */
+async function versionSeven(): Promise<string> {
   const folder = await emptyFolder()
   const old = await PGlite.create(join(folder, 'database'))
   for (const step of [modelGroups, board, files, prototype, undoable, deletions, turns]) await old.exec(step)
-  const result = {
-    id: 'own', projectId: 'film', nodeId: '', runId: null, kind: 'image', status: 'kept', origin: 'file', name: 'me.png', file: 'me.png', seed: 0,
-    prompt: '', modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: 0, position: 2,
-  }
+  const added = [result('own-2', {}), result('copy-2', { modelName: 'Z Image', position: 5 })].map((after) => ({ table: 'results', id: after.id, before: null, after }))
   await old.exec(`
-    UPDATE app_state SET schema_version = 7, revision = 3;
+    UPDATE app_state SET schema_version = 7, revision = 9;
+    INSERT INTO projects VALUES ('film', 'Film', 1);
+    INSERT INTO nodes VALUES ('anna', 'film', 'image', 'Anna', 'red coat', 'z_image', '{}', 2, 0, 0, 2);
+    INSERT INTO runs VALUES ('run', 'film', 'anna', 'running', 'image', 'Anna', 'red coat', 'z_image', 'Z Image', '{}', 2, '["z_image",{}]', 2, 0, 3);
+    INSERT INTO results (id, project_id, node_id, run_id, kind, status, origin, name, seed, prompt, model_name, credits, created_at, position) VALUES
+      ('made', 'film', 'anna', 'run', 'image', 'new', 'generated', 'Anna', 7, 'red coat', 'Z Image', 2, 0, 4),
+      ('from the prototype', 'film', 'anna', null, 'image', 'new', 'generated', 'Anna', 7, 'red coat', 'Z Image', 3, 0, 5),
+      ('copy', 'film', 'anna', null, 'image', 'kept', 'file', 'Anna', 7, 'red coat', 'Z Image', 0, 0, 6),
+      ('own', 'film', 'anna', null, 'image', 'kept', 'file', 'me.png', 0, '', null, 0, 0, 7);
+    INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state, undone_at)
+      VALUES ('film', now(), '{"kind": "user"}', '["add_picture"]', 'add own-2', '${JSON.stringify(added)}', true, 'undone', 9);
+  `)
+  await old.close()
+  return folder
+}
+
+it('marks everything generated before there were Jobs as practice, which no longer counts as used', async () => {
+  const core = await openTestCore(await versionSeven())
+  const { runs, jobs, results } = await rowsOf(core)
+  expect(runs).toMatchObject([{ id: 'run', practice: true, state: 'interrupted', credits: 2 }])
+  expect(jobs).toEqual([])
+  expect(results.map(({ id, practice, jobId }) => [id, practice, jobId])).toEqual([
+    ['made', true, null], ['from the prototype', true, null], ['copy', true, null], ['own', false, null],
+  ])
+  expect(creditsUsed(runs, jobs)).toBe(0)
+  // What was undone before the upgrade comes back like all others.
+  await redo(core, 'film')
+  expect((await rowsOf(core)).results.flatMap(({ id, practice, jobId }) => (id.endsWith('-2') ? [[id, practice, jobId]] : []))).toEqual([
+    ['own-2', false, null], ['copy-2', true, null],
+  ])
+})
+
+it('brings back a Result that was undone before Results could have several files', async () => {
+  const folder = await emptyFolder()
+  const old = await PGlite.create(join(folder, 'database'))
+  for (const step of [modelGroups, board, files, prototype, undoable, deletions, turns, jobs]) await old.exec(step)
+  const own = result('own', { nodeId: '', jobId: null, practice: false })
+  await old.exec(`
+    UPDATE app_state SET schema_version = 8, revision = 3;
     INSERT INTO projects VALUES ('film', 'Film', 1);
     INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state, undone_at) VALUES ('film', now(), '{"kind": "user"}',
-      '["add_picture"]', 'add me.png', '${JSON.stringify([{ table: 'results', id: 'own', before: null, after: result }])}', true, 'undone', 3);
+      '["add_file"]', 'add own', '${JSON.stringify([{ table: 'results', id: 'own', before: null, after: own }])}', true, 'undone', 3);
   `)
   await old.close()
   const core = await openTestCore(folder)
   await redo(core, 'film')
-  expect((await rowsOf(core)).results).toEqual([{ ...result, parts: [] }])
+  expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [] }])
 })

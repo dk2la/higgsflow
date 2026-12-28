@@ -1,5 +1,6 @@
 import { parse } from 'node:path'
 import { z } from 'zod'
+import { isPlaceholder } from '../../shared/media'
 import { FIRST_VIEW, LEAST_ZOOM, MOST_ZOOM, VIEW_SIZE } from '../../shared/view3d'
 import { folderOf } from '../files'
 import { Refusal } from '../refusal'
@@ -26,7 +27,7 @@ export const saveView = defineAction({
     await read(async (rows, sql) => {
       const model = await existing(rows, 'results', input.resultId)
       if (model.kind !== '3d') throw new Refusal(`"${model.name}" is not a 3D model.`)
-      if (!model.file) throw new Refusal(`"${model.name}" is a placeholder without a file.`)
+      if (isPlaceholder(model)) throw new Refusal(`"${model.name}" only stands for a 3D model. It was made for practice.`)
       const [missing] = await files.missing(await folderOf(sql, model.projectId), model)
       if (missing) throw new Refusal(`The file "${missing}" is missing from the folder of this Project. Put it back and try again.`)
     })
@@ -39,7 +40,7 @@ export const saveView = defineAction({
     const named = { kind: 'image', name: `${parse(model.name).name} view` } as const
     const id = await idFor(rows, 'results', input.id)
     await rows.insert('results', {
-      ...named, id, projectId: model.projectId, nodeId: '', runId: null, status: 'kept', origin: 'file',
+      ...named, id, projectId: model.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
       ...(await place(staged[0]!, model.projectId, named)), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
       credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
     })

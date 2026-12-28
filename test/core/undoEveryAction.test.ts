@@ -40,7 +40,7 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
     const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
     return { resultId: id, view: { turn: 90 } }
   },
-  generate: ({ anna }) => ({ id: anna }),
+  generate: ({ anna }) => ({ id: anna, credits: 2 }),
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   delete_model_group: () => ({ id: 'videos' }),

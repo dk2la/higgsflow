@@ -20,5 +20,5 @@ export type Format3d = (typeof FORMATS_3D)[number]
 export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3d | null =>
   (kind === '3d' && FORMATS_3D.find((format) => file?.toLowerCase().endsWith(`.${format}`))) || null
 
-/** Whether it only stands for a 3D model: the fake generator makes the same cube each time, and Results of the prototype have no file. */
-export const isPlaceholder = ({ kind, origin, file }: Pick<Result, 'kind' | 'origin' | 'file'>): boolean => kind === '3d' && (origin === 'generated' || !file)
+/** Whether it only stands for a 3D model. Those made without Higgsfield are all the same cube, or have no file at all. */
+export const isPlaceholder = ({ kind, practice }: Pick<Result, 'kind' | 'practice'>): boolean => kind === '3d' && practice

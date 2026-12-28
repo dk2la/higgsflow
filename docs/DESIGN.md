@@ -36,16 +36,26 @@ inside the app.
 
 - Nothing is generated until the user presses Generate. The button shows the credits; there is no
   further confirmation.
+- The app asks for the price once more before it sends anything. If it is higher than what was shown, or not known, nothing is
+  sent and the Node says so, with the new number or the reason. Credits can be fractions.
+- What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do.
 - A changed input marks the Node Outdated. It never runs again by itself.
 - New Results are added beside the old ones, in the Project and Node they were started from, whatever the user does
   meanwhile. Each remembers its prompt, Model, settings and credits, which the large view shows.
-- A Run is saved before anything is sent. If the app quits or crashes before all its Results arrived, the Node says that it
-  was interrupted, until it generates again. Results that had arrived are kept, and nothing starts again by itself.
-- If the end of a Run cannot be saved, for example because the disk is full, the app goes on trying, so that the Node can
+- A Run is saved before anything is sent, together with one Job for each of its Results. A Job waits, is being sent, was
+  accepted by Higgsfield, and ends when its Result arrived or when it failed. Each step is saved before the next one is taken.
+- No Job is sent twice. When nobody can know whether Higgsfield took one, because the answer did not come or the app stopped
+  while it was being sent, it is unclear, and stays so.
+- If the app quits or crashes before all Results of a Run arrived, the Node says that it was interrupted, until it generates
+  again. Results that had arrived are kept, and nothing starts again by itself.
+- If the end of a Job cannot be saved, for example because the disk is full, the app goes on trying, so that the Node can
   generate again.
-- The Credits a Project used are those of its Runs. A Run counts in full from its start, also when it was interrupted or a
-  Result did not arrive, because Higgsfield may have charged for it. Trashing Results and deleting Nodes changes nothing.
+- The Credits a Project used are those of its Jobs. A Job counts from when it began to be sent, whatever becomes of it, because
+  Higgsfield may have charged for it. One that was never sent does not count. Trashing Results and deleting Nodes changes nothing.
+- What was generated without Higgsfield is practice: placeholders with made-up Credits. It stays in its Project, is marked as
+  practice, and does not count as used. Everything from before there were Jobs is practice, and so is what the stand-in for
+  Higgsfield makes until pictures are real.
 - A Node generates once at a time. If it is deleted meanwhile, its new Results go to the Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the one that fits the Links
   unless the user set it.
@@ -65,8 +75,8 @@ inside the app.
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
   connected again.
 - Agents can also read: the Projects and which one is open, the Board, one Node in full, the Models with their settings, prices,
-  and the pictures themselves, so that they can compare Results. A large Board comes in a short form first, and whatever is long
-  comes in parts, so that no answer is more than an Agent can take in.
+  and the pictures themselves, so that they can compare Results. What was only practice is marked, in place of the Credits it took.
+  A large Board comes in a short form first, and whatever is long comes in parts, so that no answer is more than an Agent can take in.
 - The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
   name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
 - The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
@@ -121,7 +131,7 @@ inside the app.
 ## Looking at 3D models
 
 - A Node shows a still picture of a 3D model, always from the same side. It is made once and kept in the same cache as those of
-  videos. A placeholder of the prototype, which has no file, stays a cube.
+  videos. What was generated for practice stays a cube to turn.
 - In the large view the user turns, moves and zooms the model with the mouse or the keys, and sees how many faces it has. It can
   be shown without its colours, to judge the shape alone.
 - How the model is turned is only about looking. It is neither saved nor an Action, and opening it again starts from the same side.
@@ -137,9 +147,10 @@ inside the app.
 ## Project files
 
 - A Project is exported as one file, `<name>.higgsflow`, with its Board, texts, settings, Assets, Results, Runs, Trash and
-  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac.
+  media. It does not hold the Activity, the Model groups, or anything about the user's account or Mac. The Jobs of its Runs are
+  in it without Higgsfield's ids for them.
 - Importing always adds a new Project, also when the same file is imported twice, and opens it. A Run that was still going on
-  when it was exported is shown as interrupted.
+  when it was exported is shown as interrupted. Its Jobs keep their Credits, but nobody sends them or asks for their Results.
 - Everything in the file is checked first, because anybody may have made it. One that is damaged, or was saved by a newer
   version, is refused, and nothing of it stays. So is one with more than 300 different Models, or with a full text that is too
   long. A Project that an older version let get so can still be exported and deleted. Files from older versions still open.
@@ -241,9 +252,9 @@ inside the app.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions sent as one with
-  Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not generate again.
-  Generating alone does not end what can be redone.
+- Generating, what becomes of Jobs, arriving Results, and creating, importing or deleting a Project are passed over. Of Actions
+  sent as one with Generate, undo takes back what they changed on the Board. The Run and its Results stay, and redo does not
+  generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
   go to the Trash. Redo brings them back.
 - Model groups belong to no Project. While their panel is open, `⌘Z` takes back the newest change of the Board or the

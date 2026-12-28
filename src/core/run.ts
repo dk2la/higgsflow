@@ -1,9 +1,10 @@
 import type { Actor, Outcome } from '../shared/changes'
 import { findAction } from './actions'
 import { checkInput, StageAgain, type Action, type Ready, type Staging } from './actions/action'
-import { folderOf, type Files } from './files'
+import { missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
+import { PriceNeeded, type PlannedRuns } from './prices'
 import { failedOutcome, Refusal } from './refusal'
 import { save, type Surroundings } from './save'
 
@@ -45,10 +46,12 @@ export interface Attempt {
 
 /**
  * Does Actions completely, with one Activity entry and a new revision, or not at all. Each sees what those before it did.
- * Throws `StageAgain` if they have to be prepared anew, and `ModelNeeded` if one needs a description that is neither known nor among the `unavailable` ones.
+ * Throws `StageAgain` if they have to be prepared anew, `ModelNeeded` if one needs a description that is neither known nor among
+ * the `unavailable` ones, and `PriceNeeded` if they are about to start `runs` whose prices have to be asked for first.
  */
 export async function runActions(
-  surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], unavailable: ReadonlySet<string>,
+  surroundings: Surroundings & { generator: Generator; files: Files }, actor: Actor, asked: Prepared[], runs: PlannedRuns,
+  unavailable: ReadonlySet<string>,
 ): Promise<Attempt> {
   const { files } = surroundings
   try {
@@ -58,19 +61,26 @@ export async function runActions(
       const last: string[] = []
       const results: unknown[] = []
       let field: string | undefined
+      let unpriced: PriceNeeded | undefined
       for (const { action, input, staged, found } of asked) {
         const done = await action.run({
-          input, rows, models, staged, found, credits: surroundings.generator.credits, now: surroundings.now(),
+          input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
-          missing: async (result) => files.missing(await folderOf(sql, result.projectId), result),
+          missing: missingIn(files, sql),
+        }).catch((error: unknown) => {
+          // The others go on, so that the prices of all are asked for at once, or none if one of them is refused.
+          if (error instanceof PriceNeeded) return void (unpriced = error)
+          throw error
         })
+        if (!done) continue
         // What undo takes back is named first.
         if (action.undoable === 'stays') last.push(done.summary)
         else summaries.push(done.summary)
         results.push(done.result)
         field = done.field
       }
+      if (unpriced) throw unpriced
       return {
         actions: asked.map(({ action }) => action.name), summary: together([...summaries, ...last]),
         undoable: asked.every(({ action }) => action.undoable !== false) && asked.some(({ action }) => action.undoable === undefined), ...(asked.length === 1 && { field }),
@@ -80,7 +90,7 @@ export async function runActions(
     return { outcome: { ok: true, change, result: result.results }, wanted: result.wanted }
   } catch (error) {
     await files.takeBack(asked.flatMap(({ staged }) => staged))
-    if (error instanceof ModelNeeded || error instanceof StageAgain) throw error
+    if (error instanceof ModelNeeded || error instanceof PriceNeeded || error instanceof StageAgain) throw error
     return { outcome: failedOutcome(error, asked.map(({ action }) => action.name).join(', ')), wanted: [] }
   }
 }

@@ -1,7 +1,7 @@
-import { rename, rm, writeFile } from 'node:fs/promises'
+import { rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import { mediaUrl } from '../../src/shared/connection'
 import { emptyFolder } from '../core/helper'
@@ -24,11 +24,6 @@ beforeAll(async () => {
   await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
 }, 60_000)
 
-afterAll(async () => {
-  await app?.close()
-  if (profile) await rm(profile, { recursive: true, force: true })
-}, 30_000)
-
 /** Does an Action in the core, past the window. */
 const run = (action: string, input: unknown) => app.evaluate(async (_, [action, input]) => {
   const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
@@ -46,7 +41,11 @@ it('gives the window every file of a 3D model, and says which one is missing unt
     all.name = 'Robots'
     all.nodes = [{ ...node, kind: '3d', name: 'Robot', modelId: 'tripo_3d' }]
     ;[all.links, all.attachedAssets] = [[], []]
-    all.results = [{ ...result, nodeId: node.id, kind: '3d', name: 'Robot', file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/Skin.JPEG', 'Robot/textures/Wood 1#.png'] }]
+    const robot = { ...result, nodeId: node.id, kind: '3d', parts: [] }
+    all.results = [
+      { ...robot, id: 'cube', name: 'For practice', practice: true, file: null },
+      { ...robot, name: 'Robot', practice: false, file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/Skin.JPEG', 'Robot/textures/Wood 1#.png'] },
+    ]
   }, ([data]) => [data!, ...Object.entries({ 'scene.gltf': '{}', 'scene.bin': 'points', 'Skin.JPEG': PIXEL, 'textures/Wood 1#.png': PIXEL }).map(
     ([name, content]) => ({ name: `media/Robot/${name}`, content: Buffer.from(content) }),
   )]) })
@@ -57,6 +56,8 @@ it('gives the window every file of a 3D model, and says which one is missing unt
   const complete = result.getByText('HiggsFlow cannot show this 3D model')
   await complete.waitFor()
   expect(await result.getByText('File is missing').count()).toBe(0)
+  // Only what was generated for practice is a cube.
+  expect(await result.locator('.cube').count()).toBe(1)
 
   // From the address of the file to show, a viewer finds the others by what that file calls them.
   const drawn = (address: string) => page.evaluate(async ([from, name]) => {

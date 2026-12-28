@@ -1,9 +1,9 @@
 import { rm } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { newDataFolder, openTestCore, testGenerator } from '../core/helper'
+import { ENOUGH, openTestCore, testGenerator } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
-const { generator, finish, fail } = testGenerator()
+const { generator, answers, finish, fail } = testGenerator()
 const shared = sharedCore({ generator })
 const start = (name: string) => startIn(shared(), name)
 
@@ -17,8 +17,8 @@ it('gives a Board with its Nodes, Links, Ports, Results, Assets and what is wron
   const last = await film.picture(anna, 'last.png')
   await film.act('trash_result', { id: last })
   await film.act('put_in_port', { nodeId: scene, resultId: portrait, port: 'end_image' })
-  await film.act('generate', { id: anna })
-  finish('Anna')
+  await film.generate(anna)
+  await finish('Anna')
   await vi.waitFor(async () => expect(await film.results()).toHaveLength(3))
   const toAnna = (await film.act('link', { from: style, to: anna })).id
   const toScene = (await film.act('link', { from: anna, to: scene, port: 'start_image' })).id
@@ -56,13 +56,15 @@ it('says how a Node stands: generating, not all arrived, and what it needs', asy
   const scene = await film.add('video', 'Scene', 'slow push', 'kling3_0')
   await film.act('link', { from: anna, to: scene, port: 'start_image' })
   await film.act('change_variants', { id: anna, variants: 2 })
-  await film.act('generate', { id: anna })
+  await film.generate(anna)
   const nodes = async () => (await agent.read<{ nodes: Record<string, unknown>[] }>('read_board')).nodes
   expect((await nodes())[0]).toMatchObject({ name: 'Anna', generating: 2 })
   expect((await nodes())[1]).toMatchObject({ name: 'Scene', problems: ['Keep a result in "Anna" first.'] })
 
-  finish('Anna')
-  fail('Anna')
+  // One that will not come is not awaited any more.
+  await fail('Anna')
+  await vi.waitFor(async () => expect((await nodes())[0]).toMatchObject({ generating: 1 }))
+  await finish('Anna')
   await vi.waitFor(async () => expect((await nodes())[0]).toMatchObject({ lastRun: '1 of 2 results did not arrive. You can generate again.' }))
   expect((await nodes())[0]).not.toHaveProperty('generating')
 
@@ -72,17 +74,17 @@ it('says how a Node stands: generating, not all arrived, and what it needs', asy
   const [first, second] = await nodes()
   expect(first!.results).toContainEqual({ id: portrait, name: 'portrait.png', status: 'kept', fileMissing: true })
   // The sentence with which Generate is refused.
-  const refusal = await core.run({ kind: 'user' }, 'generate', { id: scene })
+  const refusal = await core.run({ kind: 'user' }, 'generate', { id: scene, credits: ENOUGH })
   expect(second!.problems).toEqual([(refusal as { reason: string }).reason])
 })
 
 it('names each missing file of a Result of several files, as Generate does', async () => {
   const rig = { id: 'rig', name: 'Rig', kind: '3d' as const, params: [{ name: 'model_url', type: 'string', default: null, required: true }], rules: [] }
-  const { core, film, agent } = await startIn(await openTestCore(await newDataFolder(), { generator, models: { list: async () => [rig], get: async () => rig } }), 'Robots')
+  const { core, film, agent } = await startIn(await openTestCore(undefined, { generator, models: { list: async () => [rig], get: async () => rig } }), 'Robots')
   await core.refreshModels()
   const robot = await film.add('3d', 'Robot', 'a robot', 'tripo_3d')
-  await film.act('generate', { id: robot })
-  finish('Robot', ['scene.gltf', 'scene.bin', 'wood.png'].map((name) => ({ name, src: 'data:,made' })))
+  await film.generate(robot)
+  await finish('Robot', ['scene.gltf', 'scene.bin', 'wood.png'].map((name) => ({ name, src: 'data:,made' })))
   await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
   const { id } = (await film.board()).results[0]!
   await film.act('keep_result', { id })
@@ -94,7 +96,7 @@ it('names each missing file of a Result of several files, as Generate does', asy
   expect(results).toEqual([expect.objectContaining({ id, fileMissing: true })])
   const { problems } = await agent.read<{ problems: string[] }>('read_node', { id: rigged })
   expect(problems).toEqual(['Robot/scene.bin', 'Robot/wood.png'].map((file) => expect.stringContaining(`The file "${file}" is missing`)))
-  expect(await core.run({ kind: 'user' }, 'generate', { id: rigged })).toMatchObject({ ok: false, reasons: problems })
+  expect(await core.run({ kind: 'user' }, 'generate', { id: rigged, credits: ENOUGH })).toMatchObject({ ok: false, reasons: problems })
 })
 
 it('gives everything about one Node', async () => {
@@ -123,6 +125,25 @@ it('gives everything about one Node', async () => {
     linksOut: [{ id: toScene.id, to: { id: scene, name: 'Scene' }, port: 'start_image' }],
     results: [{ id: face, name: 'face.png', status: 'kept', madeAt, origin: 'a file of the user' }],
   })
+})
+
+it('says what a Result took, and that a placeholder took nothing', async () => {
+  const resultsOf = async ({ film, agent }: Awaited<ReturnType<typeof start>>, fake: Pick<ReturnType<typeof testGenerator>, 'finish'>) => {
+    const anna = await film.add('image', 'Anna', 'red coat', 'gpt_image_2_5')
+    await film.generate(anna)
+    await fake.finish('Anna')
+    await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+    return (await agent.read<{ results: Record<string, unknown>[] }>('read_node', { id: anna })).results
+  }
+  answers.price = async () => ({ credits: 0.15 })
+  const [real] = await resultsOf(await start('Real'), { finish })
+  expect(real).toMatchObject({ name: 'Anna', model: 'GPT Image 2.5', credits: 0.15 })
+  expect(real).not.toHaveProperty('practice')
+
+  const fake = testGenerator()
+  const [placeholder] = await resultsOf(await startIn(await openTestCore(undefined, { generator: { ...fake.generator, practice: true } }), 'Practice'), fake)
+  expect(placeholder).toMatchObject({ name: 'Anna', model: 'GPT Image 2.5', practice: true })
+  expect(placeholder).not.toHaveProperty('credits')
 })
 
 it('refuses what is not there, in a sentence', async () => {

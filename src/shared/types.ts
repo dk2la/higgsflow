@@ -70,6 +70,8 @@ export interface Result {
    * their own: "Robot/scene.gltf" with "Robot/textures/wood.png". Empty for a Result of one file.
    */
   parts: string[]
+  /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
+  practice: boolean
   /** What stands for a 3D model is drawn from it. */
   seed: number
   prompt: string

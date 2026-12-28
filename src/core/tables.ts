@@ -26,15 +26,23 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     columns: {
       id: 'id', projectId: 'project_id', nodeId: 'node_id', state: 'state', kind: 'kind', name: 'name', prompt: 'prompt',
       modelId: 'model_id', modelName: 'model_name', settings: 'settings', credits: 'credits', madeFrom: 'made_from',
-      count: 'count', startedAt: 'started_at', position: 'position',
+      count: 'count', startedAt: 'started_at', practice: 'practice', position: 'position',
+    },
+  },
+  jobs: {
+    name: 'jobs',
+    columns: {
+      id: 'id', projectId: 'project_id', runId: 'run_id', state: 'state', sentAt: 'sent_at', higgsfieldId: 'higgsfield_id',
+      reason: 'reason', position: 'position',
     },
   },
   results: {
     name: 'results',
     columns: {
-      id: 'id', projectId: 'project_id', nodeId: 'node_id', runId: 'run_id', kind: 'kind', status: 'status', origin: 'origin',
+      id: 'id', projectId: 'project_id', nodeId: 'node_id', runId: 'run_id', jobId: 'job_id', kind: 'kind', status: 'status', origin: 'origin',
       name: 'name', file: 'file', parts: 'parts', seed: 'seed', prompt: 'prompt', modelId: 'model_id', modelName: 'model_name',
-      settings: 'settings', credits: 'credits', madeFrom: 'made_from', createdAt: 'created_at', position: 'position',
+      settings: 'settings', credits: 'credits', madeFrom: 'made_from', createdAt: 'created_at', practice: 'practice',
+      position: 'position',
     },
   },
   models: {
