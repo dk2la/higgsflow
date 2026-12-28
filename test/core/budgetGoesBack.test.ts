@@ -24,9 +24,11 @@ it('gives back to the Budget what was never sent, and nothing of what Higgsfield
 
   // This one cannot be saved as being sent, so it never is.
   const stop = core.onChange(({ written }) => { if (written.some(({ table }) => table === 'runs')) free = 0 })
+  noted.mockClear()
   await accepted(core, 'generate', { id: max, credits: 2 }, AGENT)
   stop()
-  // Until that is certain, it counts.
+  // Neither that nor its end can be saved. Until it is, it counts.
+  await vi.waitFor(() => expect(noted).toHaveBeenCalledTimes(2), { timeout: 20_000 })
   expect(await left(core, film.id)).toBe(2)
   free = 1e12
   await expect.poll(() => left(core, film.id), { timeout: 20_000 }).toBe(4)
