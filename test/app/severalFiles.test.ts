@@ -7,6 +7,7 @@ import type { Core } from '../../src/core'
 import { mediaUrl } from '../../src/shared/connection'
 import { emptyFolder } from '../core/helper'
 import { rebuilt } from '../core/projectFileParts'
+import { standIn } from '../standIn'
 
 /** Looks at a 3D model of several files in the built app. The window is never shown. */
 let app: ElectronApplication
@@ -19,8 +20,9 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'higgsflow-parts-'))
-  const env = { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' } as Record<string, string>
-  app = await _electron.launch({ args: ['.'], env })
+  const cli = await standIn(join(profile, 'programs'))
+  const env = { ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: cli.folder, HIGGSFLOW_UNSEEN: '1' }
+  app = await _electron.launch({ args: ['.'], env: env as Record<string, string> })
   page = await app.firstWindow()
   page.setDefaultTimeout(10_000)
   page.on('pageerror', (error) => errors.push(error.message))
