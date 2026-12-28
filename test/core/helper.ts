@@ -45,6 +45,9 @@ export async function videoFile(name: string, original = 'clip.mp4'): Promise<st
   return path
 }
 
+/** The same for a sound. */
+export const soundFile = (name: string): Promise<string> => videoFile(name, 'steps.m4a')
+
 /** Opens a core on a real database. Give the folder of an earlier one to test what is there after a restart. */
 export async function openTestCore(folder?: string, options: CoreOptions = {}): Promise<Core> {
   const core = await openCore(folder ?? (await newDataFolder()), { now: () => NOON, ...options })

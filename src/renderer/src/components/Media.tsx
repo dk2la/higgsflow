@@ -1,12 +1,13 @@
 import { FileX, VideoOff } from 'lucide-react'
 import { useState } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isVideo } from '../../../shared/media'
+import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { checkFiles, showInFinder, useIsMissing } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
+import { Sound } from './Sound'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
 
@@ -62,6 +63,7 @@ export function Media({ result, playing = false }: { result: Result; playing?: b
     return <span className="missing" title={`${result.file ?? result.name} is not in the folder of the project`}><FileX />File is missing</span>
   }
   if (isVideo(result)) return <Video result={result} playing={playing} />
+  if (isSound(result)) return <Sound result={result} />
   return result.kind === '3d' ? <Cube seed={result.seed} /> : <Picture result={result} />
 }
 

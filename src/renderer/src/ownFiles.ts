@@ -6,10 +6,14 @@ import { closeVideo, openVideo, playsToTheEnd } from './videos'
 export const OWN_FILES: Partial<Record<Kind, { called: string; accept: string }>> = {
   image: { called: 'picture', accept: 'image/*' },
   video: { called: 'video', accept: 'video/*' },
+  audio: { called: 'sound', accept: 'audio/*' },
 }
 
 /** What a file from this Mac is, by its type. The core looks at the content, and refuses one that does not fit. */
-export const kindOf = ({ type }: { type: string }): 'image' | 'video' => (type.startsWith('video/') ? 'video' : 'image')
+export function kindOf({ type }: { type: string }): 'image' | 'video' | 'audio' {
+  if (type.startsWith('video/')) return 'video'
+  return type.startsWith('audio/') ? 'audio' : 'image'
+}
 
 /**
  * Whether the window can show the whole file. The core looks only at how a file begins, and a damaged one would become an
@@ -19,6 +23,7 @@ export const kindOf = ({ type }: { type: string }): 'image' | 'video' => (type.s
 export async function isWhole(file: File, at?: string): Promise<boolean> {
   try {
     if (kindOf(file) === 'video') await videoPlays(file)
+    else if (kindOf(file) === 'audio') return true
     // Unlike an `img` element, `createImageBitmap` also refuses a picture that is cut short. But it takes no SVG at all.
     else if (await isDrawing(file)) await drawingLoads(file)
     else (await createImageBitmap(file)).close()

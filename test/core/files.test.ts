@@ -2,7 +2,7 @@ import { chmod, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
-import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, USER, videoFile } from './helper'
+import { accepted, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, soundFile, testGenerator, USER, videoFile } from './helper'
 
 /** A core with its own empty HiggsFlow folder. */
 async function openWithFiles(folder?: string, more = {}) {
@@ -43,6 +43,34 @@ it('copies a video of the user byte for byte, and names it by what it is', async
     expect(await readFile((await core.fileOf(id))!)).toEqual(await readFile(path))
   }
   expect((await readdir(join(files, 'Film'))).toSorted()).toEqual(['Clip.mov', 'Clip.mp4'])
+})
+
+it('copies a sound of the user byte for byte, and names it by what it is', async () => {
+  const { core, files } = await openWithFiles()
+  const film = await newProject(core)
+  const voice = await film.add('audio', 'Voice')
+  const real = await readFile(await soundFile('steps.m4a'))
+  const beginning = (...parts: (string | number[])[]) => Buffer.concat([...parts.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : Buffer.from(part))), Buffer.alloc(40)])
+  const sounds: [name: string, content: Buffer, extension: string][] = [
+    ['line.mp3', real, 'm4a'], // the name says something else
+    ['a.mp3', beginning('ID3', [4, 0, 0]), 'mp3'],
+    ['b.mp3', beginning([0xff, 0xfb, 0x50, 0xc4]), 'mp3'],
+    ['c.wav', beginning('RIFF', [0x76, 0x13, 8, 0], 'WAVEfmt '), 'wav'],
+    ['d.aac', beginning([0xff, 0xf1, 0x50, 0x40]), 'aac'],
+    ['e.flac', beginning('fLaC', [0, 0, 0, 0x22]), 'flac'],
+    ['f.opus', beginning('OggS', [0, 2], Array(20).fill(0), [1, 0x13], 'OpusHead'), 'ogg'],
+    ['g.ogg', beginning('OggS', [0, 2], Array(20).fill(0), [1, 0x1e], '\x01vorbis'), 'ogg'],
+    // Recorders of phones do not say in the file that there is only a sound in it.
+    ['h.m4a', beginning([0, 0, 0, 0x1c], 'ftypmp42'), 'm4a'],
+  ]
+  for (const [name, content, extension] of sounds) {
+    const { id } = await film.act('add_file', { nodeId: voice, path: await pictureFile(name, Buffer.from(content)) })
+    const { file, ...result } = (await film.board()).results.at(-1)!
+    expect(result, name).toMatchObject({ id, name, nodeId: voice, kind: 'audio', status: 'kept', origin: 'file' })
+    expect(file, name).toMatch(new RegExp(`^Voice( \\d)?\\.${extension}$`))
+    expect(await readFile((await core.fileOf(id))!)).toEqual(content)
+  }
+  expect(await readdir(join(files, 'Film'))).toHaveLength(sounds.length)
 })
 
 it('writes generated Results as files, each with an extension that says what it is', async () => {

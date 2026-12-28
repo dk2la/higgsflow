@@ -1,20 +1,26 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { mediaUrl } from '../../shared/connection'
-import { isVideo } from '../../shared/media'
+import { isSound, isVideo } from '../../shared/media'
+import type { SoundShape } from '../../shared/sounds'
 import type { Result } from '../../shared/types'
 import { checkFiles, isMissing, useIsMissing } from './files'
+import { shapeOf } from './sounds'
 import { stillOf } from './videos'
 
-/** What stands for a Result until it is opened, such as the still picture of a video. */
+/** What stands for a Result until it is opened, such as the still picture of a video or the shape of a sound. */
 interface Preview {
   content: Blob
   /** For an element that shows it. */
   url: string
+  sound?: SoundShape
 }
 
 /** How the preview of a Result is made from its file, given the address of that. `null` for one that needs none: it is shown as it is. */
-const makerFor = (result: Result): ((url: string) => Promise<Blob | null>) | null => (isVideo(result) ? stillOf : null)
+const makerFor = (result: Result): ((url: string) => Promise<Blob | null>) | null => {
+  if (isVideo(result)) return stillOf
+  return isSound(result) ? shapeOf : null
+}
 
 /** By Result. `unreadable` when the window can make nothing of the file. Asked for again after a restart. */
 const usePreviews = create<Record<string, Preview | 'unreadable' | undefined>>(() => ({}))
@@ -42,16 +48,19 @@ async function load(result: Result): Promise<void> {
   if (!make || asked.has(id)) return
   asked.add(id)
   const kept = await window.higgsflow.readPreview(id).catch(() => null)
-  if (kept) return show(id, new Blob([kept]))
+  if (kept) return show(result, new Blob([kept]))
   const made = making.then(() => make(mediaUrl(id))).catch(() => null)
   making = made
   const content = await made
   if (!content) return void (await notRead(id))
-  show(id, content)
+  await show(result, content)
   await window.higgsflow.keepPreview(id, new Uint8Array(await content.arrayBuffer()))
 }
 
-const show = (id: string, content: Blob) => usePreviews.setState({ [id]: { content, url: URL.createObjectURL(content) } })
+async function show(result: Result, content: Blob): Promise<void> {
+  const sound = isSound(result) && (JSON.parse(await content.text()) as SoundShape)
+  usePreviews.setState({ [result.id]: { content, url: URL.createObjectURL(content), ...(sound && { sound }) } })
+}
 
 /** For when the file of a Result could not be shown: it is missing, or of a kind this Mac cannot play. */
 export async function notRead(id: string): Promise<void> {
