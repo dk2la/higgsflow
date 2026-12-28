@@ -133,6 +133,7 @@ function start(showErrorNotes: () => void): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
+    voices: higgsfield.listVoices,
     generator: fakeGenerator,
     pictures: windowPictures,
     filesFolder,

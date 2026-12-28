@@ -16,6 +16,8 @@ export interface Answer {
   cutOff?: true
   /** No answer comes. */
   hangs?: true
+  /** For a list that comes in pages: what it says to each `--cursor`, and with `''` to a call without one. */
+  pages?: Record<string, Answer>
   /** What other commands answer from then on, as if `answer` had been called for each: after `auth login`, `workspace list` works. */
   afterwards?: Record<string, Answer | null>
 }

@@ -2,12 +2,12 @@ import { z } from 'zod'
 import { Refusal } from '../core'
 import type { Rows, Snapshot } from '../shared/changes'
 import { modeOfPorts, unsupportedNeed } from '../shared/combinations'
-import { settingParams } from '../shared/params'
+import { settingParams, takesVoice } from '../shared/params'
 import { modelPorts } from '../shared/ports'
 import { KINDS, type MediaKind, type Param } from '../shared/types'
 import { portsOf } from './board'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, Room, shorten } from './size'
-import { defineReading, goOnFrom } from './tool'
+import { defineReading, findsIn, goOnFrom } from './tool'
 
 type Group = Rows['modelGroups']
 type KnownModel = Rows['models']
@@ -34,13 +34,10 @@ export const searchModels = defineReading({
     words: z.string().optional().describe('Words that all have to be in its name or id, such as "kling 3". Left out, all Models.'),
     from: goOnFrom.optional(),
   }),
-  async read({ kind, words = '', from }, core) {
+  async read({ kind, words, from }, core) {
     const { rows } = await core.snapshot()
-    const wanted = words.toLowerCase().split(/\s+/).filter(Boolean)
-    const found = favouritesFirst(rows).filter((model) => {
-      const text = `${model.name} ${model.id}`.toLowerCase()
-      return (!kind || model.kind === kind) && wanted.every((word) => text.includes(word))
-    })
+    const isFound = findsIn(words)
+    const found = favouritesFirst(rows).filter((model) => (!kind || model.kind === kind) && isFound(`${model.name} ${model.id}`))
     const { shown: models, next } = new Room(MOST_BYTES - 500).fill(found, (model) => headOf(model, rows.modelGroups), from)
     return { models, ...(next !== null && { more: `${found.length - next} of ${found.length} Models are missing here. Ask again with from ${next}.` }) }
   },
@@ -55,7 +52,7 @@ const settingOf = ({ name, type, default: usual, required, enum: values = [] }: 
 
 export const readModel = defineReading({
   name: 'read_model',
-  description: 'Tells what one Model takes: the Ports it gives a Node, its settings with their defaults and the values they may have, and the rules they have to follow together. "cannotGenerate" is there if it needs something HiggsFlow does not support.',
+  description: 'Tells what one Model takes: the Ports it gives a Node, its settings with their defaults and the values they may have, and the rules they have to follow together. "voice" is there if it speaks with a voice of search_voices, which choose_voice sets: "required", or "possible" if it can do without. "cannotGenerate" is there if it needs something HiggsFlow does not support.',
   input: z.strictObject({ id: z.string().describe('The id of the Model.'), from: goOnFrom.optional() }),
   async read({ id, from }, core) {
     const model = await core.describeModel(id)
@@ -63,10 +60,12 @@ export const readModel = defineReading({
     const known = rows.models.find((each) => each.id === id)
     if (!known) throw new Refusal('HiggsFlow knows no Model with this id. search_models gives the ids.')
     if (!model) throw new Refusal('What this Model takes could not be read from Higgsfield. Try again later.')
+    const voice = takesVoice(model)
     const never = unsupportedNeed(model, Object.fromEntries(model.params.map((param) => [param.name, param.default])))
     const head = {
       ...headOf(known, rows.modelGroups),
       ports: portsOf(modelPorts(model)),
+      ...(voice && { voice: voice === 'needed' ? 'required' : voice }),
       ...(never && { cannotGenerate: shorten(never, 600) }),
     }
     const automatic = modeOfPorts(model)?.name

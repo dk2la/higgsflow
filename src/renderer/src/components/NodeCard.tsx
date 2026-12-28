@@ -4,15 +4,16 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCredits } from '../../../shared/credits'
-import { label, settingParams } from '../../../shared/params'
+import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
+import { missingVoiceOf } from '../../../shared/voices'
 import { generate, shownCredits, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
-import { useModel, useProject } from '../copy'
+import { useModel, useProject, useVoices } from '../copy'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { useView } from '../view'
 import { KIND_LABEL } from './kinds'
@@ -20,6 +21,7 @@ import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
+import { VoiceField } from './VoicePicker'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
@@ -73,13 +75,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const params = useMemo(() => runParams(project, node, model), [project, node, model])
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
   const errors = reported?.length ? reported : wrong
-  const settings = settingParams(model)
+  // A voice has a field of its own, wherever its list comes from.
+  const settings = settingParams(model).filter((param) => !isOwnVoice(param))
   const usual = MAIN_SETTINGS.flatMap((name) => settings.find((param) => param.name === name) ?? [])
-  const main = [...new Set([...usual, ...neededSettings(model)])]
+  const main = [...new Set([...usual, ...neededSettings(model).filter((param) => !isOwnVoice(param))])]
   const rest = settings.filter((param) => !main.includes(param))
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
-  const toSet = missingSettings(model, params)
+  const toSet = missingSettings(model, params, node.voice)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>
@@ -90,6 +93,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   return (
     <>
       <div className="settings">
+        <VoiceField node={node} model={model} />
         {main.map(field)}
         <label>
           variants
@@ -171,7 +175,8 @@ export function NodeCard({ id }: NodeProps) {
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
-  const wrong = useMemo(() => (node && model ? misfits(project, node, model) : []), [project, node, model])
+  const voices = useVoices()
+  const wrong = useMemo(() => (node && model ? [...misfits(project, node, model), missingVoiceOf(node, model, voices)].filter((each) => each !== null) : []), [project, node, model, voices])
   useEffect(() => refreshHandles(id), [id, portIds, refreshHandles])
   if (!node) return null
 

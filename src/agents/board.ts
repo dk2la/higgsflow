@@ -4,10 +4,11 @@ import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problem
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
 import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
-import { settingParams } from '../shared/params'
+import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
 import { unfinished, waitingResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
+import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, partOf, Room, shorten } from './size'
 import { defineReading, goOnFrom, type CoreForAgents } from './tool'
@@ -23,6 +24,7 @@ interface Look {
   runs: Rows['runs'][]
   jobs: Rows['jobs'][]
   models: Map<string, Rows['models']>
+  voices: Rows['voices'][]
   /** The files that are not there, by Result. */
   missing: ReadonlyMap<string, string[]>
 }
@@ -38,6 +40,7 @@ async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string)
     runs: rows.runs.filter((run) => run.projectId === id),
     jobs: rows.jobs.filter((job) => job.projectId === id),
     models: new Map(rows.models.map((model) => [model.id, model])),
+    voices: rows.voices,
     missing: new Map((await core.missingFiles(id)).map(({ resultId, files }) => [resultId, files])),
   }
 }
@@ -51,7 +54,7 @@ const takes = ({ label, kind, many, unsupported }: Port) =>
 export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */
-function wrong({ board, models, missing }: Look, node: Node, model: Model | null): string[] {
+function wrong({ board, models, voices, missing }: Look, node: Node, model: Model | null): string[] {
   if (node.kind === 'text') return []
   if (!node.modelId) return ['Choose a Model first.']
   if (!model) {
@@ -59,7 +62,8 @@ function wrong({ board, models, missing }: Look, node: Node, model: Model | null
     return [`What ${name} takes is not known yet, because HiggsFlow has not read it from Higgsfield. So the Ports and other problems of this Node are not known either.`]
   }
   const gone = Object.values(linkedAssets(board, node, model)).flat().flatMap(({ id }) => missing.get(id) ?? [])
-  return [...new Set([...problems(board, node, model), ...gone.map(missingFile)])]
+  const noVoice = missingVoiceOf(node, model, voices)
+  return [...new Set([...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : [])])]
 }
 
 /** What the forms of a Node have in common. */
@@ -100,6 +104,7 @@ const lookOf = (look: Look, result: Result) => ({
 const headOf = (look: Look, node: Node, model: Model | null) => ({
   ...named(node), kind: node.kind, x: node.x, y: node.y,
   ...(node.modelId && { model: { id: shorten(node.modelId, 120), name: nameOf(look.models.get(node.modelId) ?? { name: node.modelId }) } }),
+  ...(node.voice && model && takesVoice(model) && { voice: named({ id: node.voice.id, name: nameOfVoice(node.voice, look.voices) }) }),
   ...(node.kind !== 'text' && { variants: node.variants }),
   ...((node.kind === 'text' || model) && { ports: portsOf(inputPorts(node, model ?? undefined, look.board.links)) }),
 })
