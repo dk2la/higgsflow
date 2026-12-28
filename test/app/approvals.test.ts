@@ -14,6 +14,8 @@ const errors: string[] = []
 const shot = (name: string) => screenshot(page, `approvals ${name}`)
 const cards = () => page.getByRole('region', { name: 'Approvals' }).getByRole('group')
 const card = (question: string) => cards().filter({ hasText: question })
+/** For a moment after a card appears, nothing answers it. */
+const canAnswer = () => cards().getByRole('button', { name: 'Decline' }).click({ trial: true })
 const focused = () => page.evaluate(() => document.activeElement?.getAttribute('placeholder') ?? document.activeElement?.tagName)
 
 interface Asked { approval: { id: string; credits: number }; next: string }
@@ -85,6 +87,7 @@ it('asks above the Board while the user types, and takes neither the focus nor a
   }
   expect(await cardOf(page, 'Scenario').locator('.agent-mark').count()).toBe(0)
   expect(await notifications()).toEqual([])
+  await canAnswer()
   await shot('1 asked')
 })
 
@@ -105,8 +108,7 @@ it('tells the Agent why the user declines, and is answered from the keyboard onl
   await card('Claude Code wants to generate 1 result').waitFor()
   const why = cards().getByPlaceholder('If not, why?')
   await why.fill('Too many of Anna')
-  // Until then nothing answers it.
-  await cards().getByRole('button', { name: 'Decline' }).click({ trial: true })
+  await canAnswer()
   await why.focus()
   await shot('3 declining')
   await page.keyboard.press('Enter')
@@ -123,6 +125,7 @@ it('asks anew when the user changed what would be generated', async () => {
   await cards().getByText('What would be generated has changed since you were asked.').waitFor()
   expect(await page.locator('.notice').count()).toBe(0)
   expect(await waitFor(approval.id, 0)).toMatchObject({ state: 'waiting', askedAnew: expect.any(String) })
+  await canAnswer()
   await shot('4 asked anew')
   await cards().getByRole('button', { name: 'Decline' }).click()
   expect(await waitFor(approval.id)).toMatchObject({ state: 'declined' })
@@ -135,6 +138,7 @@ it('has the Mac tell a user who is in another program, and leads from there to t
   await page.getByText('Start with a text or an image').waitFor()
   const { approval } = await generate(anna)
   await cards().getByText('In “').waitFor()
+  await canAnswer()
   await shot('5 for another Project')
   const credits = `${approval.credits} ${approval.credits === 1 ? 'credit' : 'credits'}`
   expect(await notifications()).toEqual([{ title: 'Claude Code wants to generate 1 result', body: `${credits} for Rain on Anna`, closed: false }])
@@ -155,6 +159,7 @@ it('lets the user say why while a Result is shown large', async () => {
   await cards().getByPlaceholder('If not, why?').click()
   await page.keyboard.type('kx more fog')
   expect(await cards().getByPlaceholder('If not, why?').inputValue()).toBe('kx more fog')
+  await canAnswer()
   await shot('6 over the large view')
   await page.keyboard.press('Escape')
   expect(await page.getByRole('dialog').count()).toBe(1)
@@ -168,6 +173,7 @@ it('deletes a Project only after the user approves', async () => {
   const asked = await agent.read<Asked>('delete_project', { id: projectId })
   const name = await page.getByLabel('Project name').inputValue()
   await card(`Claude Code wants to delete “${name}”`).waitFor()
+  await canAnswer()
   await shot('7 a deletion')
   expect(await page.locator('.react-flow__node').count()).toBeGreaterThan(0)
   await cards().getByRole('button', { name: 'Delete project' }).click()
