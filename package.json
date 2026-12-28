@@ -9,7 +9,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite build && electron-vite preview",
-    "test": "vitest run test/unit test/core test/main test/standIn",
+    "test": "vitest run test/unit test/core test/agents test/main test/standIn",
     "test:crash": "vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:crash:long": "HIGGSFLOW_CRASH_FOLDERS=30 vitest run test/crash --reporter=verbose --disable-console-intercept",
     "test:app": "electron-vite build && vitest run test/app",
@@ -19,6 +19,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@marcbachmann/cel-js": "^8.0.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@xyflow/react": "^13.1.0",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
@@ -30,6 +31,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

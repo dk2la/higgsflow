@@ -60,6 +60,9 @@ Results are still fake, so an Agent can practise without spending anything.
 - Approval for Credits, and a Budget per Project.
 - **Check first:** which MCP transports Claude Code and Codex support now, and how long each lets a tool wait.
   An Approval may take the user minutes, so a request may have to return at once and be asked about later.
+  **Answer:** both use Streamable HTTP, in different revisions of the protocol. The official library serves both at one address
+  without sessions. What is shown to the user sets the time a tool may wait to two minutes; Claude Code would otherwise give
+  up after one. So a request returns at once with an id, and waiting for its end takes up to 45 seconds at a time.
 
 **Done when** Claude Code and Codex each build a scenario, two characters and a scene from one request, while the
 user watches, approves the fake Credits, and undoes a part of it.

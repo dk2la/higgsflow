@@ -22,6 +22,7 @@ import { save, type Entry } from './save'
 import { DoesNotFit, passOver, redoNext, undoNext } from './undo'
 
 export { listActions } from './actions'
+export { checkInput } from './actions/action'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Generator, Made, NamedFile, Order } from './generator'

@@ -1,11 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
+import type { AgentAccess } from '../shared/agents'
 import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
 import {
-  APP_QUIT, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT,
-  CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PICTURES_DRAW, PREVIEW_KEEP, PREVIEW_READ,
-  PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
-  type DataProblem, type DrawnPictures, type FileToChoose, type FileToShow, type PicturesToDraw, type SnapshotAnswer,
+  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CORE_CHANGE,
+  CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT,
+  DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, PICTURES_DRAW, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE,
+  PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  type AgentsAnswer, type ConnectAnswer, type DataProblem, type DrawnPictures, type FileToChoose, type FileToShow, type PicturesToDraw,
+  type SnapshotAnswer,
 } from '../shared/connection'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
@@ -69,6 +72,14 @@ const api = {
       void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
     })
   },
+  /** Which Agents are connected, and whether they can reach the app. */
+  agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
+  connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
+  removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Tries again to let Agents in at the port that was taken. */
+  listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
+  useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {
     ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))
