@@ -60,9 +60,10 @@ it('lets the user connect an Agent, which then reads and changes the open Board,
 
   // What it does appears at once, and so does what it takes back.
   const id = crypto.randomUUID()
+  const { x, y } = nodes.find(({ name }) => name === 'Scenario')! // There is room below it.
   const { step } = await agent.read<{ step: { id: number } }>('do_together', {
     actions: [
-      { action: 'add_node', input: { id, projectId: project.id, kind: 'text', name: 'Harbour', x: nodes[0]!.x, y: nodes[0]!.y } },
+      { action: 'add_node', input: { id, projectId: project.id, kind: 'text', name: 'Harbour', x, y: y + 260 } },
       { action: 'write_text', input: { id, text: 'Fog over the water' } },
     ],
   })
