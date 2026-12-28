@@ -38,10 +38,10 @@ export const generatingSince = (runs: Run[], nodeId: string): number | null =>
 /** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
 export const waitingResults = (runs: Run[], jobs: Job[], nodeId: string): number | null => jobsGoingOn(runs, jobs, nodeId)?.length ?? null
 
-/** What keeps Results from arriving on a Node that Higgsfield may have made already, whatever Run they are of. `null` if nothing does. */
-export function heldUp(runs: Run[], jobs: Job[], nodeId: string): string | null {
-  const works = workOnResults(runs, jobs, (run) => run.nodeId === nodeId).map(({ job }) => job)
-  const reasons = [...(jobsGoingOn(runs, jobs, nodeId) ?? []), ...works].flatMap(({ state, reason }) => (state === 'accepted' && reason ? [reason] : []))
+/** What keeps Results of these Runs from arriving that Higgsfield may have made already. `null` if nothing does. */
+export function heldUp(runs: Run[], jobs: Job[]): string | null {
+  const running = new Set(runs.filter(({ state }) => state === 'running').map(({ id }) => id))
+  const reasons = jobs.flatMap(({ runId, state, reason }) => (running.has(runId) && state === 'accepted' && reason ? [reason] : []))
   return reasons.length ? `${[...new Set(reasons)].join(' ')} Nothing is lost: HiggsFlow keeps trying.` : null
 }
 
@@ -78,8 +78,20 @@ export function unsettled(runs: Run[], jobs: Job[], nodeId?: string): { run: Run
   })
 }
 
+/** Why a Job is unclear that still waited in a backup. It may have been sent since the backup was made, at any time. */
+export const SINCE_BACKUP = 'It still waited to be sent when the backup was made that you went back to.'
+
+/** The Runs with unclear Jobs that nothing on the Board asks about: their Node is gone, and the Result they work on is gone too or in the Trash. */
+export function askedInTrash(
+  { nodes, results, runs, jobs }: { nodes: { id: string }[]; results: Pick<Result, 'id' | 'status'>[]; runs: Run[]; jobs: Job[] },
+): Run[] {
+  const unclear = new Set(jobs.flatMap(({ state, runId }) => (state === 'unclear' ? runId : [])))
+  return runs.filter((run) => unclear.has(run.id) && !run.practice && !nodes.some(({ id }) => id === run.nodeId)
+    && !results.some(({ id, status }) => id === run.resultId && status !== 'trashed'))
+}
+
 /** What an Agent is told beside it. */
-export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then, so do not generate the same again before they have.'
+export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them what Higgsfield has, on the Node, in the large view of the Result it works on, or beside the Trash if these are gone. Its result may still come then, so do not generate the same again before they have.'
 
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
 function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): string {

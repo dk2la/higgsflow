@@ -86,7 +86,8 @@ same again by asking an Agent, while watching it work.
   does not name, or names in another way, speaks against nothing, nor does a file that was changed since: rather one too many is
   shown than one too few.
 - The user takes one, and its Result comes to the Node like any other, also if it is still being generated. Or they say that none is
-  theirs. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
+  theirs. If its Node is gone, and so is the Result it was made from, the question is beside the Trash, where its Result goes. A mark in
+  the sidebar says that there is one, and so does the app before it deletes a Project. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
   be taken, because it could be that.
 - Finding nothing is said to be no proof: Higgsfield may name the Job later, names only the newest ones, and only those of the workspace
   that is chosen now. The user can look again, or have the app not ask again. If the app could not look, for example because the user
@@ -632,6 +633,8 @@ same again by asking an Agent, while watching it work.
   hold the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - Restoring a backup ends all Budgets, because it does not know what Agents spent since. The user sets them again.
+- A Job that still waited when the backup was made may have been sent and paid for since. So it is unclear afterwards, and the user is
+  asked about it. How long it had waited is not known, so the app says that looking around the time of Generate may not find it.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
 - One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings

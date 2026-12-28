@@ -81,9 +81,9 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const project = useProject()
   const since = generatingSince(project.runs, node.id)
   const running = since !== null
-  const held = heldUp(project.runs, project.jobs, node.id)
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
   const ofNode = project.runs.filter((run) => run.nodeId === node.id)
+  const held = heldUp(ofNode, project.jobs)
   // What is made of its Results does not keep it from generating.
   const works = workOnResults(ofNode, project.jobs, () => true)
   const notDone = unfinishedWork(ofNode, project.jobs, project.results)

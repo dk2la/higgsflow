@@ -95,7 +95,7 @@ function describe(look: Look) {
   const over = isOver(look)
   const open = jobs.filter(({ state }) => state !== 'arrived')
   const awaited = over ? [] : open.filter(goesOn)
-  const held = heldUp([run], jobs, run.nodeId)
+  const held = heldUp([run], jobs)
   const waitsForUser = unsettled([run], jobs, run.nodeId).length > 0
   const notArrived = open.filter((job) => !awaited.includes(job))
   return {

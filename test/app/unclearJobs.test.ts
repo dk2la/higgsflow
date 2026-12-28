@@ -101,4 +101,35 @@ it('does not ask again after a restart', async () => {
   expect(await sent()).toBe(2)
 }, 90_000)
 
+it('asks beside the Trash once the Node is gone, and before the Project is deleted', async () => {
+  await generateOn(fox()).click()
+  await note('It is not known whether Higgsfield made 2 of 2 results').waitFor({ timeout: 20_000 })
+  const trash = page.locator('.sidebar').getByRole('button', { name: /^Trash/ })
+  const mark = trash.getByTitle('There is a question about something you paid for')
+  expect(await mark.count()).toBe(0)
+  await app.evaluate(async () => {
+    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
+    const { id } = (await core.snapshot()).rows.nodes.find(({ name }) => name === 'Fox')!
+    const outcome = await core.run({ kind: 'user' }, 'delete_nodes', { ids: [id] })
+    if (!outcome.ok) throw new Error(outcome.reason)
+  })
+  await mark.waitFor()
+  await trash.click()
+  const about = page.getByRole('complementary', { name: 'Trash' }).getByRole('region', { name: 'About Fox' })
+  await about.getByText('It is not known whether Higgsfield made 2 of 2 results').waitFor()
+  await shot('7-beside-the-trash')
+  await page.getByTitle('Delete project').click()
+  const deleting = page.getByRole('dialog', { name: 'Delete project' })
+  await deleting.getByText('It is not known whether Higgsfield made 2 more results in it').waitFor()
+  await shot('8-before-deleting')
+  await deleting.getByRole('button', { name: 'Cancel' }).click()
+  await about.getByRole('button', { name: 'Look for them on Higgsfield' }).click()
+  await dialog().getByText('its result goes to the Trash, because its node is gone').waitFor()
+  await shot('9-goes-to-the-trash')
+  await button('None of these is mine').click()
+  await dialog().waitFor({ state: 'detached' })
+  await about.waitFor({ state: 'detached' })
+  expect(await mark.count()).toBe(0)
+}, 90_000)
+
 it('logged no errors', () => expect(errors).toEqual([]))

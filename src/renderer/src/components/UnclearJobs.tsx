@@ -4,7 +4,7 @@ import type { ActionInputs } from '../../../core/actions'
 import type { Rows } from '../../../shared/changes'
 import { foundUrl } from '../../../shared/connection'
 import type { FoundJob, FoundJobs } from '../../../shared/foundJobs'
-import { unsettled } from '../../../shared/runs'
+import { askedInTrash, SINCE_BACKUP, unsettled } from '../../../shared/runs'
 import { actTogether } from '../actions/act'
 import { useCopy, useProject } from '../copy'
 import { clock, timeOf } from '../time'
@@ -23,6 +23,14 @@ export function Unsettled({ runs }: { runs: Rows['runs'][] }) {
     </div>
   ))
 }
+
+/** The same about Runs that nothing on the Board can ask about any more. */
+export const UnsettledInTrash = () => askedInTrash(useProject()).map((run) => (
+  <section key={run.id} className="group" aria-label={`About ${run.name}`}>
+    <p className="hint">“{run.name}” is no longer on the board.</p>
+    <Unsettled runs={[run]} />
+  </section>
+))
 
 /** Shows what Higgsfield has that may be the unclear Jobs of a Run, and asks the user, until it is known of all of them. */
 export function UnclearJobs({ runId }: { runId: string }) {
@@ -53,7 +61,11 @@ function Question({ run, unclear }: { run: Rows['runs']; unclear: Rows['jobs'][]
   const jobs = useCopy((copy) => copy.rows?.jobs)
   // One that was taken since, here or elsewhere, is no answer any more.
   const found = answer && 'jobs' in answer ? answer.jobs.filter(({ id }) => !jobs?.some((job) => job.higgsfieldId === id)) : []
-  const sent = `${unclear.length === 1 ? 'It was' : 'They were'} sent ${timeOf(Math.min(...unclear.flatMap(({ sentAt }) => sentAt ?? [])))}.`
+  const isSinceBackup = unclear.some(({ reason }) => reason === SINCE_BACKUP)
+  const { nodes } = useProject()
+  const isOnBoard = run.nodeId === '' || nodes.some(({ id }) => id === run.nodeId)
+  const goes = !isOnBoard ? 'goes to the Trash, because its node is gone' : run.resultId === null ? 'comes to the node' : 'appears beside the original'
+  const sent = `${unclear.length === 1 ? 'It was' : 'They were'} ${isSinceBackup ? 'asked for' : 'sent'} ${timeOf(Math.min(...unclear.flatMap(({ sentAt }) => sentAt ?? [])))}.`
   return (
     <Modal label="Look on Higgsfield">
       <header>Look for “{run.name}” on Higgsfield<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
@@ -70,7 +82,7 @@ function Question({ run, unclear }: { run: Rows['runs']; unclear: Rows['jobs'][]
           <>
             <p className="hint">
               {sent} Higgsfield has {found.length === 1 ? 'this one' : 'these'} from around that time, with the same model and settings. Take what is
-              yours, and its result {run.resultId === null ? 'comes to the node' : 'appears beside the original'}.
+              yours, and its result {goes}.
             </p>
             <ul className="found">{found.map((each) => <FoundCard key={each.id} found={each} off={answering} take={() => take(each)} />)}</ul>
           </>
@@ -83,6 +95,7 @@ function Question({ run, unclear }: { run: Rows['runs']; unclear: Rows['jobs'][]
                 that nothing was made: it can appear later. Before you generate again, look again in a few minutes.
               </p>
             )}
+            {isSinceBackup && <p className="hint note">HiggsFlow looks only around that time. If it waited longer to be sent, look on Higgsfield’s own page too.</p>}
             <AboutLooking answer={answer} />
             <p className="hint">The credits count as used, whatever you answer. An answer cannot be undone.</p>
           </>

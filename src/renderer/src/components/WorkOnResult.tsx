@@ -39,7 +39,7 @@ function useWork({ id }: Result) {
   const ofResult = runs.filter((run) => run.resultId === id)
   return {
     works: workOnResults(ofResult, jobs, () => true),
-    held: ofResult[0] ? heldUp(ofResult, jobs, ofResult[0].nodeId) : null,
+    held: heldUp(ofResult, jobs),
     // The Runs of its Node decide, too, what is still worth saying.
     ended: ofResult.length ? unfinishedWork(runs, jobs, results).filter(({ run }) => run.resultId === id) : [],
     unclear: unsettled(ofResult, jobs),

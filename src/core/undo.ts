@@ -219,6 +219,10 @@ async function isWhole(rows: RowStore, projectId: string, changes: RowChange[], 
 
   if (tooLong(texts, before)) return false
 
+  // What a Run makes of it would come from nowhere, and only it can say what became of the Run.
+  const removed = new Set(changes.flatMap(({ table, id, after }) => (table === 'results' && !after ? id : [])))
+  if (removed.size && (await rows.all('runs', { projectId })).some(({ resultId }) => resultId !== null && removed.has(resultId))) return false
+
   const isAlone = (nodeId: string, port: string) =>
     takesMany(port)
     || links.filter((link) => link.to === nodeId && link.port === port).length

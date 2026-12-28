@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
-  Activity, Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
+  Activity, Check, ChevronLeft, ChevronRight, CircleQuestionMark, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
   SquareArrowOutUpRight, Trash2, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
@@ -8,7 +8,7 @@ import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
 import { taskOf } from '../../shared/resultRuns'
-import { creditsUsed, lackingOf, shownSettings } from '../../shared/runs'
+import { askedInTrash, creditsUsed, lackingOf, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { BudgetLeft } from './components/Budget'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
@@ -41,7 +41,7 @@ function Sidebar() {
   const project = useProject()
   const open = useView((state) => state.panel)
   const count = (status: string) => project.results.filter((result) => result.status === status).length || null
-  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: number | null, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
+  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: ReactNode, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
     <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={press}>
       {icon}<span className="grow">{name}</span><span className="count">{amount}</span>
     </button>
@@ -50,7 +50,8 @@ function Sidebar() {
     <nav className="sidebar">
       <ProjectList />
       {toggle('assets', <Images />, 'Assets', count('kept'))}
-      {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
+      {toggle('trash', <Trash2 />, 'Trash', askedInTrash(project).length > 0
+        ? <span className="note" role="img" title="There is a question about something you paid for"><CircleQuestionMark /></span> : count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
       {toggle('activity', <Activity />, 'Activity', null)}
       {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}

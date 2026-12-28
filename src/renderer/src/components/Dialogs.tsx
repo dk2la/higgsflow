@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramPlace } from '../../../shared/programs'
+import { unsettled } from '../../../shared/runs'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
@@ -173,6 +174,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
 /** What the user should know before a Project is deleted. */
 export function BeforeDeleting({ id }: { id: string }) {
   const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
+  const unclear = useCopy((copy) => (copy.rows ? unsettled(copy.rows.runs.filter((run) => run.projectId === id), copy.rows.jobs).flatMap(({ jobs }) => jobs).length : 0))
   return (
     <>
       <p className="hint">
@@ -180,6 +182,12 @@ export function BeforeDeleting({ id }: { id: string }) {
         before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      {unclear > 0 && (
+        <p className="hint note">
+          It is not known whether Higgsfield made {unclear === 1 ? 'one more result' : `${unclear} more results`} in it, and {unclear === 1 ? 'it' : 'they'} may have cost
+          credits. Once the project is deleted, HiggsFlow cannot look for {unclear === 1 ? 'it' : 'them'} any more.
+        </p>
+      )}
     </>
   )
 }

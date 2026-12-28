@@ -72,12 +72,18 @@ function wrong({ board, models, voices, missing, notYet }: Look, node: Node, mod
   ])]
 }
 
+/** What a Run works on, or a Result was made from by one. A Project file may hold the one without the other. */
+function originalOf({ board }: Look, resultId: string) {
+  const original = board.results.find(({ id }) => id === resultId)
+  return original ? named(original) : 'a Result that is gone'
+}
+
 /** What the forms of a Node have in common. */
 function basics(look: Look, node: Node) {
   const { board, runs, jobs, models } = look
   const model = describedModel(node.modelId ? models.get(node.modelId) : null)
   const generating = waitingResults(runs, jobs, node.id)
-  const held = heldUp(runs, jobs, node.id)
+  const held = heldUp(runs.filter(({ nodeId }) => nodeId === node.id), jobs)
   const lastRun = unfinished(runs, jobs, board.results, node.id)
   const unclear = unsettled(runs, jobs, node.id)
   const ofNode = runs.filter((run) => run.nodeId === node.id && run.resultId === null)
@@ -100,7 +106,7 @@ function basics(look: Look, node: Node) {
       ...(unclear.length && { unclear: `${unclear.map(({ says }) => says).join(' ')} ${ONLY_USER_SETTLES}` }),
       // For whoever wants to wait for it, or to know why something did not arrive.
       ...(run && { run: run.id }),
-      ...listed('workOnResults', works, 1000, ({ run: { id, resultId }, task }) => ({ run: id, action: task, result: named(board.results.find((result) => result.id === resultId)!) })),
+      ...listed('workOnResults', works, 1000, ({ run: { id, resultId }, task }) => ({ run: id, action: task, result: originalOf(look, resultId!) })),
       ...listed('workNotDone', notDone, 1000, ({ says }) => shorten(says, 600)),
     },
   }
@@ -131,7 +137,7 @@ function sourceOf(look: Look, { cameFrom, origin, modelId }: Result) {
   if (!cameFrom) return origin === 'file' ? { origin: 'a file of the user' } : {}
   const { resultId, moment, view } = cameFrom
   const source = look.board.results.find(({ id }) => id === resultId)
-  if (!view && moment === undefined) return { [MADE_FROM[taskOf(modelId ?? '')]]: source ? named(source) : 'a Result that is gone' }
+  if (!view && moment === undefined) return { [MADE_FROM[taskOf(modelId ?? '')]]: originalOf(look, resultId) }
   if (view) return { origin: 'a view of a 3D model', ...(source && { model3d: named(source) }), view }
   return { origin: 'a frame of a video', ...(source && { video: named(source) }), moment }
 }

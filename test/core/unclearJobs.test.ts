@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
 import { Refusal, type Core } from '../../src/core'
+import { askedInTrash } from '../../src/shared/runs'
 import { sharedCore } from '../agents/helper'
 import { left, waits } from './asking'
 import { AGENT, emptyFolder, newDataFolder, newProject, openTestCore, refused, testGenerator, USER } from './helper'
@@ -155,6 +156,17 @@ it('goes on counting for the Budget whatever the user answers, also after a rest
   // What may have been spent is not there for an Agent to spend once more.
   waits(await again.run(AGENT, 'generate', { id: anna, credits: 4 }))
   expect(next.sent).toEqual([])
+})
+
+it('can be answered when its Node is gone, and what was taken goes to the Trash', async () => {
+  const { core, film, anna, answer, rows, states } = await unclear()
+  await film.act('delete_nodes', { ids: [anna] })
+  const { runs, jobs } = await rows()
+  expect(askedInTrash({ nodes: [], results: [], runs, jobs }).map(({ name }) => name)).toEqual(['Anna'])
+  await answer('theirs-9')
+  await fake.finish('Anna')
+  await expect.poll(() => states()).toEqual(['done', 'arrived'])
+  expect((await core.snapshot()).rows.results.filter(({ projectId }) => projectId === film.id)).toMatchObject([{ name: 'Anna', status: 'trashed' }])
 })
 
 it('is only for the user', async () => {

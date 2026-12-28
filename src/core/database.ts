@@ -2,7 +2,7 @@ import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { noteError } from '../shared/errorNotes'
-import { tidyAfterOpening } from './afterOpening'
+import { doubtWhatWaited, tidyAfterOpening } from './afterOpening'
 import { NoRoom, stamp, type Backups } from './backups'
 import { fillNewDatabase } from './firstStart'
 import { Refusal } from './refusal'
@@ -90,7 +90,7 @@ async function createDatabase(path: string): Promise<void> {
 }
 
 /** Opens a database that is there, and makes sure that everything the window needs can be read. */
-async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise<PGlite> {
+async function openAt(path: string, beforeUpgrade: () => Promise<void>, beforeTidying?: (database: PGlite) => Promise<void>): Promise<PGlite> {
   // Without this file PGlite would write a new, empty database over what is left of this one.
   if (await isMissing(join(path, 'PG_VERSION'))) throw new Error('The database is there only in part')
   // PGlite never removes its lock file, and refuses to open when a crash left it empty.
@@ -103,6 +103,7 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise
     await database.transaction((sql) => upgradeSchema(sql, version)).catch((error: unknown) => {
       throw error instanceof Refusal ? error : new UpgradeFailed('The schema was not upgraded', { cause: error })
     })
+    await beforeTidying?.(database)
     await tidyAfterOpening(database)
     await database.transaction(readSnapshot)
   } catch (error) {
@@ -116,7 +117,7 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>): Promise
 /** Opens a copy of the backup, which is upgraded if needed and left closed. Rejects if that does not work. */
 async function tryOut(folder: string, backups: Backups, at: number): Promise<void> {
   await backups.copyTo(at, trialIn(folder))
-  const database = await openAt(trialIn(folder), async () => {})
+  const database = await openAt(trialIn(folder), async () => {}, doubtWhatWaited)
   try {
     // Time has passed since: a deletion that was under way then may not be finished or cleaned up after now.
     await database.query('DELETE FROM deletions')

@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { Unclear } from '../../src/core'
 import { generatingSince } from '../../src/shared/runs'
 import { recordedModel } from '../standIn'
 import { emptyFolder, newDataFolder, openTestCore, pictureFile, refused, testGenerator, USER, videoFile } from './helper'
 import { filmWithAnna } from './portrait'
+import { undo } from './undoing'
 import { jobsOf, slowUpload } from './uploads'
 
 it('makes a new Result beside the original, which remembers where it came from', async () => {
@@ -111,6 +113,21 @@ it('brings it into the Trash if the Node was deleted meanwhile, and as an Asset 
   await at.project.act('remove_background', { id: portrait.id, credits: 1 })
   await at.fake.finish('Anna')
   expect((await at.arrived(5)).at(-1)).toMatchObject({ nodeId: '', status: 'kept', cameFrom: { resultId: portrait.id } })
+})
+
+it('keeps undo from taking away the original, which alone can say what became of the Run', async () => {
+  const at = await filmWithAnna()
+  const { id } = await at.project.act('add_file', { nodeId: at.anna, path: await pictureFile('me.png'), port: 'image_references' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  at.fake.answers.send = () => Promise.reject(new Unclear('The connection was lost.'))
+  await at.project.act('remove_background', { id, credits: 1 })
+  await vi.waitFor(async () => expect((await jobsOf(at.core)).map(({ state }) => state)).toEqual(['unclear']))
+  expect(await at.core.undo(USER, at.project.id)).toMatchObject({ ok: false, reason: expect.stringMatching(/later change/) })
+  expect((await at.results()).map(({ name }) => name)).toEqual(['me.png'])
+  // Without such a Run it is undone, as ever.
+  const { id: other } = await at.project.act('add_file', { nodeId: at.anna, path: await pictureFile('fox.png') })
+  await undo(at.core, at.project.id)
+  expect((await at.results()).map((result) => result.id)).not.toContain(other)
 })
 
 it('keeps where it came from in a Project file, with the Run it belongs to', async () => {

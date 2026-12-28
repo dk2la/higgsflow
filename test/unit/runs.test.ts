@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState, Rows } from '../../src/shared/changes'
 import { settingParams } from '../../src/shared/params'
-import { creditsUsed, generatingSince, heldUp, jobsGoingOn, shownSettings, unfinished, unfinishedWork, unsettled, workOnResults } from '../../src/shared/runs'
+import { askedInTrash, creditsUsed, generatingSince, heldUp, jobsGoingOn, shownSettings, unfinished, unfinishedWork, unsettled, workOnResults } from '../../src/shared/runs'
 import { recordedModel } from '../standIn'
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
@@ -99,6 +99,27 @@ describe('the question about unclear Jobs', () => {
   })
 })
 
+it('tells what keeps Results from arriving, whatever Node the Runs belong to by now', () => {
+  const runs = [run('a', { nodeId: 'gone', resultId: 'portrait' }), run('b', { nodeId: '', resultId: 'portrait', state: 'running' }), run('c', { state: 'running' })]
+  const jobs = [job('a', 'accepted', 5, 'Old.'), job('b', 'accepted', 5, 'Signed out.'), job('c', 'accepted', 5, 'Signed out.'), job('c', 'waiting', null, 'Later.')]
+  expect(heldUp(runs, jobs)).toBe('Signed out. Nothing is lost: HiggsFlow keeps trying.')
+  expect(heldUp(runs.slice(0, 1), jobs)).toBeNull()
+})
+
+it('asks beside the Trash about what neither a Node nor the large view of a Result can ask about', () => {
+  const asked = (more: Partial<Rows['runs']>, state: JobState = 'unclear', status: Rows['results']['status'] = 'kept') =>
+    askedInTrash({ nodes: [{ id: 'anna' }], results: [{ id: 'portrait', status }], runs: [run('a', more)], jobs: [job('a', state)] }).length > 0
+  expect(asked({})).toBe(false)
+  expect(asked({ nodeId: 'gone' })).toBe(true)
+  expect(asked({ nodeId: 'gone' }, 'failed')).toBe(false)
+  expect(asked({ nodeId: 'gone', practice: true })).toBe(false)
+  // One that was made of a Result belongs to that one, too.
+  expect(asked({ nodeId: '', resultId: 'portrait' })).toBe(false)
+  expect(asked({ nodeId: '', resultId: 'portrait' }, 'unclear', 'trashed')).toBe(true)
+  expect(asked({ nodeId: 'anna', resultId: 'portrait' }, 'unclear', 'trashed')).toBe(false)
+  expect(asked({ nodeId: 'gone', resultId: 'unknown' })).toBe(true)
+})
+
 it('waits for the Results of every Run of a Node that goes on', () => {
   const runs = [run('a', { state: 'running' }), run('b', { state: 'running' })]
   expect(jobsGoingOn(runs, [job('a', 'accepted'), job('b', 'waiting', null)], 'anna')!.map(({ runId }) => runId)).toEqual(['a', 'b'])
@@ -146,7 +167,7 @@ describe('a Run that upscales a Result or removes its background', () => {
     expect(unfinished(runs, jobs, [], 'anna')).toBe('The result did not arrive. You can generate again.')
     expect(workOnResults(runs, jobs, ({ nodeId }) => nodeId === 'anna').map(({ job: { id }, task }) => [id, task])).toEqual([['b accepted', 'upscale_result']])
     // Whatever holds up a Result that is paid for is said on the Node.
-    expect(heldUp(runs, [job('b', 'accepted', 5, 'No connection.')], 'anna')).toBe('No connection. Nothing is lost: HiggsFlow keeps trying.')
+    expect(heldUp(runs, [job('b', 'accepted', 5, 'No connection.')])).toBe('No connection. Nothing is lost: HiggsFlow keeps trying.')
   })
 
   it('says what became of it, and of which Result', () => {
