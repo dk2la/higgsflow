@@ -1,4 +1,5 @@
 import type { Approval } from './approvals'
+import type { Budget } from './budget'
 import type { HiggsfieldProblem } from './higgsfield'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
@@ -18,11 +19,12 @@ export const isSameActor = (one: Actor, other: Actor): boolean =>
   one.kind === 'agent' && other.kind === 'agent' ? one.name === other.name : one.kind === other.kind
 
 /**
- * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
- * its Result is awaited. The others are ends: `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether
- * Higgsfield took it. No Job is ever sent twice.
+ * How far a Job is. `waiting`: not sent. `uploading`: not sent either, but Higgsfield is being given files that it needs. `sending`:
+ * Higgsfield is being asked and may have taken it. `accepted`: it was taken, and its Result is awaited. The others are ends:
+ * `arrived`, `failed`: there will be no Result, and `unclear`: nobody knows whether Higgsfield took it. No Job that
+ * Higgsfield may have taken is ever sent again.
  */
-export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+export type JobState = 'waiting' | 'uploading' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
 
 /** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
 export interface CameFrom {
@@ -47,7 +49,10 @@ interface InProject extends Row {
  * A row with a `projectId` belongs to that Project, and so does the Activity entry of a change to it.
  */
 export interface Rows {
-  projects: Row & { name: string }
+  projects: Row & {
+    name: string
+    budget: Budget | null
+  }
   nodes: InProject & Omit<BoardNode, 'attached'>
   links: InProject & Link
   /** Assets put straight into a Port, without a Link. */
@@ -72,6 +77,8 @@ export interface Rows {
     /** How many Results were asked for. */
     count: number
     startedAt: number
+    /** The Budget it was taken from. `null` for one the user started or approved. */
+    budgetId: string | null
   }
   /** One for each Result a Run asked for. Runs from before there were Jobs have none. */
   jobs: InProject & {

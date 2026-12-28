@@ -53,6 +53,10 @@ it('upgrades an older database with what is in it, and can undo what was sent to
   expect(before.projects.map(({ name }) => name)).toEqual(['Film', 'Other'])
   expect(before).toMatchObject({ nodes: [{ text: 'blue coat', voice: null }], runs: [{ id: 'run', state: 'done' }] })
   expect((await core.activity()).every(({ turns }) => turns.length === 0)).toBe(true)
+  // What undo works from has every field, in all entries.
+  const changed = (await core.activity()).flatMap(({ changes }) => changes)
+  expect(changed.filter(({ table }) => table === 'projects')).toMatchObject([{ before: { name: 'Other', budget: null }, after: { name: 'Another', budget: null } }])
+  expect(changed.filter(({ table }) => table === 'runs')).toMatchObject(Array(3).fill({ before: null, after: { id: 'run', budgetId: null } }))
   // What was undone before the group would damage it.
   expect(await next(core, 'film')).toEqual(['write_text and generate', null])
   expect(await next(core, 'other')).toEqual([null, 'rename_project'])

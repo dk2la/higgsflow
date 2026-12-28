@@ -1,7 +1,7 @@
 import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { inject, onTestFinished, vi } from 'vitest'
+import { afterAll, beforeAll, inject, onTestFinished, vi } from 'vitest'
 import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
@@ -81,6 +81,22 @@ export async function openTestCore(folder?: string, options: CoreOptions = {}): 
   return core
 }
 
+/** One core for all tests of a file, because opening one is slow. For tests that change nothing in it, or only Projects of their own. */
+export function sharedCore(options: CoreOptions = {}): () => Core {
+  let core: Core
+  let folder: string
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
+    await cp(inject('template'), folder, { recursive: true })
+    core = await openCore(folder, options)
+  })
+  afterAll(async () => {
+    await core?.close()
+    await rm(folder, { recursive: true, force: true })
+  })
+  return () => core
+}
+
 /** Runs an Action that must be accepted, and gives what it returned. */
 export async function accepted<Result = unknown>(core: Core, action: string, input: unknown, actor = USER): Promise<Result> {
   const outcome = await core.run(actor, action, input)
@@ -103,18 +119,31 @@ export function testGenerator() {
   const waiting: { order: Order; resolve: (made: Made) => void; reject: (error: Error) => void }[] = []
   const asked: Order[] = []
   const sent: Order[] = []
+  const sentFiles: Record<string, string>[] = []
+  const uploaded: string[] = []
   const followed: { job: string; name: string }[] = []
   const answers = {
     price: async (_order: Order): Promise<Price> => ({ credits: 2 }),
     /** The Credits left. Enough for everybody, unless a test says otherwise. */
     left: async (): Promise<number | null> => 1_000_000,
     /** Gives Higgsfield's id for the Job. */
-    send: async (_order: Order): Promise<string> => `job-${sent.length}`,
+    send: async (_order: Order, _files: Record<string, string>): Promise<string> => `job-${sent.length}`,
+    /** Gives Higgsfield's id for the file. */
+    upload: async (_path: string, _signal: AbortSignal): Promise<string> => `upload-${uploaded.length}`,
+    /** Which one pays. */
+    workspace: async (): Promise<string> => 'studio',
   }
   const generator: Generator = {
     price: (order) => { asked.push(order); return answers.price(order) },
     creditsLeft: () => answers.left(),
-    async send(order) { sent.push(order); return { id: await answers.send(order) } },
+    workspace: () => answers.workspace(),
+    async upload(path, signal) { uploaded.push(path); return { id: await answers.upload(path, signal) } },
+    async send(order, files) {
+      sent.push(order)
+      const ids = Object.fromEntries([...files].map(([resultId, { id }]) => [resultId, id]))
+      sentFiles.push(ids)
+      return { id: await answers.send(order, ids) }
+    },
     follow: (job, order) => new Promise((resolve, reject) => {
       followed.push({ job, name: order.name })
       waiting.push({ order, resolve, reject })
@@ -134,6 +163,10 @@ export function testGenerator() {
     asked,
     /** Every Job that was sent, whatever became of it. */
     sent,
+    /** For each of them Higgsfield's ids of the files it needed, by the Result. */
+    sentFiles,
+    /** The path of every file that was uploaded, as often as it was. */
+    uploaded,
     /** Every time somebody began to wait for a Job. */
     followed,
     /** Finishes the oldest Result a Node of this name waits for. The file holds this text, unless several are given. */

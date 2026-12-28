@@ -4,10 +4,10 @@ A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): li
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
 **Status: early version. Pictures are real, and take the credits of your Higgsfield plan.** The button shows how many before you
-press it. For now a picture is made from its text only: references, videos, sounds and 3D models follow, and until then the app
-refuses to generate them. It needs Higgsfield's CLI, installed and signed in; without it a few sample models are shown. Projects
-and Model groups are saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files
-in `~/HiggsFlow`. The chat is real: it uses your Claude or ChatGPT plan.
+press it. A picture is made from its text and from other pictures, which are uploaded to Higgsfield only once you press it. Videos,
+sounds and 3D models follow, and until then the app refuses to generate them. It needs Higgsfield's CLI, installed and signed in;
+without it a few sample models are shown. Projects and Model groups are saved in a database on this Mac, with automatic backups,
+and their pictures and other media are normal files in `~/HiggsFlow`. The chat is real: it uses your Claude or ChatGPT plan.
 
 ## Install it
 
@@ -79,6 +79,8 @@ The top of the window says when you are signed out or something else is wrong wi
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
   look at your pictures, videos and 3D models. What it does appears at once, with its name on the nodes it changes, and you can
   undo it. Before it spends credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
+- **Give a project a budget** to let agents generate without asking you each time: "Budget for agents" in `⌘K`, or from a question of
+  an agent. What is left stands at the top, where you can change or end it at any time.
 - **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
   moving the board ends that.
 - **Stop an agent** with "Stop" next to its name there, or under "Connect an agent". Nothing more of it happens until you press "Let

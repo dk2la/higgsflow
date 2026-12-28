@@ -186,13 +186,14 @@ function Done({ part }: { part: DonePart }) {
   const rows = useCopy((copy) => copy.rows)
   const nodes = useMemo(() => (rows ? nodesOf(idsIn([part.input, { ids: part.made }]), rows) : []), [part, rows])
   const { Icon, words } = BECAME[part.state]
+  const more = words || (part.withinBudget && 'within the budget')
   // It may have worked in more than one Project.
   const projectId = nodes[0]?.projectId
   const ids = nodes.flatMap((node) => (node.projectId === projectId ? node.id : []))
   return (
     <li>
       <button className="row" disabled={projectId === undefined} onClick={() => leadToNodes(projectId!, ids)}>
-        <Icon /><span className="grow">{wordsOf(part, nodes.map(({ name }) => name))}</span>{words && <span className="count">{words}</span>}
+        <Icon /><span className="grow">{wordsOf(part, nodes.map(({ name }) => name))}</span>{more && <span className="count">{more}</span>}
       </button>
     </li>
   )

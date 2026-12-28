@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Answered, Approval, ApprovalState } from '../shared/approvals'
+import type { Answered, Approval, ApprovalEnd, ApprovalState } from '../shared/approvals'
 import {
   madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Part, type PartAnswer, type PartOutcome, type Rows, type Snapshot,
 } from '../shared/changes'
@@ -22,6 +22,7 @@ import type { Fetch } from './download'
 import { fileCalled, Files, folderOf, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
@@ -44,7 +45,7 @@ export { shownEntry, type ActivityEntry } from './activity'
 export { CannotOpen } from './backups'
 export { PROJECT_FILE_EXTENSION, projectFileName } from './projectFile'
 export type { Conversations } from './conversations'
-export { Unclear, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
+export { Unclear, UnknownFile, type FilesOfOrder, type Following, type Generator, type Made, type NamedFile, type Order } from './generator'
 export type { ModelSource } from './models'
 export type { Pictures } from './pictures'
 export { Refusal } from './refusal'
@@ -223,6 +224,12 @@ export interface Core {
   close(): Promise<void>
 }
 
+/** The Runs that Actions just started. */
+const runsBegunBy = ({ written }: Change): Rows['runs'][] => written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [row] : []))
+
+const doneBy = (outcome: Extract<Outcome, { ok: true }>): Extract<ApprovalEnd, { state: 'done' }> =>
+  ({ state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) })
+
 /** Finds out what to tell and offer the user when the data did not open. Changes nothing. */
 async function whyNotOpened(folder: string, backups: Backups, freeSpace: () => Promise<number>, error: unknown): Promise<Refusal> {
   if (error instanceof Refusal) return error
@@ -393,7 +400,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     return false
   }
 
-  const prices = new Prices(generator, now)
+  const knownFiles = new KnownFiles({ generator, files, signal: closing.signal, read: staging.read, write: staging.write })
+  const prices = new Prices(generator, now, (order) => knownFiles.known(order))
   /** Quitting does not wait for it. */
   const untilClosed = (price: Promise<Price>): Promise<Price> =>
     Promise.race([price, isClosing.then(() => ({ unknown: 'HiggsFlow is closing.' }))])
@@ -403,7 +411,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   /** While the app is about to restart: resolves when that is called off. */
   let calledOff: Promise<void> | null = null
   const forJobs: ForJobs = {
-    generator, files, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
+    generator, files, knownFiles, places: new Places(JOBS_AT_ONCE, HOLDS_UP_MS), now, signal: closing.signal, save: saveNews, saveUntilDone,
     price: (order) => untilClosed(prices.now(order)),
     // Not while something else is saved: the database may be moving the files of its log.
     flush: () => inTurn(() => flushToDisk(folder)),
@@ -448,7 +456,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     const stop = stops.of(actor)
     if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null, stop))
     try {
-      return await finishing(runUntilDone(actor, kept, { approved: null }, stop))
+      const outcome = await finishing(runUntilDone(actor, kept, { approved: null }, stop))
+      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(({ nodeId }) => nodeId), { ...doneBy(outcome), withinBudget: true })
+      return outcome
     } catch (error) {
       if (!(error instanceof ApprovalNeeded)) throw error
       if (stop.signal.aborted) return refusedByStop(stop)
@@ -475,9 +485,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       approvals.finish(request, { state: 'declined', why: BEFORE_IT_WAS_DONE })
       return { ok: false, reason: `${request.agent.name} was stopped before it was done, so nothing was changed.` }
     }
-    approvals.finish(request, outcome.ok
-      ? { state: 'done', results: outcome.result as unknown[], step: madeStep(outcome) }
-      : { state: 'refused', reason: outcome.reason })
+    approvals.finish(request, outcome.ok ? doneBy(outcome) : { state: 'refused', reason: outcome.reason })
     return outcome.ok ? { ok: true } : outcome
   }
 
@@ -530,9 +538,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   }
 
   /** Only those of Runs that just began. An import also writes Jobs, which are nobody's to send. */
-  function sendJobs(actor: Actor, { written }: Change): void {
-    const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
-    for (const { table, row } of written) {
+  function sendJobs(actor: Actor, change: Change): void {
+    const begun = new Map(runsBegunBy(change).map((run) => [run.id, run]))
+    for (const { table, row } of change.written) {
       const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
       if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
     }

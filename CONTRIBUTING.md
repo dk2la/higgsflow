@@ -289,8 +289,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   entry has a case in `test/main/sending.test.ts`.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
-  rows it writes; only one that creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits
-  `undoable: 'stays'`.
+  rows it writes; only one that creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that
+  spends Credits `undoable: 'stays'`.
 - Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
   `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
   somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
@@ -306,6 +306,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
+  their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
+  Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state
+  before sending counts, or an Agent could spend the same Credits twice.
 - macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
   App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
@@ -344,7 +348,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code, the
   real Codex or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there:
   `vitest.config.ts` hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
-- The crash test (`test/crash`) also kills processes that send Jobs through the stand-in, and compares its calls with what is saved.
+- The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
+  what is saved.
 
 ## The stand-in for Higgsfield's CLI
 
@@ -376,7 +381,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
   those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
   said to each `--cursor`, and with `""` to a call without one. `<new id>` in an answer is another id each time, and `<id>` the one
-  that was asked about. `generate-create.json` was written from the CLI's documentation: nobody has seen a real answer.
+  that was asked about. `generate-create.json` was written from the CLI's documentation, and `upload-create.json` like one entry of
+  the real `upload list`: nobody has seen a real answer of either.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

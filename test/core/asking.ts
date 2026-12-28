@@ -1,5 +1,6 @@
 import type { Core } from '../../src/core'
 import type { Approval } from '../../src/shared/approvals'
+import { leftOf } from '../../src/shared/budget'
 import type { Actor, Outcome } from '../../src/shared/changes'
 import { AGENT, newProject, openTestCore, testGenerator, USER } from './helper'
 
@@ -17,6 +18,12 @@ export const ask = async (core: Core, asked: [action: string, input: unknown][],
 export const stands = (core: Core, { id }: Pick<Approval, 'id'>, agent = AGENT) => core.approval(agent, id)
 
 export const runs = async (core: Core) => (await core.snapshot()).rows.runs
+
+/** What Agents may still spend in the Project without asking. */
+export async function left(core: Core, projectId: string): Promise<number | null> {
+  const { rows } = await core.snapshot()
+  return leftOf(rows.projects.find(({ id }) => id === projectId)!, rows.runs, rows.jobs)
+}
 
 /** Approves, which must make the core ask once more. Gives what it asks now. */
 export async function askedAnew(core: Core, { id }: Approval): Promise<Approval> {

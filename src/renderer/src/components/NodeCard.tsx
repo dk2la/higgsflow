@@ -75,7 +75,9 @@ function amountOf(price: Price | null): string {
 }
 
 /** What a place says that waits for a Result. */
-const STAGES: Partial<Record<Rows['jobs']['state'], string>> = { waiting: 'Waits for its turn', sending: 'Being sent…', accepted: 'Being generated…' }
+const STAGES: Partial<Record<Rows['jobs']['state'], string>> = {
+  waiting: 'Waits for its turn', uploading: 'Uploading files…', sending: 'Being sent…', accepted: 'Being generated…',
+}
 
 /** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
 function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
@@ -113,7 +115,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const results = project.results.filter((result) => result.nodeId === node.id && result.status !== 'trashed')
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params, node.voice)
-  const later = notYet({ kind: model.kind, settings: params })
+  const later = notYet(model.kind)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>

@@ -11,6 +11,7 @@ import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
+import { BudgetDialog } from './Budget'
 import { ConnectAgent } from './ConnectAgent'
 import { FirstStart, HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
@@ -214,6 +215,7 @@ export function OpenDialog() {
   if (dialog?.type === 'shortcuts') return <Shortcuts />
   if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
+  if (dialog?.type === 'budget') return <BudgetDialog id={dialog.projectId} />
   if (dialog?.type === 'undo') return <UndoPart entry={dialog.entry} />
   if (dialog?.type === 'undoMessage') return <UndoMessageDialog message={dialog.message} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)

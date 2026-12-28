@@ -17,7 +17,7 @@ export interface Wanted {
   files: string[]
 }
 
-const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ credits }) => credits))
+export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ credits }) => credits))
 
 /** The Runs that were planned, as the user hears of them. */
 export const wantedRuns = (runs: PlannedRuns): Wanted['runs'] =>
@@ -150,6 +150,16 @@ export class Approvals {
     request.approval = { ...request.approval, state: 'approved' }
     this.#tell()
     return request
+  }
+
+  /**
+   * This Agent started Runs on these Nodes without asking, so what it asked about one of them before no longer waits: approving that
+   * would start another Run. Whoever still asks for it is told of the `end` of these.
+   */
+  settle(agent: ActingAgent, nodeIds: string[], end: ApprovalEnd): void {
+    const old = [...this.#all.values()].filter(({ agent: { name }, approval: { id }, wanted }) =>
+      name === agent.name && this.#waiting(id) && wanted.runs.some(({ nodeId }) => nodeIds.includes(nodeId)))
+    for (const each of old) this.finish(each, end)
   }
 
   #waiting(id: string): Request | null {

@@ -3,10 +3,11 @@ import type { Rows, Table } from '../shared/changes'
 /**
  * Where each table and field is kept in the database. Rows are read ordered by `position`, then `id`.
  * Not here: `projects.folder`, which only `files.ts` and `deleting.ts` write. Undo puts whole rows back, and may not move a Project's files.
- * Nor are conversations, which only `conversations.ts` reads and writes: what is here gets into the Activity, undo and snapshots.
+ * Nor are conversations, which only `conversations.ts` reads and writes, and what `knownFiles.ts` remembers: what is here gets into the
+ * Activity, undo and snapshots.
  */
 export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[T] & string, string> } } = {
-  projects: { name: 'projects', columns: { id: 'id', name: 'name', position: 'position' } },
+  projects: { name: 'projects', columns: { id: 'id', name: 'name', budget: 'budget', position: 'position' } },
   nodes: {
     name: 'nodes',
     columns: {
@@ -27,7 +28,8 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
     columns: {
       id: 'id', projectId: 'project_id', nodeId: 'node_id', state: 'state', kind: 'kind', name: 'name', prompt: 'prompt',
       modelId: 'model_id', modelName: 'model_name', settings: 'settings', credits: 'credits', madeFrom: 'made_from',
-      count: 'count', startedAt: 'started_at', practice: 'practice', position: 'position',
+      count: 'count', startedAt: 'started_at', practice: 'practice', budgetId: 'budget_id',
+      position: 'position',
     },
   },
   jobs: {
