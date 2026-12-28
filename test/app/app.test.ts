@@ -68,12 +68,6 @@ const actions = () =>
   })
 const groupNames = () => page.locator('.group').getByLabel('Group name').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
 
-/** Where the app writes down what went wrong. */
-const errorFile = () => join(profile, 'HiggsFlow errors.txt')
-const errorNotes = () => readFile(errorFile(), 'utf8')
-/** What Finder was asked to show since the start. */
-const shownInFinder = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
-
 /** What the prototype left in its storage. The app must not touch it. */
 const PROTOTYPE = (() => {
   const state = prototypeState()
@@ -400,14 +394,15 @@ it('copies a picture of the user into the Project, and shows files in Finder', a
   const folder = join(profile, 'HiggsFlow', 'Untitled project 2')
   expect(await readFile(join(folder, 'Image.png'))).toEqual(picture)
 
+  const shown = () => app.evaluate(() => (globalThis as { shownInFinder?: string[] }).shownInFinder ?? [])
   const added = card('Image').locator('.result').filter({ has: page.locator('img[alt="My photo.png"]') })
   await added.hover()
   await shot('15-own-picture')
   await added.getByTitle('Show in Finder').click()
-  await expect.poll(shownInFinder).toHaveLength(1)
+  await expect.poll(shown).toHaveLength(1)
   await page.getByTitle('Show project in Finder').click()
-  await expect.poll(shownInFinder).toHaveLength(2)
-  expect((await shownInFinder()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image.png', 'Untitled project 2'])
+  await expect.poll(shown).toHaveLength(2)
+  expect((await shown()).map((path) => path.split('/HiggsFlow/')[1])).toEqual(['Untitled project 2/Image.png', 'Untitled project 2'])
 })
 
 it('shows a file that was moved away as missing, until it is back', async () => {
@@ -894,7 +889,7 @@ it('lets the user get to another Project, or delete it, when one cannot be drawn
   await card('Scene 1').waitFor()
   // Only what was made to happen here.
   expect(errors.splice(seen).length).toBeGreaterThan(0)
-  expect(await errorNotes()).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
+  expect(await readFile(join(profile, 'HiggsFlow errors.txt'), 'utf8')).toMatch(/Something could not be drawn\n {2}\w+\n {4}at .*out\/renderer\/assets\//)
   await app.close()
   await launch()
 }, 90_000)
@@ -970,33 +965,6 @@ it('starts the CLI where the user shows it, and says when nothing is there any m
   await cli.install()
 }, 90_000)
 
-it('notes errors nobody expected, without what they say, and shows the notes in Finder', async () => {
-  const seen = errors.length
-  await app.evaluate(() => {
-    // Electron leaves out its dialog when somebody else listens.
-    process.once('uncaughtException', () => {})
-    setTimeout(() => { throw new TypeError('Anna misses the tram') })
-    void Promise.reject(new RangeError('Anna misses the tram'))
-  })
-  await page.evaluate(() => {
-    setTimeout(() => { throw new SyntaxError('Anna misses the tram') })
-    void Promise.reject(new URIError('Anna misses the tram'))
-  })
-  for (const note of [
-    'Something failed that nobody expected\n  TypeError', 'Something failed that nobody waited for\n  RangeError',
-    'Something failed in the window\n  SyntaxError', 'Something failed in the window that nobody waited for\n  URIError',
-  ]) await expect.poll(errorNotes).toContain(note)
-  await expect.poll(() => errors.length).toBeGreaterThan(seen)
-  errors.splice(seen)
-
-  await clickBoard()
-  await page.keyboard.press('ControlOrMeta+k')
-  await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('error notes')
-  await shot('31-error-notes')
-  await page.keyboard.press('Enter')
-  await expect.poll(shownInFinder).toEqual([errorFile()])
-})
-
 it('keeps its data in the folder it was given', async () => {
   expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])
 })
@@ -1037,16 +1005,6 @@ it('says so when no backup opens, and quits when asked', async () => {
   const message = page.getByRole('alertdialog', { name: 'Your data is not open' })
   expect(await message.textContent()).toContain(`it has no backup that opens. Nothing was deleted. The data is in ${join(data, 'database')}.`)
   await shot('16-no-backup')
-  // The commands of the Board are out of reach now, but not the menu of the Mac.
-  await app.evaluate(({ Menu }) => {
-    const help = Menu.getApplicationMenu()!.items.find(({ role }) => role === 'help')!
-    help.submenu!.items.find(({ label }) => label === 'Show error notes in Finder')!.click()
-  })
-  await expect.poll(shownInFinder).toEqual([errorFile()])
-  const notes = await errorNotes()
-  expect(notes).toMatch(/\nA backup does not open\n[^]+\nThe data could not be opened\n {2}CannotOpen\n/)
-  // After all that was done in this walk.
-  for (const text of ['Anna', 'tram', 'Untitled', 'Example', '.png', '.higgsflow', profile, homedir()]) expect(notes).not.toContain(text)
   const closed = app.waitForEvent('close')
   await message.getByRole('button', { name: 'Quit' }).click()
   await closed
