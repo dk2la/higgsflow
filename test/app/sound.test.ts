@@ -4,7 +4,7 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
 
 /**
  * Adds and plays small sounds like a user. The steps share one window and depend on each other. `steps.m4a` lasts six seconds: it
@@ -67,7 +67,7 @@ async function run(ask: (projectId: string, nodeId: (name: string) => string) =>
 async function fit() {
   await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await boardStill(page)
 }
 
 beforeAll(async () => {

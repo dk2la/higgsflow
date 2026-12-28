@@ -39,24 +39,15 @@ jobs:
       - run: npm ci
       - run: ${{ matrix.run }}
 
-  check:
-    # The branch rules require a check with exactly this name. It stands for all parts.
-    name: Tests and typecheck
-    needs: parts
-    # Also when a part failed or was cancelled: this job would be skipped then, and GitHub takes a skipped check for a passed one.
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # It is only `success` if every part was.
-      - run: test '${{ needs.parts.result }}' = success
-
   walk-linux:
-    name: Walk through the app, on Linux
-    # The app is for Macs, but these machines are there at once, and nearly all of the app is the same on both.
-    if: github.event_name == 'pull_request'
+    name: Walk on Linux, ${{ matrix.shard }} of 2
+    # The app is for Macs. But these machines are there at once, and nearly all of the app is the same on both.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -64,19 +55,34 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Otherwise the first test to start the app would fetch it, and those running beside it as well.
       - run: npx install-electron
       # Ubuntu forbids what Chromium builds its sandbox with.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1200x24' npm run test:app -- --reporter=verbose --reporter=github-actions
+      # The window needs a screen, and there is none.
+      - run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1200x24' npm run test:app -- --shard=${{ matrix.shard }}/2 --reporter=verbose --reporter=github-actions
+        # Less than the job has, so that the screenshots are also kept when it hangs.
         timeout-minutes: 10
         env:
           HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: screenshots on Linux
+          name: screenshots on Linux ${{ matrix.shard }}
           path: ${{ runner.temp }}/screenshots
           retention-days: 7
+
+  check:
+    # The branch rules require a check with exactly this name. It stands for all parts.
+    name: Tests and typecheck
+    needs: [parts, walk-linux]
+    # Also when a part failed or was cancelled: this job would be skipped then, and GitHub takes a skipped check for a passed one.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Each is only `success` if every part of it was.
+      - run: test '${{ needs.parts.result }} ${{ needs.walk-linux.result }}' = 'success success'
 
   walk:
     name: Walk through the app

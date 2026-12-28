@@ -48,6 +48,18 @@ export async function boardShown(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
+/** Waits until the Board has stopped moving, for example after fitting the view. How long that takes depends on the computer. */
+export async function boardStill(page: Page): Promise<void> {
+  const place = () => page.locator('.react-flow__viewport').evaluate((board) => getComputedStyle(board).transform)
+  let before: string
+  let now = await place()
+  do {
+    before = now
+    await page.waitForTimeout(300)
+    now = await place()
+  } while (now !== before)
+}
+
 /** Saves what the window shows, if the test was started with a folder for that. */
 export async function screenshot(page: Page, name: string): Promise<void> {
   // CI does not keep files with one of these in their name.

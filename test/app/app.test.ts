@@ -11,7 +11,7 @@ import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core
 import { standIn } from '../standIn'
 import { noNetwork } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, cardOf, newProfile, openApp, screenshot, unseenEnv, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot, type StandIn, unseenEnv } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -179,7 +179,7 @@ it('says why a model group cannot be without a name, and keeps the one it had', 
   await field.blur()
   const notice = page.getByRole('alert').filter({ hasText: 'A Model group needs a name.' })
   await notice.waitFor()
-  expect(await field.inputValue()).toBe('After it')
+  await expect.poll(() => field.inputValue()).toBe('After it')
   await shot('5b-notice')
   await notice.getByTitle('Dismiss').click()
 })
@@ -521,7 +521,7 @@ it('undoes and redoes with the keyboard, and shows what changed', async () => {
     await expect.poll(inView).toBe(true)
   }
   await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await boardStill(page)
 })
 
 it('undoes typing in the field, and the whole of it after leaving', async () => {
