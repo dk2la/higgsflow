@@ -163,26 +163,43 @@ same again by asking an Agent, while watching it work.
     have been, do not, whatever became of it. Practice counts like the rest, so that Agents can try a Budget out.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
     Budget, the older question is gone, so that nobody approves the same Run twice.
-- An Agent can also be talked to inside the app (see [Chat](#chat)).
+- An Agent can also be talked to inside the app (see [Chat](#chat)). It is called "Claude Code (chat)" there, so that the Activity
+  tells it apart from the same program in a terminal, and no Agent the user connects can have a name with that ending.
 
 ## Chat
 
 - A panel beside the Board in which the user talks to an Agent. It runs the Claude Code that is installed on the user's Mac,
   unmodified and with the sign-in it has. HiggsFlow never handles that account. Codex comes later.
-- For now the Agent there can only talk: it can neither see nor change the Board. Later it works on it like any other Agent.
-- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages.
+- The Agent there works on the Board like any other Agent, so what it does appears there at once and can be undone, and Credits
+  need Approval. Only what takes a path on the Mac is not offered to it: adding a file, and exporting or importing a Project. The
+  user does that by hand.
+- It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
+  saved nor among the arguments of the program, which every other program on the Mac can see.
+- The Nodes that are selected on the Board go along with a message, so the user can write "this one". They are shown above the
+  field, and one that is taken out there is no longer selected. With them the Agent is told which Project is open. That is apart
+  from the words of the user, because the name of a Node may have been written by somebody else.
+- What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
+  the Agent is told that it was deleted.
+- What the Agent does stands in the answer in short lines, in the words of undo. A press on one leads to its Nodes.
+- An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it.
+- The panel always says that the chat uses the user's Claude plan and not their Credits, and what goes to Anthropic: their messages,
+  the names of the selected Nodes, and what the Agent reads on the Boards, pictures too.
 - The answer appears while it is written, as formatted text. An Agent may repeat what others wrote, so HTML in it is shown as the
   text it is, a picture becomes a link, and a link opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
-- Stop ends the program at once. What it had written stays, and the conversation goes on with the next message. Quitting ends it
-  as well, and nothing goes on by itself afterwards: the message says that it was interrupted.
+- Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
+  what is not saved yet is not done. What it had written and done stays, and the conversation goes on with the next message, without
+  letting the Agent continue first. An Agent in another conversation goes on. Stopping the Agent at the top of the Board ends all of
+  its conversations. An answer that ends by itself leaves its Approvals waiting. Quitting ends the program as well, and nothing goes
+  on by itself afterwards: the message says that it was interrupted.
 - When it fails, the message says why and what to do, and "Send again" repeats it in its place. That covers a program that is
   not installed, not signed in, does not answer or breaks off, and a plan at its limit, with the time it ends if that is known.
   A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
-  It also ignores what the user has set up for it in a terminal. If a version offers tools all the same, the app stops it. The
-  options were tried with one version, and with any other the panel says so.
+  It also ignores what the user has set up for it in a terminal, such as other servers. If a version has tools or servers all the
+  same, the app stops it. The options were tried with one version, and with any other the panel says so.
+- If the program does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time.
 - If an API key is set on the Mac, Claude Code uses that and not the plan. The panel then says that this costs money.
 - Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
   find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
@@ -402,7 +419,8 @@ same again by asking an Agent, while watching it work.
   64 MB free), because the database could stop the whole app there.
 - After a crash the app opens again by itself with every change it had confirmed. The user is not asked anything.
 - The app makes a backup of its database at start, and at most once an hour while something changes. It keeps the last
-  seven, in its own data folder. Work goes on meanwhile.
+  seven, in its own data folder. Work goes on meanwhile. The one from before the last upgrade of the data stays beside them, however
+  many come after it.
 - If the data does not open, the app says so and offers the newest backup that opens, with its date. Nothing is restored
   before the user agrees, and the damaged data is kept beside it under another name. If no backup opens, the app says
   where the data is and leaves it alone. It never starts with an empty database while there are backups.
@@ -454,6 +472,33 @@ same again by asking an Agent, while watching it work.
   from its source uses the same folder. So both show the same Projects, Model groups, backups and connected Agents.
 - Finder shows Project files as "HiggsFlow Project" and opens them with the app.
 - The icon is two Nodes with the Link between them.
+
+## Updates
+
+- The app asks GitHub at start and once a day which version is the newest. When there is a newer one, a few words at the end of
+  the sidebar say so. Nothing else happens until the user presses them: they open a dialog with what is new, as the release at GitHub
+  tells it.
+- "Version and updates" is in the command menu, and under Help in the menu of the Mac, so it is there without a Project and when the
+  data does not open. It shows which version runs. There the user looks by hand, and switches off that the app looks by itself. It
+  remembers that on this Mac, outside the database.
+- Without a connection nothing is said, and the app tries again an hour later. Only a user who looks by hand is told that no answer came.
+- A request says nothing but which file it wants: the name "HiggsFlow", without a version, and no word about the user, the Mac or its
+  language. No cookie is kept. GitHub sees the address in the internet, as it does with every download.
+- What is new comes from outside, so it is shown as the chat shows what an Agent wrote: as text with a few formats. HTML stays text,
+  pictures are links, and a link opens in the browser.
+- "Download and install" gets the new version in the background, which the user can cancel. A download that broke off begins anew the
+  next time. Then its size and hash are compared with what the release says, and its signature with the one of the running app. What
+  is damaged, from another developer or older is refused with a sentence, nothing of it is kept, and the present version goes on.
+- The new version takes the place of the old one when the user quits, or at once with "Restart now". Quitting is as always. A restart
+  waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
+  stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
+- If the Mac cannot put the new version in its place, the old one stays there and opens as before. Where only an administrator may
+  change the app, the Mac asks for one. An app that was never moved out of its disk image or the downloads cannot be replaced, and
+  says so before it downloads anything.
+- A copy made from the source, with `npm start` or `npm run pack`, has no certificate that a new version could be compared with. It
+  never asks GitHub, and the dialog says why.
+- The app offers no way back to an earlier version. What the data was like before the upgrade is in the backup that stays.
+- This is not for Agents: they cannot look, install or restart.
 
 ## Undo
 

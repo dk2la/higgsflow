@@ -10,10 +10,22 @@ const UNFINISHED = 'unfinished'
 /** A time as part of a file name, such as `2026-12-26T12-00-00.000Z`. */
 export const stamp = (at: number): string => new Date(at).toISOString().replaceAll(':', '-')
 
-/** The time in the name of a backup, or `null` for anything else in the folder. */
-function timeOf(name: string): number | null {
-  const at = Date.parse(name.replace(/T(\d\d)-(\d\d)-/, 'T$1:$2:'))
-  return !Number.isNaN(at) && stamp(at) === name ? at : null
+/** Follows the time in the name of a backup that was made before an upgrade. */
+const BEFORE_UPGRADE = ' before an upgrade'
+
+interface Backup {
+  at: number
+  /** Its folder. */
+  name: string
+  beforeUpgrade: boolean
+}
+
+/** What the name of a backup says, or `null` for anything else in the folder. */
+function backupCalled(name: string): Backup | null {
+  const beforeUpgrade = name.endsWith(BEFORE_UPGRADE)
+  const time = beforeUpgrade ? name.slice(0, -BEFORE_UPGRADE.length) : name
+  const at = Date.parse(time.replace(/T(\d\d)-(\d\d)-/, 'T$1:$2:'))
+  return !Number.isNaN(at) && stamp(at) === time ? { at, name, beforeUpgrade } : null
 }
 
 export class NoRoom extends Error {}
@@ -32,7 +44,7 @@ interface DatabaseFile {
   version: string
 }
 
-/** Copies of the database folder in `backups`, each named after its time. They hold the database only, not the media. */
+/** Copies of the database folder in `backups`, each named after its time and why it was made. They hold the database only, not the media. */
 export class Backups {
   readonly #folder: string
   readonly #database: string
@@ -48,11 +60,15 @@ export class Backups {
 
   /** The times of the complete ones, newest first. */
   async list(): Promise<number[]> {
+    return (await this.#all()).map(({ at }) => at)
+  }
+
+  async #all(): Promise<Backup[]> {
     const names = await readdir(this.#folder).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return []
       throw error
     })
-    return names.map(timeOf).filter((at) => at !== null).sort((a, b) => b - a)
+    return names.map(backupCalled).filter((backup) => backup !== null).sort((a, b) => b.at - a.at)
   }
 
   /**
@@ -72,7 +88,7 @@ export class Backups {
   }
 
   /** Makes a backup and returns the time that names it. The caller makes sure that nothing is written to the database meanwhile. */
-  async make(now: number): Promise<number> {
+  async make(now: number, { beforeUpgrade = false } = {}): Promise<number> {
     const taken = await this.list()
     let at = now
     while (taken.includes(at)) at++
@@ -87,33 +103,39 @@ export class Backups {
     for (const { path } of files) prepared.delete(path)
     // Those left are gone from the database since.
     for (const path of prepared.keys()) await rm(join(unfinished, path), { force: true })
-    await rename(unfinished, this.#pathOf(at))
+    await rename(unfinished, join(this.#folder, stamp(at) + (beforeUpgrade ? BEFORE_UPGRADE : '')))
     return at
   }
 
-  /** Call it only while the database is known to open: until then an older backup may be the one that is needed. */
+  /**
+   * Leaves the last ones, and the one from before the last upgrade however old it is: no newer one has the data in the form it had
+   * then. Call it only while the database is known to open: until then an older backup may be the one that is needed.
+   */
   async removeOld(): Promise<void> {
-    for (const at of (await this.list()).slice(KEPT)) await this.remove(at)
+    const all = await this.#all()
+    const lastOfOldForm = all.find(({ beforeUpgrade }) => beforeUpgrade)
+    for (const backup of all.slice(KEPT)) if (backup !== lastOfOldForm) await this.remove(backup.at)
   }
 
   async remove(at: number): Promise<void> {
     // Removing takes several steps, and what is left after a crash must not look like a backup.
     const unfinished = join(this.#folder, UNFINISHED)
     await rm(unfinished, { recursive: true, force: true })
-    await rename(this.#pathOf(at), unfinished)
+    await rename(await this.#pathOf(at), unfinished)
     await rm(unfinished, { recursive: true, force: true })
   }
 
   /** Puts a copy of a backup at a path, because opening a database changes it. */
   async copyTo(at: number, path: string): Promise<void> {
     await rm(path, { recursive: true, force: true })
-    const files = await filesOf(this.#pathOf(at))
+    const backup = await this.#pathOf(at)
+    const files = await filesOf(backup)
     await this.#needRoomFor(files)
-    await copyFiles(files, this.#pathOf(at), path)
+    await copyFiles(files, backup, path)
   }
 
-  #pathOf(at: number): string {
-    return join(this.#folder, stamp(at))
+  async #pathOf(at: number): Promise<string> {
+    return join(this.#folder, (await this.#all()).find((backup) => backup.at === at)?.name ?? stamp(at))
   }
 
   async #needRoomFor(files: DatabaseFile[]): Promise<void> {

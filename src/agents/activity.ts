@@ -1,7 +1,6 @@
-import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { ActivityEntry } from '../core'
-import { stepsOf, type Actor, type Rows } from '../shared/changes'
+import { isSameActor, stepsOf, type Actor, type Rows } from '../shared/changes'
 import { findProject, projectHead } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, Room, shorten } from './size'
 import { defineReading } from './tool'
@@ -37,7 +36,7 @@ export const readActivity = defineReading({
     const snapshot = await core.snapshot()
     const project = projectId === null ? null : projectHead(snapshot, findProject(snapshot, projectId))
     const entries = await core.activityOf(project?.id ?? null, AT_ONCE + 1, before)
-    const by = (who: Actor) => (who.kind === 'user' ? 'the user' : isDeepStrictEqual(who, actor) ? 'you' : { agent: nameOf(who) })
+    const by = (who: Actor) => (who.kind === 'user' ? 'the user' : isSameActor(who, actor) ? 'you' : { agent: nameOf(who) })
     const at = (time: number) => new Date(time).toISOString()
     const { undo, redo } = stepsOf(snapshot.steps, project?.id ?? null)
     const head = { project, ...(undo && { undoNext: undo.id }), ...(redo && { redoNext: redo.id }) }

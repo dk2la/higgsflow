@@ -10,8 +10,14 @@ const folder = dirname(process.argv[1])
 const args = process.argv.slice(2)
 // The real one waits for its standard input to end, too.
 const message = JSON.parse(readFileSync(0, 'utf8')).message.content
+const valueOf = (option) => (args.includes(option) ? args[args.indexOf(option) + 1] : null)
+/** The servers it was given, as text or in a file. The real one puts variables of its environment into their headers. */
+const given = valueOf('--mcp-config')
+const { mcpServers } = JSON.parse(given?.startsWith('{') ? given : given ? readFileSync(given, 'utf8') : '{"mcpServers":{}}')
+const expanded = (text) => text.replace(/\$\{(\w+)\}/g, (all, name) => process.env[name] ?? all)
 appendFileSync(join(folder, 'claude-starts.jsonl'), `${JSON.stringify({
-  args, message, pid: process.pid, folder: process.cwd(), files: readdirSync('.'), variables: Object.keys(process.env),
+  args, message, servers: mcpServers, secret: process.env.HIGGSFLOW_SECRET, pid: process.pid, folder: process.cwd(), files: readdirSync('.'),
+  variables: Object.keys(process.env),
 })}\n`)
 
 const recorded = (name) =>
@@ -33,7 +39,7 @@ async function print(text) {
   writeSync(1, bytes.subarray(half))
 }
 
-const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null
+const resumed = valueOf('--resume')
 // The exit code of the real one when it is asked to end.
 process.on('SIGTERM', () => process.exit(143))
 // So that no test leaves it behind.
@@ -54,8 +60,46 @@ if (resumed && existsSync(forgotten)) {
   }
 }
 
+let client
+/** Connects like the real one: with what the configuration says, and nothing a test knows beside it. */
+async function connected() {
+  if (client) return client
+  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
+  const [{ url, headers }] = Object.values(mcpServers)
+  client = new Client({ name: 'claude-code', version: '2.1.358' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, expanded(value)])) },
+  }))
+  return client
+}
+
+let used = 0
+/** What the last tool answered, for a step that needs something of it: "$approval.id" stands for that id. */
+let answered = {}
+const filledIn = (value) => {
+  if (typeof value === 'string' && value.startsWith('$')) return value.slice(1).split('.').reduce((inside, name) => inside[name], answered)
+  if (Array.isArray(value)) return value.map(filledIn)
+  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, each]) => [name, filledIn(each)])) : value
+}
+/** Really uses a tool of HiggsFlow, and prints the two lines the real one does. */
+async function use(tool, input) {
+  const id = `toolu_${process.pid}_${++used}`
+  const line = (type, content) => print(`${JSON.stringify({ type, message: { role: type, content: [content] } })}\n`)
+  await line('assistant', { type: 'tool_use', id, name: `mcp__higgsflow__${tool}`, input })
+  const { content, isError } = await (await connected()).callTool({ name: tool, arguments: input })
+  if (!isError && content[0]?.type === 'text') answered = JSON.parse(content[0].text)
+  await line('user', { type: 'tool_result', tool_use_id: id, content, ...(isError && { is_error: true }) })
+}
+
+/** The real one goes on with the session it was asked for, and names the servers it was given. */
+const asStarted = (line) => ({
+  ...line, ...(resumed && line.session_id && { session_id: resumed }),
+  ...(line.mcp_servers?.length === 0 && { mcp_servers: Object.keys(mcpServers).map((name) => ({ name, status: 'connected' })) }),
+})
+
 for (const step of stepsToPlay()) {
-  if (step.type) await print(`${JSON.stringify(resumed && step.session_id ? { ...step, session_id: resumed } : step)}\n`)
+  if (step.type) await print(`${JSON.stringify(asStarted(step))}\n`)
+  else if ('uses' in step) await use(step.uses, filledIn(step.input))
   else if ('print' in step) await print(step.print)
   else if ('error' in step) writeSync(2, step.error)
   else if ('waitFor' in step) while (!existsSync(join(folder, `claude-may-${step.waitFor}`))) await pause(10)
@@ -66,3 +110,4 @@ for (const step of stepsToPlay()) {
     await pause(60_000)
   }
 }
+await client?.close()

@@ -22,6 +22,7 @@ export const exportProjectAction = defineAction({
   }),
   undoable: false,
   alone: true,
+  usesFiles: true,
   async stage(input, staging) {
     if (!input.replace && (await lstat(input.path).catch(() => null))) {
       throw new Refusal(`"${basename(input.path)}" already exists. Choose another name.`)
@@ -38,6 +39,7 @@ export const importProject = defineAction({
   input: z.strictObject({ id: newId, path: path.describe('The full path of the file on this Mac. It is not needed afterwards.') }),
   undoable: false,
   alone: true,
+  usesFiles: true,
   async stage(input, { files, freeSpaceAt, signal }) {
     const file = await openFileToImport(input.path)
     try {

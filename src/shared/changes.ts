@@ -3,13 +3,19 @@ import type { Budget } from './budget'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
 
-/** An Agent that does an Action, by the name the user gave it. */
+/** An Agent that does an Action, by the name the user gave it, or that of the chat. */
 export interface ActingAgent {
   kind: 'agent'
   name: string
+  /** The message of the chat it does this for. Missing for an Agent the user connected. */
+  message?: string
 }
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | ActingAgent
+
+/** Whether both are the user, or the same Agent, for whatever message of the chat. */
+export const isSameActor = (one: Actor, other: Actor): boolean =>
+  one.kind === 'agent' && other.kind === 'agent' ? one.name === other.name : one.kind === other.kind
 
 /**
  * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
