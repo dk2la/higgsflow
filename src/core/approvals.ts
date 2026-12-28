@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/approvals'
 import type { ActingAgent } from '../shared/changes'
 import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
-import { taskOf } from '../shared/resultRuns'
 import { nameOf } from './actions/board'
+import { lostSince, type Overwritten } from './overwritten'
 import { keyOfRun, type Plan, type PlannedRuns } from './prices'
 import type { Kept } from './run'
 
@@ -16,6 +16,8 @@ export interface Wanted {
   others: number
   /** What is in the files that are added, because the Runs may be made from them. */
   files: string[]
+  /** What the Actions would overwrite or delete, as it was when the user was asked. */
+  overwritten: Overwritten
 }
 
 export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ credits }) => credits))
@@ -23,7 +25,7 @@ export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ 
 /** The Runs that were planned, as the user hears of them. */
 export const wantedRuns = (runs: PlannedRuns): Wanted['runs'] =>
   runs.begun.map(({ plan, each }) => ({
-    nodeId: plan.nodeId, name: nameOf(plan), does: plan.resultId === null ? 'generate' as const : taskOf(plan.modelId), count: plan.count,
+    nodeId: plan.nodeId, name: nameOf(plan), action: plan.action, count: plan.count,
     credits: creditsFor(each, plan.count), madeFrom: madeFromOf(plan), key: keyOfRun(plan),
   }))
 /** The Node may have got another Model meanwhile, or make more variants. */
@@ -49,16 +51,22 @@ export function needApproved(wanted: Wanted, approved: Wanted | null): void {
   if (!approved) throw new ApprovalNeeded(wanted, null)
   const madeFrom = (each: Wanted) => [each.about, each.project.id, each.files, each.runs.map((run) => [run.key, run.madeFrom])]
   const [now, before] = [creditsOf(wanted), creditsOf(approved)]
+  // The Actions are done already, so what somebody wrote in a Node meanwhile no longer shows in what the Run is made from.
+  const lost = lostSince(wanted.overwritten, approved.overwritten)
   const again = [
     ...(isDeepStrictEqual(madeFrom(wanted), madeFrom(approved)) ? [] : ['What would be generated has changed since you were asked.']),
+    ...(lost === null ? [] : [lost]),
     ...(now > before ? [`It takes ${inCredits(now)} now, not ${before}.`] : []),
   ]
   if (again.length) throw new ApprovalNeeded(wanted, again.join(' '))
 }
 
-/** The same text for the same Actions with the same Runs, although each time other ids were given to what they make. */
+/**
+ * The same text for the same Actions with the same Runs, although each time other ids were given to what they make. What they would
+ * overwrite may be another thing by then: the user was asked before that, so they are asked anew once they approve.
+ */
 function plain({ asked, wanted }: Pick<Request, 'asked' | 'wanted'>): string {
-  const text = JSON.stringify([asked.map(({ action, input }) => [action, input]), wanted])
+  const text = JSON.stringify([asked.map(({ action, input }) => [action, input]), { ...wanted, overwritten: null }])
   return asked.flatMap(({ ids }) => ids).reduce((rest, id, index) => rest.replaceAll(id, `made ${index}`), text)
 }
 
@@ -67,6 +75,9 @@ const overlap = (one: Wanted, other: Wanted): boolean =>
   one.about === 'deletion' || other.about === 'deletion'
     ? one.about === other.about && one.project.id === other.project.id
     : one.runs.some(({ key }) => other.runs.some((run) => run.key === key))
+
+/** All conversations with one program have the same name, but each is asked about and stopped for itself. */
+const isSameAsker = (one: ActingAgent, other: ActingAgent): boolean => one.name === other.name && one.conversation === other.conversation
 
 /** Something an Agent asked for, and how it stands. */
 export interface Request {
@@ -102,15 +113,20 @@ export class Approvals {
 
   /**
    * Asks the user, unless the same waits already. An Agent has one waiting Approval for each Node, and for each thing to do with a
-   * Result: what it asked for before gives way to this.
+   * Result, in the chat in each conversation: what it asked for before gives way to this.
    */
-  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null = null): Approval {
-    const own = [...this.#all.values()].filter(({ end, next, agent: { name } }) => !end && !next && name === agent.name)
+  ask(agent: ActingAgent, asked: Kept[], wanted: Wanted): Approval {
+    return this.#ask(agent, asked, wanted, null)
+  }
+
+  /** `instead` is what the user approved, if they are asked `again` about that. */
+  #ask(agent: ActingAgent, asked: Kept[], wanted: Wanted, again: string | null, instead?: Request): Approval {
+    const own = [...this.#all.values()].filter((each) => each !== instead && !each.end && !each.next && isSameAsker(each.agent, agent))
     const same = own.find((each) => plain(each) === plain({ asked, wanted }))
     if (same) return same.approval
     const { about, project, runs, others } = wanted
     const approval: Approval = {
-      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, does, count, credits }) => ({ nodeId, name, does, count, credits })),
+      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, action, count, credits }) => ({ nodeId, name, action, count, credits })),
       results: runs.reduce((sum, { count }) => sum + count, 0), credits: creditsOf(wanted), others, again, askedAt: this.#now(), state: 'waiting',
     }
     this.#all.set(approval.id, { agent, asked, wanted, approval, end: null })
@@ -121,7 +137,7 @@ export class Approvals {
 
   /** Asks the user once more about what they approved, because it became something else. */
   askAnew(request: Request, { wanted, again }: ApprovalNeeded): Approval {
-    const approval = this.ask(request.agent, request.asked, wanted, again)
+    const approval = this.#ask(request.agent, request.asked, wanted, again, request)
     request.next = this.#all.get(approval.id)!
     this.#tell()
     return approval
@@ -134,7 +150,7 @@ export class Approvals {
   waitAgain(request: Request, again: string): Approval {
     const { agent, wanted } = request
     const newer = [...this.#all.values()].find((each) =>
-      each !== request && each.agent.name === agent.name && this.#waiting(each.approval.id) && overlap(each.wanted, wanted))
+      each !== request && isSameAsker(each.agent, agent) && this.#waiting(each.approval.id) && overlap(each.wanted, wanted))
     if (newer) request.next = newer
     else request.approval = { ...request.approval, state: 'waiting', again }
     this.#tell()
@@ -147,7 +163,7 @@ export class Approvals {
    */
   find(agent: ActingAgent, id: string): ApprovalState | null {
     let request = this.#all.get(id)
-    if (request?.agent.name !== agent.name) return null
+    if (!request || !isSameAsker(request.agent, agent)) return null
     while (request.next) request = request.next
     return { approval: request.approval, end: request.end }
   }
@@ -173,8 +189,8 @@ export class Approvals {
    * would start another Run. Whoever still asks for it is told of the `end` of these.
    */
   settle(agent: ActingAgent, keys: string[], end: ApprovalEnd): void {
-    const old = [...this.#all.values()].filter(({ agent: { name }, approval: { id }, wanted }) =>
-      name === agent.name && this.#waiting(id) && wanted.runs.some(({ key }) => keys.includes(key)))
+    const old = [...this.#all.values()].filter(({ agent: other, approval: { id }, wanted }) =>
+      isSameAsker(other, agent) && this.#waiting(id) && wanted.runs.some(({ key }) => keys.includes(key)))
     for (const each of old) this.finish(each, end)
   }
 
@@ -185,8 +201,9 @@ export class Approvals {
 
   finish(request: Request, end: ApprovalEnd): void {
     request.end = end
-    // It may hold long texts.
+    // They may hold long texts.
     request.asked = []
+    request.wanted = { ...request.wanted, overwritten: new Map() }
     this.#tell()
   }
 

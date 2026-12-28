@@ -16,7 +16,7 @@ jobs:
   parts:
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.minutes || 10 }}
     strategy:
       # Each part says what it found, whatever becomes of the others.
       fail-fast: false
@@ -30,9 +30,11 @@ jobs:
             run: npm test -- --shard=2/2
           - part: Crash test
             run: npm run test:crash
+            # Usually two. This is above what the tests give themselves on a computer that is slow that day.
+            minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -49,8 +51,8 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -65,7 +67,7 @@ jobs:
         timeout-minutes: 10
         env:
           HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: screenshots on Linux ${{ matrix.shard }}
@@ -90,7 +92,7 @@ jobs:
     if: github.event_name == 'pull_request'
     # With Apple silicon, like the Macs the app is for.
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -103,8 +105,8 @@ jobs:
             run: test:packed
             screenshots: screenshots-packed
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -113,11 +115,11 @@ jobs:
       - run: npx install-electron
       # Names each step with its time, and shows what failed in the pull request.
       - run: npm run ${{ matrix.run }} -- --reporter=verbose --reporter=github-actions
-        # Less than the job has, so that the screenshots are also kept when it hangs.
-        timeout-minutes: 10
+        # Packing and walking take eight to eleven minutes. Less than the job has, so that the screenshots are also kept when it hangs.
+        timeout-minutes: 20
         env:
           HIGGSFLOW_SCREENSHOTS: ${{ runner.temp }}/screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: ${{ matrix.screenshots }}

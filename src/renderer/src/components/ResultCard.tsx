@@ -2,8 +2,10 @@ import { Check, FolderOpen, Maximize2, RotateCcw, SquareArrowOutUpRight, Trash2,
 import { useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import { isPlaceholder, opensInBlender } from '../../../shared/media'
+import { lackingOf } from '../../../shared/runs'
 import { setStatus } from '../actions/results'
 import { openInBlender } from '../blender'
+import { useProject } from '../copy'
 import { showInFinder, useIsMissing } from '../files'
 import { usePlayer, viewLarge } from '../player'
 import { useCanPlay, usePreview } from '../previews'
@@ -20,6 +22,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
   const playing = usePlayer((player) => player.card === card)
   const canPlay = useCanPlay(result)
   const missing = useIsMissing(result.id)
+  const lacking = lackingOf(result, useProject().jobs)
   const isCube = isPlaceholder(result)
   // In its place there is "Show in Finder".
   const unreadable = usePreview(result) === 'unreadable' && !missing
@@ -44,9 +47,10 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
         <Media result={result} />
       )}
       {canPlay && <CardControls card={card} result={result} />}
-      <div className="marks">
+      <div className="marks" onClick={opens ? view : undefined}>
         {kept && <span className="badge" title="Asset"><Check /></span>}
         {result.practice && <span className="pill" title="A placeholder that was made without Higgsfield. It took no credits.">Practice</span>}
+        {lacking && <span className="pill" title={lacking}>Incomplete</span>}
         <WorkMark result={result} />
       </div>
       <div className="tools">

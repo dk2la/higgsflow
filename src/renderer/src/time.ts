@@ -1,12 +1,12 @@
 const isToday = (date: Date) => date.toDateString() === new Date().toDateString()
 
-/** `medium` is with the seconds. */
-export const clock = (at: number, timeStyle: 'short' | 'medium' = 'short'): string => new Date(at).toLocaleTimeString('en-GB', { timeStyle })
+/** "15:05", and `medium` with the seconds. */
+export const timeOfDay = (at: number, timeStyle: 'short' | 'medium' = 'short'): string => new Date(at).toLocaleTimeString('en-GB', { timeStyle })
 
 /** In the words of a clock, with the day if it is not today. */
 export function timeOf(at: number): string {
   const date = new Date(at)
-  if (isToday(date)) return `at ${clock(at)}`
+  if (isToday(date)) return `at ${timeOfDay(at)}`
   return `on ${date.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
 }
 

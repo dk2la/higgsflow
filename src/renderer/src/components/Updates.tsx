@@ -1,9 +1,9 @@
-import { CircleArrowUp, X } from 'lucide-react'
+import { CircleArrowUp } from 'lucide-react'
 import type { Release, UpdateState } from '../../../shared/updates'
 import { showUpdates, useUpdates } from '../updates'
 import { useView } from '../view'
 import { Markdown } from './Markdown'
-import { close, Modal } from './Modal'
+import { Modal } from './Modal'
 
 /** Says in a few words that there is a newer version, and opens the place that says more. Nothing while there is none. */
 export function UpdateStatus() {
@@ -94,8 +94,7 @@ export function Updates() {
   const state = useUpdates((updates) => updates.state)
   if (!open || !state) return null
   return (
-    <Modal label="Version and updates">
-      <header>HiggsFlow {state.version}<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Version and updates" title={<>HiggsFlow {state.version}</>}>
       <div className="updates">
         {state.fromSource
           ? <p className="hint">This copy was made from the source, without the certificate that new versions are compared with. So it does not look for them and cannot replace itself: get the newer source, or install HiggsFlow from its page at GitHub.</p>

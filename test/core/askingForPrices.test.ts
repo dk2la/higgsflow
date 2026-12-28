@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { Refusal } from '../../src/core'
 import type { Price } from '../../src/shared/credits'
 import { newProject, NOON, openTestCore, refused, testGenerator, USER } from './helper'
@@ -83,7 +83,7 @@ it('has a few prices asked for at once, the same one only once, and first the on
   const waiting: { prompt: unknown; answer: (price: Price) => void }[] = []
   fake.answers.price = ({ settings: { prompt } }) => new Promise((answer) => { waiting.push({ prompt, answer }) })
   const answerNext = async () => {
-    await vi.waitFor(() => expect(waiting).not.toEqual([]))
+    await expect.poll(() => waiting).not.toEqual([])
     waiting.shift()!.answer({ credits: 2 })
   }
   const core = await openTestCore(undefined, { generator: fake.generator })
@@ -93,13 +93,13 @@ it('has a few prices asked for at once, the same one only once, and first the on
   // One after the other, so that the order is known.
   const prices: Promise<Price>[] = []
   for (const id of ids) prices.push(core.price(id), core.price(id))
-  await vi.waitFor(() => expect(waiting).toHaveLength(4))
+  await expect.poll(() => waiting).toHaveLength(4)
   const pressed = film.generate(ids[5]!)
   // Pressing waits for its turn in the database, and what was asked before is still waiting.
   await film.act('rename_node', { id: ids[0]!, name: 'Anna' })
   expect(waiting.map(({ prompt }) => prompt)).toEqual(['a', 'b', 'c', 'd'])
   await answerNext()
-  await vi.waitFor(() => expect(waiting.map(({ prompt }) => prompt)).toEqual(['b', 'c', 'd', 'f']))
+  await expect.poll(() => waiting.map(({ prompt }) => prompt)).toEqual(['b', 'c', 'd', 'f'])
   for (let left = 5; left > 0; left--) await answerNext()
   await pressed
   expect(await Promise.all(prices)).toEqual(Array(12).fill({ credits: 2 }))
@@ -123,6 +123,44 @@ it('says before it sends anything that too few Credits are left, also for Runs t
   // It is enough to the last one.
   fake.answers.left = async () => 8
   expect(await core.runTogether(USER, both)).toMatchObject({ ok: true })
+})
+
+it('counts what others will take that Higgsfield has not taken off yet, and nothing twice', async () => {
+  let now = NOON
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator, now: () => now })
+  const film = await newProject(core)
+  const [anna, max, tram] = await Promise.all(['Anna', 'Max', 'Tram'].map((name) => film.add('image', name, name)))
+  for (const id of [anna!, max!, tram!]) await film.act('change_variants', { id, variants: 3 })
+  const statesOf = async (nodeId: string) => {
+    const { runs, jobs } = (await core.snapshot()).rows
+    return jobs.filter(({ runId }) => runs.find(({ id }) => id === runId)!.nodeId === nodeId).map(({ state }) => state)
+  }
+  fake.answers.left = async () => 8
+  const accept: (() => void)[] = []
+  fake.answers.send = () => new Promise((resolve) => { accept.push(() => resolve(`job-${accept.length} ${crypto.randomUUID()}`)) })
+  await film.generate(anna!)
+  const tooFew = '"Max" takes 6 credits, but you have only 2 credits left for it. Nothing was sent.'
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  await expect.poll(() => accept).toHaveLength(3)
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  // Once Higgsfield has them, what it says is left is without them.
+  for (const one of accept) one()
+  await expect.poll(() => statesOf(anna!)).toEqual(Array(3).fill('accepted'))
+  now += 1000
+  // Unless they were sent only after it was asked.
+  fake.answers.send = async () => crypto.randomUUID()
+  fake.answers.left = async () => {
+    now += 1000
+    fake.answers.left = async () => 8
+    for (let each = 0; each < 3; each++) await fake.finish('Anna')
+    await film.generate(tram!)
+    await expect.poll(() => statesOf(tram!)).toEqual(Array(3).fill('accepted'))
+    return 8
+  }
+  expect(await refused(core, 'generate', { id: max, credits: 6 })).toBe(tooFew)
+  now += 1000
+  await film.generate(max!, 6)
 })
 
 it('leaves it to Higgsfield when it is not known how many Credits are left', async () => {

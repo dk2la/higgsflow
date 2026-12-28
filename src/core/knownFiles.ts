@@ -29,6 +29,9 @@ interface Needed {
   content: string
 }
 
+/** In place of the content of a file that is still to come. */
+const NOT_KNOWN = ''
+
 /** In place of the workspace of an id that Higgsfield does not know any more. */
 const FORGOTTEN = 'forgotten'
 
@@ -51,13 +54,13 @@ export class KnownFiles {
   }
 
   /**
-   * Everything an Order needs, by the ids of the Results. Uploads what Higgsfield does not have, so call this only for a Run that
+   * Everything an Order needs, by the ids of the Results, and the workspace whose ids they are: `null` if it needs none. Uploads what Higgsfield does not have, so call this only for a Run that
    * was started. Before that, `begin` is called; if it gives false, nothing is uploaded and this gives `null`. A 3D model that it does not
    * have is refused.
    */
-  async bring(order: Order, begin: () => Promise<boolean>): Promise<FilesOfOrder | null> {
+  async bring(order: Order, begin: () => Promise<boolean>): Promise<{ files: FilesOfOrder; workspace: string | null } | null> {
     const needed = await this.#needed(order)
-    if (!needed.length) return new Map()
+    if (!needed.length) return { files: new Map(), workspace: null }
     const workspace = await this.#workspace()
     const known = await this.#find(workspace, needed)
     const missing = needed.filter(({ resultId }) => !known.has(resultId))
@@ -68,12 +71,12 @@ export class KnownFiles {
     await Promise.all(needed.map(async ({ resultId, file, kind }) => {
       if (kind === '3d') known.set(resultId, await this.#withAddress(known.get(resultId)!, file))
     }))
-    if (!missing.length) return known
+    if (!missing.length) return { files: known, workspace }
     if (!(await begin())) return null
     await Promise.all(missing.map(async (each) => {
       known.set(each.resultId, await this.#uploads.ask(`${workspace} ${each.content}`, () => this.#upload(workspace, each)))
     }))
-    return known
+    return { files: known, workspace }
   }
 
   /** The same without uploading anything. `null` if Higgsfield does not have all of them, or that cannot be told. Never rejects. */
@@ -89,6 +92,18 @@ export class KnownFiles {
 
   /** The workspace that pays now, or `null` if that cannot be told. Never rejects. */
   workspace = (): Promise<string | null> => this.#workspace().catch(() => null)
+
+  /** Saves which workspace a Job was sent from, whose file goes by its id once it is there. */
+  rememberJob = (sql: Transaction, workspace: string, id: string): Promise<void> => this.remember(sql, workspace, NOT_KNOWN, { id, uploaded: false })
+
+  /**
+   * The workspace a Job was sent from, or `null` if that cannot be told. For one that an earlier version sent, or that the user recognised as
+   * an unclear one, it is the one that pays now. Never rejects.
+   */
+  async workspaceOf(id: string): Promise<string | null> {
+    const kept = await this.#around.read((_, sql) => sql.query<{ workspace: string }>('SELECT workspace FROM known_files WHERE id = $1', [id])).catch(() => null)
+    return kept?.rows[0]?.workspace ?? this.workspace()
+  }
 
   /** Saves under which id Higgsfield knows this content. */
   async remember(sql: Transaction, workspace: string, content: string, { id, uploaded }: KnownFile): Promise<void> {
@@ -126,7 +141,7 @@ export class KnownFiles {
   async #withAddress(known: KnownFile, file: string): Promise<KnownFile> {
     const { addressOf } = this.#around.generator
     if (!addressOf) return known
-    const address = await addressOf(known.id).catch((error: unknown) => {
+    const address = await addressOf(known.id, file).catch((error: unknown) => {
       throw new Refusal(`Higgsfield did not say where "${file}" is.${error instanceof Refusal ? ` ${error.message}` : ''}`, { cause: error })
     })
     return { ...known, address }

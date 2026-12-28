@@ -9,6 +9,9 @@ import { emptyFolder, newProject } from '../core/helper'
 
 export { sharedCore } from '../core/helper'
 
+/** What an answer may take. Claude Code takes at most 25,000 tokens, and ids need the most: one for about every two bytes. */
+export const MOST_BYTES = 30_000
+
 const nothing = () => Promise.reject(new Error('This test shows nothing'))
 /** What the app shows to Agents, here only what the test gives. */
 export const showing = (looks: Partial<Looks>) => () => ({ picture: nothing, video: nothing, model3d: nothing, sound: nothing, ...looks })

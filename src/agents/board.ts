@@ -4,11 +4,12 @@ import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problem
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
 import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
+import { THINGS } from '../shared/names'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
-import { taskOf, type Task } from '../shared/resultRuns'
-import { heldUp, ONLY_USER_SETTLES, unfinished, unfinishedWork, unsettled, waitingResults, workOnResults } from '../shared/runs'
-import type { Kind, Model } from '../shared/types'
+import type { ResultAction } from '../shared/resultRuns'
+import { actionsOnResults, heldUp, lackingOf, ONLY_USER_SETTLES, unfinished, unfinishedActions, unsettled, waitingResults } from '../shared/runs'
+import type { Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, partOf, Room, shorten } from './size'
@@ -28,7 +29,6 @@ interface Look {
   voices: Rows['voices'][]
   /** The files that are not there, by Result. */
   missing: ReadonlyMap<string, string[]>
-  notYet: CoreForAgents['notYet']
 }
 
 /** `find` says which Project, or why there is none. */
@@ -44,20 +44,19 @@ async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string)
     models: new Map(rows.models.map((model) => [model.id, model])),
     voices: rows.voices,
     missing: new Map((await core.missingFiles(id)).map(({ resultId, files }) => [resultId, files])),
-    notYet: core.notYet,
   }
 }
 
 const nodeIn = ({ board }: Look, id: string) => named(board.nodes.find((node) => node.id === id)!)
 
-const ONE: Record<Kind, string> = { text: 'one text', image: 'one image', video: 'one video', audio: 'one sound', '3d': 'one 3D file' }
-const SEVERAL: Record<Kind, string> = { text: 'several texts', image: 'several images', video: 'several videos', audio: 'several sounds', '3d': 'several 3D files' }
-const takes = ({ label, kind, many, unsupported }: Port) =>
-  `${label}, ${unsupported ? 'which this Model does not take' : (many ? SEVERAL : ONE)[kind]}`
+const takes = ({ label, kind, many, unsupported }: Port) => {
+  const [one, several] = THINGS[kind]
+  return `${label}, ${unsupported ? 'which this Model does not take' : many ? `several ${several}` : `one ${one}`}`
+}
 export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */
-function wrong({ board, models, voices, missing, notYet }: Look, node: Node, model: Model | null): string[] {
+function wrong({ board, models, voices, missing }: Look, node: Node, model: Model | null): string[] {
   if (node.kind === 'text') return []
   if (!node.modelId) return ['Choose a Model first.']
   if (!model) {
@@ -66,10 +65,13 @@ function wrong({ board, models, voices, missing, notYet }: Look, node: Node, mod
   }
   const gone = Object.values(linkedAssets(board, node, model)).flat().flatMap(({ id }) => missing.get(id) ?? [])
   const noVoice = missingVoiceOf(node, model, voices)
-  const later = notYet({ model, settings: runParams(board, node, model), name: node.name })
-  return [...new Set([
-    ...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : []), ...(later ? [later] : []),
-  ])]
+  return [...new Set([...problems(board, node, model), ...gone.map(missingFile), ...(noVoice ? [noVoice] : [])])]
+}
+
+/** What a Run works on, or a Result was made from by one. A Project file may hold the one without the other. */
+function originalOf({ board }: Look, resultId: string) {
+  const original = board.results.find(({ id }) => id === resultId)
+  return original ? named(original) : 'a Result that is gone'
 }
 
 /** What the forms of a Node have in common. */
@@ -77,12 +79,12 @@ function basics(look: Look, node: Node) {
   const { board, runs, jobs, models } = look
   const model = describedModel(node.modelId ? models.get(node.modelId) : null)
   const generating = waitingResults(runs, jobs, node.id)
-  const held = heldUp(runs, jobs, node.id)
+  const held = heldUp(runs.filter(({ nodeId }) => nodeId === node.id), jobs)
   const lastRun = unfinished(runs, jobs, board.results, node.id)
   const unclear = unsettled(runs, jobs, node.id)
   const ofNode = runs.filter((run) => run.nodeId === node.id && run.resultId === null)
-  const works = workOnResults(runs, jobs, (run) => run.nodeId === node.id)
-  const notDone = unfinishedWork(runs, jobs, board.results).filter(({ run }) => run.nodeId === node.id)
+  const works = actionsOnResults(runs, jobs, (run) => run.nodeId === node.id)
+  const notDone = unfinishedActions(runs, jobs, board.results).filter(({ run }) => run.nodeId === node.id)
   // What goes on comes before what is over, and that before what the user has to settle.
   const run = generating === null ? (lastRun ? ofNode.at(-1) : unclear.at(-1)?.run) : ofNode.find(({ state }) => state === 'running')
   return {
@@ -100,7 +102,7 @@ function basics(look: Look, node: Node) {
       ...(unclear.length && { unclear: `${unclear.map(({ says }) => says).join(' ')} ${ONLY_USER_SETTLES}` }),
       // For whoever wants to wait for it, or to know why something did not arrive.
       ...(run && { run: run.id }),
-      ...listed('workOnResults', works, 1000, ({ run: { id, resultId }, task }) => ({ run: id, action: task, result: named(board.results.find((result) => result.id === resultId)!) })),
+      ...listed('actionsOnResults', works, 1000, ({ run: { id, resultId }, action }) => ({ run: id, action, result: originalOf(look, resultId!) })),
       ...listed('workNotDone', notDone, 1000, ({ says }) => shorten(says, 600)),
     },
   }
@@ -115,19 +117,23 @@ const putInPorts = (look: Look, node: Node, bytes: number) =>
   listed('putInPorts', Object.entries(node.attached ?? {}).flatMap(([port, ids]) => ids.map((id) => ({ port, id }))), bytes, ({ port, id }) => ({
     port, ...named(look.board.results.find((result) => result.id === id)!),
   }))
-const lookOf = (look: Look, result: Result) => ({
-  ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
-})
+function lookOf(look: Look, result: Result) {
+  const lacking = lackingOf(result, look.jobs)
+  return {
+    ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
+    ...(lacking && { incomplete: shorten(lacking, 400) }),
+  }
+}
 
 /** What an answer says of a Result that was upscaled or lost its background. */
-const MADE_FROM: Record<Task, string> = { upscale_result: 'upscaledFrom', remove_background: 'backgroundRemovedFrom' }
+const MADE_FROM: Record<ResultAction, string> = { upscale_result: 'upscaledFrom', remove_background: 'backgroundRemovedFrom' }
 
 /** What a Result was made out of, which may be gone. Nothing for one that was made from what its Node holds. */
-function sourceOf(look: Look, { cameFrom, origin, modelId }: Result) {
+function sourceOf(look: Look, { cameFrom, origin }: Result) {
   if (!cameFrom) return origin === 'file' ? { origin: 'a file of the user' } : {}
-  const { resultId, moment, view } = cameFrom
+  const { resultId, moment, view, action } = cameFrom
   const source = look.board.results.find(({ id }) => id === resultId)
-  if (!view && moment === undefined) return { [MADE_FROM[taskOf(modelId ?? '')]]: source ? named(source) : 'a Result that is gone' }
+  if (action) return { [MADE_FROM[action]]: originalOf(look, resultId) }
   if (view) return { origin: 'a view of a 3D model', ...(source && { model3d: named(source) }), view }
   return { origin: 'a frame of a video', ...(source && { video: named(source) }), moment }
 }

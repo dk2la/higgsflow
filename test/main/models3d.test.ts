@@ -50,12 +50,15 @@ it('takes the one file that is named, whatever its address looks like', async ()
   expect(await higgsfield.follow(JOB, order(), following)).toEqual({ seed: 0, src: [{ name: 'robot.fbx', src: at('robot.fbx') }] })
 })
 
-it.each<[string, Answer, string]>([
-  ['the one that is shown', SEVERAL, at('robot.glb?key=3')],
-  ['the only one, also if its address does not say what it is', job({ result_url: at('7f3a?key=1') }), at('7f3a?key=1')],
-])('says where a model is now: %s', async (_what, answer, address) => {
+it.each<[string, Answer, string, string]>([
+  ['the one that is shown', SEVERAL, 'Robot/robot.glb', at('robot.glb?key=3')],
+  ['the one that is shown, whichever of them the app would choose by its name', SEVERAL, 'Robot 2/a robot.obj', at('out/a%20robot.obj?key=1')],
+  ['the only one, also if its address does not say what it is', job({ result_url: at('7f3a?key=1') }), 'Robot.glb', at('7f3a?key=1')],
+  ['one that got its ending by what is in it', job({ result_url: at('7f3a'), outputs: [at('robot.obj')] }), 'Robot/7f3a.glb', at('7f3a')],
+  ['one whose ending said nothing', job({ result_url: at('out.bin'), outputs: [at('robot.obj')] }), 'Robot/out.glb', at('out.bin')],
+])('says where a model is now: %s', async (_what, answer, shown, address) => {
   const { cli, higgsfield } = await connected(answer)
-  expect(await higgsfield.addressOf(JOB)).toBe(address)
+  expect(await higgsfield.addressOf(JOB, shown)).toBe(address)
   expect(await cli.calls()).toEqual([['generate', 'get', JOB, '--json']])
 })
 
@@ -63,12 +66,14 @@ it.each<[string, Answer, string]>([
   ['there is only an archive', job({ result_url: at('all.zip?key=1') }), 'It has it only in an archive, which no Model takes.'],
   ['the address is not safe', job({ result_url: 'http://example.com/robot.glb' }), 'It gave no address that is safe.'],
   ['there is none', job({}), 'It gave no address that is safe.'],
+  ['none of several is called like the one that is shown', job({ result_url: at('one.glb'), outputs: [at('two.glb')] }), 'HiggsFlow cannot tell which of the files it has there is the one you see.'],
+  ['two of them are', job({ result_url: at('a/robot.glb'), outputs: [at('b/robot.glb')] }), 'HiggsFlow cannot tell which of the files it has there is the one you see.'],
   ['the Job is gone', { exit: 3, stderr: 'Error: Job not found\n' }, 'Higgsfield does not find it. It may belong to another account or workspace.'],
   ['there is no connection', noNetwork, 'No connection to Higgsfield.'],
   ['nobody is signed in', signedOut, 'Signed out of Higgsfield.'],
 ])('says why it does not know where a model is when %s, without an address', async (_what, answer, says) => {
   const { higgsfield } = await connected(answer)
-  await expect(higgsfield.addressOf(JOB)).rejects.toEqual(new Refusal(says))
+  await expect(higgsfield.addressOf(JOB, 'Robot/robot.glb')).rejects.toEqual(new Refusal(says))
 })
 
 it('sends the address of a model, and asks for the price without one', async () => {

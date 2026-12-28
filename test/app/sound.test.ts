@@ -1,10 +1,9 @@
 import { copyFile, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { AskedAction } from '../../src/core/actions'
-import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { beforeAll, expect, it } from 'vitest'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { doInWindow, fitBoard, newProject, playSlowly } from './steps'
 
 /**
  * Adds and plays small sounds like a user. The steps share one window and depend on each other. `steps.m4a` lasts six seconds: it
@@ -15,7 +14,6 @@ let page: Page
 let profile: string
 const errors: string[] = []
 
-vi.setConfig({ testTimeout: 40_000 })
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `sound ${name}`)
@@ -54,35 +52,22 @@ const shapeOf = (within: Locator) => within.locator('.shape').first().evaluate((
   return [1, 3, 5].map((sixth) => Math.round((heights[Math.floor((heights.length * sixth) / 6)]! / Math.max(...heights)) * 4) / 4)
 })
 
-/** Does Actions as the user, for what these steps do not test. */
-async function run(ask: (projectId: string, nodeId: (name: string) => string) => AskedAction[]) {
-  const [projectId, nodes] = await page.evaluate(async () => {
-    const { rows } = await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()
-    return [rows.projects.at(-1)!.id, rows.nodes.map(({ id, name }) => [name, id] as const)]
-  })
-  const outcome = await page.evaluate((asked) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(asked), ask(projectId, (name) => new Map(nodes).get(name)!))
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 
 beforeAll(async () => {
   ;({ profile } = await newProfile())
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await run((projectId) => [
+  await playSlowly(page)
+  const projectId = await newProject(page, 'Film')
+  const take = crypto.randomUUID()
+  await doInWindow(page, [
     { action: 'add_node', input: { projectId, kind: 'audio', name: 'Voice', x: 0, y: 0 } },
     { action: 'add_node', input: { projectId, kind: 'audio', name: 'Other', x: 340, y: 0 } },
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Take', x: 680, y: 0 } },
+    { action: 'add_node', input: { id: take, projectId, kind: 'video', name: 'Take', x: 680, y: 0 } },
+    { action: 'choose_model', input: { id: take, modelId: 'seedance_2_0' } },
   ])
   await card('Take').waitFor()
-  await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Take'), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
 
@@ -155,13 +140,34 @@ it('shows only the length of a very long sound', async () => {
   await long.waitFor({ state: 'detached' })
 })
 
+it('does the same with one that says how long it is only at its end', async () => {
+  // Eleven minutes of silence. With all of them in the memory, there would be a shape.
+  await choose('Voice', media('streamedLong.flac'))
+  const long = result('Voice', 'streamedLong.flac')
+  await long.getByText('11:00').waitFor()
+  const [shape] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
+  expect(JSON.parse(await readFile(join(profile, 'previews', shape), 'utf8'))).toEqual({ length: expect.closeTo(660, 0), peaks: [] })
+  await long.getByTitle('Move to Trash').click()
+  await long.waitFor({ state: 'detached' })
+  // A short one is shown like any other.
+  await choose('Voice', media('streamed.flac'))
+  const short = result('Voice', 'streamed.flac')
+  await short.getByText('0:04').waitFor()
+  const [last] = Object.entries(await kept()).toSorted(([, a], [, b]) => b - a)[0]!
+  expect((JSON.parse(await readFile(join(profile, 'previews', last), 'utf8')) as { peaks: number[] }).peaks).toHaveLength(360)
+  await short.getByTitle('Move to Trash').click()
+  await short.waitFor({ state: 'detached' })
+})
+
 it('plays a sound on its Node, and only one thing at a time, sounds and videos together', async () => {
   await choose('Take', media('clip.mp4'))
   const clip = card('Take').locator('.result')
   await clip.locator('img[src]').waitFor()
   await fit()
   const line = result('Voice', 'line.m4a')
-  const box = await line.boundingBox()
+  /** Its place on the Node. That on the screen also changes with the Board. */
+  const place = () => line.evaluate((element: HTMLElement) => [element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight])
+  const before = await place()
   /** What plays, and whether it has stopped. */
   const playing = () => page.locator('audio, video').evaluateAll((all) => all.map((each) => [each.tagName, (each as HTMLMediaElement).paused]))
   await line.getByTitle('Play').click()
@@ -170,12 +176,11 @@ it('plays a sound on its Node, and only one thing at a time, sounds and videos t
   await shot('3 playing')
   await line.getByTitle('Pause').click()
   await line.getByTitle('Play').waitFor()
-  // The time that is shown follows a moment after the sound.
-  await page.waitForTimeout(500)
-  const stopped = await line.locator('.length').textContent()
-  await page.waitForTimeout(1100)
-  expect(await line.locator('.length').textContent()).toBe(stopped)
-  expect(await line.boundingBox()).toEqual(box)
+  expect(await playing()).toEqual([['AUDIO', true]])
+  // The time that is shown follows a moment after the sound, and stays with it.
+  const stoppedAt = await page.locator('audio').evaluate((audio) => (audio as HTMLAudioElement).currentTime)
+  await expect.poll(() => line.locator('.length').textContent()).toBe(`0:0${Math.floor(stoppedAt)} / 0:06`)
+  expect(await place()).toEqual(before)
 
   await line.getByTitle('Play').click()
   await expect.poll(playing).toEqual([['AUDIO', false]])

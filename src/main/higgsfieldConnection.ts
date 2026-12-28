@@ -3,6 +3,7 @@ import {
   HIGGSFIELD_CHOOSE_WORKSPACE, HIGGSFIELD_SIGN_IN, HIGGSFIELD_STATE, HIGGSFIELD_STOP_SIGNING_IN,
 } from '../shared/connection'
 import type { HiggsfieldState } from '../shared/higgsfield'
+import { messageOf } from '../shared/messageOf'
 import type { higgsfieldCli } from './higgsfield'
 
 /**
@@ -13,7 +14,6 @@ import type { higgsfieldCli } from './higgsfield'
 export function connectHiggsfield(
   higgsfield: Pick<ReturnType<typeof higgsfieldCli>, 'state' | 'signIn' | 'chooseWorkspace'>, forgetPrices: () => Promise<void>,
 ): void {
-  const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
   /** Ends the sign-in that waits for the user. */
   let stop = new AbortController()
 
@@ -33,11 +33,11 @@ export function connectHiggsfield(
     // The browser page of an earlier one may be closed already.
     stop.abort()
     const { signal } = (stop = new AbortController())
-    return higgsfield.signIn(signal).then(() => null, (error: unknown) => (signal.aborted ? null : reasonOf(error)))
+    return higgsfield.signIn(signal).then(() => null, (error: unknown) => (signal.aborted ? null : messageOf(error)))
   })
   ipcMain.handle(HIGGSFIELD_STOP_SIGNING_IN, () => stop.abort())
   ipcMain.handle(HIGGSFIELD_CHOOSE_WORKSPACE, (_event, id: unknown): Promise<string | null> =>
-    higgsfield.chooseWorkspace(id).then(() => null, reasonOf))
+    higgsfield.chooseWorkspace(id).then(() => null, messageOf))
   // Nobody would end it later.
   app.on('will-quit', () => stop.abort())
 }

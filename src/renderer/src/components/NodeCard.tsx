@@ -1,14 +1,15 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
-import { fullText, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
+import { fullText, isMadeFrom, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
-import { notYet } from '../../../shared/notYet'
+import { creditsFor, inCreditsOrFree } from '../../../shared/credits'
+import { KIND_NAMES } from '../../../shared/names'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import type { Task } from '../../../shared/resultRuns'
-import { generatingSince, heldUp, unfinished, unfinishedWork, workOnResults } from '../../../shared/runs'
+import type { ResultAction } from '../../../shared/resultRuns'
+import { generatingSince, heldUp, newestRun, notMade, unfinished, unfinishedActions, actionsOnResults } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
 import { generate, waitingFor } from '../actions/generate'
@@ -21,7 +22,6 @@ import { pricedOf, usePrice } from '../prices'
 import { everyMinuteOf, howLong } from '../time'
 import { useView } from '../view'
 import { AgentMark } from './AgentMark'
-import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { AboutPrice, amountOf } from './Price'
@@ -29,7 +29,7 @@ import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
 import { Unsettled } from './UnclearJobs'
 import { VoiceField } from './VoicePicker'
-import { stageOf } from './WorkOnResult'
+import { FetchAgain, stageOf } from './WorkOnResult'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
@@ -81,13 +81,14 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const project = useProject()
   const since = generatingSince(project.runs, node.id)
   const running = since !== null
-  const held = heldUp(project.runs, project.jobs, node.id)
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
   const ofNode = project.runs.filter((run) => run.nodeId === node.id)
+  const held = heldUp(ofNode, project.jobs)
   // What is made of its Results does not keep it from generating.
-  const works = workOnResults(ofNode, project.jobs, () => true)
-  const notDone = unfinishedWork(ofNode, project.jobs, project.results)
-  const places: { job: Rows['jobs']; task?: Task }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
+  const works = actionsOnResults(ofNode, project.jobs, () => true)
+  const notDone = unfinishedActions(ofNode, project.jobs, project.results)
+  const newest = newestRun(ofNode, node.id)
+  const places: { job: Rows['jobs']; action?: ResultAction }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const ownFile = useRef<HTMLInputElement>(null)
@@ -96,6 +97,9 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const outdated = useMemo(() => isOutdated(project, node, model), [project, node, model])
   const priced = useMemo(() => pricedOf(project, node, model), [project, node, model])
   const price = usePrice(node.id, priced)
+  // Only while the Node still makes what that Run was for. If nothing came of it, the button for all of them does the same.
+  const missing = newest && isMadeFrom(newest.madeFrom, model, params) ? notMade(newest, project.jobs, project.results) : 0
+  const fewer = missing > 0 && missing < node.variants && price && 'credits' in price && { count: missing, credits: creditsFor(price.credits / node.variants, missing) }
   // Why Generate was refused was about what was there then. A linked text can change without anything happening on this Node.
   const reportedFor = useRef(priced)
   useEffect(() => {
@@ -112,7 +116,6 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const following = modeOfPorts(model)
   const toSet = missingSettings(model, params, node.voice)
   const practice = useMemo(() => practiceInPorts(project, node, model), [project, node, model])
-  const later = notYet(model.kind)
   const next = results.findLast((result) => result.status === 'new')
   const field = (param: Param) => (
     <label key={param.name}>
@@ -142,11 +145,16 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {practice.map((each) => !errors.includes(each) && <div key={each} className="hint">{each}</div>)}
-      {later && !errors.includes(later) && <div className="hint">{later}</div>}
       <Unsettled runs={ofNode} />
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}
-      {notDone.map(({ run, says }) => <div key={run.id} className="note">{says}</div>)}
+      {newest && <FetchAgain run={newest} />}
+      {fewer && (
+        <button className="secondary" onClick={() => void generate(node.id, fewer)}>
+          Generate the missing {fewer.count === 1 ? 'one' : fewer.count} · {inCreditsOrFree(fewer.credits)}
+        </button>
+      )}
+      {notDone.map(({ run, says }) => <Fragment key={run.id}><div className="note">{says}</div><FetchAgain run={run} /></Fragment>)}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
       {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
@@ -168,7 +176,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       </div>
       {results.length + places.length > 0 && (
         <div className={`results ${results.length + places.length === 1 ? 'single' : ''}`}>
-          {places.map(({ job, task }) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{stageOf(job, task)}</div>)}
+          {places.map(({ job, action }) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{stageOf(job, action)}</div>)}
           {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}
@@ -237,7 +245,7 @@ export function NodeCard({ id }: NodeProps) {
       <header>
         <span className="dot" />
         <NodeName node={node} />
-        <span className="output">{KIND_LABEL[node.kind].toLowerCase()}</span>
+        <span className="output">{KIND_NAMES[node.kind].toLowerCase()}</span>
         <Handle type="source" position={Position.Right} id="out" />
       </header>
       {ports.map((port) => <PortRow key={port.id} node={node} port={port} model={model} />)}

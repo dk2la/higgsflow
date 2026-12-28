@@ -1,7 +1,9 @@
 import { useReactFlow } from '@xyflow/react'
-import { Trash2, X } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { KIND_NAMES, projectName } from '../../../shared/names'
 import { PROGRAM_IDS, PROGRAM_NAMES, type ProgramPlace } from '../../../shared/programs'
+import { unsettled } from '../../../shared/runs'
 import { KINDS, type MediaKind, type ModelGroup } from '../../../shared/types'
 import { commands, type Command } from '../commands'
 import { keycaps } from '../keys'
@@ -14,7 +16,7 @@ import { useView } from '../view'
 import { BudgetDialog } from './Budget'
 import { ConnectAgent } from './ConnectAgent'
 import { FirstStart, HiggsfieldNow } from './Higgsfield'
-import { KIND_LABEL, KindIcon } from './kinds'
+import { KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
@@ -61,7 +63,7 @@ function CommandMenu() {
         id: each.id,
         text: `${each.name} project`,
         pick: pick(() => openProject(each.id)),
-        content: <span className="grow">{each.name || 'Untitled project'}</span>,
+        content: <span className="grow">{projectName(each.name)}</span>,
       })),
     },
   ]
@@ -72,8 +74,7 @@ function Shortcuts() {
   const flow = useReactFlow()
   const [all] = useState(() => commands(flow).filter((command) => command.keys))
   return (
-    <Modal label="Keyboard shortcuts">
-      <header>Keyboard shortcuts<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Keyboard shortcuts" title="Keyboard shortcuts">
       <div className="shortcuts">
         {GROUPS.map((group) => (
           <section key={group}>
@@ -91,8 +92,7 @@ function Shortcuts() {
 
 function Higgsfield() {
   return (
-    <Modal label="Higgsfield">
-      <header>Higgsfield<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Higgsfield" title="Higgsfield">
       <HiggsfieldNow />
     </Modal>
   )
@@ -115,8 +115,7 @@ function InstalledPrograms() {
     return () => window.removeEventListener('focus', findPrograms)
   }, [])
   return (
-    <Modal label="Installed programs">
-      <header>Installed programs<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Installed programs" title="Installed programs">
       {PROGRAM_IDS.map((id) => (
         <div key={id} className="program" role="group" aria-label={PROGRAM_NAMES[id]}>
           <span className="grow">{PROGRAM_NAMES[id]}<Place place={places[id]} /></span>
@@ -142,7 +141,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
       modelIds: modelIds.includes(id) ? modelIds.filter((other) => other !== id) : [...modelIds, id],
     }))
   const sections = MEDIA_KINDS.filter((each) => !kind || each === kind).map((each) => ({
-    title: KIND_LABEL[each],
+    title: KIND_NAMES[each],
     items: models.filter((model) => model.kind === each).map((model) => ({
       id: model.id,
       text: `${model.name} ${model.id}`,
@@ -160,7 +159,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
       <div className="tabs" role="group" aria-label="Kind">
         {[null, ...MEDIA_KINDS].map((each) => (
           <button key={each ?? 'all'} aria-pressed={kind === each} onMouseDown={(event) => event.preventDefault()} onClick={() => setKind(each)}>
-            {each ? KIND_LABEL[each] : 'All'}
+            {each ? KIND_NAMES[each] : 'All'}
             <span className="count">{models.filter((model) => !each || model.kind === each).length}</span>
           </button>
         ))}
@@ -173,6 +172,7 @@ function ModelBrowser({ group }: { group: ModelGroup }) {
 /** What the user should know before a Project is deleted. */
 export function BeforeDeleting({ id }: { id: string }) {
   const waiting = useCopy((copy) => copy.rows?.runs.some((run) => run.projectId === id && run.state === 'running'))
+  const unclear = useCopy((copy) => (copy.rows ? unsettled(copy.rows.runs.filter((run) => run.projectId === id), copy.rows.jobs).flatMap(({ jobs }) => jobs).length : 0))
   return (
     <>
       <p className="hint">
@@ -180,6 +180,12 @@ export function BeforeDeleting({ id }: { id: string }) {
         before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
+      {unclear > 0 && (
+        <p className="hint note">
+          It is not known whether Higgsfield made {unclear === 1 ? 'one more result' : `${unclear} more results`} in it, and {unclear === 1 ? 'it' : 'they'} may have cost
+          credits. Once the project is deleted, HiggsFlow cannot look for {unclear === 1 ? 'it' : 'them'} any more.
+        </p>
+      )}
     </>
   )
 }
@@ -187,7 +193,7 @@ export function BeforeDeleting({ id }: { id: string }) {
 export function DeleteProject({ id }: { id: string }) {
   const project = useProjects().find((each) => each.id === id)
   if (!project) return null
-  const name = project.name || 'Untitled project'
+  const name = projectName(project.name)
   return (
     <Modal label="Delete project">
       <header>Delete “{name}”?</header>

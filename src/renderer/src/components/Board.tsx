@@ -3,6 +3,7 @@ import {
   type Edge, type ReactFlowInstance,
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { KIND_NAMES } from '../../../shared/names'
 import { KINDS, type Kind } from '../../../shared/types'
 import { addAtPointer, KIND_KEY, pointer, WHOLE_BOARD } from '../commands'
 import { addLinkedNode, linkNodes, mayLink, removeSelected } from '../actions/links'
@@ -14,7 +15,7 @@ import { useView } from '../view'
 import { stopFollowing, useWatching } from '../watching'
 import { AgentsAtWork } from './AgentsAtWork'
 import { Keys } from './Dialogs'
-import { KIND_COLOR, KIND_LABEL, KindIcon } from './kinds'
+import { KIND_COLOR, KindIcon } from './kinds'
 import { NodeCard } from './NodeCard'
 
 const nodeTypes = { card: NodeCard }
@@ -207,13 +208,13 @@ export function Board() {
       <AgentsAtWork />
       <div className="addbar floating" role="toolbar" aria-label="Add a node">
         {KINDS.map((kind) => (
-          <button key={kind} onClick={() => addAtPointer(flow, kind, null)}><KindIcon kind={kind} />{KIND_LABEL[kind]}<Keys keys={KIND_KEY[kind]} /></button>
+          <button key={kind} onClick={() => addAtPointer(flow, kind, null)}><KindIcon kind={kind} />{KIND_NAMES[kind]}<Keys keys={KIND_KEY[kind]} /></button>
         ))}
       </div>
       {menu && (
         <div className="menu floating" style={{ left: Math.min(menu.x, innerWidth - 170), top: Math.min(menu.y, innerHeight - 190) }}>
           {KINDS.map((kind) => (
-            <button key={kind} onClick={() => add(kind, menu, menu.from)}><KindIcon kind={kind} />{KIND_LABEL[kind]}</button>
+            <button key={kind} onClick={() => add(kind, menu, menu.from)}><KindIcon kind={kind} />{KIND_NAMES[kind]}</button>
           ))}
         </div>
       )}

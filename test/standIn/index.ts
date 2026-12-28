@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MediaKind, Model } from '../../src/shared/types'
@@ -44,6 +44,10 @@ export function recordedModel(id: string): Model {
   }
   return { id, name: json.display_name, kind: json.type, params: json.params, rules: json.rules }
 }
+
+/** All that were recorded. */
+export const recordedModels = (): Model[] => readdirSync(join(import.meta.dirname, 'answers'))
+  .flatMap((file) => /^model-get-(.+)\.json$/.exec(file)?.[1] ?? []).map(recordedModel)
 
 /**
  * Puts a stand-in for Higgsfield's CLI into this folder. It is started like the real one, plays the recorded answers in

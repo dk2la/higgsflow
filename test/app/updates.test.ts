@@ -1,9 +1,9 @@
-import { readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir } from 'node:fs/promises'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { releasesStandIn, type ReleasesStandIn } from '../standIn/releases'
 import { boardShown, cardOf, FROM_SOURCE, generateOn, newProfile, openApp, screenshot, unseenEnv, type StandIn } from './open'
+import { chooseUnderHelp, damageBackups, damageData } from './steps'
 
 /**
  * Finds newer versions in the built app and gets them, from a stand-in for GitHub. The steps depend on each other. It is always the
@@ -31,13 +31,6 @@ const asked = () => github.requests.map(({ path }) => path)
 /** What the app was asked to do outside of itself since its start. */
 const openedLinks = () => app.evaluate(() => (globalThis as { openedLinks?: string[] }).openedLinks ?? [])
 
-async function chooseUnderHelp(name: string): Promise<void> {
-  await app.evaluate(({ Menu }, name) => {
-    const help = Menu.getApplicationMenu()!.items.find(({ role }) => role === 'help')!
-    help.submenu!.items.find(({ label }) => label === name)!.click()
-  }, name)
-}
-
 beforeAll(async () => {
   github = await releasesStandIn()
   ;({ profile, cli } = await newProfile())
@@ -49,7 +42,7 @@ it('says nothing without an answer, and shows the version and that it can be loo
   ;({ app, page } = await open())
   await boardShown(page)
   await expect.poll(asked).toEqual(['/latest'])
-  await chooseUnderHelp('Version and updates…')
+  await chooseUnderHelp(app, 'Version and updates…')
   const version = await app.evaluate(({ app }) => app.getVersion())
   expect(version).toMatch(VERSION)
   await dialog().getByText(`HiggsFlow ${version}`, { exact: true }).waitFor()
@@ -172,14 +165,14 @@ it('restarts when Higgsfield has what is being sent, and not before, and never s
 })
 
 it('looks by itself no more when the user switches that off', async () => {
-  await chooseUnderHelp('Version and updates…')
+  await chooseUnderHelp(app, 'Version and updates…')
   const itself = () => dialog().getByRole('checkbox', { name: 'Look for new versions at start and once a day' })
   await itself().uncheck()
   await app.close()
   const before = asked().length
   ;({ app, page } = await open())
   await boardShown(page)
-  await chooseUnderHelp('Version and updates…')
+  await chooseUnderHelp(app, 'Version and updates…')
   expect(await itself().isChecked()).toBe(false)
   expect(await status().count()).toBe(0)
   expect(asked()).toHaveLength(before)
@@ -189,13 +182,12 @@ it('looks by itself no more when the user switches that off', async () => {
 
 it('says that a copy from the source does not update itself, also when the data does not open', async () => {
   await app.close()
-  const data = join(profile, 'data')
-  await rm(join(data, 'database', 'global'), { recursive: true })
-  for (const name of await readdir(join(data, 'backups'))) await rm(join(data, 'backups', name, 'global'), { recursive: true })
+  await damageData(profile)
+  await damageBackups(profile)
   const before = asked().length
   ;({ app, page } = await open({ HIGGSFLOW_UPDATES: '' }))
   await page.waitForSelector('[role=alertdialog]', { timeout: 40_000 })
-  await chooseUnderHelp('Version and updates…')
+  await chooseUnderHelp(app, 'Version and updates…')
   await dialog().getByText('This copy was made from the source').waitFor()
   await screenshot(page, 'updates 10 from the source')
   expect(await button('Look now').count()).toBe(0)

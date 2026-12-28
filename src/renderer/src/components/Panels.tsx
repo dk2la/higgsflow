@@ -1,5 +1,6 @@
 import { useReactFlow } from '@xyflow/react'
 import { Plus, SquarePlus, Trash2, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { ModelGroup } from '../../../shared/types'
 import { changeGroup, createGroup, deleteGroup } from '../actions/modelGroups'
 import { assetToBoard } from '../actions/results'
@@ -11,13 +12,15 @@ import { KindIcon } from './kinds'
 import { Panel } from './Panel'
 import { ResultCard } from './ResultCard'
 import { GroupName } from './TextFields'
+import { UnsettledInTrash } from './UnclearJobs'
 
-function Results({ title, status, hint }: { title: string; status: 'kept' | 'trashed'; hint: string }) {
+function Results({ title, status, hint, children }: { title: string; status: 'kept' | 'trashed'; hint: string; children?: ReactNode }) {
   const results = useProject().results.filter((result) => result.status === status)
   const flow = useReactFlow()
   const toBoard = () => flow.screenToFlowPosition({ x: innerWidth / 2 - 120, y: innerHeight / 3 })
   return (
     <Panel title={title}>
+      {children}
       {!results.length && <p className="hint">{hint}</p>}
       <div className="results">
         {results.toReversed().map((result) => (
@@ -67,7 +70,9 @@ export function OpenPanel() {
   const panel = useView((state) => state.panel)
   const groups = useModelGroups()
   if (panel === 'assets') return <Results title="Assets" status="kept" hint="Results you keep appear here, ready to reuse." />
-  if (panel === 'trash') return <Results title="Trash" status="trashed" hint="Nothing here. Results you reject can be restored from here." />
+  if (panel === 'trash') {
+    return <Results title="Trash" status="trashed" hint="Nothing here. Results you reject can be restored from here."><UnsettledInTrash /></Results>
+  }
   if (panel === 'models') {
     return (
       <Panel title="Model groups" action={<button className="icon" title="New group" onClick={() => void createGroup()}><Plus /></button>}>

@@ -25,12 +25,13 @@ def held():
         except OSError:
             continue  # The list itself, which is closed again.
         if not os.path.samestat(state, os.stat(os.devnull)):
-            path = "/proc/self/fd/%d" % number
-            found.append("%d %s" % (number, os.readlink(path) if os.path.islink(path) else stat.filemode(state.st_mode)))
+            found.append("%d %s" % (number, stat.filemode(state.st_mode)))
     return found
 
 
 HELD = held()
+# On Linux Electron passes on all it has, also the pipes on which the test waits for the end of HiggsFlow.
+os.closerange(3, 1024)
 
 # A test puts this program into an app in a folder of its own. What the test told it is there, and so is what it did.
 FOLDER = os.path.abspath(os.path.join(os.path.dirname(sys.argv[0]), "../../.."))

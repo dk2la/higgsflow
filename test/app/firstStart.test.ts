@@ -3,6 +3,7 @@ import { beforeAll, expect, it } from 'vitest'
 import type { Answer } from '../standIn'
 import { noNetworkElsewhere, noWorkspace, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { chooseUnderHelp, comeBack } from './steps'
 
 /** Starts the app like a new user, with each thing that can be missing. The steps depend on each other. */
 let app: ElectronApplication
@@ -15,8 +16,6 @@ const shot = (name: string) => screenshot(page, `first start ${name}`)
 const welcome = () => page.getByRole('dialog', { name: 'Welcome to HiggsFlow' })
 /** What is still to do, by the names of the steps. The first one is open. */
 const steps = () => welcome().getByRole('listitem').getByRole('heading').allInnerTexts()
-/** What the Mac tells the window when the user comes back from the browser or the terminal. */
-const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 const status = (text: string | RegExp) => page.locator('.status').getByRole('button', { name: text })
 const FRESH = /^\d+ models from Higgsfield$/
 /** The last step, as long as nobody knows whether there is anything to choose. */
@@ -69,7 +68,7 @@ it('goes on by itself when the CLI is there, wherever the user looked meanwhile'
   await programs.waitFor()
   await cli.install()
   await programs.getByRole('button', { name: 'Close' }).click()
-  await comeBack()
+  await comeBack(page)
   await expect.poll(steps).toEqual(['Sign in to Higgsfield', SEVERAL])
   await shot('2 signed out')
 })
@@ -138,10 +137,7 @@ it('can be skipped for the example, and is then offered in both menus but not at
   await shot('5 later')
   await page.keyboard.press('Escape')
   await place.waitFor({ state: 'detached' })
-  await app.evaluate(({ Menu }) => {
-    const help = Menu.getApplicationMenu()!.items.find(({ role }) => role === 'help')!
-    help.submenu!.items.find(({ label }) => label === 'Set up Higgsfield…')!.click()
-  })
+  await chooseUnderHelp(app, 'Set up Higgsfield…')
   await place.getByRole('heading', { name: 'Choose a workspace' }).waitFor()
 })
 
@@ -172,7 +168,7 @@ it('waits for a connection too, and is over when nothing else was missing', asyn
   await startNew(() => cli.answer('workspace list', noNetworkElsewhere))
   await expect.poll(steps).toEqual(['No connection to Higgsfield'])
   await cli.answer('workspace list', null)
-  await comeBack()
+  await comeBack(page)
   await welcome().waitFor({ state: 'detached' })
   await status(FRESH).waitFor()
 })

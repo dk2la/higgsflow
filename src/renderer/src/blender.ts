@@ -1,5 +1,4 @@
-import { showReady } from './actions/projectFiles'
-import { tell } from './core'
+import { showReady, tell } from './core'
 import { checkFiles } from './files'
 import { findProgram, usePrograms } from './programs'
 import { useView } from './view'

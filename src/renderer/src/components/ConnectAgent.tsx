@@ -4,7 +4,7 @@ import { lastSeen, PROGRAMS, toPaste, type AgentAccess, type ConnectedAgent, typ
 import type { AgentsAnswer } from '../../../shared/connection'
 import { answeredAbout, letAgentContinue, stopAgent, useAgentAccess } from '../agents'
 import { endWork } from '../watching'
-import { close, Modal } from './Modal'
+import { Modal } from './Modal'
 import { Piece } from './Piece'
 
 /** Where it goes, and what may be in the way. */
@@ -102,8 +102,7 @@ export function ConnectAgent() {
 
   const problem = access?.problem
   return (
-    <Modal label="Connect an agent">
-      <header>Connect an agent<button className="icon" title="Close" onClick={close}><X /></button></header>
+    <Modal label="Connect an agent" title="Connect an agent">
       <div className="agents">
         {problem && (
           <div role="alert">

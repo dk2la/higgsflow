@@ -1,11 +1,12 @@
 import { rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { StandIn } from '../standIn/agents'
 import { claudeCode } from '../standIn/claudeCode'
 import { codex, item } from '../standIn/codexCli'
 import { boardShown, newProfile, openApp, screenshot } from './open'
+import { comeBack } from './steps'
 
 /** Chooses between stand-ins for Claude Code and Codex. The steps share one app and depend on each other. */
 let app: ElectronApplication
@@ -14,8 +15,6 @@ let profile: string
 let programs: Record<'claude' | 'codex', StandIn>
 const errors: string[] = []
 
-// A step starts several programs, and the computer may be busy.
-vi.setConfig({ testTimeout: 60_000 })
 const shot = (name: string) => screenshot(page, `chat with codex ${name}`)
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
@@ -24,8 +23,6 @@ const chosen = () => choice().locator('[aria-pressed="true"]').innerText()
 const terms = () => chat().locator('footer').innerText()
 const last = () => chat().locator('.message').last()
 const press = (name: string) => chat().getByRole('button', { name, exact: true }).click()
-/** As when the user comes back from Terminal. */
-const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 const asked = async (id: 'claude' | 'codex') => (await programs[id].starts()).map(({ message, resumed }) => [message, resumed])
 async function say(text: string) {
   await field().fill(text)
@@ -54,17 +51,17 @@ it('offers a choice only when both are installed, and says before the first mess
   expect(await choice().count()).toBe(0)
 
   await rename(`${programs.codex.file} away`, programs.codex.file)
-  await comeBack()
+  await comeBack(page)
   await choice().waitFor()
   expect(await choice().getByRole('button').allInnerTexts()).toEqual(['Claude Code', 'Codex'])
   expect(await chosen()).toBe('Claude Code')
   expect(await terms()).toContain('go to Anthropic')
   expect(await chat().getByText('AGENTS.md').count()).toBe(0)
   await choice().getByRole('button', { name: 'Codex' }).click()
-  expect(await chosen()).toBe('Codex')
-  expect(await field().getAttribute('placeholder')).toBe('Ask Codex')
-  expect(await terms()).toContain('It uses your ChatGPT plan, not your credits.')
-  expect(await terms()).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to OpenAI, also pictures, frames of videos and views of 3D models.')
+  await expect.poll(chosen).toBe('Codex')
+  await expect.poll(() => field().getAttribute('placeholder')).toBe('Ask Codex')
+  await expect.poll(terms).toContain('It uses your ChatGPT plan, not your credits.')
+  expect(await terms()).toContain('Your messages, the names of this project and of the nodes you select, and what the agent reads on your boards go to OpenAI, also pictures, frames of videos and views of 3D models.')
   await chat().getByText('Codex does not say which tools it has, so HiggsFlow notices one of its own only when it is used, and stops it then.').waitFor()
   await chat().getByText('Codex also always reads your own instructions for it, the file AGENTS.md in its folder').waitFor()
   await shot('1-choice')
@@ -141,7 +138,7 @@ it('says so when the program of a conversation is gone, and begins a new one wit
   expect(await choice().count()).toBe(0)
 
   await rename(programs.claude.file, `${programs.claude.file} away`)
-  await comeBack()
+  await comeBack(page)
   await chat().getByText('The chat runs Claude Code or Codex, which were not found on this Mac.').waitFor()
   await chat().getByText('curl -fsSL https://claude.ai/install.sh | bash').waitFor()
   await chat().getByText('curl -fsSL https://chatgpt.com/codex/install.sh | sh').waitFor()

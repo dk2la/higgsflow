@@ -150,7 +150,7 @@ it('deletes nothing that is not in the export, also when it was changed meanwhil
   await film.act('delete_project', { id: film.id })
   // Its other Result comes too late, and brings nothing back.
   await fake.finish('Anna', 'too late')
-  await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
+  await expect.poll(() => readdir(join(files, '.unfinished'))).toEqual([])
   expect(await visible(files)).toEqual(['Example rainy city'])
   expect(await visible(join(trash, 'Film'))).toEqual(['Anna.png', 'Film.higgsflow'])
   const { nodes, results, runs, jobs } = await importedFrom(core, join(trash, 'Film', 'Film.higgsflow'))
@@ -254,7 +254,7 @@ it('takes no changes and no Results for a Project whose folder is in the Trash w
     id: 'm1', text: 'A fox', nodes: [], sentAt: NOON, answer: [], state: 'working', problem: null, until: null, notes: [], startsAnew: false,
   })).toBe(REASON)
   await fake.finish('Anna', 'late')
-  await vi.waitFor(async () => expect(await readdir(join(files, '.unfinished'))).toEqual([]))
+  await expect.poll(() => readdir(join(files, '.unfinished'))).toEqual([])
   expect(await film.results()).toEqual(['portrait.png: kept'])
   expect(await visible(files)).toEqual(['Example rainy city'])
   // Others go on.

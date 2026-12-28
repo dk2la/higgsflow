@@ -3,7 +3,7 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Part, PartAnswer, PartOutcome, ShownEntry, Snapshot } from '../shared/changes'
-import type { ChatMessage, ChatProgram, ListedConversation, SentNode } from '../shared/chat'
+import type { ChatMessage, ChatProgram, ListedConversation, SentNode, SignIn } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
@@ -26,6 +26,7 @@ import {
   CHAT_CONVERSATIONS,
   CHAT_MESSAGES,
   CHAT_SEND,
+  CHAT_SIGN_IN,
   CHAT_STOP,
   CHAT_UNDOABLE,
   CORE_ACTIVITY,
@@ -86,6 +87,7 @@ import {
   type DrawnPictures,
   type FileToChoose,
   type FileToShow,
+  type KeptPreview,
   type PicturesToDraw,
   type SnapshotAnswer,
 } from '../shared/connection'
@@ -95,6 +97,13 @@ import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 import type { Offer, OfferAsked } from '../shared/resultRuns'
 import type { UpdateState } from '../shared/updates'
+
+/** Hears what the main process says there. Returns a function that stops listening, like every `on…` below. */
+function listen<Said extends unknown[]>(channel: string, listener: (...said: Said) => void): () => void {
+  const hear = (_event: unknown, ...said: unknown[]) => listener(...said as Said)
+  ipcRenderer.on(channel, hear)
+  return () => ipcRenderer.removeListener(channel, hear)
+}
 
 const api = {
   /** Answers when it is clear whether the data opens. `null` if it does. */
@@ -116,12 +125,7 @@ const api = {
     if (!answer.ok) throw new Error(answer.reason)
     return answer.snapshot
   },
-  /** Returns a function that stops listening. */
-  onChange: (listener: (change: Change) => void): (() => void) => {
-    const hear = (_event: unknown, change: Change) => listener(change)
-    ipcRenderer.on(CORE_CHANGE, hear)
-    return () => ipcRenderer.removeListener(CORE_CHANGE, hear)
-  },
+  onChange: (listener: (change: Change) => void): (() => void) => listen(CORE_CHANGE, listener),
   /** What was done in a Project, or with `null` to the Model groups: the newest entries, or those before one of them. */
   activity: (projectId: string | null, before?: number): Promise<ShownEntry[]> => ipcRenderer.invoke(CORE_ACTIVITY, projectId, before),
   /** The path of a file the user chose or dropped, to add it with an Action. Empty if it is not a file on this Mac. */
@@ -148,15 +152,15 @@ const api = {
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** Imports the 3D model into Blender. Answers once Blender is closed, with why the model was not in it, or `null`. */
   openInBlender: (resultId: string): Promise<string | null> => ipcRenderer.invoke(BLENDER_OPEN, resultId),
-  /** What `keepPreview` was given for the file a Result has now. `null` if there is none, or no file. */
-  readPreview: (resultId: string): Promise<Uint8Array<ArrayBuffer> | null> => ipcRenderer.invoke(PREVIEW_READ, resultId),
+  /** What `keepPreview` was given for the file a Result has now. `null` if there is no file. */
+  readPreview: (resultId: string): Promise<KeptPreview | null> => ipcRenderer.invoke(PREVIEW_READ, resultId),
   /** Keeps something small that is made from the file of a Result to show it, until the file changes. */
   keepPreview: (resultId: string, content: Uint8Array): Promise<void> => ipcRenderer.invoke(PREVIEW_KEEP, resultId, content),
   /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */
   chooseFile: (what: FileToChoose): Promise<string | null> => ipcRenderer.invoke(FILES_CHOOSE, what),
   /** The paths of the Project files the user opened in Finder since this was last asked. */
   takeOpenedFiles: (): Promise<string[]> => ipcRenderer.invoke(FILES_TAKE_OPENED),
-  onOpenedFiles: (listener: () => void): void => { ipcRenderer.on(FILES_OPENED, listener) },
+  onOpenedFiles: (listener: () => void): (() => void) => listen(FILES_OPENED, listener),
   /** Where one of the programs HiggsFlow starts is now. Can take seconds, because it may have to ask the user's shell. */
   findProgram: (id: ProgramId): Promise<ProgramPlace> => ipcRenderer.invoke(PROGRAMS_FIND, id),
   /** Makes `findProgram` ask the shell again. */
@@ -176,7 +180,7 @@ const api = {
   /** Returns why that did not work, or `null`. */
   chooseWorkspace: (id: string): Promise<string | null> => ipcRenderer.invoke(HIGGSFIELD_CHOOSE_WORKSPACE, id),
   /** Hears when the user asks for it in the menu of the Mac. */
-  onSetUpHiggsfield: (listener: () => void): void => { ipcRenderer.on(HIGGSFIELD_SET_UP, listener) },
+  onSetUpHiggsfield: (listener: () => void): (() => void) => listen(HIGGSFIELD_SET_UP, listener),
   /** Whether the user was neither led through the first start yet nor skipped it. */
   isFirstStartDue: (): Promise<boolean> => ipcRenderer.invoke(FIRST_START_IS_DUE),
   endFirstStart: (): void => ipcRenderer.send(FIRST_START_END),
@@ -198,14 +202,12 @@ const api = {
   sendAgain: (conversationId: string, allow = false): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId, allow),
   /** Answers when the Agent's program is gone. */
   stopAgent: (conversationId: string): Promise<void> => ipcRenderer.invoke(CHAT_STOP, conversationId),
+  /** With which sign-in this program would answer now. Can take seconds, because the program is asked. */
+  signInOf: (program: ChatProgram): Promise<SignIn> => ipcRenderer.invoke(CHAT_SIGN_IN, program),
   /** The ids of the messages of a conversation from which something came that can be undone. */
   undoableMessages: (conversationId: string): Promise<string[]> => ipcRenderer.invoke(CHAT_UNDOABLE, conversationId),
-  /** Hears of each message that is new or different. Returns a function that stops listening. */
-  onChatChange: (listener: (conversationId: string, message: ChatMessage) => void): (() => void) => {
-    const hear = (_event: unknown, conversationId: string, message: ChatMessage) => listener(conversationId, message)
-    ipcRenderer.on(CHAT_CHANGE, hear)
-    return () => ipcRenderer.removeListener(CHAT_CHANGE, hear)
-  },
+  /** Hears of each message that is new or different. */
+  onChatChange: (listener: (conversationId: string, message: ChatMessage) => void): (() => void) => listen(CHAT_CHANGE, listener),
   /** Opens a page in the user's browser. Any other address is left alone. */
   openLink: (address: string): void => ipcRenderer.send(LINK_OPEN, address),
   /** Remembers which Project to open at the next start. */
@@ -230,37 +232,28 @@ const api = {
   /** Answers when nothing of what this Agent asked for is being saved any more. It stays stopped, also after a restart. */
   stopConnectedAgent: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_STOP, name),
   letAgentContinue: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LET_CONTINUE, name),
-  /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
-  onAgentAtWork: (listener: (name: string) => void): (() => void) => {
-    const hear = (_event: unknown, name: string) => listener(name)
-    ipcRenderer.on(AGENTS_AT_WORK, hear)
-    return () => ipcRenderer.removeListener(AGENTS_AT_WORK, hear)
-  },
+  /** Hears the name of an Agent whenever it uses the app. */
+  onAgentAtWork: (listener: (name: string) => void): (() => void) => listen(AGENTS_AT_WORK, listener),
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
-  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. Returns a function that stops listening. */
+  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. */
   onApprovals: (listener: (approvals: Approval[]) => void): (() => void) => {
-    const hear = (_event: unknown, approvals: Approval[]) => listener(approvals)
-    ipcRenderer.on(APPROVALS_CHANGE, hear)
+    const stop = listen(APPROVALS_CHANGE, listener)
     ipcRenderer.send(APPROVALS_FOLLOW)
-    return () => ipcRenderer.removeListener(APPROVALS_CHANGE, hear)
+    return stop
   },
   /** Has it done. Answers when that is finished, or the user is asked anew. */
   approve: (id: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_APPROVE, id),
   decline: (id: string, why: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_DECLINE, id, why),
-  /** Hears the id of an Approval whose notification the user clicked. Returns a function that stops listening. */
-  onShowApproval: (listener: (id: string) => void): (() => void) => {
-    const hear = (_event: unknown, id: string) => listener(id)
-    ipcRenderer.on(APPROVALS_SHOW, hear)
-    return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
-  },
+  /** Hears the id of an Approval whose notification the user clicked. */
+  onShowApproval: (listener: (id: string) => void): (() => void) => listen(APPROVALS_SHOW, listener),
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** Which version runs, and what is known about newer ones. */
   updates: (): Promise<UpdateState> => ipcRenderer.invoke(UPDATES_STATE),
-  onUpdates: (listener: (state: UpdateState) => void): void => { ipcRenderer.on(UPDATES_CHANGE, (_event, state: UpdateState) => listener(state)) },
+  onUpdates: (listener: (state: UpdateState) => void): (() => void) => listen(UPDATES_CHANGE, listener),
   /** The user wants to see that, from the menu of the Mac. */
-  onShowUpdates: (listener: () => void): void => { ipcRenderer.on(UPDATES_SHOW, listener) },
+  onShowUpdates: (listener: () => void): (() => void) => listen(UPDATES_SHOW, listener),
   /** Looks for a newer version now. What comes of it, here and with the others, is told to `onUpdates`. */
   lookForUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK),
   lookForUpdatesByItself: (on: boolean): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK_BY_ITSELF, on),

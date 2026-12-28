@@ -23,9 +23,9 @@ import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } fr
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import type { Fetch } from './download'
-import { fileCalled, Files, folderOf, measureIn, missingIn } from './files'
+import { fileCalled, Files, folderOf, measureSaved, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
-import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
+import { NO_GENERATOR, orderOf, type Generator } from './generator'
 import { KnownFiles } from './knownFiles'
 import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
@@ -115,8 +115,8 @@ export interface Core {
   /** Calls the listener with all of them each time something about them is different. Returns a function that stops it. */
   onApprovals(listener: (approvals: Approval[]) => void): () => void
   /**
-   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, or would be made
-   * from something else, nothing is done and the user is asked anew. If nothing can be done because of how things stand with
+   * Does what an Agent asked for, as that Agent, after checking all of it again. If it takes more Credits now, would be made from
+   * something else, or would overwrite what was changed since, nothing is done and the user is asked anew. If nothing can be done because of how things stand with
    * Higgsfield, it goes on waiting. Only for the user.
    */
   approve(actor: Actor, id: string): Promise<Answered>
@@ -187,7 +187,7 @@ export interface Core {
    */
   price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
   /**
-   * With which Models a Result can be upscaled or cut out, how large each makes it, and the Credits that takes, or why it cannot be
+   * With which Models a Result can be upscaled or loses its background, how large each makes it, and the Credits that takes, or why it cannot be
    * done. Otherwise like `price`.
    */
   offer(asked: OfferAsked): Promise<Offer>
@@ -199,8 +199,6 @@ export interface Core {
   lookForJobs(runId: string): Promise<FoundJobs>
   /** Where a picture of a Job that `lookForJobs` found is on the web. `null` for any other. */
   pictureOfJob(id: string): string | null
-  /** Why this version of the app cannot generate this at all, in a sentence for the user, or `null` if it can. */
-  notYet(order: Order): string | null
   /** Asks for all prices anew from now on, because another workspace pays. */
   forgetPrices(): void
   /** The Results of a Project whose files are not there, or not all of them. Nothing tells when that changes: ask again. */
@@ -446,6 +444,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     },
   }
   const beforeRun: Questions = {
+    now,
     price: (order) => untilClosed(prices.now(order)),
     creditsLeft: () => Promise.race([Promise.resolve(generator.creditsLeft?.() ?? null).catch(() => null), isClosing.then(() => null)]),
   }
@@ -687,16 +686,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         throw error
       }
     },
-    async offer({ resultId, task, times = 2, modelId }) {
+    async offer({ resultId, action, times = 2, modelId }) {
       const nothing: Offer = { models: [], modelId: null, sizes: [], price: { unknown: '' } }
       try {
         const unavailable = new Set<string>()
+        const saved = action === 'upscale_result' ? await measureSaved(files, staging.read, resultId) : undefined
         const { ways, tries } = await withDescriptions(() => inTurn(() => database.transaction(async (sql) => {
           const rows = new RowStore(sql)
           const ways = await waysFor({
-            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), measure: measureIn(files, sql),
-            notYet: (order) => generator.notYet?.(order) ?? null,
-          }, resultId, task, task === 'upscale_result' ? times : undefined)
+            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql),
+          }, async () => saved?.measured ?? null, resultId, action, action === 'upscale_result' ? times : undefined)
           return { ways, tries: await toTry(rows, ways, modelId) }
         })), unavailable)
         const asked = await Promise.all(tries.map(async ({ plan, why }) => (plan ? untilClosed(prices.lately(orderOf(plan))) : { unknown: why })))
@@ -725,7 +724,6 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     },
     pictureOfJob: (id) => picturesOfJobs.get(id) ?? null,
-    notYet: (order) => generator.notYet?.(order) ?? null,
     forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
       const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(

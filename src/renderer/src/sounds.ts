@@ -1,5 +1,6 @@
 import type { SoundShape } from '../../shared/sounds'
-import { closeVideo, Damaged, openSound, playsToTheEnd } from './videos'
+import { THE_END } from './frames'
+import { closeMedia, Damaged, happens, openSound, playsToTheEnd, tryAgain } from './videos'
 
 /** What the window can do with a sound that is not being played. */
 
@@ -26,11 +27,11 @@ const SLACK = 1024
 export async function isWholeSound(file: Blob): Promise<boolean> {
   const url = URL.createObjectURL(file)
   try {
-    const sound = await openSound(url).catch(() => 'unplayable' as const)
+    const sound = await tryAgain(() => openSound(url)).catch(() => 'unplayable' as const)
     if (typeof sound === 'string') return sound === 'unplayable'
     const { duration } = sound
     const plays = await playsToTheEnd(sound)
-    closeVideo(sound)
+    closeMedia(sound)
     if (!plays || !duration || (await lacksBytes(file))) return false
     if (duration > LONGEST || (await guessesLength(file))) return true
     const whole = await decoded(await file.arrayBuffer())
@@ -54,17 +55,24 @@ async function lacksBytes(file: Blob): Promise<boolean> {
 /** An MP3 or AAC need not say how long it is, and what the app then takes from its beginning can be far too long. */
 const guessesLength = async (file: Blob): Promise<boolean> => /^(ID3|\xff)/.test(await startOf(file))
 
-/** The shape and length of a sound, as JSON of a `SoundShape`. `null` if the app cannot play it. */
+/** The shape and length of a sound, as JSON of a `SoundShape`. `null` if the app cannot play it. It is tried only once. */
 export async function shapeOf(src: string): Promise<Blob | null> {
   const sound = await openSound(src)
   if (sound === 'unplayable') return null
   if (sound === 'damaged') throw new Damaged('A sound is damaged')
-  const { duration } = sound
-  closeVideo(sound)
-  // One that was written while it was recorded may not say how long it is.
-  const whole = duration > LONGEST && Number.isFinite(duration) ? null : await decoded(await (await fetch(src)).arrayBuffer())
-  const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length: duration, peaks: [] }
+  const length = await lengthOf(sound)
+  closeMedia(sound)
+  const whole = length > LONGEST ? null : await decoded(await (await fetch(src)).arrayBuffer())
+  const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length, peaks: [] }
   return new Blob([JSON.stringify(shape)])
+}
+
+/** One that was written while it was recorded may not say how long it is before its end was reached. */
+async function lengthOf(sound: HTMLAudioElement): Promise<number> {
+  if (Number.isFinite(sound.duration)) return sound.duration
+  sound.currentTime = THE_END
+  await happens(sound, 'seeked')
+  return Number.isFinite(sound.duration) ? sound.duration : sound.currentTime
 }
 
 function peaksOf(sound: AudioBuffer): number[] {

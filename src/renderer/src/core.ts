@@ -1,12 +1,11 @@
 import type { AskedAction } from '../../core/actions'
 import type { Change, Outcome } from '../../shared/changes'
+import { messageOf } from '../../shared/messageOf'
 import { findProject, useCopy } from './copy'
 import { follow } from './follow'
 import { useView } from './view'
 
 let follower: ReturnType<typeof follow> | undefined
-
-const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Shows what the core keeps, from now on. */
 export function followCore(): void {
@@ -18,8 +17,8 @@ export function followCore(): void {
       useCopy.setState({ rows, steps, startedBy, failure: null })
     },
     (error) => {
-      if (useCopy.getState().rows) useView.setState({ notice: wordsOf(error) })
-      else useCopy.setState({ failure: wordsOf(error) })
+      if (useCopy.getState().rows) useView.setState({ notice: messageOf(error) })
+      else useCopy.setState({ failure: messageOf(error) })
     },
   )
 }
@@ -47,7 +46,7 @@ export const send = async (asked: AskedAction[], at?: string): Promise<boolean> 
 
 /** The core's answer, or why there is none. */
 export const answerTo = <Answer>(asking: Promise<Answer>): Promise<Answer | { ok: false; reason: string }> =>
-  asking.catch((error: unknown) => ({ ok: false, reason: wordsOf(error) }))
+  asking.catch((error: unknown) => ({ ok: false as const, reason: messageOf(error) }))
 
 /** Takes over the changes now that the core will tell of soon. */
 export function takeOver({ change, others = [] }: { change: Change; others?: Change[] }): void {
@@ -75,4 +74,20 @@ export function tell(reasons: string[] | null, at?: string): void {
   const { notice, problems } = useView.getState()
   if (!reasons && notice) useView.setState({ notice: null })
   if (at !== undefined && (reasons || problems[at]?.length)) useView.setState({ problems: { ...problems, [at]: reasons ?? [] } })
+}
+
+/** Shows what is being done as long as it takes. The user can go on meanwhile. */
+export async function whileShowing(what: string, work: Promise<boolean>): Promise<boolean> {
+  useView.setState(({ working }) => ({ working: [...working, what] }))
+  try {
+    return await work
+  } finally {
+    useView.setState(({ working }) => ({ working: working.toSpliced(working.indexOf(what), 1) }))
+  }
+}
+
+/** Shows for a moment what became of something that took long. */
+export function showReady(ready: string): void {
+  useView.setState({ ready })
+  setTimeout(() => { if (useView.getState().ready === ready) useView.setState({ ready: null }) }, 6000)
 }

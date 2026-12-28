@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { serverForClaudeCode } from '../shared/agents'
+import type { SignIn } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
-import { failed, firstText, quoted, SECRET, type AgentEvent, type AgentProgram, type Ending, type Question, type Start } from './chatRunner'
+import { failed, firstText, forbidden, parsed, quoted, SECRET, usedItsOwn, type AgentEvent, type AgentProgram, type Ending, type Question, type Start } from './chatRunner'
 import { INSTRUCTION } from './instruction'
 
 /** The version whose options and output were tried. They change often. */
@@ -41,7 +42,7 @@ function environment(env: NodeJS.ProcessEnv, secret: string): NodeJS.ProcessEnv 
   }
 }
 
-/** The lines that matter here, as far as they matter. All others are passed over: every version adds some. */
+/** The lines that matter here, as far as they matter. All others are passed over: every version adds some. Only the first one has to be read. */
 const LINES = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('system'), subtype: z.literal('init'),
@@ -61,11 +62,16 @@ const LINES = z.discriminatedUnion('type', [
   z.object({ type: z.literal('result'), is_error: z.boolean(), result: z.string().optional(), errors: z.array(z.string()).catch([]) }),
   z.object({ type: z.literal('rate_limit_event'), rate_limit_info: z.object({ status: z.string(), resetsAt: z.number().optional() }) }),
 ])
-const toolUse = z.object({ type: z.literal('tool_use'), id: z.string(), name: z.string(), input: z.unknown() })
+const firstLine = z.object({ type: z.literal('system'), subtype: z.literal('init') })
+/** Anthropic runs some tools itself, and calls their use by other names, such as "server_tool_use". */
+const anyUse = z.object({ type: z.string().endsWith('tool_use'), id: z.string().catch(''), name: z.string().catch(''), input: z.unknown() })
 const toolResult = z.object({
   type: z.literal('tool_result'), tool_use_id: z.string(), is_error: z.boolean().optional(),
   content: z.union([z.string().transform((text) => [{ type: 'text', text }]), z.array(z.unknown())]).catch([]),
 })
+
+/** What may come before the first line, or in place of it: nothing is done then. */
+const maybeFirst = (line: z.output<typeof LINES>): boolean => ['system', 'rate_limit_event'].includes(line.type) || (line.type === 'result' && line.is_error)
 
 /** Those of these parts that have this form. */
 const among = <T>(parts: unknown[], form: z.ZodType<T>): T[] =>
@@ -97,18 +103,23 @@ function reader(goesOn: boolean): Start['read'] {
   let wroteAny = false
   /** The last thing was a text, so that another one needs a line between them. */
   let afterText = false
+  /** Its first line says what it can do. Until that is known, it may not do anything. */
+  let isKnown = false
   const write = (text: string): AgentEvent[] => {
     wroteAny = afterText = true
     return [{ type: 'text', text }]
   }
   return (said) => {
     const line = LINES.safeParse(said).data
+    const canDoUnknown = !isKnown && (line ? !maybeFirst(line) : firstLine.safeParse(said).success)
+    if (canDoUnknown) return [forbidden('HiggsFlow could not read what this version of Claude Code can do on your Mac')]
     if (!line) return []
     if (line.type === 'system') {
+      isKnown = true
       const { claude_code_version: version, session_id: session, tools, mcp_servers: servers } = line
       // The options say so already. Another version may not listen to them.
       if (!tools.every((tool) => OUR_TOOLS.test(tool)) || servers.some(({ name }) => name !== OUR_SERVER)) {
-        return [failed(`This version of Claude Code (${version}) can do more on your Mac than HiggsFlow allows, so it was stopped. Look for a new version of HiggsFlow.`)]
+        return [forbidden(`This version of Claude Code (${version}) can do more on your Mac than HiggsFlow allows`)]
       }
       return [{
         type: 'started', session, notes: [
@@ -131,7 +142,9 @@ function reader(goesOn: boolean): Start['read'] {
     }
     if (line.type === 'assistant') {
       error = line.error
-      return among(line.message.content, toolUse).map(({ id, name, input }) => {
+      return among(line.message.content, anyUse).map(({ id, name, input }) => {
+        // By the options it has none. Another version may not listen to them.
+        if (!OUR_TOOLS.test(name)) return usedItsOwn('claude', name)
         afterText = false
         return { type: 'action begun', id, name: name.replace(OUR_TOOLS, ''), input }
       })
@@ -149,8 +162,31 @@ function reader(goesOn: boolean): Start['read'] {
   }
 }
 
+/** The clouds in which it can be answered instead, by the variables that say so. */
+const CLOUDS: Record<string, string> = {
+  BEDROCK: 'Amazon Bedrock', MANTLE: 'Amazon Bedrock', ANTHROPIC_AWS: 'Amazon Web Services', VERTEX: 'Google Vertex AI', ANTHROPIC_GOOGLE_CLOUD: 'Google Cloud', FOUNDRY: 'Microsoft Foundry',
+}
+/** They come before the plan, too, and do not tell who pays: a server of somebody else, or an account that is not the user's own. */
+const OTHER_WAYS = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_FEDERATION_RULE_ID']
+const STATUS = z.object({ authMethod: z.string(), apiProvider: z.string().catch('firstParty'), apiKeySource: z.string().nullish().catch(null), subscriptionType: z.string().nullish().catch(null) })
+
+/** The order is that of its documentation, "Authentication precedence". */
+function signIn(printed: string, env: NodeJS.ProcessEnv): SignIn {
+  const isOn = (name: string) => !['', '0', 'false', 'no', 'off'].includes((env[name] ?? '').toLowerCase())
+  const cloud = Object.keys(CLOUDS).find((name) => isOn(`CLAUDE_CODE_USE_${name}`))
+  if (cloud) return { paidBy: 'use', through: CLOUDS[cloud]! }
+  if (OTHER_WAYS.some((name) => env[name])) return { paidBy: 'unknown' }
+  if (env.ANTHROPIC_API_KEY) return { paidBy: 'use' }
+  const status = STATUS.safeParse(parsed(printed)).data
+  if (status?.apiProvider !== 'firstParty') return { paidBy: 'unknown' }
+  if (status.authMethod === 'api_key' || (status.apiKeySource && status.apiKeySource !== 'none')) return { paidBy: 'use' }
+  // An account can also be one that is charged for each answer. Then no plan is named.
+  return { paidBy: status.authMethod === 'claude.ai' && status.subscriptionType ? 'plan' : 'unknown' }
+}
+
 export const claudeCode: AgentProgram = {
   id: 'claude',
+  signIn: { args: ['auth', 'status'], read: signIn },
   start: ({ text, session, access }, env, file) => ({
     args: [...options(file), '--system-prompt', INSTRUCTION, ...(session ? ['--resume', session] : []), '--allowedTools', `mcp__${OUR_SERVER}`],
     input: `${JSON.stringify({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null })}\n`,

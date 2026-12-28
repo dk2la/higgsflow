@@ -1,10 +1,10 @@
-import { parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
-import { keptFrom, modelsFor, settingsFor, TIMES, type Measured, type Offer, type Task, type Times } from '../../shared/resultRuns'
+import { titleOf } from '../../shared/media'
+import { hindranceOf, modelsFor, settingsFor, TIMES, type Measured, type Offer, type ResultAction, type Times } from '../../shared/resultRuns'
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { Model } from '../../shared/types'
-import { orderOf } from '../generator'
+import { measureSaved } from '../files'
 import type { KnownModels } from '../models'
 import { keyOfRun, type Plan } from '../prices'
 import { Refusal } from '../refusal'
@@ -13,7 +13,7 @@ import { defineAction, type Context } from './action'
 import { existing, nameOf, resultId } from './board'
 import { startRun } from './startRun'
 
-type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing' | 'measure' | 'notYet'>
+type Needed = Pick<Context<unknown>, 'rows' | 'models' | 'missing'>
 
 /** What a Model of the list would make of a Result, or why it cannot. */
 interface Way {
@@ -29,30 +29,31 @@ interface Way {
 const SAMPLES = new Set(SAMPLE_MODELS.map(({ id }) => id))
 
 /** The Models of the list that Higgsfield offers, in its order. All of them while nobody can say, because the app knows only its samples. */
-async function offered(rows: RowStore, task: Task, kind: Rows['results']['kind']): Promise<string[]> {
+async function offered(rows: RowStore, action: ResultAction, kind: Rows['results']['kind']): Promise<string[]> {
   const listed = new Set((await rows.all('models', { listed: true })).map(({ id }) => id))
   const isRead = [...listed].some((id) => !SAMPLES.has(id))
-  return modelsFor(task, kind).filter((id) => !isRead || listed.has(id))
+  return modelsFor(action, kind).filter((id) => !isRead || listed.has(id))
 }
 
 /**
  * What each Model that Higgsfield offers would make of a Result. Throws a `Refusal` with everything that keeps it from being done,
- * whichever Model it is.
+ * whichever Model it is. `measure` says how large it is, and is asked only for upscaling.
  */
-export async function waysFor({ rows, models, missing, measure, notYet }: Needed, id: string, task: Task, times: Times | undefined): Promise<Way[]> {
+export async function waysFor(
+  { rows, models, missing }: Needed, measure: (result: Rows['results']) => Promise<Measured | null>, id: string, action: ResultAction, times: Times | undefined,
+): Promise<Way[]> {
   const result = await existing(rows, 'results', id)
-  const why = keptFrom(task, result, await rows.all('runs', { projectId: result.projectId, resultId: id }), await missing(result))
+  const why = hindranceOf(action, result, await rows.all('runs', { projectId: result.projectId, resultId: id }), await missing(result))
   if (why) throw new Refusal(why)
-  const measured = task === 'upscale_result' ? await measure(result) : null
+  const measured = action === 'upscale_result' ? await measure(result) : null
   const nodeId = result.nodeId && (await rows.get('nodes', result.nodeId)) ? result.nodeId : ''
   const ways: Way[] = []
-  for (const modelId of await offered(rows, task, result.kind)) ways.push(await wayOf({ models, notYet }, modelId, { result, nodeId }, measured, times))
+  for (const modelId of await offered(rows, action, result.kind)) ways.push(await wayOf(models, modelId, { result, nodeId, action }, measured, times))
   return ways
 }
 
 async function wayOf(
-  { models, notYet }: { models: KnownModels; notYet: Needed['notYet'] }, modelId: string, { result, nodeId }: { result: Rows['results']; nodeId: string },
-  measured: Measured | null, times: Times | undefined,
+  models: KnownModels, modelId: string, { result, nodeId, action }: { result: Rows['results']; nodeId: string; action: ResultAction }, measured: Measured | null, times: Times | undefined,
 ): Promise<Way> {
   const model = await models.describe(modelId)
   if (!model) {
@@ -64,12 +65,11 @@ async function wayOf(
   const made = all.get(times)!
   if ('why' in made) return { model, sizes, plan: null, why: made.why }
   const plan: Plan = {
-    projectId: result.projectId, nodeId, kind: result.kind, name: result.origin === 'file' ? parse(result.name).name || result.name : result.name,
+    projectId: result.projectId, nodeId, kind: result.kind, name: titleOf(result),
     prompt: result.prompt, modelId: model.id, modelName: model.name, settings: made.settings,
-    madeFrom: JSON.stringify([model.id, made.settings]), count: 1, resultId: result.id,
+    madeFrom: JSON.stringify([model.id, made.settings]), count: 1, resultId: result.id, action,
   }
-  const later = notYet(orderOf(plan))
-  return { model, sizes, plan: later ? null : plan, why: later ?? '' }
+  return { model, sizes, plan, why: '' }
 }
 
 /** Which of them to try: the one that was chosen, or all until one names a price. If none does, the last one says why. */
@@ -85,18 +85,21 @@ export async function toTry(rows: RowStore, ways: Way[], chosen: string | undefi
   throw new Refusal(`This cannot be done with ${name}. Use one of: ${ways.map(({ model }) => `${model.name} (${model.id})`).join(', ')}.`)
 }
 
-async function start(context: Context<{ id: string; model?: string | undefined; credits: number }>, task: Task, times?: Times): Promise<{ summary: string; result: { id: string } }> {
-  const { rows, runs, input } = context
+type Saved = Awaited<ReturnType<typeof measureSaved>>
+
+async function start(context: Context<{ id: string; model?: string | undefined; credits: number }>, action: ResultAction, times?: Times, saved?: Saved): Promise<{ summary: string; result: { id: string } }> {
+  const { rows, runs, input, measure } = context
   const result = await existing(rows, 'results', input.id)
-  const what = `${task === 'upscale_result' ? 'upscaling' : 'removing the background of'} "${nameOf(result)}"`
-  const ways = await waysFor(context, input.id, task, times)
+  const what = `${action === 'upscale_result' ? 'upscaling' : 'removing the background of'} "${nameOf(result)}"`
+  // One that is only added together with this was not there before.
+  const ways = await waysFor(context, async (each) => (saved ? saved.measured : measure(each)), input.id, action, times)
   const tries = await toTry(rows, ways, input.model)
   for (const { plan, why } of tries) {
     if (!plan) throw new Refusal(why)
     const planned = await runs.priced(`${keyOfRun(plan)} ${plan.modelId}`, async () => plan)
     if ('unknown' in planned.price && plan !== tries.at(-1)!.plan) continue
     const id = await startRun(context, planned, input.credits, { what, again: 'Try again' })
-    return { summary: `${task === 'upscale_result' ? 'upscale' : 'remove the background of'} ${nameOf(result)}`, result: { id } }
+    return { summary: `${action === 'upscale_result' ? 'upscale' : 'remove the background of'} ${nameOf(result)}`, result: { id } }
   }
   throw new Error('There is always one to try')
 }
@@ -113,7 +116,8 @@ export const upscaleResult = defineAction({
   }),
   undoable: 'stays',
   needsApproval: 'credits',
-  run: (context) => start(context, 'upscale_result', context.input.times),
+  stage: async ({ id }, { files, read }) => ({ staged: [], found: await measureSaved(files, read, id) }),
+  run: (context) => start(context, 'upscale_result', context.input.times, context.found),
 })
 
 export const removeBackground = defineAction({

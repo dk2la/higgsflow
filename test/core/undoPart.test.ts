@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Actor } from '../../src/shared/changes'
-import { AGENT, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, testPictures, USER, videoFile } from './helper'
-import { CODEX, entryOf, fullProject, look, next, planned, redo, rowsOf, undo, undoPart, undoUntil } from './undoing'
+import { AGENT, CODEX, newDataFolder, newProject, openTestCore, pictureFile, testGenerator, testPictures, USER, videoFile } from './helper'
+import { entryOf, fullProject, look, next, planned, redo, rowsOf, undo, undoPart, undoUntil } from './undoing'
 
 it('undoes one entry although others came later, and leaves those as they are', async () => {
   const folder = await newDataFolder()

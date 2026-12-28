@@ -51,12 +51,12 @@ it('upgrades an older database with what is in it, and can undo what was sent to
   const core = await openTestCore(await versionSix())
   const before = await rowsOf(core)
   expect(before.projects.map(({ name }) => name)).toEqual(['Film', 'Other'])
-  expect(before).toMatchObject({ nodes: [{ text: 'blue coat', voice: null }], runs: [{ id: 'run', state: 'done' }] })
+  expect(before).toMatchObject({ nodes: [{ text: 'blue coat', voice: null }], runs: [{ id: 'run', state: 'done', action: 'generate' }] })
   expect((await core.activity()).every(({ turns }) => turns.length === 0)).toBe(true)
   // What undo works from has every field, in all entries.
   const changed = (await core.activity()).flatMap(({ changes }) => changes)
   expect(changed.filter(({ table }) => table === 'projects')).toMatchObject([{ before: { name: 'Other', budget: null }, after: { name: 'Another', budget: null } }])
-  expect(changed.filter(({ table }) => table === 'runs')).toMatchObject(Array(3).fill({ before: null, after: { id: 'run', budgetId: null, resultId: null } }))
+  expect(changed.filter(({ table }) => table === 'runs')).toMatchObject(Array(3).fill({ before: null, after: { id: 'run', budgetId: null, resultId: null, action: 'generate' } }))
   // What was undone before the group would damage it.
   expect(await next(core, 'film')).toEqual(['write_text and generate', null])
   expect(await next(core, 'other')).toEqual([null, 'rename_project'])
@@ -116,6 +116,41 @@ it('marks everything generated before there were Jobs as practice, which no long
   ])
 })
 
+it('knows of Runs and Results from before they said it which Action started or made them', async () => {
+  const folder = await emptyFolder()
+  const core = await openTestCore(folder)
+  await core.close()
+  const old = await PGlite.create(join(folder, 'database'))
+  const ran = (id: string, resultId: string | null, modelId: string) => ({ table: 'runs', id, before: null, after: { ...run, id, resultId, modelId } })
+  const all = [['a', null, 'z_image'], ['b', 'made', 'topaz_image'], ['c', 'made', 'video_background_remover']] as const
+  await old.exec(`
+    ALTER TABLE runs DROP COLUMN action;
+    UPDATE app_state SET schema_version = 15;
+    INSERT INTO projects (id, name, position) VALUES ('film', 'Film', 900);
+    INSERT INTO runs (id, project_id, node_id, state, kind, name, prompt, model_id, model_name, settings, credits, made_from, count, started_at, position, practice, result_id) VALUES
+      ${all.map(([id, resultId, modelId], at) => `('${id}', 'film', '', 'done', 'image', 'Anna', '', '${modelId}', '', '{}', 2, '["${modelId}",{}]', 1, 0, ${901 + at}, false, ${resultId ? `'${resultId}'` : 'null'})`).join()};
+    INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state)
+      VALUES ('film', now(), '{"kind": "user"}', '["generate"]', 'generate', '${JSON.stringify(all.map(([id, resultId, modelId]) => ran(id, resultId, modelId)))}', false, 'done');
+  `)
+  const sources = [null, { resultId: 'made' }, { resultId: 'made', moment: 2 }]
+  for (const [at, cameFrom] of sources.entries()) {
+    const made = { table: 'results', id: `r${at}`, before: null, after: { id: `r${at}`, modelId: 'image_background_remover', cameFrom } }
+    await old.query('UPDATE results SET came_from = $1, model_id = $2 WHERE id = (SELECT id FROM results ORDER BY position OFFSET $3 LIMIT 1)', [cameFrom, made.after.modelId, at])
+    await old.query(`UPDATE activity SET changes = changes || $1::jsonb WHERE project_id = 'film'`, [JSON.stringify([made])])
+  }
+  await old.close()
+  const again = await openTestCore(folder)
+  const known = ['generate', 'upscale_result', 'remove_background']
+  expect((await rowsOf(again)).runs.filter(({ projectId }) => projectId === 'film').map(({ action }) => action)).toEqual(known)
+  const [entry] = (await again.activity()).filter(({ projectId }) => projectId === 'film')
+  const changed = (name: string) => entry!.changes.filter(({ table }) => table === name)
+  expect(changed('runs')).toMatchObject(known.map((action) => ({ before: null, after: { action } })))
+  // A frame of a video is made by no Run.
+  const from = [null, { resultId: 'made', action: 'remove_background' }, { resultId: 'made', moment: 2 }]
+  expect(changed('results').map(({ after }) => (after as { cameFrom: unknown }).cameFrom)).toEqual(from)
+  expect((await rowsOf(again)).results.slice(0, 3).map(({ cameFrom }) => cameFrom)).toEqual(from)
+})
+
 it('brings back a Result that was undone before Results could have several files or be made out of others', async () => {
   const folder = await emptyFolder()
   const old = await PGlite.create(join(folder, 'database'))
@@ -131,4 +166,21 @@ it('brings back a Result that was undone before Results could have several files
   const core = await openTestCore(folder)
   await redo(core, 'film')
   expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [], cameFrom: null }])
+})
+
+it('adds new fields to every row in the Activity, whatever became of its entry, because any of them can come back', async () => {
+  const folder = await versionSeven()
+  const old = await PGlite.create(join(folder, 'database'))
+  const trashed = [{ table: 'results', id: 'own', before: result('own', {}), after: result('own', { status: 'trashed' }) }]
+  await old.exec(`INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state)
+    VALUES ${['done', 'replaced'].map((state) => `('film', now(), '{"kind": "user"}', '["trash_result"]', 'trash own', '${JSON.stringify(trashed)}', true, '${state}')`).join(', ')}`)
+  await old.close()
+  await (await openTestCore(folder)).close()
+  const now = await PGlite.create(join(folder, 'database'))
+  const { rows } = await now.query<{ changes: { before: object | null; after: object }[] }>('SELECT changes FROM activity')
+  await now.close()
+  expect(rows).toHaveLength(3)
+  for (const row of rows.flatMap(({ changes }) => changes.flatMap(({ before, after }) => [before, after])).filter((row) => row !== null)) {
+    expect(row).toMatchObject({ jobId: null, practice: expect.any(Boolean), parts: [], cameFrom: null })
+  }
 })

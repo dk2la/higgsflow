@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ask, askedAnew, filmWithAnna, runs, stands } from './asking'
+import { ask, askedAnew, filmWithAnna, left, runs, stands } from './asking'
 import { AGENT, USER } from './helper'
 
 /** Anna with three variants, and Max. An Agent asks for both together, or gets to know why nobody is asked. */
@@ -43,6 +43,22 @@ it('asks nobody about Runs that do not fit together into what is left, or whose 
   fake.answers.left = async () => null
   expect(await ask(core, both)).toMatchObject({ credits: 8 })
   expect([await runs(core), fake.sent]).toEqual([[], []])
+})
+
+it('asks for as many variants as the Agent wants, and asks anew when it wants others', async () => {
+  const { fake, core, film, anna } = await filmWithTwo()
+  const approval = await ask(core, [['generate', { id: anna, credits: 6, count: 2 }]])
+  expect(approval).toMatchObject({ results: 2, credits: 4, runs: [{ count: 2, credits: 4 }] })
+  const other = await ask(core, [['generate', { id: anna, credits: 6, count: 1 }]])
+  expect(core.approvals()).toEqual([other])
+  expect(await core.approve(USER, other.id)).toEqual({ ok: true })
+  await expect.poll(() => fake.sent).toHaveLength(1)
+  await fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+  // Of a Budget it takes no more than that either.
+  await film.act('set_budget', { id: film.id, credits: 5 })
+  expect(await core.run(AGENT, 'generate', { id: anna, credits: 6, count: 2 })).toMatchObject({ ok: true })
+  expect(await left(core, film.id)).toBe(1)
 })
 
 it('takes the higher price only after the user approved that one, too', async () => {

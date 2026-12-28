@@ -2,12 +2,9 @@ import { expect, it } from 'vitest'
 import type { Asked } from '../../src/core/run'
 import type { Core } from '../../src/core'
 import { accepted, pictureFile, USER } from '../core/helper'
-import { sharedCore, startIn } from './helper'
+import { MOST_BYTES, sharedCore, startIn } from './helper'
 
 const shared = sharedCore()
-
-/** Claude Code takes at most 25,000 tokens. Ids need the most: one for about every two bytes. */
-const MOST_BYTES = 30_000
 
 async function together(core: Core, asked: Asked[]) {
   const outcome = await core.runTogether(USER, asked)

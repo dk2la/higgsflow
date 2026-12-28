@@ -1,17 +1,13 @@
 import { basename, parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
-import type { MediaKind, Result } from '../../shared/types'
+import { aNodeOf, aThingOf } from '../../shared/names'
+import type { Result } from '../../shared/types'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
 import { existing, idFor, nameOf, newId, nodeId, resultId, x, y } from './board'
 import { attach } from './ports'
-
-/** What the user calls a file of each kind, and the Node that can hold it. */
-const FILES: Record<MediaKind, [file: string, node: string]> = {
-  image: ['a picture', 'an Image Node'], video: ['a video', 'a Video Node'], audio: ['a sound', 'an Audio Node'], '3d': ['a 3D model', 'a 3D Node'],
-}
 
 /** Called `add_picture` until it took other files too, which older entries of the Activity still say. */
 export const addFile = defineAction({
@@ -31,8 +27,7 @@ export const addFile = defineAction({
   async run({ input, rows, models, staged, found: kind, place, newId, now }) {
     const node = await existing(rows, 'nodes', input.nodeId)
     if (input.port === undefined && node.kind !== kind) {
-      const [file, holder] = FILES[kind]
-      throw new Refusal(`"${nameOf(node)}" cannot hold ${file}. Add it to ${holder} or put it into a Port.`)
+      throw new Refusal(`"${nameOf(node)}" cannot hold ${aThingOf(kind)}. Add it to ${aNodeOf(kind)} or put it into a Port.`)
     }
     const result: Rows['results'] = {
       id: await idFor(rows, 'results', input.id ?? newId()), projectId: node.projectId, nodeId: input.port === undefined ? node.id : '',

@@ -210,7 +210,7 @@ export const fingerprint = (board: Board, node: BoardNode, model: Model): string
  * Whether these are the inputs something was made from. Higgsfield may list the settings of a Model in another order than then, or
  * new ones: nobody changed those that are as the Model gives them.
  */
-function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
+export function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unknown>): boolean {
   const [modelId, then] = JSON.parse(madeFrom) as [string, Record<string, unknown>]
   const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
   const isUntouched = (name: string) => isEmpty(values[name]) || same(values[name], model.params.find((param) => param.name === name)?.default)
@@ -220,7 +220,7 @@ function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unkno
 
 type MaybeMadeFromAnother = Result & { cameFrom?: { resultId: string } | null }
 
-/** What a Result was upscaled or cut out from in the end, perhaps in several steps. Itself, if it was not. */
+/** The Result that this one was upscaled from or lost its background from, in the end, perhaps in several steps. Itself, if it was not. */
 function originalOf(results: MaybeMadeFromAnother[], result: MaybeMadeFromAnother): Result {
   const seen = new Set<MaybeMadeFromAnother>()
   for (let at: MaybeMadeFromAnother = result; ;) {
@@ -233,7 +233,7 @@ function originalOf(results: MaybeMadeFromAnother[], result: MaybeMadeFromAnothe
 }
 
 /**
- * Outdated: the inputs have changed since the newest generated Result that is not in the Trash. One that was upscaled or cut out stands
+ * Outdated: the inputs have changed since the newest generated Result that is not in the Trash. One that was upscaled or lost its background stands
  * for its original, whenever that was done: it was made from the same inputs.
  */
 export function isOutdated(board: Board, node: BoardNode, model: Model): boolean {

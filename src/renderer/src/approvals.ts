@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Answered, Approval } from '../../shared/approvals'
 import { whileDeleting } from './actions/deleteProject'
 import { useCopy } from './copy'
-import { tell } from './core'
+import { answerTo, tell } from './core'
 import { lookAgain } from './prices'
 import { saveNow } from './unsaved'
 import { useView } from './view'
@@ -22,6 +22,9 @@ interface Approvals {
 }
 export const useApprovals = create<Approvals>(() => ({ approvals: [], settling: false, answering: [], whys: {} }))
 
+/** Forgets the Approval whose notification was clicked. */
+let stopWaiting = () => {}
+
 /** Shows what Agents ask, from now on. */
 export function followApprovals(): void {
   let settled: ReturnType<typeof setTimeout> | undefined
@@ -33,13 +36,19 @@ export function followApprovals(): void {
     settled = setTimeout(() => useApprovals.setState({ settling: false }), SETTLES_MS)
   })
   window.higgsflow.onShowApproval((id) => {
-    const approval = useApprovals.getState().approvals.find((each) => each.id === id)
-    if (approval) leadTo(approval)
+    /** A window that was only opened for this has neither the Approval nor its Project yet. */
+    const lead = () => {
+      const approval = useApprovals.getState().approvals.find((each) => each.id === id)
+      if (!approval || !useCopy.getState().rows) return
+      stopWaiting()
+      leadTo(approval)
+    }
+    stopWaiting()
+    const waiting = [useApprovals.subscribe(lead), useCopy.subscribe(lead)]
+    stopWaiting = () => { for (const stop of waiting) stop() }
+    lead()
   })
 }
-
-const answered = (asking: Promise<Answered>): Promise<Answered> =>
-  asking.catch((error: unknown) => ({ ok: false, reason: error instanceof Error ? error.message : String(error) }))
 
 export const writeWhy = ({ id }: Approval, why: string): void => useApprovals.setState(({ whys }) => ({ whys: { ...whys, [id]: why } }))
 
@@ -57,9 +66,9 @@ export const decline = (approval: Approval): void => answer(approval, () => doDe
 
 async function doApprove({ id, about, project, runs }: Approval): Promise<void> {
   const doIt = async () => {
-    // What the user typed a moment ago goes into it.
+    // What the user typed a moment ago counts too. If it would be overwritten, they are asked anew.
     await saveNow()
-    const answer = await answered(window.higgsflow.approve(id))
+    const answer: Answered = await answerTo(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
     tell(answer.ok || answer.approval ? null : [answer.reason])
     if (!answer.ok && answer.problem) useView.setState({ dialog: { type: 'higgsfield' } })
@@ -72,7 +81,7 @@ async function doApprove({ id, about, project, runs }: Approval): Promise<void> 
 }
 
 async function doDecline({ id }: Approval): Promise<void> {
-  const answer = await answered(window.higgsflow.decline(id, useApprovals.getState().whys[id] ?? ''))
+  const answer = await answerTo(window.higgsflow.decline(id, useApprovals.getState().whys[id] ?? ''))
   tell(answer.ok ? null : [answer.reason])
 }
 

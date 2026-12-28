@@ -2,7 +2,7 @@ import { useNodesStore, useReactFlow } from '@xyflow/react'
 import { Check, CircleHelp, Ellipsis, History, RotateCcw, Square, SquarePen, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/shallow'
-import { CHAT_PROGRAMS, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type ListedConversation, type SentNode } from '../../../shared/chat'
+import { CHAT_PROGRAMS, nameInChat, type AnswerPart, type ChatMessage, type ChatProgram, type ListedConversation, type SentNode, type SignIn } from '../../../shared/chat'
 import { idsIn, nodesOf, wordsOf, type DonePart } from '../../../shared/chatActions'
 import { PROGRAM_NAMES } from '../../../shared/programs'
 import { useApprovals } from '../approvals'
@@ -179,6 +179,7 @@ function groupsOf(answer: AnswerPart[]): (string | DonePart[])[] {
 
 const BECAME = {
   running: { Icon: Ellipsis, words: 'now' }, done: { Icon: Check, words: '' }, failed: { Icon: X, words: 'not done' }, asked: { Icon: CircleHelp, words: 'asked you' },
+  'cut off': { Icon: CircleHelp, words: 'cut off, look at the board' },
 }
 
 /** Something the Agent did. A press leads to the Nodes it was about, if they are there. */
@@ -223,7 +224,7 @@ function Message({ conversationId, program, message, isLast }: { conversationId:
   const approvals = useApprovals(useShallow((view) => view.approvals.filter((approval) => approval.message === id)))
   return (
     <article className="message">
-      {startsAnew && <p className="hint anew" role="note">{PROGRAM_NAMES[program]} no longer remembers the messages above. It answers from here on without them.</p>}
+      {startsAnew && <p className="hint anew" role="note">{PROGRAM_NAMES[program]} does not remember the messages above. It answers from here on without them.</p>}
       <p className="mine">{text}</p>
       {nodes.length > 0 && <Sent nodes={nodes} />}
       {groupsOf(answer).map((group, index) => (
@@ -265,13 +266,38 @@ function useSelected() {
   return nodes.filter(({ id }) => ids.includes(id))
 }
 
+/** With which sign-in the program answers, once it has said so. The user can change that in Terminal, and comes back from there. */
+function useSignIn(program: ChatProgram, isWorking: boolean): SignIn | undefined {
+  const [known, setKnown] = useState<SignIn & { program: ChatProgram }>()
+  useEffect(() => {
+    let isOver = false
+    const look = () => void window.higgsflow.signInOf(program).then((signIn) => { if (!isOver) setKnown({ program, ...signIn }) })
+    look()
+    window.addEventListener('focus', look)
+    return () => {
+      isOver = true
+      window.removeEventListener('focus', look)
+    }
+  }, [program, isWorking])
+  return known?.program === program ? known : undefined
+}
+
+/** Who pays, in a sentence that promises a plan only when one pays. */
+function costOf({ plan, company }: { plan: string; company: string }, signIn: SignIn | undefined): string {
+  if (signIn?.paidBy === 'plan') return `It uses your ${plan}, not your credits.`
+  if (signIn?.paidBy === 'use') return `It does not use your ${plan}: ${signIn.through ?? company} charges for each answer. It does not use your credits either.`
+  if (signIn) return `HiggsFlow cannot tell whether your ${plan} pays for the answers, or whether each is charged for. It does not use your credits.`
+  return 'It does not use your credits.'
+}
+
 function Composer({ projectId, conversationId, program, last }: { projectId: string; conversationId: string | undefined; program: ChatProgram; last: ChatMessage | undefined }) {
-  const [name, { plan, company }] = [PROGRAM_NAMES[program], ABOUT[program]]
+  const [name, about] = [PROGRAM_NAMES[program], ABOUT[program]]
   const draft = useChat((chat) => chat.drafts[projectId] ?? '')
   const problem = useChat((chat) => chat.problem)
   const selected = useSelected()
   const send = () => void sendDraft(projectId, program, selected.map(({ id, name }) => ({ id, name })))
   const working = last?.state === 'working'
+  const signIn = useSignIn(program, working)
   /** The message the user has just stopped. Its program needs a moment to end. */
   const [stopping, setStopping] = useState<string | null>(null)
   const onKeyDown = (event: KeyboardEvent) => {
@@ -304,9 +330,9 @@ function Composer({ projectId, conversationId, program, last }: { projectId: str
       {problem && <p className="note" role="alert">{problem}</p>}
       {last?.notes.map((note) => <p key={note} className="hint note">{note}</p>)}
       <p className="hint">
-        Runs {name}, which is installed on your Mac, with your own sign-in. It uses your {plan}, not your credits. Your
-        messages, the names of the nodes you select and what the agent reads on your boards go to {company}, also
-        pictures, frames of videos and views of 3D models.
+        Runs {name}, which is installed on your Mac, with your own sign-in. {costOf(about, signIn)} Your messages, the
+        names of this project and of the nodes you select, and what the agent reads on your boards go
+        to {signIn?.through ?? about.company}, also pictures, frames of videos and views of 3D models.
       </p>
     </div>
   )

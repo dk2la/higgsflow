@@ -2,17 +2,13 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type ElectronApplication, type Page } from 'playwright'
 import { expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import type { HiggsflowApi } from '../../src/preload'
 import { boardShown, FROM_SOURCE, newProfile, openApp, packedApp, screenshot, unseenEnv } from '../app/open'
 import { copyWithOwnId, openWith } from './finder'
+import { doInCore } from '../app/steps'
 
 /** Exports the example Project, as somebody else might have done. */
-const exportExample = (app: ElectronApplication, path: string) => app.evaluate(async (_, path) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.run({ kind: 'user' }, 'export_project', { id: 'example', path })
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, path)
+const exportExample = (app: ElectronApplication, path: string) => doInCore(app, 'export_project', { id: 'example', path })
 const projects = (page: Page) => page.locator('.projects .row').allInnerTexts()
 const lastIsOpen = (page: Page) => page.locator('.projects .row').last().and(page.locator('.active')).waitFor()
 const EXAMPLE = 'Example: rainy city'

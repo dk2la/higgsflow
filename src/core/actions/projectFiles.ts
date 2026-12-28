@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
-import { projectName } from '../deleting'
+import { projectName } from '../../shared/names'
 import { needRoom } from '../diskSpace'
 import { exportProject, openFileToImport, PROJECT_FILE_EXTENSION, settled, type ProjectData } from '../projectFile'
 import { Refusal } from '../refusal'

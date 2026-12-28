@@ -11,8 +11,10 @@ import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { JobState, Rows } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
+import { UNTITLED } from '../shared/names'
 import { alike } from '../shared/parts'
-import { isPortName } from '../shared/ports'
+import { isPortName, placeInPort } from '../shared/ports'
+import { RESULT_ACTIONS } from '../shared/resultRuns'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
 import type { View3d } from '../shared/view3d'
@@ -36,9 +38,9 @@ const FORMAT = 'higgsflow-project'
 /**
  * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
  * `location_image`. 4: a Result can have several files. 5: a Node has a voice. 6: which Result another one was made out of.
- * 7: which Result a Run belongs to.
+ * 7: which Result a Run belongs to. 8: which Action started a Run.
  */
-const VERSION = 7
+const VERSION = 8
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -84,6 +86,7 @@ const run = z.strictObject({
   id: z.string(), nodeId: z.string(), state: z.enum(['running', 'done', 'failed', 'interrupted']), kind: mediaKind, name: z.string(),
   prompt: z.string(), modelId: z.string(), modelName: z.string(), settings: sent, credits: amount, madeFrom: howMade, count,
   startedAt: z.int(), practice: z.boolean(), resultId: z.string().nullable(),
+  action: z.enum(['generate', ...RESULT_ACTIONS]),
 }) satisfies z.ZodType<PackedRun>
 const job = z.strictObject({
   id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
@@ -92,13 +95,16 @@ const job = z.strictObject({
 const view = z.strictObject({
   turn: z.number(), tilt: z.number(), zoom: z.number(), centre: z.tuple([z.number(), z.number(), z.number()]), colours: z.boolean(),
 }) satisfies z.ZodType<View3d>
+const cameFrom = z.strictObject({
+  resultId: z.string(), moment: amount.optional(), view: view.optional(), action: z.enum(RESULT_ACTIONS).optional(),
+})
 const result = z.strictObject({
   id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
   status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
   parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
   madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
-  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional(), view: view.optional() }).nullable(),
+  cameFrom: cameFrom.nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({
@@ -112,8 +118,13 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
+/** From before a Run said which Action started it. */
+const dataOfVersion7 = projectData.extend({
+  version: z.literal(7), runs: z.array(run.omit({ action: true })),
+  results: z.array(result.extend({ cameFrom: cameFrom.omit({ action: true }).nullable() })),
+})
 /** From before a Run could belong to a Result. */
-const dataOfVersion6 = projectData.extend({ version: z.literal(6), runs: z.array(run.omit({ resultId: true })) })
+const dataOfVersion6 = dataOfVersion7.extend({ version: z.literal(6), runs: z.array(run.omit({ resultId: true, action: true })) })
 /** From before a Result could be made out of another one. */
 const dataOfVersion5 = dataOfVersion6.extend({ version: z.literal(5), results: z.array(result.omit({ cameFrom: true })) })
 /** From before a Node could have a voice. */
@@ -123,7 +134,7 @@ const dataOfVersion3 = dataOfVersion4.extend({ version: z.int().min(2).max(3), r
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = dataOfVersion3.omit({ jobs: true }).extend({
   version: z.literal(1),
-  runs: z.array(run.omit({ practice: true, resultId: true })),
+  runs: z.array(run.omit({ practice: true, resultId: true, action: true })),
   results: z.array(result.omit({ parts: true, cameFrom: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
@@ -133,7 +144,7 @@ export type ProjectData = z.infer<typeof projectData>
 const filesIn = ({ results }: ProjectData): Set<string> => new Set(results.flatMap(({ file, parts }) => (file === null ? [] : [file, ...parts])))
 
 /** The name for a Project file that the user is likely to want. */
-export const projectFileName = (projectName: string): string => (safeName(projectName) || 'Untitled project') + PROJECT_FILE_EXTENSION
+export const projectFileName = (name: string): string => (safeName(name) || UNTITLED) + PROJECT_FILE_EXTENSION
 
 /** What a Project file is made from, or needs from the core. See `Staging` in actions/action.ts. */
 interface Outside {
@@ -328,7 +339,9 @@ export async function openFileToImport(path: string): Promise<OpenProjectFile> {
   const file = await openProjectFile(path)
   try {
     const { nodes, links, attachedAssets } = file.data
-    for (const { port } of [...links, ...attachedAssets]) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    const inPorts = [...links, ...attachedAssets]
+    for (const { port } of inPorts) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    if (new Set(inPorts.map(placeInPort)).size < inPorts.length) throw damaged(path, new Error('Two things are in the same place of a Port'))
     if (new Set(nodes.flatMap(({ modelId }) => modelId ?? [])).size > MOST_MODELS) {
       throw new Refusal(`"${basename(path)}" uses more than ${MOST_MODELS} different Models. Nothing was imported.`)
     }
@@ -355,7 +368,7 @@ const contentOf = (archive: yauzl.ZipFile, entry: yauzl.Entry, path: string): Pr
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === VERSION ? projectData.parse(json) : fromVersion6(json, version)
+  const data = version === VERSION ? projectData.parse(json) : fromVersion7(json, version)
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
@@ -368,6 +381,7 @@ function checkData(json: unknown, version: number): ProjectData {
   if (!links.every(({ from, to }) => nodeIds.has(from) && nodeIds.has(to))) throw new Error('A Link has no Node')
   if (!attachedAssets.every(({ nodeId, resultId }) => nodeIds.has(nodeId) && resultIds.has(resultId))) throw new Error('An Asset is in no Port')
   if (!jobs.every(({ runId }) => runIds.has(runId))) throw new Error('A Job has no Run')
+  if (!runs.every(({ resultId, action }) => (resultId === null) === (action === 'generate'))) throw new Error('A Run did something else with its Result')
   if (!results.every(({ runId }) => runId === null || runIds.has(runId))) throw new Error('A Result has no Run')
   if (!results.every(({ jobId }) => jobId === null || jobIds.has(jobId))) throw new Error('A Result has no Job')
   if (!results.every(isTogether)) throw new Error('The files of a Result are not in one folder of their own')
@@ -384,10 +398,27 @@ function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
   return folders.size === 1 && folders.has('') === !parts.length
 }
 
-/** Reads this version, or one before it with the functions below. */
-function fromVersion6(json: unknown, version: number): ProjectData {
+/** The only ones that removed a background when version 7 was written. */
+const REMOVERS = ['image_background_remover', 'video_background_remover']
+
+/** Reads the version before this one, or one before that with the functions below. */
+function fromVersion7(json: unknown, version: number): ProjectData {
+  const data = version === 7 ? dataOfVersion7.parse(json) : fromVersion6(json, version)
+  const actionBy = (modelId: string | null) => (REMOVERS.includes(modelId ?? '') ? 'remove_background' : 'upscale_result')
+  return {
+    ...data, version: VERSION,
+    runs: data.runs.map((run) => ({ ...run, action: run.resultId === null ? 'generate' : actionBy(run.modelId) })),
+    // The others are frames of a video and views of a 3D model.
+    results: data.results.map((result) => {
+      const { cameFrom } = result
+      return cameFrom && cameFrom.moment === undefined && !cameFrom.view ? { ...result, cameFrom: { ...cameFrom, action: actionBy(result.modelId) } } : result
+    }),
+  }
+}
+
+function fromVersion6(json: unknown, version: number): z.infer<typeof dataOfVersion7> {
   const data = version === 6 ? dataOfVersion6.parse(json) : fromVersion5(json, version)
-  return { ...data, version: VERSION, runs: data.runs.map((run) => ({ ...run, resultId: null })) }
+  return { ...data, version: 7, runs: data.runs.map((run) => ({ ...run, resultId: null })) }
 }
 
 function fromVersion5(json: unknown, version: number): z.infer<typeof dataOfVersion6> {

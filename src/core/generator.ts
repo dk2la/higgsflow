@@ -87,10 +87,6 @@ export class Unclear extends Error {}
 
 /** Makes Results. Handed to the core from outside. Each call may take as long as it needs: nothing else waits for it. */
 export interface Generator {
-  /** Set by one that only pretends. What it makes is marked as practice, and its Credits do not count as used. */
-  practice?: true
-  /** Why it cannot generate this at all, in a sentence for the user, or `null` if it can. Its price may be known all the same. */
-  notYet?(order: Order): string | null
   /**
    * The Credits one Job for this Order takes now. Sends and uploads nothing. A rejection means that they are not known, too;
    * the sentence of a `Refusal` is then the reason. `known` is for a Model that has to look into the files: it gives their ids, or
@@ -109,10 +105,11 @@ export interface Generator {
    */
   upload?(path: string, signal: AbortSignal): Promise<{ id: string }>
   /**
-   * Where the 3D model is that a Job made. Takes no Credits. Asked before each Job that changes it. Rejects with a `Refusal` that says why
-   * it is not known. Left out by one that makes no 3D models.
+   * Where the 3D model is that a Job made. Takes no Credits. Asked before each Job that changes it. `shown` is the file the user sees, by
+   * where it is in the Project: of a Job with several files it is that one. Rejects with a `Refusal` that says why it is not known. Left
+   * out by one that makes no 3D models.
    */
-  addressOf?(id: string): Promise<string>
+  addressOf?(id: string, shown: string): Promise<string>
   /**
    * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. `files` has every file its settings name.
    * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any

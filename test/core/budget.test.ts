@@ -1,9 +1,8 @@
 import { beforeEach, expect, it } from 'vitest'
 import { left, waits } from './asking'
-import { accepted, AGENT, newProject, refused, sharedCore, testGenerator, USER } from './helper'
+import { accepted, AGENT, CODEX, newProject, refused, sharedCore, testGenerator, USER } from './helper'
 import { entryOf, next, planned, redo, undo, undoPart } from './undoing'
 
-const CODEX = { ...AGENT, name: 'Codex' }
 const fake = testGenerator()
 const shared = sharedCore({ generator: fake.generator })
 const costs = (credits: number) => { fake.answers.price = async () => ({ credits }) }

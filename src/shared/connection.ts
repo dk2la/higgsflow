@@ -33,6 +33,12 @@ export const FILES_TAKE_OPENED = 'files:take-opened'
 /** What the window made of the file of a Result to show it, such as the still picture of a video. Kept apart from the user's data. */
 export const PREVIEW_READ = 'preview:read'
 export const PREVIEW_KEEP = 'preview:keep'
+export interface KeptPreview {
+  /** How the file is now. Another text as soon as the user changed it in another program. */
+  version: string
+  /** `null` if none is kept for the file as it is now. */
+  content: Uint8Array<ArrayBuffer> | null
+}
 export const PROGRAMS_FIND = 'programs:find'
 export const PROGRAMS_LOOK_AGAIN = 'programs:look-again'
 /** Asks the user where a program is, in a dialog of the Mac. */
@@ -61,6 +67,7 @@ export const CHAT_SEND = 'chat:send'
 /** Sends the newest message once more, if it got no whole answer. */
 export const CHAT_AGAIN = 'chat:again'
 export const CHAT_STOP = 'chat:stop'
+export const CHAT_SIGN_IN = 'chat:sign-in'
 /** Asks from which messages of a conversation something can be undone. */
 export const CHAT_UNDOABLE = 'chat:undoable'
 /** Tells the window a message that is new or different. */
@@ -102,6 +109,11 @@ export const MEDIA_SCHEME = 'higgsflow-media'
  */
 export const mediaUrl = (resultId: string, name?: string): string =>
   `${MEDIA_SCHEME}://result/${[resultId, ...(name?.split('/') ?? [])].map(encodeURIComponent).join('/')}`
+/**
+ * The same for an element that plays it. The browser keeps what it read from an address for minutes, and the user may have changed the
+ * file in another program since. So this one is another each time.
+ */
+export const freshUrl = (resultId: string): string => `${mediaUrl(resultId)}?${Date.now()}`
 export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
 /** The picture of a `FoundJob`. */
 export const foundUrl = (higgsfieldId: string): string => `${MEDIA_SCHEME}://job/${encodeURIComponent(higgsfieldId)}`

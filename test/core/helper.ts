@@ -1,7 +1,7 @@
 import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterAll, beforeAll, inject, onTestFinished, vi } from 'vitest'
+import { afterAll, beforeAll, expect, inject, onTestFinished } from 'vitest'
 import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures, type RecentJobs } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
@@ -10,17 +10,18 @@ import type { Price } from '../../src/shared/credits'
 import type { Kind, MediaKind } from '../../src/shared/types'
 import type { PictureSize, View3d } from '../../src/shared/view3d'
 
-/** A real database takes seconds to create when the computer is busy. */
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
-
 export const USER: Actor = { kind: 'user' }
 export const AGENT = { kind: 'agent', name: 'Claude Code' } satisfies Actor
+export const CODEX = { kind: 'agent', name: 'Codex' } satisfies Actor
+/** What an Agent hears that the user stopped. */
+export const STOPPED = 'The user stopped you in HiggsFlow, so nothing you ask for is done. Do not try again or look for another way: tell them so, and wait until they say that you may go on.'
 export const NOON = Date.UTC(2026, 11, 26, 12)
 
 /** It is removed when the test ends. */
 export async function emptyFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
-  onTestFinished(() => rm(folder, { recursive: true, force: true }))
+  // A stand-in that is just being ended may still write something there.
+  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }))
   return folder
 }
 
@@ -158,7 +159,7 @@ export function testGenerator() {
   /** Whoever pressed Generate is told before the Jobs are sent, so this waits for them. */
   const next = async (name: string) => {
     const find = () => waiting.findIndex(({ order }) => order.name === name)
-    await vi.waitFor(() => { if (find() < 0) throw new Error(`Nothing is being generated for ${name}`) }, { timeout: 10_000 })
+    await expect.poll(find, { message: `Nothing is being generated for ${name}` }).toBeGreaterThanOrEqual(0)
     return waiting.splice(find(), 1)[0]!
   }
   return {
@@ -184,9 +185,10 @@ export function testGenerator() {
   }
 }
 
+export const newProject = async (core: Core, name = 'Film') => projectOf(core, (await accepted<{ id: string }>(core, 'create_project', { name })).id)
+
 /** A Project with short ways to do things in it and to look at it. */
-export async function newProject(core: Core, name = 'Film') {
-  const { id } = await accepted<{ id: string }>(core, 'create_project', { name })
+export function projectOf(core: Core, id: string) {
   const act = <Name extends keyof ActionInputs>(action: Name, input: ActionInputs[Name]) => accepted<{ id: string }>(core, action, input)
   return {
     id,

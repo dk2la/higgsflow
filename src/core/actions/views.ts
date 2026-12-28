@@ -1,6 +1,5 @@
-import { parse } from 'node:path'
 import { z } from 'zod'
-import { isPlaceholder } from '../../shared/media'
+import { isPlaceholder, titleOf } from '../../shared/media'
 import { FIRST_VIEW, LEAST_ZOOM, MOST_ZOOM, VIEW_SIZE } from '../../shared/view3d'
 import { folderOf } from '../files'
 import { Refusal } from '../refusal'
@@ -39,7 +38,7 @@ export const saveView = defineAction({
   async run({ input, rows, staged, place, newId, now }) {
     const model = await existing(rows, 'results', input.resultId)
     // Like a picture put straight into a Port, it belongs to no Node.
-    const named = { kind: 'image', name: `${parse(model.name).name} view` } as const
+    const named = { kind: 'image', name: `${titleOf(model)} view` } as const
     const id = await idFor(rows, 'results', input.id ?? newId())
     await rows.insert('results', {
       ...named, id, projectId: model.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',

@@ -1,9 +1,10 @@
 import { readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
 import { boardShown, newProfile, openApp, screenshot } from './open'
+import { comeBack } from './steps'
 
 /** Talks to a stand-in for Claude Code in the built app. The steps share one window, which is never shown, and depend on each other. */
 let app: ElectronApplication
@@ -14,8 +15,6 @@ const errors: string[] = []
 /** Whatever the page asked for that is not a part of the app. */
 const asked: string[] = []
 
-// A step starts several programs, and the computer may be busy.
-vi.setConfig({ testTimeout: 40_000 })
 const shot = (name: string) => screenshot(page, `chat ${name}`)
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
@@ -56,10 +55,18 @@ it('opens beside the Board, and says whose plan it uses and what goes to Anthrop
   await page.keyboard.press('c')
   await expect.poll(() => field().evaluate((element) => element === document.activeElement)).toBe(true)
   expect(await field().inputValue()).toBe('')
-  const terms = await chat().locator('footer').innerText()
-  expect(terms).toContain('It uses your Claude plan, not your credits.')
-  expect(terms).toContain('Your messages, the names of the nodes you select and what the agent reads on your boards go to Anthropic, also pictures, frames of videos and views of 3D models.')
+  const terms = () => chat().locator('footer').innerText()
+  await expect.poll(terms).toContain('It uses your Claude plan, not your credits.')
+  expect(await terms()).toContain('Your messages, the names of this project and of the nodes you select, and what the agent reads on your boards go to Anthropic, also pictures, frames of videos and views of 3D models.')
   await shot('1-empty')
+
+  // The user signs in differently in Terminal, and comes back.
+  await claude.isSignedIn({ loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' })
+  await comeBack(page)
+  await expect.poll(terms).toContain('It does not use your Claude plan: Anthropic charges for each answer. It does not use your credits either.')
+  await claude.isSignedIn('Something new')
+  await comeBack(page)
+  await expect.poll(terms).toContain('HiggsFlow cannot tell whether your Claude plan pays for the answers, or whether each is charged for. It does not use your credits.')
 })
 
 it('shows the answer while it is written, and leaves the Board and the next message to the user', async () => {
@@ -200,11 +207,12 @@ it('stays usable beside a Result shown large', async () => {
   // Alone, these would play it, keep or trash it, and show another variant.
   await page.keyboard.type('k x,l')
   await page.keyboard.press('ArrowUp')
-  expect(await field().inputValue()).toBe('k x,l')
+  await expect.poll(() => field().inputValue()).toBe('k x,l')
   expect(await viewer.count()).toBe(1)
   expect(await viewer.locator('.variants').innerText()).toContain('1 of 2')
   await shot('7-beside-a-result')
   await page.keyboard.press('Escape')
+  await expect.poll(() => field().evaluate((element) => element === document.activeElement)).toBe(false)
   expect(await viewer.count()).toBe(1)
   await page.keyboard.press('Escape')
   await viewer.waitFor({ state: 'detached' })
@@ -213,7 +221,6 @@ it('stays usable beside a Result shown large', async () => {
 
 it('tells how to install Claude Code when it is not there, and notices when it is', async () => {
   await field().fill('Kept while it is away')
-  const appears = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await rename(claude.file, `${claude.file} away`)
   await page.keyboard.press('Enter')
   await chat().getByRole('alert').filter({ hasText: 'Claude Code was not found on this Mac.' }).waitFor()
@@ -224,7 +231,7 @@ it('tells how to install Claude Code when it is not there, and notices when it i
   await shot('8-not-installed')
   expect(await field().count()).toBe(0)
   await rename(`${claude.file} away`, claude.file)
-  await appears()
+  await comeBack(page)
   await field().waitFor()
   await chat().getByRole('button', { name: 'Send again' }).click()
   await chat().locator('.message').last().getByText('A fox').waitFor()
@@ -241,9 +248,12 @@ it('ends the Agent when the app quits, and does not go on by itself afterwards',
   await launch()
   await page.getByRole('button', { name: 'Chat' }).click()
   await field().waitFor()
-  await page.waitForTimeout(500)
   expect(await isWorking().count()).toBe(0)
-  expect(await claude.starts()).toHaveLength(starts.length)
-}, 60_000)
+  // Whatever went on by itself would have been started before this.
+  await claude.plays(BEGINS, writes('Here I am.'), ENDS)
+  await say('Are you there?')
+  await chat().getByText('Here I am.').waitFor()
+  expect((await claude.starts()).slice(starts.length).map(({ message }) => message)).toEqual(['Are you there?'])
+})
 
 it('logged no errors', () => expect(errors).toEqual([]))

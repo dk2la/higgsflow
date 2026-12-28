@@ -51,7 +51,8 @@ same again by asking an Agent, while watching it work.
   sent and the Node says so, with the new number or the reason. While a new price is asked for, the number shown before it is the
   most a Run may take. Credits can be fractions.
 - If more credits are asked than are left, the Node says so before Generate is pressed, and Generate is refused. The app asks for what
-  is left at that moment. Runs started together have to fit into it together. If Higgsfield does not say what is left, it decides.
+  is left at that moment, and takes off the credits of Jobs that Higgsfield cannot have charged for yet, such as those that wait for
+  their turn. Runs started together have to fit into it together. If Higgsfield does not say what is left, it decides.
 - What a Run is for is fixed when Generate is pressed. Changes made while its price is asked for do not get into it.
 - A Node that cannot run turns red and says what to do. What is only still missing is said when the user presses Generate. What the
   Model does not take is said at once, also while the Nodes linked to it have nothing kept yet: which Links do not go together, and
@@ -86,7 +87,8 @@ same again by asking an Agent, while watching it work.
   does not name, or names in another way, speaks against nothing, nor does a file that was changed since: rather one too many is
   shown than one too few.
 - The user takes one, and its Result comes to the Node like any other, also if it is still being generated. Or they say that none is
-  theirs. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
+  theirs. If its Node is gone, and so is the Result it was made from, the question is beside the Trash, where its Result goes. A mark in
+  the sidebar says that there is one, and so does the app before it deletes a Project. The app takes none by itself, not even if there is only one. While it is sending something else to the same Model, none can
   be taken, because it could be that.
 - Finding nothing is said to be no proof: Higgsfield may name the Job later, names only the newest ones, and only those of the workspace
   that is chosen now. The user can look again, or have the app not ask again. If the app could not look, for example because the user
@@ -97,7 +99,7 @@ same again by asking an Agent, while watching it work.
   in several formats, and 100 MB for anything else. One that waited more than a minute for its turn is only sent if it does not take more
   than when Generate was pressed.
 - When the app quits or crashes, Higgsfield goes on with the Jobs it accepted, and at the next start the app waits for their Results
-  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and costs credits,
+  again. Jobs that were still waiting, or whose files were being uploaded, are not sent any more: nothing starts, and takes credits,
   because the app was opened. The Node says how many were not sent. Quitting waits up to ten seconds for the answer about a Job that
   is just being sent.
 - The app asks Higgsfield about an accepted Job at growing intervals of up to 45 seconds, and never gives up by itself, because
@@ -105,6 +107,8 @@ same again by asking an Agent, while watching it work.
 - When something did not arrive, the Node says how many Results and why, until it generates again: in a sentence of the app if it
   knows the problem, or else in Higgsfield's words, without the addresses in them. Content that was refused is named as such.
   Higgsfield gives no reason for a Job that it calls failed.
+- If only some of the Results arrived, a second button generates those that are missing, and says how many credits that takes. It is
+  there as long as the Node would still make the same. An Agent can ask for fewer Results than the variants of the Node, too.
 - If a Result or the end of a Job cannot be saved, for example because the disk is full, the app goes on trying. A file that was
   fetched is kept until then.
 - The Credits a Project used are those of its Jobs. A Job counts from when it began to be sent, whatever becomes of it, because
@@ -117,18 +121,19 @@ same again by asking an Agent, while watching it work.
   Trash.
 - If a Model has a `mode` that must match its inputs, HiggsFlow picks the first that fits what is in the Ports,
   unless the user set it. The user can go back to "Automatic". It never picks a mode for another reason, such as a long
-  prompt, because modes such as `pro` cost more.
+  prompt or duration, because modes such as `pro` take more credits. If the mode does not take a setting, the Node says so.
 
 ### Files that a Run is made from
 
 - A file of the user leaves the Mac only for a Run that was started, when it is the turn of its Job. Putting it into a Port, linking
-  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading costs no credits. The Node
+  Nodes, asking for the credits, waiting for an Approval and opening a Project upload nothing. Uploading takes no credits. The Node
   says "Uploading files…" meanwhile.
 - A file is uploaded once, however many Results, Nodes and Projects have it, also when several Runs need it at the same moment, and
   after a restart. The app tells files apart by what is in them. So one that another program changed is uploaded as a new one.
 - What Higgsfield generated is not uploaded. It goes by the id of its Job, unless another program changed the file.
 - Higgsfield's ids are used only for the workspace they came from. After choosing another one, or signing in as somebody else, a file
-  is uploaded again when it is needed, and the first ids are used again when the user comes back.
+  is uploaded again when it is needed, and the first ids are used again when the user comes back. The app asks for the workspace right
+  before it sends a Job, and remembers it for the file that Job makes.
 - Those ids are only in the app's own data. They are not in a Project file, the Activity, or anything an Agent reads.
 - Higgsfield's CLI cannot upload 3D models. A Node that changes one, for example gives it bones or new textures, takes one that
   Higgsfield generated. If one of the user's own is in its Port, the Node says so by name and cannot generate. One that another program
@@ -228,12 +233,16 @@ same again by asking an Agent, while watching it work.
   - After the user approves, everything is checked again. If it takes more Credits by then, or something else would be generated,
     nothing is done and the user is asked anew, with the reason. Fewer Credits or a Node that was only moved change nothing.
     If too few Credits are left by then, nothing is sent and both are told.
+  - The user can go on working while an Agent waits. What was changed on the Board since they were asked is never lost by approving: if
+    one of the other changes of the Agent would overwrite or delete it, on whichever Node, nothing is done and the user is asked anew,
+    with the names of these Nodes. Approving that is what puts the Agent's version in its place.
   - If nothing can be sent at that moment because of something the user can put right, such as being signed out, no chosen workspace,
     a missing CLI or no connection, the place that says how things stand with Higgsfield opens, as after Generate. The Approval goes on
     waiting and says why, so that one more press is enough once it is solved.
   - An Agent that asks for the same again gets the Approval that waits. If it asks for something else on one of the Nodes, that
     takes the place of what waited. The same goes for upscaling one Result, and for removing its background. These do not take the
-    place of what waits for the Node.
+    place of what waits for the Node. In the chat each conversation asks for itself: two of them can wait for the same Node, and
+    stopping one declines nothing of the other.
   - An Agent cannot approve or decline. When the app closes, what waited is gone, and nothing of it was done.
 - **A Budget** for the Project lets Agents generate without Approval until it is used up. Without one, each Run needs Approval.
   Deleting a Project always does.
@@ -249,8 +258,7 @@ same again by asking an Agent, while watching it work.
     approves. Once the Budget is used up, a free Run needs Approval as well.
   - A Run takes the Credits that were agreed for it, also for Jobs that still wait for their turn. Those of a Job go back once it is
     certain that Higgsfield did not take it: it was never sent, for whatever reason, or it was refused. Those of one that was taken,
-    or may have been, do not, whatever became of it, and whatever the user answers about an unclear one. Practice counts like the
-    rest, so that Agents can try a Budget out.
+    or may have been, do not, whatever became of it, and whatever the user answers about an unclear one.
   - What already waits for Approval goes on waiting when a Budget is set. If the Agent then generates on the same Node within the
     Budget, or does the same with the same Result, the older question is gone, so that nobody approves the same Run twice. The Agent
     is told that this was not the user.
@@ -272,7 +280,7 @@ same again by asking an Agent, while watching it work.
 - It reaches nothing but HiggsFlow. For each message it gets a secret of its own, which ends with the program. The secret is neither
   saved nor among the arguments of the program, which every other program on the Mac can see.
 - The Nodes that are selected on the Board go along with a message, so the user can write "this one". They are shown above the
-  field, and one that is taken out there is no longer selected. With them the Agent is told which Project is open. That is apart
+  field, and one that is taken out there is no longer selected. All of them go along: of very many, some only with their ids. With them the Agent is told which Project is open. That is apart
   from the words of the user, because the name of a Node may have been written by somebody else.
 - What goes along is fixed when the message is sent, and shown below it. If the message is sent again and a Node is gone by then,
   the Agent is told that it was deleted.
@@ -288,16 +296,19 @@ same again by asking an Agent, while watching it work.
     belongs to the message.
 - An Approval it asks for is in the answer as well as above the Board. It is one and the same, so either place answers it. What it
   generates without asking says "within the budget" in its line.
-- The panel always says that the chat uses the user's Claude or ChatGPT plan and not their Credits, and what goes to Anthropic or
-  OpenAI: their messages, the names of the selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos
-  and views of 3D models.
+- The panel always says who pays for the answers, also before the first message: the user's Claude or ChatGPT plan, or a company that
+  charges for each answer, for example because the program is signed in with an API key or set up with Amazon Bedrock. A plan is named
+  only when the program or the settings of the Mac say so. Otherwise the panel says that HiggsFlow cannot tell. It never uses Credits.
+- It also says what goes to Anthropic, OpenAI or the company in their place: the messages, the names of the open Project and of the
+  selected Nodes, and what the Agent reads on the Boards, also pictures, frames of videos and views of 3D models.
 - The answer appears while it is written, as formatted text. Claude Code writes it word by word, Codex sends each part when it is
   complete. An Agent may repeat what others wrote, so HTML in it is shown as the text it is, a picture becomes a link, and a link
   opens in the browser only when it is pressed. Nothing is loaded from elsewhere.
 - The Board stays usable while the Agent works, and the next message can be written. It is sent when the user sends it, not by
   itself: while the Agent works, Enter leaves it in the field.
 - Stop in the chat ends the program at once, and then gives up what it had asked for: what waits for an Approval is declined, and
-  what is not saved yet is not done. What it had written and done stays, and the conversation goes on with the next message, without
+  what is not saved yet is not done. From the press on it reaches HiggsFlow no more. What was under way then may be done or not, so its
+  line says "cut off, look at the board". What it had written and done stays, and the conversation goes on with the next message, without
   letting the Agent continue first. An Agent in another conversation goes on. Stopping the Agent at the top of the Board ends all of
   its conversations. An answer that ends by itself leaves its Approvals waiting. Quitting ends the program as well, and nothing goes
   on by itself afterwards: the message says that it was interrupted.
@@ -306,8 +317,8 @@ same again by asking an Agent, while watching it work.
   A message that was interrupted can be sent again too.
 - The program works in an empty folder of the app and has none of its own tools, so it can neither read files nor start anything.
   It also ignores what the user has set up for it in a terminal, such as other servers.
-  - Claude Code says at every start which tools and servers it has. If there is one nobody allowed, the app stops it before it does
-    anything. The options were tried with one version, and with any other the panel says so.
+  - Claude Code says at every start which tools and servers it has. If there is one nobody allowed, or the app cannot read what it says
+    or it does something before, the app stops it before it does anything. So it does when a tool is used that is not one of HiggsFlow. The options were tried with one version, and with any other the panel says so.
   - Codex does not say which tools it has. So the app starts only the version whose tools it knows, with all of them switched off that
     have a switch, read-only and without a computer to work on. The one for changing files has no switch, but finds nothing to
     change. An older one has to be updated. A newer one is started only after the user allowed it, which holds until the app is
@@ -316,14 +327,14 @@ same again by asking an Agent, while watching it work.
     reads the user's instructions for it (`AGENTS.md` in its own folder). Rules an administrator has set for Codex hold here too.
 - If Claude Code does not reach HiggsFlow, it still answers, and the panel says that it can only talk this time. Codex would not say
   so, so it does not answer then.
-- If an API key for the program is set on the Mac, it uses that and not the plan. The panel then says that this costs money.
 - Every Project has its own conversations, which are kept. The chat opens in the one used last. The user can begin a new one, and
   find an earlier one in a list by how its first message begins. A conversation without a message is not kept.
 - One conversation does one message at a time, but the user can go on in another one meanwhile. The list says where an Agent
   still works.
 - A conversation goes on in the program's own session. A program may keep those for a while only: Claude Code usually for 30 days.
-  If it no longer knows one, it begins a new session with the message, and the chat says there that it no longer remembers the
-  messages above. They stay readable, but are not sent to it again.
+  If it no longer knows one, it begins a new session with the message, and the chat says there that it does not remember the
+  messages above. They stay readable, but are not sent to it again. The chat says the same when the first message was stopped or
+  failed before the Agent had said anything, because then the program has kept nothing of it.
 - A message is saved before it is sent. If that is not possible, it is not sent and the chat says why. The answer is saved about
   once a second while it is written, so a crash takes little of it, and the message then says that it was interrupted.
 - Conversations are left out of a Project file, so that it can be shared. Deleting a Project ends the Agent that works there and
@@ -373,29 +384,37 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
-- The user's own pictures, videos, sounds and 3D models are copied unchanged, so the originals are not needed any more. One that
-  is damaged is refused when the user adds it: the app first draws the whole picture or model, or opens the video or sound and
-  plays its end. A sound also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing
-  end is not noticed.
+- The user's own pictures, videos, sounds and 3D models are copied unchanged, so the originals are not needed any more. If the disk has
+  no room for one, it is not copied. Copying ends when the user stops it or quits.
+- One that is damaged is refused when the user adds it: the app first draws the whole picture or model, or opens the video or sound and
+  plays its end. A video that lacks its end is refused for Agents too. A sound also has to be as long as its file says. Some MP3, AAC
+  and Ogg files do not say it, and then a missing end is not noticed.
 - A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it. The same
   goes for a 3D model the app cannot show.
 - A glTF or OBJ file often names others: its shape, what it is made of, pictures. When the user adds one, those beside it or in
-  folders there are copied along. A picture that is not there is left out, and a glTF without its shape is refused.
+  folders there are copied along. A picture that is not there is left out, and a glTF whose shape is missing or cut short is refused.
 - A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
 - Of the files of a 3D model that was generated, the one the app shows best is shown: GLB, glTF, OBJ, PLY, STL, in this order. One that is
   compressed in a way the app cannot read comes after these, and formats that only other programs open come last. The Result is there
-  only when all files are.
+  only when all files are. If only files beside the model cannot be had, the model is kept without them, because it is paid for: its card
+  says "Incomplete", and the large view and Agents hear what is missing.
+- A whole file of a kind the app does not know is kept like such a sound, and never under an ending that runs something. A page, a text and
+  pictures alone are no 3D model.
+- A Model that changes a 3D model gets the file the user sees. If HiggsFlow cannot tell which one that is at Higgsfield, nothing is sent.
 - A 3D model that comes as a ZIP archive is unpacked, because nothing could show it otherwise. Nothing is written outside the
   folder of the Result, whatever the archive says, and links in it are left out. One with more than 2000 files or 2 GB in it is refused.
 - A generated file is downloaded as soon as it is ready, only over https and only from the address Higgsfield names. It gets its
   name when it is completely there, is on the disk, and is what it should be, which the app sees in the file itself. In a video it
   looks whether every part is there. A whole one that this Mac cannot play is kept like the user's own, because it is paid for.
+- A picture or video in a form the app does not know is kept in the end, like such a sound, and its card says that HiggsFlow cannot show
+  it. The app tries ten times first, because it could be a file that is not ready.
 - A download that fails is repeated alone, of several files only the one that failed, after growing pauses of up to five minutes, and
-  nothing is generated again. The app asks for the address each time and does not keep it. If the file itself is wrong ten times, the
-  app gives up and says that it is on Higgsfield's site.
+  nothing is generated again. The app asks for the address each time and does not keep it. If the file itself is wrong ten times, which
+  takes eight to nine minutes, the app gives up and says that it is on Higgsfield's site. The user or an Agent can have it fetched again. That
+  sends nothing and takes no credits.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
@@ -406,7 +425,8 @@ same again by asking an Agent, while watching it work.
 
 - A video shows a still picture, its first frame, until it is played, so a Board with many of them stays calm and fast. The
   picture is made once and kept in the app's own cache. It is not in the Project's folder, an export or a backup, and is made
-  again when it is not there or the file has changed. Those not used for 30 days are removed.
+  again when it is not there or the file has changed, for which the app looks when the user comes back to it. Those not used for 30 days
+  are removed.
 - A video plays on its Node or in the large view. Only one thing plays at a time: starting another one stops it.
 - Opening the large view goes on where the Node was, playing or paused. Otherwise it waits for the user to press Play.
 - The large view can pause, jump, go frame by frame, loop and switch the sound off. Its keys start nothing on the Board.
@@ -415,7 +435,7 @@ same again by asking an Agent, while watching it work.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
 - A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
   that it gives no frames. If it did not open for another reason, such as a graphics card that failed, the app tries three times,
-  says the same, and looks again when the user opens it later.
+  says the same, and looks again when the user opens it later. The next tries wait until all other pictures are made, also after a restart.
 
 ### Saving a frame
 
@@ -424,7 +444,7 @@ same again by asking an Agent, while watching it work.
 - It is always the frame that was asked for. When the app cannot be certain, it says that the frame could not be read and saves
   nothing.
 - The picture is a PNG in the full size of the video. It is an Asset of the Project right away and belongs to no Node: it can be
-  put into a Port or on the Board like any other. It costs no Credits and can be undone.
+  put into a Port or on the Board like any other. It takes no Credits and can be undone.
 - It remembers its video and the moment, which its large view shows. It stays when the video is gone.
 - It has the colours the video was made with. A video that plays may look a little lighter or paler, because macOS and the
   browser inside the app adapt it to the screen. That is not saved: a clip that goes on from such a picture would become a
@@ -587,7 +607,9 @@ same again by asking an Agent, while watching it work.
 - HiggsFlow starts programs that others made and the user installed: Higgsfield's CLI, Claude Code, Codex and Blender. It finds
   them by itself, also when it was opened from Finder and does not get the paths of the user's shell.
 - It looks in the usual folders first. For a command that is not there it asks the user's shell for its folders, once, and
-  gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder.
+  gives up after ten seconds. For Blender it asks the Mac, which knows apps in any folder. Anybody can call an app Blender, so one that
+  somebody else may have put there counts as not found: the app and the folders above it have to belong to the user or the system, and
+  no other user may write to them. Neither does it start one from another disk by itself. The user can still choose any of them.
 - "Installed programs" in the command menu shows where each one is. The user can choose another place, or have the app look again,
   which asks the shell anew. So does coming back to the window while it shows how to install Higgsfield's CLI.
 - A place the user chose is remembered on this Mac, outside the database, so restoring a backup does not change it. When nothing is
@@ -619,6 +641,8 @@ same again by asking an Agent, while watching it work.
   hold the media in `~/HiggsFlow`, which restoring leaves alone: Results in the backup show their files if those are still
   there, a deleted file does not come back, and files added after the backup stay in their folder without a Result.
 - Restoring a backup ends all Budgets, because it does not know what Agents spent since. The user sets them again.
+- A Job that still waited when the backup was made may have been sent and paid for since. So it is unclear afterwards, and the user is
+  asked about it. How long it had waited is not known, so the app says that looking around the time of Generate may not find it.
 - A newer version of the app makes a backup before it changes the form of the data. If that change fails, the data stays
   as it was, and the earlier version still opens it.
 - One copy of the app runs at a time, whether it is the installed one or one started from its source. Starting it again brings
@@ -681,6 +705,7 @@ same again by asking an Agent, while watching it work.
 - "Download and install" gets the new version in the background, which the user can cancel. A download that broke off begins anew the
   next time. Then its size and hash are compared with what the release says, and its signature with the one of the running app. What
   is damaged, from another developer or older is refused with a sentence, nothing of it is kept, and the present version goes on.
+- A version that needs a newer macOS than the Mac has is refused before anything is downloaded, because it would not open.
 - The new version takes the place of the old one when the user quits, or at once with "Restart now". Quitting is as always. A restart
   waits until exports and imports are done, everything asked for is saved and Higgsfield has every Job that was being sent. The window
   stays open meanwhile, and the user can call it off. Jobs that Higgsfield has go on there, and their Results arrive after the restart.
@@ -700,8 +725,8 @@ same again by asking an Agent, while watching it work.
 - `⌘Z` takes back the newest change of the open Project, whoever made it, and `⇧⌘Z` brings it back, also after a restart.
   Both work from the rows the Activity keeps, and make no entries of their own. After something new is done, what was
   undone can no longer be redone; the Activity still lists it. An entry says who undid and redid it, and when.
-- Generating, upscaling, removing a background, what becomes of Jobs, what the user says about an unclear one, arriving Results, setting a Budget, and creating, importing
-  or deleting a Project are passed over. Of Actions sent as one with Generate, undo takes back what they changed on the Board. The Run
+- Generating, upscaling, removing a background, what becomes of Jobs, what the user says about an unclear one, fetching again,
+  arriving Results, setting a Budget, and creating, importing or deleting a Project are passed over. Of Actions sent as one with Generate, undo takes back what they changed on the Board. The Run
   and its Results stay, and redo does not generate again. Generating alone does not end what can be redone.
 - Undo never removes a generated Result. When it takes a Node away, the rule for deleting one applies: undecided Results
   go to the Trash. Redo brings them back.

@@ -1,23 +1,21 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal, Unclear, type Core, type CoreOptions } from '../../src/core'
 import { left, waits } from './asking'
-import { AGENT, emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
+import { AGENT, CODEX, emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
 import { scene, slowUpload, statesOf } from './uploads'
 
 /** What becomes of the Budget while Jobs wait for their turn, are sent, or are not sent any more. At most four are on their way at once. */
 
-const CODEX = { ...AGENT, name: 'Codex' }
 beforeEach(() => {
   const noted = vi.spyOn(console, 'error').mockImplementation(() => {})
   return () => noted.mockRestore()
 })
 
 /** A Project with a Budget and a Node for each name, each of which asks for two Results and takes 4 Credits. */
-async function film(names: string[], credits: number, options: CoreOptions & { practice?: true } = {}) {
+async function film(names: string[], credits: number, options: CoreOptions = {}) {
   const folder = await newDataFolder()
   const fake = testGenerator()
-  const { practice, ...others } = options
-  const core = await openTestCore(folder, { generator: { ...fake.generator, practice }, ...others })
+  const core = await openTestCore(folder, { generator: fake.generator, ...options })
   const project = await newProject(core)
   const nodes: string[] = []
   for (const name of names) {
@@ -106,8 +104,8 @@ it('gives back what is not sent because the disk has no room for it', async () =
 })
 
 /** Three Runs of an Agent, of which Higgsfield took three Jobs, one is being sent, and two wait for their turn. */
-async function amidSending(practice?: true) {
-  const project = await film(['Anna', 'Max', 'Tram'], 20, { practice })
+async function amidSending() {
+  const project = await film(['Anna', 'Max', 'Tram'], 20)
   const last = Promise.withResolvers<string>()
   const answers = [async () => 'one', async () => 'two', async () => 'three', () => last.promise]
   project.fake.answers.send = () => answers.shift()?.() ?? Promise.resolve('later')
@@ -152,13 +150,4 @@ it('takes nothing twice for what goes out after a restart was called off', async
   await expect.poll(() => project.sent()).toEqual(['Anna', 'Anna', 'Max', 'Max', 'Tram', 'Tram'])
   await expect.poll(() => states(core)).toEqual([...Array(4).fill('accepted'), 'arrived', 'arrived'])
   expect(await project.left()).toBe(8)
-})
-
-it('counts practice in the same way, also when it ends with the app', async () => {
-  const { core, folder, last, ...project } = await amidSending(true)
-  last.resolve('four')
-  await core.close()
-  const again = await openTestCore(folder, { generator: testGenerator().generator })
-  expect(await states(again)).toEqual(Array(6).fill('failed'))
-  expect(await project.left(again)).toBe(12)
 })

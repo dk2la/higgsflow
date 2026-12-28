@@ -1,4 +1,4 @@
-import { mediaUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
+import { freshUrl, type DrawnPictures, type PicturesToDraw } from '../../shared/connection'
 import { noteError } from '../../shared/errorNotes'
 import type { Result } from '../../shared/types'
 import { useCopy } from './copy'
@@ -15,7 +15,7 @@ export function drawPictures(wanted: PicturesToDraw): Promise<DrawnPictures> {
 async function drawFrames(resultId: string, result: Result | undefined, moments: number[]): Promise<DrawnPictures> {
   const name = result ? `"${result.name}"` : 'this video'
   try {
-    const frames = await framesOf(mediaUrl(resultId), moments)
+    const frames = await framesOf(freshUrl(resultId), moments)
     if (frames === 'unplayable') return { ok: false, reason: `This Mac cannot play ${name}, so it gives no frames.` }
     return { ok: true, pictures: frames }
   } catch (error) {

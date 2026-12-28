@@ -7,7 +7,7 @@ import { afterAll, afterEach, vi } from 'vitest'
 import { standIn } from '../standIn'
 
 // A step takes a second or two, but on a busy computer or one of GitHub's Macs it can take many times that.
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 90_000 })
+vi.setConfig({ hookTimeout: 90_000 })
 
 export type StandIn = Awaited<ReturnType<typeof standIn>>
 
@@ -66,17 +66,20 @@ export async function boardShown(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector('.status')!.textContent!.includes('Reading models'), null, { timeout: 40_000 })
 }
 
-/** Waits until the Board has stopped moving, for example after fitting the view. How long that takes depends on the computer. */
-export async function boardStill(page: Page): Promise<void> {
-  const place = () => page.locator('.react-flow__viewport').evaluate((board) => getComputedStyle(board).transform)
-  let before: string
-  let now = await place()
-  do {
-    before = now
-    await page.waitForTimeout(300)
-    now = await place()
-  } while (now !== before)
-}
+/**
+ * Waits until the Board has stopped moving, for example after fitting the view. What moves it does so in each frame, and a busy
+ * computer draws few of them. So it is still when it stayed where it is for some frames, not only for some time.
+ */
+export const boardStill = (page: Page): Promise<void> => page.locator('.react-flow__viewport').evaluate((board) => new Promise<void>((resolve) => {
+  const place = () => getComputedStyle(board).transform
+  let [before, since, frames] = [place(), performance.now(), 0]
+  requestAnimationFrame(function look() {
+    const now = place()
+    if (now !== before) [before, since, frames] = [now, performance.now(), 0]
+    if (++frames > 10 && performance.now() - since > 300) resolve()
+    else requestAnimationFrame(look)
+  })
+}))
 
 /** Saves what the window shows, if the test was started with a folder for that. */
 export async function screenshot(page: Page, name: string): Promise<void> {
@@ -99,8 +102,9 @@ afterAll(async ({}, suite) => {
   // Here it only says so if the first steps, which all others need, failed.
   if (suite.result?.state === 'fail') await failed(`before ${suite.name.split('/').at(-1)}`)
   await opened?.app.close()
-  for (const profile of made) await rm(profile, { recursive: true, force: true })
-}, 30_000)
+  // A stand-in that outlived the app may still write something there.
+  for (const profile of made) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+})
 
 /** The Node of this name. */
 export const cardOf = (page: Page, name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })

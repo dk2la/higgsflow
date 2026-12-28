@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { shownEntry, type Core } from '../core'
 import type { AskedAction } from '../core/actions'
 import { ACTIVITY_PAGE, type Actor, type Outcome, type Part, type ShownEntry } from '../shared/changes'
@@ -8,9 +8,11 @@ import {
   type SnapshotAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 import type { OfferAsked } from '../shared/resultRuns'
+import { toWindows } from './windows'
 
-const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
+const failure = (error: unknown) => ({ ok: false as const, reason: messageOf(error) })
 
 /** The Actions that read or write a file by its path. */
 const WITH_PATH = new Set<string>(['add_file', 'export_project', 'import_project'] satisfies AskedAction['action'][])
@@ -65,7 +67,7 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   })
   opening.then(
     (core) => core.onChange((change) => {
-      for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CORE_CHANGE, change)
+      toWindows(CORE_CHANGE, change)
     }),
     (error: unknown) => noteError('The data could not be opened', error),
   )

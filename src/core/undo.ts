@@ -1,18 +1,16 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { tooLong } from '../shared/board'
-import { isSameActor, type Actor, type Change, type Rows, type Table, type Turned } from '../shared/changes'
-import { reaches, takesMany } from '../shared/ports'
+import { isSameActor, type Actor, type Change, type Turned } from '../shared/changes'
+import { projectName } from '../shared/names'
+import { placeInPort, reaches } from '../shared/ports'
 import { existing } from './actions/board'
 import {
   arrivedSince, findEntry, giveUp, isLeftByUndo, markRedone, markUndone, nodesOf, reversed, tiedTo, toRedo, toUndo, turnUndoneBy, undidPart,
   type ActivityEntry,
 } from './activity'
-import { projectName } from './deleting'
 import { Refusal } from './refusal'
-import { RowStore, type RowChange } from './rows'
+import { differingFields, RowStore, type RowChange } from './rows'
 import { transact, transactAll, type Surroundings, type Work } from './save'
-import { TABLES } from './tables'
 
 /** Thrown when an entry does not fit what is there now. Trying again would not help, so `passOver` it. */
 export class DoesNotFit extends Refusal {
@@ -180,16 +178,16 @@ async function turn(
 
 /** False when a row is not as it was left. Given those that `arrived`, only they go to the Trash with their Node. */
 async function write(rows: RowStore, changes: RowChange[], arrived?: ReadonlySet<string>): Promise<boolean> {
-  for (const { table, id, before, after } of changes) {
+  for (const change of changes) {
+    const { table, id, before, after } = change
     const now = await rows.get(table, id)
     if ((now === null) !== (before === null)) return false
-    // Only the fields that differ: another one may have been changed by something undo passes over.
-    const fields = Object.keys(TABLES[table].columns).filter((field) => !before || !after || !isDeepStrictEqual(valueOf(before, field), valueOf(after, field)))
-    // A field that did not exist yet when the entry was written says nothing.
-    if (now && fields.some((field) => valueOf(before!, field) !== undefined && !isDeepStrictEqual(valueOf(now, field), valueOf(before!, field)))) return false
-    if (!after) await rows.remove(table, id)
-    else if (!before) await rows.insert(table, after)
-    else await rows.update(table, id, Object.fromEntries(fields.map((field) => [field, valueOf(after, field)])))
+    if (now) {
+      // Of a row that stays only what is written counts: another field may have been changed by something undo passes over.
+      const written = after && new Set(differingFields(table, before!, after))
+      if (differingFields(table, before!, now).some((field) => !written || written.has(field))) return false
+    }
+    await rows.write(change)
   }
   // As when a Node is deleted: its Assets stay, and Results not decided about go to the Trash.
   for (const { table, id, before, after } of changes) {
@@ -200,8 +198,6 @@ async function write(rows: RowStore, changes: RowChange[], arrived?: ReadonlySet
   }
   return true
 }
-
-const valueOf = (row: Rows[Table], field: string): unknown => (row as unknown as Record<string, unknown>)[field]
 
 /** What decides how long the texts are. */
 const textsOf = async (rows: RowStore, projectId: string) =>
@@ -219,16 +215,14 @@ async function isWhole(rows: RowStore, projectId: string, changes: RowChange[], 
 
   if (tooLong(texts, before)) return false
 
-  const isAlone = (nodeId: string, port: string) =>
-    takesMany(port)
-    || links.filter((link) => link.to === nodeId && link.port === port).length
-      + attached.filter((asset) => asset.nodeId === nodeId && asset.port === port).length <= 1
+  // What a Run makes of it would come from nowhere, and only it can say what became of the Run.
+  const removed = new Set(changes.flatMap(({ table, id, after }) => (table === 'results' && !after ? id : [])))
+  if (removed.size && (await rows.all('runs', { projectId })).some(({ resultId }) => resultId !== null && removed.has(resultId))) return false
+
+  const taken = [...links, ...attached].map(placeInPort)
   return changes.every(({ table, after }) => {
-    if (table === 'links' && after) {
-      const twins = links.filter(({ from, to, port }) => from === after.from && to === after.to && port === after.port)
-      return twins.length === 1 && !reaches(links, after.to, after.from) && isAlone(after.to, after.port)
-    }
-    if (table === 'attachedAssets' && after) return isAlone(after.nodeId, after.port)
-    return true
+    if ((table !== 'links' && table !== 'attachedAssets') || !after) return true
+    const place = placeInPort(after)
+    return taken.filter((each) => each === place).length === 1 && !(table === 'links' && reaches(links, after.to, after.from))
   })
 }

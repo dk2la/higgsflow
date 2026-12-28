@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { LONGEST_TEXT } from '../../shared/board'
 import type { Rows } from '../../shared/changes'
+import { aNodeOf, KIND_NAMES } from '../../shared/names'
 import { hasOwnVoices, label, settingParams, takesVoice } from '../../shared/params'
 import { KINDS, type Param, type Setting } from '../../shared/types'
 import { missingVoice } from '../../shared/voices'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
-import { countOf, existing, idFor, KIND_NAMES, modelOf, nameOf, needShortTexts, newId, nodeId, x, y } from './board'
+import { countOf, existing, idFor, modelOf, nameOf, needShortTexts, newId, nodeId, x, y } from './board'
 
 const ids = z.array(z.string()).min(1, 'Say which Nodes.').describe('The ids of the Nodes.')
 
@@ -135,7 +136,7 @@ export const chooseModel = defineAction({
     const model = (await models.find(modelId)) ?? (await models.describe(modelId))
     if (!model) throw new Refusal(`The Model "${modelId}" is not known. Check its name and your connection.`)
     if (model.kind !== node.kind) {
-      throw new Refusal(`${model.name} is for ${KIND_NAMES[model.kind]} Nodes, and "${nameOf(node)}" is ${node.kind === 'image' || node.kind === 'audio' ? 'an' : 'a'} ${KIND_NAMES[node.kind]} Node.`)
+      throw new Refusal(`${model.name} is for ${KIND_NAMES[model.kind]} Nodes, and "${nameOf(node)}" is ${aNodeOf(node.kind)}.`)
     }
     const settings: Record<string, Setting> = {}
     const format = groupId === undefined ? null : (await existing(rows, 'modelGroups', groupId)).aspectRatio

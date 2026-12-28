@@ -1,9 +1,10 @@
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import { boardShown, newProfile, openApp, screenshot } from './open'
+import { chooseUnderHelp, damageBackups, damageData } from './steps'
 
 /** Lets things go wrong in the built app. The steps depend on each other. */
 let app: ElectronApplication
@@ -11,8 +12,6 @@ let page: Page
 let profile: string
 const errors: string[] = []
 
-// The computer may be busy, and trying the backups takes seconds then.
-vi.setConfig({ testTimeout: 60_000 })
 const errorFile = () => join(profile, 'HiggsFlow errors.txt')
 const errorNotes = () => readFile(errorFile(), 'utf8')
 /** What Finder was asked to show since the start. */
@@ -55,15 +54,11 @@ it('notes errors nobody expected, in the window and outside of it, without what 
 
 it('shows them from the menu of the Mac when the data does not open', async () => {
   await app.close()
-  const data = join(profile, 'data')
-  await rm(join(data, 'database', 'global'), { recursive: true })
-  for (const name of await readdir(join(data, 'backups'))) await rm(join(data, 'backups', name, 'global'), { recursive: true })
+  await damageData(profile)
+  await damageBackups(profile)
   ;({ app, page } = await openApp(profile, errors))
   await page.waitForSelector('[role=alertdialog]', { timeout: 40_000 })
-  await app.evaluate(({ Menu }) => {
-    const help = Menu.getApplicationMenu()!.items.find(({ role }) => role === 'help')!
-    help.submenu!.items.find(({ label }) => label === 'Show error notes in Finder')!.click()
-  })
+  await chooseUnderHelp(app, 'Show error notes in Finder')
   await expect.poll(shownInFinder).toEqual([errorFile()])
   const notes = await errorNotes()
   expect(notes).toMatch(/· HiggsFlow \d+\.\d+\.\d+, macOS \S+, \w+\nA backup does not open\n {2}madeAt: 2/)

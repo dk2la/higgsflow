@@ -1,4 +1,5 @@
 import { Bot } from 'lucide-react'
+import { projectName } from '../../../shared/names'
 import { openProject } from '../actions/projects'
 import { letAgentContinue, stopAgent, useAgents } from '../agents'
 import { useApprovals } from '../approvals'
@@ -33,7 +34,7 @@ export function AgentsAtWork() {
         return (
           <li key={name} className="floating">
             <Bot />
-            <span className="grow"><b>{name}</b>{doing}{elsewhere && ` in “${elsewhere.name || 'Untitled project'}”`}</span>
+            <span className="grow"><b>{name}</b>{doing}{elsewhere && ` in “${projectName(elsewhere.name)}”`}</span>
             {elsewhere
               ? <button className="secondary" onClick={() => openProject(elsewhere.id)}>Go there</button>
               : <button className="secondary" aria-pressed={isFollowed} onClick={() => (isFollowed ? stopFollowing() : followAgent(name))}>{isFollowed ? 'Following' : 'Follow'}</button>}

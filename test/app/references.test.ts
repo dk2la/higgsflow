@@ -2,9 +2,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
+import type { AskedAction } from '../../src/core/actions'
 import { noNetwork, unknownFile } from '../standIn/failures'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { coreOf, doTogether, fitBoard } from './steps'
 
 /** Makes pictures from others with the stand-in for Higgsfield's CLI, and quits in between. The steps depend on each other. */
 let app: ElectronApplication
@@ -23,12 +24,7 @@ async function launch() {
   await boardShown(page)
 }
 
-/** Does Actions in the core, past the window. */
-const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(async (_, asked) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.runTogether({ kind: 'user' }, asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, asked)
+const act = (...asked: AskedAction[]) => doTogether(app, asked)
 /** An Image Node with a text, out of the way of the others. Returns its id. */
 async function add(name: string, y: number, variants = 1) {
   const id = crypto.randomUUID()
@@ -72,8 +68,7 @@ it('uploads a picture only when Generate is pressed, shows that, and does it onc
   await generateOn(card('Fox')).click()
   await expect.poll(() => waiting('Fox')).toEqual(['Uploading files…', 'Uploading files…'])
   await expect.poll(uploads).toEqual(['me.png'])
-  await page.keyboard.press('f')
-  await boardStill(page)
+  await fitBoard(page)
   await shot('1-uploading')
   expect(await sent()).toEqual([])
   await cli.answer('upload create', { json: { id: ID('b1') } })
@@ -91,7 +86,7 @@ it('sends nothing when the app is closed while a picture is uploaded', async () 
   await expect.poll(() => waiting('Owl')).toEqual(['Uploading files…'])
   await expect.poll(uploads).toEqual(['me.png', 'you.png'])
   await app.close()
-  expect(await cli.running('upload create')).toBe(0)
+  await expect.poll(() => cli.running('upload create')).toBe(0)
   await launch()
   await note('Owl', 'The result was not sent: HiggsFlow was closed before that. You can generate again.').waitFor()
   await shot('3-closed-meanwhile')
@@ -107,14 +102,12 @@ it('says why a picture could not be uploaded', async () => {
 })
 
 it('names a picture that Higgsfield made by its Job, also after a restart', async () => {
-  const [made] = await app.evaluate(async (_, nodeId) => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const { rows: { results } } = await core.snapshot()
-    return results.filter((result) => result.nodeId === nodeId).map(({ id }) => id)
-  }, fox)
+  const { id: made } = (await (await coreOf(app)).evaluate(async (core) => (await core.snapshot()).rows.results)).find(({ nodeId }) => nodeId === fox)!
   const cat = await add('Cat', 900)
   await act({ action: 'put_in_port', input: { nodeId: cat, resultId: made } })
   const before = (await uploads()).length
+  // Its button is below the window until then. A click on it makes the Board jump, and may be lost.
+  await fitBoard(page)
   await generateOn(card('Cat')).click()
   await arrived('Cat', 1)
   // Both variants of the stand-in are the same picture, so it is the id of either.

@@ -1,4 +1,3 @@
-import { X } from 'lucide-react'
 import { useState } from 'react'
 import { openInBlender } from '../blender'
 import { chooseProgram, usePrograms } from '../programs'
@@ -17,8 +16,7 @@ export function NoBlender({ resultId }: { resultId: string }) {
     if (usePrograms.getState().blender?.path) open()
   }
   return (
-    <Modal label="Open in Blender">
-      <header>Blender was not found<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Open in Blender" title="Blender was not found">
       <p className="hint">
         {chosen && <>Nothing is at {chosen} any more. </>}
         Blender is a free program in which you can go on working on a 3D model. Install it, or show HiggsFlow where it is on this

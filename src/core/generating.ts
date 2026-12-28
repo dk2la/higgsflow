@@ -3,7 +3,7 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Actor, Rows } from '../shared/changes'
 import { inCredits, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
-import { goesOn } from '../shared/runs'
+import { GIVEN_UP, goesOn } from '../shared/runs'
 import type { MediaKind } from '../shared/types'
 import { RECEIVE_RESULT } from './activity'
 import { WrongFile } from './download'
@@ -54,7 +54,7 @@ const PRICE_IS_OLD = 60_000
 /** Between two tries to fetch a file, in milliseconds. Each pause is twice as long as the one before. */
 const FIRST_PAUSE = 1000
 const LONGEST_PAUSE = 5 * 60_000
-/** How often a file is fetched again when the file itself is wrong, which takes about a quarter of an hour. */
+/** How often a file is fetched when the file itself is wrong, which takes between eight and nine minutes. The user can have it fetched again later. */
 const MOST_WRONG_FILES = 10
 
 /** Whether the Job is still there. Not when its Project is deleted, also if only the last step of that is missing. */
@@ -92,7 +92,8 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
   })
   let pricedAt = run.startedAt
   for (let isLastTry = false; ; isLastTry = true) {
-    let known: FilesOfOrder | null
+    let known: Awaited<ReturnType<KnownFiles['bring']>>
+    let workspace: string | null
     try {
       // If it is held back meanwhile, all of this is looked at again afterwards.
       do {
@@ -106,13 +107,15 @@ async function send(surroundings: Surroundings, actor: Actor, run: Run, job: Job
           await checkPrice(surroundings, run, order)
           pricedAt = now()
         }
-      } while (heldBack())
+        // That of whoever pays for it. The user may have chosen another one meanwhile, which knows none of the files.
+        workspace = await knownFiles.workspace()
+      } while ((known.workspace !== null && workspace !== null && workspace !== known.workspace) || heldBack())
     } catch (error) {
       if (!signal.aborted) await end(surroundings, actor, run, job, { state: 'failed', sentAt: null }, error)
       return null
     }
     // Nothing may come between the last look at `heldBack` and this.
-    const id = await sendWith(surroundings, actor, run, job, known, isLastTry)
+    const id = await sendWith(surroundings, actor, run, job, known.files, workspace, isLastTry)
     if (id !== UNKNOWN_FILE) return id
   }
 }
@@ -128,7 +131,7 @@ const UNKNOWN_FILE = Symbol('unknown file')
  * certainly not sent can be told from one that may have been.
  */
 async function sendWith(
-  surroundings: Surroundings, actor: Actor, run: Run, job: Job, files: FilesOfOrder, isLastTry: boolean,
+  surroundings: Surroundings, actor: Actor, run: Run, job: Job, files: FilesOfOrder, workspace: string | null, isLastTry: boolean,
 ): Promise<string | null | typeof UNKNOWN_FILE> {
   const { generator, knownFiles, now, signal, save, saveUntilDone, flush, beforeQuitting } = surroundings
   return beforeQuitting(async () => {
@@ -165,8 +168,11 @@ async function sendWith(
       await end(surroundings, actor, run, job, { state: 'failed' }, new Refusal(reason, { cause: error }))
       return null
     }
-    await saveUntilDone(null, async (rows) => {
-      if (await isWanted(rows, job)) await rows.update('jobs', job.id, { state: 'accepted', higgsfieldId: id })
+    await saveUntilDone(null, async (rows, sql) => {
+      if (await isWanted(rows, job)) {
+        await rows.update('jobs', job.id, { state: 'accepted', higgsfieldId: id })
+        if (workspace !== null) await knownFiles.rememberJob(sql, workspace, id)
+      }
       return { ...NOT_IN_ACTIVITY, result: null }
     })
     // The Job is known without this. Only after a power cut it would be unclear.
@@ -209,14 +215,14 @@ async function bringWith(surroundings: Surroundings, actor: Actor, run: Run, job
     }
     try {
       const [staged, workspace] = await Promise.all([
-        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched), run.practice ? null : knownFiles.workspace(),
+        made.src === null ? null : files.stageMade(made.src, run.kind, signal, fetched, wrongFiles === MOST_WRONG_FILES - 1), knownFiles.workspaceOf(id),
       ])
       return await receive(surroundings, actor, run, job, made, staged, workspace === null ? null : { id, workspace }, held)
     } catch (error) {
       if (signal.aborted) return
       if (pause === FIRST_PAUSE) noteError('The file of a Result was not fetched. It is tried again', error)
       if (error instanceof WrongFile && ++wrongFiles === MOST_WRONG_FILES) {
-        const reason = new Refusal(`${error.message} You find the result on Higgsfield’s site.`, { cause: error })
+        const reason = new Refusal(`${error.message} ${GIVEN_UP}`, { cause: error })
         return end(surroundings, actor, run, job, { state: 'failed' }, reason)
       }
       held(error instanceof Refusal ? error.message : 'The file could not be saved.')
@@ -261,11 +267,12 @@ async function receive(
           status: run.nodeId === '' ? 'kept' : (await rows.get('nodes', run.nodeId)) ? 'new' : 'trashed',
           origin: 'generated', name: run.name, ...(staged ? await files.place(sql, staged, run.projectId, run) : { file: null, parts: [] }),
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
-          madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: run.practice,
-          cameFrom: run.resultId === null ? null : { resultId: run.resultId }, position: await rows.nextPosition(),
+          madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: false,
+          cameFrom: run.resultId === null || run.action === 'generate' ? null : { resultId: run.resultId, action: run.action },
+          position: await rows.nextPosition(),
         })
         if (known && content !== null) await knownFiles.remember(sql, known.workspace, content, { id: known.id, uploaded: false })
-        await endJob(rows, job, { state: 'arrived', reason: null })
+        await endJob(rows, job, { state: 'arrived', reason: staged?.lacks ?? null })
       }
       return { actions: [RECEIVE_RESULT], summary: `receive a Result of ${run.name}`, result: null }
     }, (error) => held(error instanceof Refusal ? error.message : 'The result could not be saved.'))

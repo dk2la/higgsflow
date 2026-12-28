@@ -1,14 +1,13 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
-  Activity, Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
+  Activity, Check, ChevronLeft, ChevronRight, CircleQuestionMark, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus,
   SquareArrowOutUpRight, Trash2, WandSparkles, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
-import { taskOf } from '../../shared/resultRuns'
-import { creditsUsed, shownSettings } from '../../shared/runs'
+import { askedInTrash, creditsUsed, lackingOf, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { BudgetLeft } from './components/Budget'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
@@ -17,7 +16,7 @@ import { Above, ProjectList, Working } from './components/Frame'
 import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
-import { clock, PlayerControls } from './components/Player'
+import { PlayerControls, toTheFrame } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -32,7 +31,7 @@ import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
-import { useCanPlay, useCanTurn } from './previews'
+import { lookAtChangedFiles, useCanPlay, useCanTurn } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 import { pressForViewer } from './viewer3d'
@@ -41,7 +40,7 @@ function Sidebar() {
   const project = useProject()
   const open = useView((state) => state.panel)
   const count = (status: string) => project.results.filter((result) => result.status === status).length || null
-  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: number | null, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
+  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: ReactNode, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
     <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={press}>
       {icon}<span className="grow">{name}</span><span className="count">{amount}</span>
     </button>
@@ -50,7 +49,8 @@ function Sidebar() {
     <nav className="sidebar">
       <ProjectList />
       {toggle('assets', <Images />, 'Assets', count('kept'))}
-      {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
+      {toggle('trash', <Trash2 />, 'Trash', askedInTrash(project).length > 0
+        ? <span className="note" role="img" title="There is a question about something you paid for"><CircleQuestionMark /></span> : count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
       {toggle('activity', <Activity />, 'Activity', null)}
       {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}
@@ -75,21 +75,23 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 /** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
   const { cameFrom } = result
-  const { nodes, results } = useProject()
+  const { nodes, results, jobs } = useProject()
+  const lacking = lackingOf(result, jobs)
   const original = results.find(({ id }) => id === cameFrom?.resultId)
   const source = original?.name
   const voices = useVoices()
   // One of another account is known only from the Node it is chosen on.
   const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: ReactNode][] = [
-    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${toTheFrame(cameFrom.moment)}`] as [string, string]] : []),
     ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
-    ...(original && !cameFrom?.view && cameFrom?.moment === undefined ? [[
-      taskOf(result.modelId ?? '') === 'upscale_result' ? 'upscaled from' : 'background removed from',
+    ...(original && cameFrom?.action ? [[
+      cameFrom.action === 'upscale_result' ? 'upscaled from' : 'background removed from',
       <button key="original" className="inline" title="View the original" onClick={() => viewLarge(original.id)}>{original.name}</button>,
     ] as [string, ReactNode]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings, nameOfVoice),
+    ...(lacking ? [['incomplete', lacking] as [string, string]] : []),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (
@@ -191,7 +193,7 @@ function Shortcuts() {
 
 function Work() {
   const project = useProject()
-  useFileChecks()
+  useFileChecks(lookAtChangedFiles)
   const spent = creditsUsed(project.runs, project.jobs)
   return (
     <ReactFlowProvider>

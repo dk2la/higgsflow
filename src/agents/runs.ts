@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
 import { creditsFor } from '../shared/credits'
-import { taskOf, TASKS, TIMES } from '../shared/resultRuns'
-import { goesOn, heldUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
+import { RESULT_ACTIONS, TIMES } from '../shared/resultRuns'
+import { goesOn, heldUp, isGivenUp, ONLY_USER_SETTLES, unsettled } from '../shared/runs'
 import { budgetOf, findProject } from './projects'
 import { listed, named, nameOf, shorten } from './size'
 import { defineReading, type CoreForAgents } from './tool'
@@ -31,7 +31,7 @@ export const readResultPrice = defineReading({
   description: 'Says how many Credits it would take now to upscale a picture or video Result, or to remove its background. "models" are the Models that can do it, and "model" is the one this is about. "sizes" says how large it would be, or why the Model cannot make it so large. "credits" is null when it cannot be done or nobody knows them, and "reason" says why; 0 means that it is free. Nothing is generated and nothing is spent. "budgetLeft" is what is left of the Budget of its Project.',
   input: z.strictObject({
     resultId: z.string().describe('The id of the Result.'),
-    action: z.enum(TASKS).describe('The Action it is about.'),
+    action: z.enum(RESULT_ACTIONS).describe('The Action it is about.'),
     times: z.literal(TIMES).optional().describe('For upscale_result: how many times as wide and as high. Left out, it is 2.'),
     model: z.string().optional().describe('The id of the Model to do it with. Left out, the app chooses one.'),
   }),
@@ -39,7 +39,7 @@ export const readResultPrice = defineReading({
     const snapshot = await core.snapshot()
     const result = snapshot.rows.results.find(({ id }) => id === resultId)
     if (!result) throw new Refusal('This Result no longer exists.')
-    const { models, modelId, sizes, price } = await core.offer({ resultId, task: action, times, modelId: model })
+    const { models, modelId, sizes, price } = await core.offer({ resultId, action, times, modelId: model })
     const own = models.find(({ id }) => id === modelId)
     return {
       result: named(result), action, ...(own && { model: named(own) }), ...(models.length && { models: models.map(named) }),
@@ -95,11 +95,11 @@ function describe(look: Look) {
   const over = isOver(look)
   const open = jobs.filter(({ state }) => state !== 'arrived')
   const awaited = over ? [] : open.filter(goesOn)
-  const held = heldUp([run], jobs, run.nodeId)
+  const held = heldUp([run], jobs)
   const waitsForUser = unsettled([run], jobs, run.nodeId).length > 0
   const notArrived = open.filter((job) => !awaited.includes(job))
   return {
-    id: run.id, ...(run.resultId !== null && { action: taskOf(run.modelId), ...(original && { result: named(original) }) }),
+    id: run.id, ...(run.resultId !== null && { action: run.action, ...(original && { result: named(original) }) }),
     ...(run.nodeId && { node: { id: run.nodeId, name: nameOf(run), ...(!isOnBoard && { deleted: true }) } }), state: run.state, asked: run.count,
     ...listed('results', results, 5000, (result) => ({ ...named(result), status: result.status })),
     ...(awaited.length && { awaited: awaited.length }),
@@ -112,6 +112,7 @@ function describe(look: Look) {
         ...(!run.practice && { credits: tookNothing(job) ? 0 : run.credits }),
       }
     }),
+    ...(notArrived.some(isGivenUp) && { canBeFetched: 'What was given up is paid for. fetch_again tries to bring it, without generating it again.' }),
     ...(waitsForUser && { waitsForUser: ONLY_USER_SETTLES }),
     ...(run.practice ? { practice: true } : over && { creditsUsed: creditsFor(run.credits, jobs.filter((job) => !tookNothing(job)).length) }),
     ...(!over && { more: 'It is not over yet. Ask again to go on waiting.' }),

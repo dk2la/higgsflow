@@ -1,9 +1,9 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
 import { listedJob } from '../standIn'
 import { noNetwork, signedOutElsewhere } from '../standIn/failures'
 import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
+import { doInCore, doTogether } from './steps'
 
 /** Finds out with the user what became of Jobs whose answer got lost. The steps depend on each other. */
 let app: ElectronApplication
@@ -13,6 +13,7 @@ let cli: StandIn
 const errors: string[] = []
 
 const shot = (name: string) => screenshot(page, `unclear ${name}`)
+const foxId = crypto.randomUUID()
 const fox = () => cardOf(page, 'Fox')
 const note = (text: string) => fox().locator('.note').filter({ hasText: text })
 const dialog = () => page.getByRole('dialog', { name: 'Look on Higgsfield' })
@@ -32,16 +33,11 @@ beforeAll(async () => {
   await cli.answer('workspace list', workspace(500))
   await cli.answer('generate create', noNetwork)
   await launch()
-  await app.evaluate(async () => {
-    const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-    const id = crypto.randomUUID()
-    const outcome = await core.runTogether({ kind: 'user' }, [
-      { action: 'add_node', input: { id, projectId: 'example', kind: 'image', name: 'Fox', x: -420, y: -260 } },
-      { action: 'write_text', input: { id, text: 'a red fox in the snow' } },
-      { action: 'change_variants', input: { id, variants: 2 } },
-    ])
-    if (!outcome.ok) throw new Error(outcome.reason)
-  })
+  await doTogether(app, [
+    { action: 'add_node', input: { id: foxId, projectId: 'example', kind: 'image', name: 'Fox', x: -420, y: -260 } },
+    { action: 'write_text', input: { id: foxId, text: 'a red fox in the snow' } },
+    { action: 'change_variants', input: { id: foxId, variants: 2 } },
+  ])
   await generateOn(fox()).click()
   await note('It is not known whether Higgsfield made 2 of 2 results').waitFor({ timeout: 20_000 })
 }, 120_000)
@@ -99,6 +95,32 @@ it('does not ask again after a restart', async () => {
   expect(await fox().locator('.result').count()).toBe(1)
   expect(await fox().getByRole('button', { name: /on Higgsfield/ }).count()).toBe(0)
   expect(await sent()).toBe(2)
+}, 90_000)
+
+it('asks beside the Trash once the Node is gone, and before the Project is deleted', async () => {
+  await generateOn(fox()).click()
+  await note('It is not known whether Higgsfield made 2 of 2 results').waitFor({ timeout: 20_000 })
+  const trash = page.locator('.sidebar').getByRole('button', { name: /^Trash/ })
+  const mark = trash.getByTitle('There is a question about something you paid for')
+  expect(await mark.count()).toBe(0)
+  await doInCore(app, 'delete_nodes', { ids: [foxId] })
+  await mark.waitFor()
+  await trash.click()
+  const about = page.getByRole('complementary', { name: 'Trash' }).getByRole('region', { name: 'About Fox' })
+  await about.getByText('It is not known whether Higgsfield made 2 of 2 results').waitFor()
+  await shot('7-beside-the-trash')
+  await page.getByTitle('Delete project').click()
+  const deleting = page.getByRole('dialog', { name: 'Delete project' })
+  await deleting.getByText('It is not known whether Higgsfield made 2 more results in it').waitFor()
+  await shot('8-before-deleting')
+  await deleting.getByRole('button', { name: 'Cancel' }).click()
+  await about.getByRole('button', { name: 'Look for them on Higgsfield' }).click()
+  await dialog().getByText('its result goes to the Trash, because its node is gone').waitFor()
+  await shot('9-goes-to-the-trash')
+  await button('None of these is mine').click()
+  await dialog().waitFor({ state: 'detached' })
+  await about.waitFor({ state: 'detached' })
+  expect(await mark.count()).toBe(0)
 }, 90_000)
 
 it('logged no errors', () => expect(errors).toEqual([]))

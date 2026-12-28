@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { misfits, plannedMode, problems, runParams } from '../../src/shared/board'
 import { boardOf } from '../../src/shared/boardOf'
-import { missingSettings, neededSettings, ruleMisfits } from '../../src/shared/combinations'
+import { fittingMode, missingSettings, modeOfPorts, neededSettings, ruleMisfits, withFiles } from '../../src/shared/combinations'
 import { settingParams } from '../../src/shared/params'
-import { canLink, defaultPort, inputPorts, takesMany } from '../../src/shared/ports'
+import { canLink, defaultPort, inputPorts, mediaPorts, takesMany } from '../../src/shared/ports'
 import type { BoardNode, Kind, Link, MediaKind, Result, Setting } from '../../src/shared/types'
-import { recordedModel } from '../standIn'
+import { recordedModel, recordedModels } from '../standIn'
 
 /** A Node of this Model called "scene", with what is in its Ports: that many Assets, or a Node with nothing kept yet. */
 function scene(id: string, inside: Record<string, number | 'nothing kept'> = {}, settings: Record<string, Setting> = {}, text = 'She walks in', made: Partial<Result> = {}) {
@@ -108,6 +108,30 @@ describe('the mode', () => {
     ])
     // Too long for a clip with a last frame, but that is the only mode which takes one.
     expect(modeOf('gemini_omni_flash_1_2', { start_image: 1, end_image: 1 }, { duration: 15 })).toBe('image-to-video')
+    // Both modes take a video. The first one does not take the length, which is said before anything is paid.
+    const clip = scene('gemini_omni_flash_1_2', { video_references: 1 }, { duration: 12 })
+    expect(clip.sent().mode).toBe(modeOf('gemini_omni_flash_1_2', { video_references: 1 }))
+    expect(clip.problems()).toEqual(['References, first/last frames and extensions support at most 10 seconds. Change "duration".'])
+  })
+
+  it('is not moved by any setting of any Model', () => {
+    const moved: unknown[] = []
+    const models = recordedModels().filter(modeOfPorts)
+    expect(models.length).toBeGreaterThan(3)
+    for (const model of models) {
+      const settings = settingParams(model).filter(({ name }) => name !== 'mode')
+        .flatMap(({ name, type, enum: options }) => (options ?? (type.startsWith('boolean') ? [true, false] : type.startsWith('integer') ? [1, 5, 10, 12, 15, 60] : ['any']))
+          .map((value) => ({ [name]: value })))
+      const base = Object.fromEntries(settings.flatMap(Object.keys).map((name) => [name, model.params.find((param) => param.name === name)!.default ?? null]))
+      const counts = mediaPorts(model).reduce<Record<string, number>[]>((all, port) =>
+        all.flatMap((each) => (port.many ? [0, 1, 2] : [0, 1]).map((count) => ({ ...each, [port.id]: count }))), [{}])
+      for (const inside of counts) {
+        const values = withFiles(model, { ...base, prompt: 'She walks in' }, inside)
+        const mode = fittingMode(model, values)
+        for (const setting of settings) if (fittingMode(model, { ...values, ...setting }) !== mode) moved.push([model.id, inside, setting])
+      }
+    }
+    expect(moved).toEqual([])
   })
 })
 

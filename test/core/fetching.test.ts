@@ -1,9 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { CoreOptions } from '../../src/core'
+import { Refusal, type CoreOptions } from '../../src/core'
+import { creditsUsed, unfinished } from '../../src/shared/runs'
 import type { MediaKind } from '../../src/shared/types'
-import { emptyFolder, newDataFolder, newProject, openTestCore, PNG, testGenerator } from './helper'
+import { accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, PNG, refused, testGenerator } from './helper'
 
 // The pauses between two tries grow up to minutes. Here none is longer than a moment.
 vi.mock('node:timers/promises', async (original) => {
@@ -88,6 +89,56 @@ it.each<[string, string, () => Response, string]>([
   expect(fake.sent).toHaveLength(1)
 })
 
+it('fetches a file again that was given up when somebody asks for it, also after a restart, and sends and charges nothing for it', async () => {
+  let isThere = false
+  const { fake, core, film, anna, open, job } = await published(async () => (isThere ? new Response(picture) : new Response(null, { status: 403 })))
+  await film.generate(anna)
+  const giveUp = async () => {
+    for (let tries = 0; tries < 10; tries++) await fake.finishAt('Anna', FOX)
+    await expect.poll(async () => (await core.snapshot()).rows.runs[0]!.state).toBe('failed')
+  }
+  await giveUp()
+  const { runs, jobs, results } = (await core.snapshot()).rows
+  expect(unfinished(runs, jobs, results, anna))
+    .toBe('The result did not arrive: Higgsfield did not hand out the file. You find the result on Higgsfield’s site. It can be fetched again, which takes no credits.')
+  const id = runs[0]!.id
+  // It is tried ten times more.
+  await film.act('fetch_again', { id })
+  expect(await job()).toMatchObject({ state: 'accepted', reason: null })
+  await giveUp()
+  await core.close()
+  isThere = true
+  const again = await open()
+  expect((await again.snapshot()).rows.jobs).toMatchObject([{ state: 'failed', higgsfieldId: 'job-1' }])
+  await accepted(again, 'fetch_again', { id }, AGENT)
+  await fake.finishAt('Anna', FOX)
+  await expect.poll(() => film.results(again)).toEqual(['Anna: new'])
+  const { rows } = await again.snapshot()
+  expect(rows).toMatchObject({ runs: [{ state: 'done' }], jobs: [{ state: 'arrived', reason: null }] })
+  expect(creditsUsed(rows.runs, rows.jobs)).toBe(2)
+  expect(fake.sent).toHaveLength(1)
+  expect(await refused(again, 'fetch_again', { id })).toBe('There is nothing of "Anna" to fetch again.')
+})
+
+it('does not fetch again what Higgsfield could not make', async () => {
+  const { fake, core, film, anna, job } = await published(async () => new Response(picture))
+  await film.generate(anna)
+  await fake.fail('Anna', new Refusal('Higgsfield could not make it.'))
+  await expect.poll(job).toMatchObject({ state: 'failed', higgsfieldId: 'job-1' })
+  expect(await refused(core, 'fetch_again', { id: (await core.snapshot()).rows.runs[0]!.id })).toBe('There is nothing of "Anna" to fetch again.')
+})
+
+it('keeps a picture or video in a form the app does not know, because it is paid for', async () => {
+  const unknown = Buffer.from([0, 0, 0, 24, ...Buffer.from('ftypheic'), 0, 0, 0, 0])
+  for (const [kind, content, file] of [['image', unknown, 'Anna.bin'], ['video', Buffer.from('RIFF\0\0\0\0AVI LIST'), 'Anna.bin'], ['video', Buffer.from('GIF89a\0\0'), 'Anna.gif']] as const) {
+    const { fake, film, anna, files } = await published(async () => new Response(new Uint8Array(content)), {}, kind)
+    await film.generate(anna)
+    await fake.finishAt('Anna', FOX)
+    await expect.poll(async () => (await film.board()).results).toMatchObject([{ kind, file }])
+    expect(await readFile(join(files, 'Film', file))).toEqual(content)
+  }
+})
+
 it('waits for room on the disk, also when the file says too late how large it is', async () => {
   const filesFolder = await emptyFolder()
   let free = 1e12
@@ -129,7 +180,7 @@ it('fetches it after the next start when the app quits in between', async () => 
     : Promise.resolve(new Response(picture))))
   await film.generate(anna)
   await fake.finishAt('Anna', FOX)
-  await vi.waitFor(() => expect(fake.followed).toHaveLength(1))
+  await expect.poll(() => fake.followed).toHaveLength(1)
   await core.close()
   hangs = false
   const again = await open()
@@ -187,6 +238,8 @@ it('keeps a video that is whole although the app may not be able to play it, bec
     [await media('unplayable.mov'), 'Anna.mov'],
     [Buffer.concat([part('ftyp', 'dby1'), part('mdat', 'frames'), part('moov', 'list'), Buffer.alloc(20)]), 'Anna.mp4'],
     [MATROSKA, 'Anna.mkv'],
+    // What a program left behind the last part looks like one.
+    [Buffer.concat([part('ftyp', 'isom'), part('moov', 'list'), part('mdat', 'frames'), Buffer.from('TAGA song of the rain')]), 'Anna 2.mp4'],
   ]
   const web = all.map(([content]) => content)
   const { fake, film, anna, files } = await published(async () => new Response(new Uint8Array(web.shift()!)), {}, 'video')

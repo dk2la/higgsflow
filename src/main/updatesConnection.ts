@@ -1,9 +1,10 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, ipcMain, session } from 'electron'
 import {
   UPDATES_CHANGE, UPDATES_INSTALL, UPDATES_LOOK, UPDATES_LOOK_BY_ITSELF, UPDATES_RESTART, UPDATES_STATE, UPDATES_STOP,
 } from '../shared/connection'
 import { installerOf } from './installer'
 import { openUpdates, type Installer } from './updates'
+import { toWindows } from './windows'
 
 /** Tells anybody what the newest release is. One that is still a draft is not told. */
 const GITHUB = 'https://api.github.com/repos/dk2la/higgsflow/releases/latest'
@@ -27,11 +28,11 @@ export function connectUpdates({ idle, bringBack, unseen }: { idle(calledOff: Ab
 
   const opened = installer().then((installer) => {
     const updates = openUpdates({
-      version: app.getVersion(), address: elsewhere || GITHUB, folder: app.getPath('userData'), installer, idle,
+      version: app.getVersion(), macOS: process.getSystemVersion(), address: elsewhere || GITHUB, folder: app.getPath('userData'), installer, idle,
       fetch: fetch as typeof globalThis.fetch,
     })
     updates.onChange((state) => {
-      for (const window of BrowserWindow.getAllWindows()) window.webContents.send(UPDATES_CHANGE, state)
+      toWindows(UPDATES_CHANGE, state)
     })
     return updates
   })

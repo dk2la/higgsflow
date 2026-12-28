@@ -1,4 +1,5 @@
 import { FileInput, Plus, X } from 'lucide-react'
+import { projectName } from '../../../shared/names'
 import { importProject } from '../actions/projectFiles'
 import { addProject, openProject } from '../actions/projects'
 import { useOpenRow, useProjects } from '../copy'
@@ -21,7 +22,7 @@ export function ProjectList() {
       <div className="projects">
         {projects.map(({ id, name }) => (
           <button key={id} className={`row ${id === open?.id ? 'active' : ''}`} onClick={() => openProject(id)}>
-            <span className="grow">{name || 'Untitled project'}</span>
+            <span className="grow">{projectName(name)}</span>
           </button>
         ))}
       </div>

@@ -74,10 +74,10 @@ it('gives up on a shell that hangs, with everything it started', async () => {
 it('does not wait for what a start file left running, and does without a shell that fails or never stops talking', async () => {
   const mac = await newMac()
   const claude = await mac.program(mac.at('bin', 'claude'))
-  const leaves = mac.start({ shell: await mac.shell([mac.at('bin')], 'sleep 3 &') })
+  const leaves = mac.start({ shell: await mac.shell([mac.at('bin')], 'sleep 40 &'), shellTimeLimit: 50_000 })
   const began = Date.now()
   expect((await leaves.find('claude')).path).toBe(claude)
-  expect(Date.now() - began).toBeLessThan(2500)
+  expect(Date.now() - began).toBeLessThan(30_000)
   for (const shell of [mac.at('none'), await mac.shell([], 'exit 1'), await mac.shell([], 'exec yes')]) {
     expect((await mac.start({ shell }).find('claude')).path).toBeNull()
   }
@@ -95,6 +95,18 @@ it('finds Blender among the apps, or else where the Mac knows it', async () => {
   expect((await programs.find('blender')).path).toBe(elsewhere)
   expect(await readFile(mac.at('looked for'), 'utf8')).toBe("kMDItemCFBundleIdentifier == 'org.blenderfoundation.blender'\n")
   expect((await mac.start({ spotlight: mac.at('none') }).find('blender')).path).toBeNull()
+
+  // Anybody can call an app Blender. It is not started where others can write, unless the user chooses it.
+  for (const open of [mac.at('Downloads'), elsewhere, join(elsewhere, 'Contents', 'MacOS'), join(elsewhere, 'Contents', 'MacOS', 'Blender')]) {
+    await chmod(open, 0o777)
+    expect((await programs.find('blender')).path, open).toBeNull()
+    await chmod(open, 0o755)
+    expect((await programs.find('blender')).path, open).toBe(elsewhere)
+  }
+  await chmod(mac.at('Downloads'), 0o777)
+  await programs.choose('blender', elsewhere)
+  expect((await programs.find('blender')).path).toBe(elsewhere)
+  await programs.choose('blender', null)
 
   await mac.program(mac.at('Applications', 'Blender.app', 'Contents', 'MacOS', 'Blender'))
   expect((await programs.find('blender')).path).toBe(mac.at('Applications', 'Blender.app'))

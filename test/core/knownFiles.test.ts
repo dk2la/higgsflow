@@ -101,6 +101,43 @@ it('uses an id only for the workspace it came from, and again when the user come
   expect(fake.uploaded).toHaveLength(3)
 })
 
+it('knows a Result by the workspace its Job was sent from, whichever one is chosen when it arrives', async () => {
+  const { fake, core, film, id } = await scene()
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.generate(anna)
+  await expect.poll(async () => (await jobsOf(core)).map(({ state }) => state)).toEqual(['accepted'])
+  fake.answers.workspace = async () => 'home'
+  await fake.finish('Anna', 'anna')
+  await expect.poll(() => film.results()).toContain('Anna: new')
+  const made = (await film.board()).results.find(({ name }) => name === 'Anna')!.id
+  await film.act('put_in_port', { nodeId: id, resultId: made })
+  await film.generate(id)
+  await expect.poll(() => fake.sent).toHaveLength(2)
+  // Both files are new to that one.
+  expect(Object.values(fake.sentFiles[1]!).toSorted()).toEqual(['upload-1', 'upload-2'])
+  await fake.finish('Scene')
+  await expect.poll(() => statesOf(core)).toEqual(['arrived', 'arrived'])
+  fake.answers.workspace = async () => 'studio'
+  await film.generate(id)
+  await expect.poll(() => fake.sent).toHaveLength(3)
+  expect(fake.sentFiles[2]![made]).toBe('job-1')
+})
+
+it('uploads again when another workspace was chosen meanwhile, before anything is sent', async () => {
+  const { fake, core, film, id, own } = await scene()
+  const ends = slowUpload(fake)
+  await film.generate(id)
+  await expect.poll(() => ends).toHaveLength(1)
+  fake.answers.workspace = async () => 'home'
+  ends[0]!('of-studio')
+  await expect.poll(() => ends).toHaveLength(2)
+  expect(fake.sent).toEqual([])
+  ends[1]!('of-home')
+  await expect.poll(() => fake.sentFiles).toEqual([{ [own]: 'of-home' }])
+  await fake.finish('Scene')
+  await expect.poll(() => statesOf(core)).toEqual(['arrived'])
+})
+
 it('keeps the ids of uploads to itself, and needs none for a Project that was imported again', async () => {
   const { fake, core, film, id } = await scene()
   fake.answers.upload = async () => 'secret-id'

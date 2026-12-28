@@ -1,25 +1,19 @@
 import type { Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
-import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { doInWindow, fitBoard, newProject } from './steps'
 
 /** Looks at what a Node says about what its Model takes, needs and refuses. Each step leaves an empty Board. */
 let page: Page
 let projectId: string
 const errors: string[] = []
 
-// The computer may be busy, and with an ordinary limit a step would be cut off before it empties the Board.
-vi.setConfig({ testTimeout: 30_000 })
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `model inputs ${name}`)
 const alerts = (name: string) => card(name).getByRole('alert').getByRole('listitem').allTextContents()
 
-/** Does an Action as the user, for what these steps do not test. */
-async function act(...asked: AskedAction[]) {
-  const outcome = await page.evaluate((asked) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(asked), asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
+const act = (...asked: AskedAction[]) => doInWindow(page, asked)
 /** Adds a Node for this Model. Returns its id. */
 async function add(kind: 'image' | 'video' | 'audio', name: string, modelId: string, x: number): Promise<string> {
   const id = crypto.randomUUID()
@@ -28,20 +22,13 @@ async function add(kind: 'image' | 'video' | 'audio', name: string, modelId: str
   await card(name).getByRole('button', { name: /Generate/ }).waitFor()
   return id
 }
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 
 beforeAll(async () => {
   const { profile } = await newProfile()
   ;({ page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  projectId = await page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
+  projectId = await newProject(page, 'Film')
 }, 90_000)
 
 it('shows what a Model needs on the Node, and at once what it does not take together', async () => {

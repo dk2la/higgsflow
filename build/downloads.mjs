@@ -19,7 +19,8 @@ import { signApp } from './sign.mjs'
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { certificate: { type: 'boolean' } } })
 if (positionals.length !== 2) throw new Error('Give the app and a folder for the files')
 const [app, files] = positionals.map((path) => resolve(path))
-const version = await run('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Contents/Info.plist')])
+const [version, minimumSystemVersion] = await Promise.all(['CFBundleShortVersionString', 'LSMinimumSystemVersion'].map(
+  (key) => run('plutil', ['-extract', key, 'raw', join(app, 'Contents/Info.plist')])))
 /** Says before the download for which Macs it is. */
 const name = `HiggsFlow-${version}-apple-silicon`
 
@@ -49,7 +50,7 @@ async function makeArchive() {
     releases: [{ version, updateTo: {
       version, name: `HiggsFlow ${version}`,
       url: `https://github.com/dk2la/higgsflow/releases/download/v${version}/${name}.zip`,
-      sha256: createHash('sha256').update(await readFile(archive)).digest('hex'), size: (await stat(archive)).size,
+      sha256: createHash('sha256').update(await readFile(archive)).digest('hex'), size: (await stat(archive)).size, minimumSystemVersion,
     } }],
   }
   await writeFile(join(files, 'update.json'), `${JSON.stringify(feed, null, 2)}\n`)

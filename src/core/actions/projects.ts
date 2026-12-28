@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { MOST_CREDITS, TOO_MANY } from '../../shared/budget'
 import { creditsFor, inCredits } from '../../shared/credits'
-import { prepareDeletion, projectName, removeProject } from '../deleting'
+import { projectName, UNTITLED } from '../../shared/names'
+import { prepareDeletion, removeProject } from '../deleting'
 import { fingerprintOf, packProject } from '../projectFile'
 import { defineAction, StageAgain } from './action'
 import { existing, idFor, newId } from './board'
@@ -9,7 +10,7 @@ import { existing, idFor, newId } from './board'
 export const createProject = defineAction({
   name: 'create_project',
   description: 'Creates an empty Project. Returns its id.',
-  input: z.strictObject({ id: newId, name: z.string().default('Untitled project').describe('Its name.') }),
+  input: z.strictObject({ id: newId, name: z.string().default(UNTITLED).describe('Its name.') }),
   undoable: false,
   async run({ input, rows }) {
     const id = await idFor(rows, 'projects', input.id)

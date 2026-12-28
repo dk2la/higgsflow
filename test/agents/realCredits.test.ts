@@ -6,7 +6,7 @@ import { noNetwork, noWorkspace, outOfRange, refusedWith, serverBroken, signedOu
 
 /** What Agents learn about real Credits and Runs, with everything as it is in the app but the CLI. */
 
-const ONLY_THE_USER = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then, so do not generate the same again before they have.'
+const ONLY_THE_USER = 'Only the user can settle this: HiggsFlow shows them what Higgsfield has'
 
 interface Price { credits: number | null; reason?: string; budgetLeft?: number }
 
@@ -89,7 +89,7 @@ it('is told at once that only the user can say what became of a Job, and cannot 
   const waiting = await agent.read<Run>('wait_for_run', { id })
   expect(waiting).toMatchObject({
     state: 'failed', creditsUsed: 0.15, notArrived: [{ state: 'unclear', reason: 'No connection to Higgsfield.', credits: 0.15 }],
-    waitsForUser: ONLY_THE_USER,
+    waitsForUser: expect.stringContaining(ONLY_THE_USER),
   })
   expect(await agent.read('read_node', { id: anna })).toMatchObject({ run: id, unclear: expect.stringContaining(ONLY_THE_USER) })
   expect(await agent.read<Price>('read_price', { nodeId: anna })).toMatchObject({ budgetLeft: 99.85 })

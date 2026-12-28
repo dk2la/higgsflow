@@ -36,7 +36,9 @@ export async function smallApp(app: string, { id = 'io.github.dk2la.higgsflow.te
   await mkdir(join(app, 'Contents/MacOS'), { recursive: true })
   await copyFile('/usr/bin/true', join(app, 'Contents/MacOS/HiggsFlow'))
   await chmod(join(app, 'Contents/MacOS/HiggsFlow'), 0o755)
-  const info = { CFBundleIdentifier: id, CFBundleExecutable: 'HiggsFlow', CFBundlePackageType: 'APPL', CFBundleShortVersionString: version }
+  const info = {
+    CFBundleIdentifier: id, CFBundleExecutable: 'HiggsFlow', CFBundlePackageType: 'APPL', CFBundleShortVersionString: version, LSMinimumSystemVersion: '13.0',
+  }
   await writeFile(join(app, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${
     Object.entries(info).map(([name, value]) => `<key>${name}</key><string>${value}</string>`).join('')}</dict></plist>`)
 }

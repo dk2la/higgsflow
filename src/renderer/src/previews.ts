@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { mediaUrl } from '../../shared/connection'
+import { freshUrl } from '../../shared/connection'
 import { noteError } from '../../shared/errorNotes'
 import { isPlaceholder, isSound, isVideo } from '../../shared/media'
 import type { SoundShape } from '../../shared/sounds'
@@ -8,7 +8,8 @@ import type { Result } from '../../shared/types'
 import { checkFiles, isMissing, useIsMissing } from './files'
 import { stillOf3d } from './pictures3d'
 import { shapeOf } from './sounds'
-import { NotNow, stillOf } from './videos'
+import { Turns } from './turns'
+import { NotNow, stillOf, tryAgain } from './videos'
 
 /** What stands for a Result until it is opened, such as the still picture of a video or the shape of a sound. */
 interface Preview {
@@ -30,8 +31,10 @@ function makerFor(result: Result): ((url: string) => Promise<Blob | null>) | nul
 
 /** By Result. `unreadable` when the window could make nothing of the file. */
 const usePreviews = create<Record<string, Preview | 'unreadable' | undefined>>(() => ({}))
-/** Which ones are not to be made again. A file the app can never show is only looked at again after a restart. */
+/** Which ones are not to be made again. A file the app can never show is only looked at again after a restart, or once it changed. */
 const asked = new Set<string>()
+/** What was asked for, and how its file was then. */
+const seen = new Map<string, { result: Result; version: string }>()
 /** How soon a Result that could not be shown is looked at again, if somebody wants to see it then. */
 const REST_MS = 2000
 
@@ -61,7 +64,9 @@ export function useCanTurn(result: Result): boolean {
 }
 
 /** One at a time, so that a Board with many new videos stays usable. */
-let making: Promise<unknown> = Promise.resolve()
+const turns = new Turns()
+/** Kept for a file that could not be opened, although nothing says that it is to blame. Such a try takes seconds. */
+const NOT_OPENED = new Uint8Array()
 
 async function load(result: Result): Promise<void> {
   const { id } = result
@@ -69,22 +74,34 @@ async function load(result: Result): Promise<void> {
   if (!make || asked.has(id)) return
   asked.add(id)
   const kept = await window.higgsflow.readPreview(id).catch(() => null)
-  if (kept) return show(result, new Blob([kept]))
-  const made = making.then(() => {
-    // Known by now, and trying to open it would keep the others waiting.
-    if (isMissing(id)) throw new Error('A file is missing')
-    return make(mediaUrl(id))
-  })
-  making = made.catch(() => {})
+  if (kept) seen.set(id, { result, version: kept.version })
+  if (kept?.content?.length) return show(result, new Blob([kept.content]))
+  const failedBefore = Boolean(kept?.content)
   let content: Blob | null
   try {
-    content = await made
+    content = await tryAgain((tries) => turns.take(async () => {
+      // Known by now, and trying to open it would keep the others waiting.
+      if (isMissing(id)) throw new Error('A file is missing')
+      return make(freshUrl(id))
+    }, failedBefore || tries > 1), failedBefore ? 1 : undefined)
   } catch (error) {
+    if (error instanceof NotNow) void window.higgsflow.keepPreview(id, NOT_OPENED)
     return notRead(id, error)
   }
   if (!content) return void usePreviews.setState({ [id]: 'unreadable' })
   await show(result, content)
   await window.higgsflow.keepPreview(id, new Uint8Array(await content.arrayBuffer()))
+}
+
+/** Makes the preview anew where the user changed the file in another program. What is there stays until then. */
+export async function lookAtChangedFiles(): Promise<void> {
+  for (const [id, { result, version }] of seen) {
+    const now = await window.higgsflow.readPreview(id).catch(() => null)
+    if (!now || now.version === version || seen.get(id)!.version !== version) continue
+    seen.set(id, { result, version: now.version })
+    asked.delete(id)
+    void load(result)
+  }
 }
 
 async function show(result: Result, content: Blob): Promise<void> {

@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN } from '../shared/connection'
+import { messageOf } from '../shared/messageOf'
 import { PROGRAM_NAMES, type ProgramId } from '../shared/programs'
 import { askForFile } from './fileDialogs'
 import type { Programs } from './programs'
@@ -10,7 +11,7 @@ import type { Programs } from './programs'
  */
 export function connectPrograms(programs: Programs, unseen: boolean): void {
   const choose = (id: ProgramId, path: string | null): Promise<string | null> =>
-    programs.choose(id, path).then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)))
+    programs.choose(id, path).then(() => null, messageOf)
   ipcMain.handle(PROGRAMS_FIND, (_event, id: unknown) => programs.find(known(id)))
   ipcMain.handle(PROGRAMS_LOOK_AGAIN, () => programs.lookAgain())
   ipcMain.handle(PROGRAMS_GONE, () => programs.gone())

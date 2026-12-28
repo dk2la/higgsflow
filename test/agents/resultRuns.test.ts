@@ -1,6 +1,6 @@
 import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { Refusal } from '../../src/core'
 import { testGenerator, USER, videoFile } from '../core/helper'
 import { jobIs, recordedModel } from '../standIn'
@@ -23,7 +23,7 @@ async function start(name: string) {
   const anna = await film.add('image', 'Anna', 'red coat', 'gpt_image_2_5')
   await film.generate(anna)
   await finish('Anna', (await readFile(join(import.meta.dirname, '..', 'media', 'fox.png'))).toString('hex').replace(/../g, '%$&'))
-  await vi.waitFor(async () => expect(await film.results()).toHaveLength(1))
+  await expect.poll(() => film.results()).toHaveLength(1)
   const portrait = (await film.board()).results[0]!
   return { core, film, agent, anna, portrait: { id: portrait.id, name: 'Anna' } }
 }
@@ -52,7 +52,7 @@ it('tells an Agent what it would take, asks the user for it, and says later what
 
   expect(await core.approve(USER, upscaling.approval.id)).toEqual({ ok: true })
   const { results: [{ id: run }] } = await agent.read<{ results: [{ id: string }] }>('wait_for_approval', { id: upscaling.approval.id })
-  expect(await agent.read('read_node', { id: anna })).toMatchObject({ workOnResults: [{ run, action: 'upscale_result', result: portrait }] })
+  expect(await agent.read('read_node', { id: anna })).toMatchObject({ actionsOnResults: [{ run, action: 'upscale_result', result: portrait }] })
   // Its Node does not generate.
   expect(await agent.read('read_node', { id: anna })).not.toHaveProperty('generating')
   await finish('Anna')
@@ -63,9 +63,9 @@ it('tells an Agent what it would take, asks the user for it, and says later what
 
   expect(await core.approve(USER, cutting.approval.id)).toEqual({ ok: true })
   await fail('Anna', new Refusal('Higgsfield could not make it.'))
-  await vi.waitFor(async () => expect(await agent.read('read_node', { id: anna })).toMatchObject({
+  await expect.poll(() => agent.read('read_node', { id: anna })).toMatchObject({
     workNotDone: ['Removing the background of "Anna": The result did not arrive: Higgsfield could not make it. You can try again.'],
-  }))
+  })
   // A copy on the Board knows it as well.
   const { results } = await film.board()
   const { nodeId } = await film.act('put_result_on_board', { id: results[1]!.id, x: 0, y: 0 }) as unknown as { nodeId: string }
@@ -81,7 +81,7 @@ it('takes them from the Budget without asking, like any other Run', async () => 
   const { id } = await film.act('add_file', { nodeId: anna, path: await videoFile('me.png', 'fox.png') })
   // The rest does not fit any more.
   expect(await agent.read('upscale_result', { id, times: 2, credits: 2 })).toMatchObject({ done: false })
-  expect(core.approvals().at(-1)).toMatchObject({ runs: [{ does: 'upscale_result', name: 'me', credits: 2 }] })
+  expect(core.approvals().at(-1)).toMatchObject({ runs: [{ action: 'upscale_result', name: 'me', credits: 2 }] })
   await finish('Anna')
 })
 

@@ -30,8 +30,8 @@ export interface Frame {
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
 export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
-/** Whether it is a sound in a form that cannot be played, such as bare samples. It was paid for, so it is kept. */
-export const isUnplayable = ({ kind, file }: Pick<Result, 'kind' | 'file'>): boolean => kind === 'audio' && file !== null && !mediaType(file)
+/** Whether it is a picture, video or sound in a form the app does not know, such as bare samples. It was paid for, so it is kept. */
+export const isUnknown = ({ kind, file }: Pick<Result, 'kind' | 'file'>): boolean => kind !== '3d' && file !== null && !mediaType(file)
 
 /** The one it shows best comes first: with everything it is made of, then with colours, then only its shape. */
 const FORMATS_3D = ['glb', 'gltf', 'obj', 'ply', 'stl'] as const
@@ -43,6 +43,17 @@ const OTHER_FORMATS_3D = ['fbx', 'usdz', 'usdc', 'usda', 'usd', 'vrm', 'dae', '3
 
 /** What a file is called at the end, in small letters: "glb". */
 export const endingOf = (file: string): string => /\.([^./\\]+)$/.exec(file)?.[1]!.toLowerCase() ?? ''
+
+/** Those a file of the user may have at the end of its name. */
+const ENDINGS = new Set([...Object.keys(MEDIA_TYPES), ...OTHER_FORMATS_3D, 'jpeg', 'm4v', 'm4b'])
+/**
+ * What a Result is called without the ending of a file. Only the user's own files have one. Copies and saved frames count as such too, and
+ * may have a dot in the name, such as "Dr. No".
+ */
+export function titleOf({ name, origin }: Pick<Result, 'name' | 'origin'>): string {
+  const ending = endingOf(name)
+  return (origin === 'file' && ENDINGS.has(ending) && name.slice(0, -ending.length - 1)) || name
+}
 
 /**
  * Which of the files of one 3D model is shown: the one with the lowest number, and of several the first. `Infinity` for a file that is no

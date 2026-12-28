@@ -6,9 +6,11 @@ import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { endingOf, MEDIA_TYPES } from '../shared/media'
+import { KIND_NAMES, THINGS, UNTITLED } from '../shared/names'
 import { alike, nameAmongParts } from '../shared/parts'
 import type { Measured } from '../shared/resultRuns'
 import type { MediaKind } from '../shared/types'
+import type { Staging } from './actions/action'
 import { needRoom } from './diskSpace'
 import { download, WrongFile, type Fetch } from './download'
 import type { NamedFile } from './generator'
@@ -32,6 +34,8 @@ export interface Staged {
   readonly extension: string
   /** The names in the folder of a Result of several files, the one to show first. */
   readonly inside?: string[]
+  /** What Higgsfield did not hand out of it, in a sentence for the user. */
+  readonly lacks?: string
   /** Set while it is placed. `madeFolder` is there if the folder had to be made for it. */
   placed?: { path: string; madeFolder?: string }
 }
@@ -59,8 +63,10 @@ const UNFINISHED = '.unfinished'
  * database, which forgets when a backup is restored.
  */
 const TRASHED = '.trashed-folders'
-const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
-const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
+const FALLBACK = { ...KIND_NAMES, project: UNTITLED }
+
+/** Of 3D models that the app keeps without knowing them. None of them can run anything. */
+export const UNKNOWN_FORMATS_3D = ['splat', 'ksplat', 'spz', 'abc', '3ds']
 
 const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
 /**
@@ -71,6 +77,7 @@ const MEDIA_EXTENSIONS = new Set([
   ...Object.values(EXTENSIONS), 'bin', 'fbx', 'usdz',
   // What 3D models consist of.
   'mtl', 'usd', 'usda', 'usdc', 'dae', '3mf', 'vrm', 'jpeg', 'tga', 'tif', 'tiff', 'exr', 'hdr', 'ktx2', 'dds', 'json', 'txt',
+  ...UNKNOWN_FORMATS_3D,
 ])
 const isPlainName = (name: string): boolean =>
   // oxlint-disable-next-line no-control-regex
@@ -108,13 +115,16 @@ export class Files {
   /** Removes what a crash left unfinished. Only for when nothing is being staged. */
   tidy = (): Promise<void> => rm(join(this.#root, UNFINISHED), { recursive: true, force: true })
 
-  /** Copies a file of the user's, unchanged, and says what it is. The files a 3D model consists of come along. */
+  /** Copies a file of the user's, unchanged, and says what it is. The files a 3D model consists of come along. Stops when the signal says so. */
   async stageFile(path: string, signal: AbortSignal): Promise<{ staged: Staged; kind: MediaKind }> {
     const { extension, kind } = await contentOf(path)
     const name = `${safeName(parse(path).name) || FALLBACK[kind]}.${extension}`
     const parts = new Map((await partsOf(path, extension)).map((part) => [alike(part), part]))
     parts.delete(alike(name))
-    if (!parts.size) return { staged: await this.#stage(createReadStream(path), extension), kind }
+    const sizes = [path, ...[...parts.values()].map((part) => join(dirname(path), part))].map(async (each) => (await stat(each)).size)
+    // One that cannot be read says so when it is copied.
+    await this.needRoomFor((await Promise.all(sizes).catch(() => [])).reduce((sum, size) => sum + size, 0))
+    if (!parts.size) return { staged: await this.#stage(createReadStream(path), extension, signal), kind }
     const content = [...parts.values()].map((part) => ({ name: part, read: async () => createReadStream(join(dirname(path), part)) }))
     const staged = await this.stageFolder([{ name, read: async () => createReadStream(path) }, ...content], signal)
     return { staged: { ...staged, inside: [name, ...parts.values()] }, kind }
@@ -135,10 +145,11 @@ export class Files {
   /**
    * Writes what was generated, from the web or from data URLs. Stops when the signal says so. A file from the web has to be of this
    * kind, and a video has to be whole. One that this Mac cannot play is kept as well, because it is paid for: the window says so. Only
-   * 3D models can have several files. `fetched` has what is already there of them.
+   * 3D models can have several files. `fetched` has what is already there of them. With `isLast` no other try follows, so that a model
+   * is taken without what cannot be had.
    */
-  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal, fetched: Fetched): Promise<Staged> {
-    if (typeof src !== 'string') return stageModel(this, src, fetched, signal)
+  async stageMade(src: string | NamedFile[], kind: MediaKind, signal: AbortSignal, fetched: Fetched, isLast: boolean): Promise<Staged> {
+    if (typeof src !== 'string') return stageModel(this, src, fetched, signal, isLast)
     return src.startsWith('data:') ? this.stageDataUrl(src) : this.#stageFromWeb(src, kind, signal)
   }
 
@@ -153,19 +164,19 @@ export class Files {
     // By what it is: the address and the server may call it something else.
     const found = await (kind === 'video' ? videoIn(staged.path) : beginningOf(staged.path)).catch(() => undefined)
     if (found?.kind === kind && !found.isCut) return { ...staged, extension: found.extension }
-    const extension = kind === 'audio' && (await otherSound(staged.path, found?.extension).catch(() => null))
+    const extension = found?.kind !== kind && (await otherForm(staged.path, kind, found?.extension).catch(() => null))
     if (extension) return { ...staged, extension }
     await this.discard([staged])
-    if (found?.kind === kind) throw new WrongFile(`The ${CALLED[kind]} Higgsfield handed out is not whole.`)
-    throw new WrongFile(`What Higgsfield handed out is no ${CALLED[kind]} this app can open.`)
+    if (found?.kind === kind) throw new WrongFile(`The ${THINGS[kind][0]} Higgsfield handed out is not whole.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${THINGS[kind][0]} this app can open.`)
   }
 
-  async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string): Promise<Staged> {
+  async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string, signal?: AbortSignal): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
     try {
       await mkdir(join(this.#root, UNFINISHED), { recursive: true })
       // On the disk before its Result is saved, so that a power cut cannot leave an empty file of that name.
-      await writeFile(staged.path, content, { flag: 'wx', flush: true })
+      await writeFile(staged.path, content, { flag: 'wx', flush: true, signal })
       return staged
     } catch (error) {
       await this.discard([staged])
@@ -200,13 +211,12 @@ export class Files {
   }
 
   /** Makes staged files into what one Result has: a folder with all of them, or the file itself if there is only one. Moves them. */
-  async gather(pieces: Piece[]): Promise<Staged> {
+  async gather(pieces: Piece[], inFolder = pieces.length > 1): Promise<Staged> {
     const path = join(this.#root, UNFINISHED, crypto.randomUUID())
-    const [first, ...others] = pieces
-    const staged = others.length ? { path, extension: '', inside: pieces.map(({ name }) => name) } : { path, extension: endingOf(first!.name) }
+    const staged = inFolder ? { path, extension: '', inside: pieces.map(({ name }) => name) } : { path, extension: endingOf(pieces[0]!.name) }
     try {
       for (const { path: from, name } of pieces) {
-        const to = others.length ? join(path, name) : path
+        const to = inFolder ? join(path, name) : path
         await mkdir(dirname(to), { recursive: true })
         await rename(from, to)
       }
@@ -338,11 +348,14 @@ export class Files {
     }
   }
 
-  /** Tells the content of a staged file from any other. */
-  async contentOf({ path, placed }: Staged): Promise<string> {
-    const hash = createHash('sha256')
-    await pipeline(createReadStream(placed?.path ?? path), hash)
-    return hash.digest('hex')
+  /** Tells what is staged from anything else, by all of its files and what they are called. */
+  async hashOfAll({ path, placed, inside }: Staged): Promise<string> {
+    const at = placed?.path ?? path
+    if (!inside) return hashOf(at)
+    const hashes: string[] = []
+    // One after the other, because there can be thousands.
+    for (const name of inside) hashes.push(await hashOf(join(at, name)))
+    return JSON.stringify([inside, hashes])
   }
 
   /** Removes the content of what was staged and is not placed. */
@@ -510,20 +523,24 @@ export async function hashOf(path: string): Promise<string> {
   await pipeline(createReadStream(path), hash)
   return hash.digest('hex')
 }
-/** The same for what is staged. Of several files it is the first. */
+/** The same for what is staged. Of several files it is the first, by which Higgsfield knows all of them. */
 export const hashOfStaged = ({ path, inside }: Staged): Promise<string> => hashOf(inside ? join(path, inside[0]!) : path)
 
 /**
- * The ending for what was handed out as a sound and does not begin like one, or `null` if it is none. The containers of videos
- * can hold only a sound. Bare samples, which some Models offer, do not say what they are: nobody can play them without knowing
- * that, but they are paid for. Only a text, such as a page that says no, and a file of another kind are no sound.
+ * The ending for what was handed out as this kind and does not begin like it, or `null` if it is none. The containers of videos
+ * can hold only a sound, and a picture can move. What the app does not know, such as the bare samples some Models offer, nobody can see or
+ * play here, but it is paid for. Only a text, such as a page that says no, and a file of another kind are not kept.
  */
-async function otherSound(path: string, extension: string | undefined): Promise<string | null> {
-  if (extension === 'mp4' || extension === 'mov') return 'm4a'
-  if (extension) return extension === 'webm' ? 'bin' : null
-  const { start } = await startOf(path)
-  return start.some((byte) => byte < 9) ? 'bin' : null
+async function otherForm(path: string, kind: MediaKind, extension: string | undefined): Promise<string | null> {
+  if (kind === 'audio' && (extension === 'mp4' || extension === 'mov')) return 'm4a'
+  if (kind === 'audio' && extension === 'webm') return 'bin'
+  if (kind === 'video' && extension === 'gif') return 'gif'
+  if (kind === '3d' || extension) return null
+  return isText((await startOf(path)).start) ? null : 'bin'
 }
+
+/** Whether nothing in it speaks against it. */
+export const isText = (start: Buffer): boolean => !start.some((byte) => byte < 9)
 
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
@@ -534,7 +551,7 @@ async function contentOf(path: string): Promise<{ extension: string; kind: Media
   if (!found) throw new Refusal(`"${name}" is not a picture, video, sound or 3D model this app can open.`)
   // Phones and some programs write a sound as they write a video, and only its name says that there is no picture in it.
   if (found.extension === 'mp4' && /\.m4[ab]$/i.test(name)) return { extension: 'm4a', kind: 'audio' }
-  if (found.isCut) throw new Refusal(`"${name}" is damaged: its end is missing.`)
+  if (found.isCut || (found.kind === 'video' && !(await isWholeVideo(path, found.extension).catch(() => false)))) throw new Refusal(`"${name}" is damaged: its end is missing.`)
   return found
 }
 
@@ -601,4 +618,15 @@ export const missingIn = (files: Files, sql: Transaction) => async (result: Rows
 export const measureIn = (files: Files, sql: Transaction) => async ({ projectId, file }: Pick<Rows['results'], 'projectId' | 'file'>): Promise<Measured | null> => {
   const path = await files.find(await folderOf(sql, projectId), file)
   return path === null ? null : measure(path)
+}
+
+/** The same for one that is saved already, outside of the transaction that needs it: a file can take a moment to read. `undefined` if there is none. */
+export async function measureSaved(files: Files, read: Staging['read'], id: string): Promise<{ measured: Measured | null } | undefined> {
+  const saved = await read(async (rows, sql) => {
+    const result = await rows.get('results', id)
+    return result && { folder: await folderOf(sql, result.projectId), file: result.file }
+  })
+  if (!saved) return undefined
+  const path = await files.find(saved.folder, saved.file)
+  return { measured: path === null ? null : await measure(path) }
 }

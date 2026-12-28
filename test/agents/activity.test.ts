@@ -3,10 +3,8 @@ import type { Core } from '../../src/core'
 import type { Actor } from '../../src/shared/changes'
 import { accepted, NOON, openTestCore, USER } from '../core/helper'
 import { undo, redo } from '../core/undoing'
-import { enter, openTestServer, sharedCore, startIn } from './helper'
+import { enter, MOST_BYTES, openTestServer, sharedCore, startIn } from './helper'
 
-/** What an answer may take: see largeBoard.test.ts. */
-const MOST_BYTES = 30_000
 const shared = sharedCore({ now: () => NOON })
 
 interface Entry { step: number; at: string; by: unknown; did: string; state: string; nodes?: { id: string; name: string }[]; turns?: unknown[] }

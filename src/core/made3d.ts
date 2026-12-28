@@ -5,7 +5,7 @@ import { compressionOf } from '../shared/gltf'
 import { endingOf, firstModel, placeOfModel } from '../shared/media'
 import { contentOfEntry, isNormalFile } from './archive'
 import { WrongFile } from './download'
-import { beginningOf, isPartName, namesInside, startOf, type Beginning, type Files, type Piece, type Staged } from './files'
+import { beginningOf, isPartName, isText, namesInside, startOf, UNKNOWN_FORMATS_3D, type Beginning, type Files, type Piece, type Staged } from './files'
 import type { NamedFile } from './generator'
 
 interface Source {
@@ -31,14 +31,17 @@ const TOO_LARGE = 'The archive Higgsfield handed out is too large to be unpacked
 /**
  * Writes a 3D model that Higgsfield made, once all files it consists of are there and whole. Several get a folder, where they keep
  * their names, because they refer to each other by them. The one that is shown comes first. An archive is unpacked: otherwise no
- * program could show what is in it. Whoever made `fetched` discards what is left in it when no more try follows.
+ * program could show what is in it. Whoever made `fetched` discards what is left in it when no more try follows. With `isLast` none
+ * does, so what cannot be had is left out if there is a model without it: `lacks` says so.
  */
-export async function stageModel(files: Files, list: NamedFile[], fetched: Fetched, signal: AbortSignal): Promise<Staged> {
+export async function stageModel(files: Files, list: NamedFile[], fetched: Fetched, signal: AbortSignal, isLast: boolean): Promise<Staged> {
   const wanted = keyed(list)
-  for (const [key, { name, src }] of wanted) {
+  /** What cannot be had, and why. */
+  const lost = new Map<string, WrongFile>()
+  async function fetchAll(key: string, { name, src }: NamedFile): Promise<void> {
     const source = fetched.get(key) ?? (await fetchOne(files, name, src, signal))
     fetched.set(key, source)
-    if (!source.isArchive) continue
+    if (!source.isArchive) return
     try {
       fetched.set(key, await unpack(files, source.staged, signal))
     } catch (error) {
@@ -50,8 +53,17 @@ export async function stageModel(files: Files, list: NamedFile[], fetched: Fetch
       if (fetched.get(key) !== source) await files.discard([source.staged])
     }
   }
+  for (const [key, file] of wanted) {
+    await fetchAll(key, file).catch((error: unknown) => {
+      if (!(error instanceof WrongFile)) throw error
+      lost.set(key, error)
+    })
+  }
+  const [wrong] = lost.values()
+  if (wrong && !isLast) throw wrong
+  const isModelLost = [...lost.keys()].some((key) => placeOfModel(wanted.get(key)!.name, false) !== Infinity)
 
-  const pieces = [...wanted].flatMap(([key, { name }]) => {
+  const pieces = [...wanted].filter(([key]) => !lost.has(key)).flatMap(([key, { name }]) => {
     const { staged, pieces } = fetched.get(key)!
     // What was in an archive stays apart from what came beside it: both may have the same names.
     const folder = wanted.size > 1 && staged.path !== pieces[0]?.path ? `${parse(name).name}/` : ''
@@ -61,20 +73,26 @@ export async function stageModel(files: Files, list: NamedFile[], fetched: Fetch
     const what = await beginningOf(path)
     const right = rightName(name, what, pieces.length === 1)
     // Not every format can be told by its content.
-    const isModel = !what || what.kind === '3d'
-    return { path, name: right, place: isModel ? placeOfModel(right, await isCompressed(path, right)) : Infinity }
+    const place = !what || what.kind === '3d' ? placeOfModel(right, await isCompressed(path, right)) : Infinity
+    const isUnknown = !what && place === Infinity && !isModelLost && (await isOfUnknownKind(path, name))
+    return { path, name: right, place: isUnknown ? PLACE_OF_UNKNOWN : place }
   }))
   const best = firstModel(model, ({ place }) => place)
   if (!best || best.place === Infinity) {
     // The next try begins anew.
     await discardFetched(files, fetched)
-    throw new WrongFile('What Higgsfield handed out is no 3D model this app knows.')
+    throw wrong ?? new WrongFile('What Higgsfield handed out is no 3D model this app knows.')
   }
 
   const sorted = [best, ...model.filter((each) => each !== best)]
   const inside = namesInside(sorted.map(({ name }) => name))
   try {
-    return await files.gather(sorted.map(({ path }, index) => ({ path, name: inside[index]! })))
+    // One that is left alone keeps its name too, by which it can be told from the others.
+    const staged = await files.gather(sorted.map(({ path }, index) => ({ path, name: inside[index]! })), wanted.size > 1 || sorted.length > 1)
+    if (!lost.size) return staged
+    const names = [...lost.keys()].map((key) => `"${wanted.get(key)!.name}"`)
+    const some = new Intl.ListFormat('en-GB').format(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} others`] : names)
+    return { ...staged, lacks: `Higgsfield did not hand out everything that belongs to it: ${some} ${lost.size > 1 ? 'are' : 'is'} missing.` }
   } finally {
     // They were moved.
     await discardFetched(files, fetched)
@@ -141,10 +159,22 @@ async function unpack(files: Files, { path }: Staged, signal: AbortSignal): Prom
   }
 }
 
+/** After all that are known. */
+const PLACE_OF_UNKNOWN = Number.MAX_VALUE
+/**
+ * Whether a file that does not say what it is may be a 3D model of a kind the app does not know. It is paid for, so it is kept. Only a
+ * text, such as one that says no, and a file whose name says that it is a part of a model are none.
+ */
+const isOfUnknownKind = async (path: string, name: string): Promise<boolean> =>
+  (!isPartName(lastOf(name)) || ['bin', ...UNKNOWN_FORMATS_3D].includes(endingOf(name))) && !isText((await startOf(path)).start)
+
+/** What it is called without its folders. */
+const lastOf = (name: string): string => name.slice(name.search(/[^/\\]*$/))
+
 /** The name with the ending for what is in the file, if it has none that says it. A single file is not called anything by others. */
 function rightName(name: string, found: Beginning | undefined, isOnly: boolean): string {
   const ending = endingOf(name)
-  const says = ending !== 'bin' && isPartName(name.slice(name.search(/[^/\\]*$/)))
+  const says = ending !== 'bin' && isPartName(lastOf(name))
   if (!found || (says && !(isOnly && found.kind === '3d'))) return name
   // The points of a glTF are in a file like that, and may begin like anything.
   if (ending === 'bin' && found.kind !== '3d') return name

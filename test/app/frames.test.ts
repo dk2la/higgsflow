@@ -1,11 +1,12 @@
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { Core } from '../../src/core'
+import { beforeAll, expect, it } from 'vitest'
 import type { Actor } from '../../src/shared/changes'
+import { AGENT } from '../core/helper'
 import { frameOf, savedFrame } from './clip'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { doInCore, fitBoard, newProject } from './steps'
 
 /** Saves frames of small real videos like a user and like an Agent. The steps share one window and depend on each other. */
 let app: ElectronApplication
@@ -20,20 +21,9 @@ const shot = (name: string) => screenshot(page, `frames ${name}`)
 const shown = () => frameOf(page, '.viewer video')
 const saved = (name: string) => savedFrame(page, join(profile, 'HiggsFlow', 'Film', name))
 
-const USER: Actor = { kind: 'user' }
-/** Does an Action in the core, past the window. Gives its result, or the sentence with which it was refused. */
-const act = <Result = { id: string }>(action: string, input: unknown, actor: Actor = USER) => app.evaluate(async (_, [actor, action, input]) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.run(actor, action, input)
-  return outcome.ok ? outcome.result : outcome.reason
-}, [actor, action, input] as const) as Promise<Result>
+const act = <Result = { id: string }>(action: string, input: unknown, actor?: Actor) => doInCore<Result>(app, action, input, actor)
 
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 async function addVideo(node: string, file: string, name: string, x: number): Promise<string> {
   const { id } = await act('add_node', { projectId, kind: 'video', name: node, x, y: 0 })
   await copyFile(media(file), join(profile, name))
@@ -46,15 +36,7 @@ beforeAll(async () => {
   ;({ profile } = await newProfile())
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await page.keyboard.press('Enter')
-  // `act` goes past the window, so the name has to be saved first: the folder of the files is named after it.
-  await vi.waitFor(async () => {
-    const project = await page.evaluate(async () => (await window.higgsflow.snapshot()).rows.projects.at(-1)!)
-    expect(project.name).toBe('Film')
-    projectId = project.id
-  }, { timeout: 10_000 })
+  projectId = await newProject(page, 'Film')
   rain = await addVideo('Take', 'clip.mp4', 'rain.mp4', 0)
   strange = await addVideo('Strange', 'unplayable.mov', 'strange.mov', 340)
   await card('Take').locator('img[alt="rain.mp4"][src]').waitFor()
@@ -157,7 +139,6 @@ it('stays on the frame that is saved, also in a video that jumped while it plays
 })
 
 it('gives an Agent frames, and keeps the window awake for that as long as it takes', async () => {
-  const agent: Actor = { kind: 'agent', name: 'Claude Code' }
   // A covered or minimised window sleeps and opens no video. Under Playwright a page is never hidden, so this only sees that it is woken.
   await app.evaluate(({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0]!
@@ -168,12 +149,38 @@ it('gives an Agent frames, and keeps the window awake for that as long as it tak
     Object.assign(globalThis, { sleeps })
   })
   const sleeps = () => app.evaluate(() => (globalThis as unknown as { sleeps: boolean[] }).sleeps.splice(0))
-  const frames = await Promise.all([act('save_frame', { resultId: rain, moment: 1.21 }, agent), act('save_frame', { resultId: rain }, agent)])
+  const frames = await Promise.all([act('save_frame', { resultId: rain, moment: 1.21 }, AGENT), act('save_frame', { resultId: rain }, AGENT)])
   expect(frames).toMatchObject([{ moment: 1.2 }, { moment: 5.96 }])
   // Twice if the one was done before the other began.
   expect((await sleeps()).join()).toMatch(/^false,true(,false,true)?$/)
-  expect(await act('save_frame', { resultId: strange }, agent)).toBe('This Mac cannot play "strange.mov", so it gives no frames.')
+  await expect(act('save_frame', { resultId: strange }, AGENT)).rejects.toThrow(/^This Mac cannot play "strange\.mov", so it gives no frames\.$/)
   expect(await sleeps()).toEqual([false, true])
+})
+
+it('finds the next frame at once, however long one stands', async () => {
+  await addVideo('Slides', 'hour.mp4', 'slides.mp4', 1700)
+  await fit()
+  await card('Slides').getByTitle('View large').click()
+  const viewer = page.getByRole('dialog', { name: 'slides.mp4' })
+  const video = viewer.locator('video')
+  await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).readyState)).toBe(4)
+  await video.evaluate((element) => {
+    let jumps = 0
+    element.addEventListener('seeking', () => { element.dataset.jumps = String(++jumps) })
+  })
+  /** When the frame begins that is shown. There is one every ten seconds. */
+  const begins = async () => Math.round(Number(await viewer.getByLabel('Position').inputValue()))
+  await page.keyboard.press('.')
+  await page.keyboard.press('Space')
+  await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(false)
+  await page.keyboard.press('Space')
+  await expect.poll(begins).toBe(10)
+  expect(Number(await video.getAttribute('data-jumps'))).toBeLessThan(40)
+  await page.keyboard.press(',')
+  await expect.poll(begins).toBe(0)
+  await page.keyboard.press('.')
+  await expect.poll(begins).toBe(10)
+  await page.keyboard.press('Escape')
 })
 
 it('finds the last frame also where the sound goes on after it, and in a video that is longer than it says', async () => {

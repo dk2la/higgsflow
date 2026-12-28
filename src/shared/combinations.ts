@@ -1,7 +1,8 @@
+import { THINGS } from './names'
 import { isEmpty, isOfVoice, label, settingParams, takesVoice, unsupportedParams } from './params'
 import { isPortName, mediaPorts, portLabel, type Port } from './ports'
 import { brokenRules, paramsIn } from './rules'
-import type { MediaKind, Model, Param, Rule, Voice } from './types'
+import type { Model, Param, Rule, Voice } from './types'
 
 /**
  * What a Model takes together, going by its rules. No Model is named here: whatever Higgsfield says about one is in its description.
@@ -20,7 +21,7 @@ function rulesOfPorts(model: Model): { rule: Rule; names: Set<string>; withSetti
 }
 
 /**
- * The mode of a Model, if it has to match what is in the Ports, such as `text-to-video`. Any other, such as `pro`, can cost
+ * The mode of a Model, if it has to match what is in the Ports, such as `text-to-video`. Any other, such as `pro`, can take
  * more, so it is only the user's to choose.
  */
 export function modeOfPorts(model: Model): Param | undefined {
@@ -28,14 +29,15 @@ export function modeOfPorts(model: Model): Param | undefined {
   return mode?.enum && rulesOfPorts(model).some(({ names }) => names.has('mode')) ? mode : undefined
 }
 
-/** The first mode that fits what is in the Ports, or the one that comes closest. The default goes before others. */
+/**
+ * The first mode that fits what is in the Ports, or the one that comes closest. The default goes before others. A rule that also names
+ * a setting has no say: another mode can take more Credits, and the setting can be changed.
+ */
 export function fittingMode(model: Model, values: Values): unknown {
   const mode = modeOfPorts(model)
   if (!mode) return values.mode
-  const about = rulesOfPorts(model)
-  // A setting can be changed to fit the mode, so it counts less than what is in the Ports.
-  const inTheWay = (each: unknown) => brokenRules(model, { ...values, mode: each }, about.map(({ rule }) => rule))
-    .reduce((sum, broken) => sum + (about.find(({ rule }) => rule === broken)!.withSettings ? 1 : about.length + 1), 0)
+  const about = rulesOfPorts(model).flatMap(({ rule, withSettings }) => (withSettings ? [] : [rule]))
+  const inTheWay = (each: unknown) => brokenRules(model, { ...values, mode: each }, about).length
   let best: unknown = mode.default ?? mode.enum![0]
   let least = inTheWay(best)
   for (const each of mode.enum!) {
@@ -143,13 +145,12 @@ export function unsupportedNeed(model: Model, values: Values): string | null {
 /** More are not read. The rule itself is there too. */
 const MOST_WAYS = 3
 type Mended = (more: Counts, settings?: Values) => boolean
-const ONE: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 
 const toAdd = (ports: Port[], counts: Counts, mended: Mended): string[] =>
   ports.flatMap(({ id, label, kind, many }) => {
     const count = counts[id] ?? 0
     if ((count && !many) || !mended({ [id]: count + 1 })) return []
-    return [`add ${count ? 'another' : 'a'} ${ONE[kind as MediaKind]} to "${label}"`]
+    return [`add ${count ? 'another' : 'a'} ${THINGS[kind][0]} to "${label}"`]
   })
 
 /** Far more than any Model takes. An imported Board can have any number in a Port, and each try takes time. */

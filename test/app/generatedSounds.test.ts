@@ -1,12 +1,13 @@
 import { copyFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
 import { jobIs } from '../standIn'
 import { againstRule } from '../standIn/failures'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { doInWindow, fitBoard, newProject } from './steps'
 
 /** Makes speech and other sounds with the stand-in for Higgsfield's CLI. The steps share one window and depend on each other. */
 let page: Page
@@ -18,23 +19,14 @@ const shot = (name: string) => screenshot(page, `generated sounds ${name}`)
 const card = (name: string) => cardOf(page, name)
 const alerts = (name: string) => card(name).getByRole('alert').getByRole('listitem').allTextContents()
 const snapshot = () => page.evaluate(() => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot())
-/** Does Actions as the user, for what these steps do not test. */
-async function act(...asked: AskedAction[]) {
-  const outcome = await page.evaluate((all) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(all), asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
+const act = (...asked: AskedAction[]) => doInWindow(page, asked)
 async function add(kind: 'text' | 'image' | 'video' | 'audio', name: string, x: number, y: number, modelId?: string): Promise<string> {
   const id = crypto.randomUUID()
   await act({ action: 'add_node', input: { id, projectId, kind, name, x, y } }, ...(modelId ? [{ action: 'choose_model', input: { id, modelId } } as const] : []))
   await card(name).waitFor()
   return id
 }
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 const costs = (credits: number) => cli.answer('generate cost', { json: { credits } })
 /** What the last question for a price, or the last Job, was about. */
 const lastOf = async (command: 'generate cost' | 'generate create') => (await cli.calls(command)).at(-1) ?? []
@@ -52,14 +44,7 @@ beforeAll(async () => {
   await costs(0.15)
   ;({ page } = await openApp(made.profile, errors))
   await boardShown(page)
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  // Once it has its name, it is there.
-  projectId = await vi.waitFor(async () => {
-    const { id, name } = (await snapshot()).rows.projects.at(-1)!
-    if (name !== 'Film') throw new Error('The Project is not there yet')
-    return id
-  }, { timeout: 10_000 })
+  projectId = await newProject(page, 'Film')
 })
 
 it('shows what a Model that speaks needs, and what the linked text takes', async () => {

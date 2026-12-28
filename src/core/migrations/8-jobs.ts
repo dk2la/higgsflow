@@ -24,7 +24,7 @@ export const jobs = `
   UPDATE results SET practice = origin = 'generated' OR model_name IS NOT NULL;
   ALTER TABLE results ALTER COLUMN practice SET NOT NULL;
 
-  -- Redo writes whole rows from what was undone, so those need the new fields too.
+  -- Undo and redo write whole rows from the Activity, so those there need the new fields too.
   CREATE FUNCTION pg_temp.with_practice(result jsonb) RETURNS jsonb LANGUAGE sql AS $$
     SELECT CASE WHEN jsonb_typeof(result) = 'object'
       THEN result || jsonb_build_object('jobId', null, 'practice', result->>'origin' = 'generated' OR result->>'modelName' IS NOT NULL)
@@ -35,5 +35,5 @@ export const jobs = `
       THEN change || jsonb_build_object('before', pg_temp.with_practice(change->'before'), 'after', pg_temp.with_practice(change->'after'))
       ELSE change END ORDER BY place)
     FROM jsonb_array_elements(changes) WITH ORDINALITY AS each(change, place)
-  ) WHERE state = 'undone' AND changes @> '[{"table": "results"}]';
+  ) WHERE changes @> '[{"table": "results"}]';
 `

@@ -26,7 +26,7 @@ it('has its name, its icon and the ending of Project files', async () => {
   // Packing goes on without an icon if it does not find ours.
   const icon = await readFile(join(app, 'Contents/Resources', info.CFBundleIconFile))
   expect(icon.equals(await readFile('build/icon.icns'))).toBe(true)
-}, 30_000)
+})
 
 it('is signed as a whole, and guarded by the Mac with no more exceptions than it needs', async () => {
   await run('codesign', ['--verify', '--deep', '--strict', app])
@@ -40,4 +40,4 @@ it('is signed as a whole, and guarded by the Mac with no more exceptions than it
       'com.apple.security.cs.allow-jit', ...(stderr.includes('Signature=adhoc') ? ['com.apple.security.cs.disable-library-validation'] : []),
     ])
   }
-}, 30_000)
+})

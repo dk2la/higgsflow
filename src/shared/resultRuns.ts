@@ -7,26 +7,25 @@ import type { MediaKind, Model } from './types'
  * What can be made of a finished picture or video by itself: a larger one, or one without its background. Each starts a Run that belongs
  * to that Result and not to its Node, so it does not matter what the Node holds by now. These are the names of the Actions.
  */
-export const TASKS = ['upscale_result', 'remove_background'] as const
-export type Task = (typeof TASKS)[number]
+export const RESULT_ACTIONS = ['upscale_result', 'remove_background'] as const
+export type ResultAction = (typeof RESULT_ACTIONS)[number]
+/** What can start a Run. */
+export type RunAction = 'generate' | ResultAction
 
 /** How many times as wide and as high. */
 export const TIMES = [2, 4] as const
 export type Times = (typeof TIMES)[number]
 
 /** The Models for each, the one to take first at the front. Higgsfield does not say what a Model is for, so a new one is added here. */
-const MODELS: Record<Task, Partial<Record<MediaKind, string[]>>> = {
+const MODELS: Record<ResultAction, Partial<Record<MediaKind, string[]>>> = {
   upscale_result: { image: ['topaz_image', 'bytedance_image_upscale'], video: ['topaz_video', 'bytedance_video_upscale'] },
   remove_background: { image: ['image_background_remover'], video: ['video_background_remover'] },
 }
-export const modelsFor = (task: Task, kind: MediaKind): string[] => MODELS[task][kind] ?? []
+export const modelsFor = (action: ResultAction, kind: MediaKind): string[] => MODELS[action][kind] ?? []
 
-/** What the Run of a Result does, by its Model. */
-export const taskOf = (modelId: string): Task => (Object.values(MODELS.remove_background).flat().includes(modelId) ? 'remove_background' : 'upscale_result')
-
-const DOING: Record<Task, string> = { upscale_result: 'Upscaling', remove_background: 'Removing the background of' }
+const DOING: Record<ResultAction, string> = { upscale_result: 'Upscaling', remove_background: 'Removing the background of' }
 /** Begins a sentence about it: `Upscaling "Anna"`. */
-export const doing = (task: Task, name: string): string => `${DOING[task]} "${name}"`
+export const doing = (action: ResultAction, name: string): string => `${DOING[action]} "${name}"`
 
 /** A picture or video as large as it is shown. */
 export interface Measured {
@@ -39,7 +38,7 @@ export interface Measured {
 /** What somebody would like to know before it starts. */
 export interface OfferAsked {
   resultId: string
-  task: Task
+  action: ResultAction
   /** For upscaling. Twice unless given. */
   times?: Times
   /** Left out, the app chooses one. */
@@ -59,23 +58,23 @@ export interface Offer {
 }
 
 /** A Run of this Result that does this and goes on. */
-export const goingOnFor = (runs: Rows['runs'][], resultId: string, task: Task): Rows['runs'] | undefined =>
-  runs.find((run) => run.resultId === resultId && run.state === 'running' && taskOf(run.modelId) === task)
+export const goingOnFor = (runs: Rows['runs'][], resultId: string, action: ResultAction): Rows['runs'] | undefined =>
+  runs.find((run) => run.resultId === resultId && run.state === 'running' && run.action === action)
 
-const KINDS_TAKEN: Record<Task, string> = {
+const KINDS_TAKEN: Record<ResultAction, string> = {
   upscale_result: 'Only a picture or a video can be upscaled.', remove_background: 'Only a picture or a video has a background to remove.',
 }
 
 /** Why this cannot be done with a Result, whatever Higgsfield offers, or `null`. `missing` are its files that are not there. */
-export function keptFrom(task: Task, result: Rows['results'], runs: Rows['runs'][], missing: string[]): string | null {
+export function hindranceOf(action: ResultAction, result: Rows['results'], runs: Rows['runs'][], missing: string[]): string | null {
   const { id, name, kind, status, practice, file } = result
-  if (!modelsFor(task, kind).length) return KINDS_TAKEN[task]
+  if (!modelsFor(action, kind).length) return KINDS_TAKEN[action]
   if (status === 'trashed') return `"${name}" is in the Trash. Restore it first.`
   if (practice) return onlyPractice(name)
   if (file === null) return `"${name}" has no file.`
   if (missing.length) return missing.map(missingFile).join(' ')
-  if (goingOnFor(runs, id, task)) {
-    return task === 'upscale_result' ? `"${name}" is already being upscaled.` : `The background of "${name}" is already being removed.`
+  if (goingOnFor(runs, id, action)) {
+    return action === 'upscale_result' ? `"${name}" is already being upscaled.` : `The background of "${name}" is already being removed.`
   }
   return null
 }

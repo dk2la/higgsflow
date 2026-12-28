@@ -1,4 +1,4 @@
-import { showReady } from './actions/projectFiles'
+import { showReady } from './core'
 import { useHiggsfield } from './higgsfield'
 import { useView } from './view'
 

@@ -2,14 +2,12 @@ import { rename, rm } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import type { Core } from '../../src/core'
 import type { AgentServer } from '../../src/agents'
-import { emptyFolder, newProject, testGenerator, USER } from '../core/helper'
+import { emptyFolder, newProject, STOPPED, testGenerator, USER } from '../core/helper'
 import { enter, FORMS, openTestServer, sharedCore, status } from './helper'
 
 /** An Agent that the user stops hears it from whatever it uses or waits for, and the others notice nothing. */
 const fake = testGenerator()
 const shared = sharedCore({ generator: fake.generator, moveToTrash: (path) => rename(path, `${path} in the Trash`) })
-
-const STOPPED = 'The user stopped you in HiggsFlow, so nothing you ask for is done. Do not try again or look for another way: tell them so, and wait until they say that you may go on.'
 
 interface Asked { approval: { id: string } }
 

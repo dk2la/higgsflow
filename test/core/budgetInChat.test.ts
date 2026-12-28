@@ -1,10 +1,7 @@
-import { expect, it, vi } from 'vitest'
-import { nameInChat, type ChatProgram } from '../../src/shared/chat'
+import { expect, it } from 'vitest'
 import { left, waits } from './asking'
 import { AGENT, newDataFolder, newProject, openTestCore, testGenerator } from './helper'
-
-/** The Agent of the chat, at work for one message. Each conversation has other messages, and all with the same program have its name. */
-const chat = (message: string, program: ChatProgram = 'claude') => ({ kind: 'agent' as const, name: nameInChat(program), message })
+import { chat } from './undoing'
 
 /** A Project with a Budget and one Node for each name. */
 async function filmWithBudget(credits: number, names: string[], folder?: string) {
@@ -48,7 +45,7 @@ it('takes nothing from the Budget for what was stopped before it began, and give
   fake.answers.price = () => price.promise
   const asked = fake.asked.length
   const [stopped, other] = [generate('message-1', 'Max'), generate('message-2', 'Tram')]
-  await vi.waitFor(() => expect(fake.asked).toHaveLength(asked + 2))
+  await expect.poll(() => fake.asked).toHaveLength(asked + 2)
   await core.stopAgent('Claude Code (chat)', 'message-1')
   expect(await stopped).toMatchObject({ ok: false, reason: expect.stringContaining('The user stopped you') })
   expect(await left(core, film.id)).toBe(8)

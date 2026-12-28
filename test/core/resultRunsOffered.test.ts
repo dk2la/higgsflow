@@ -1,5 +1,5 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { recordedModel } from '../standIn'
 import { ENOUGH, GLB, pictureFile, refused } from './helper'
 import { filmWithAnna, FOX, OFFERED } from './portrait'
@@ -23,7 +23,7 @@ it('upscales with the first Model that names a price, to the smallest size that 
   })
   // Now that it names one, it comes first.
   await at.project.act('upscale_result', { id: portrait.id, times: 2, credits: 3 })
-  await vi.waitFor(() => expect(at.fake.sent.at(-1)).toMatchObject({ model: { id: 'topaz_image' }, settings: { output_width: 320, output_height: 200 } }))
+  await expect.poll(() => at.fake.sent.at(-1)).toMatchObject({ model: { id: 'topaz_image' }, settings: { output_width: 320, output_height: 200 } })
 })
 
 it('says the Credits before it sends anything, and takes no more than was agreed', async () => {
@@ -31,7 +31,7 @@ it('says the Credits before it sends anything, and takes no more than was agreed
   const portrait = await at.portrait()
   const sent = at.fake.sent.length
   const refusal = (input: object, action = 'upscale_result') => refused(at.core, action, { id: portrait.id, credits: ENOUGH, ...input })
-  expect(await at.core.offer({ resultId: portrait.id, task: 'remove_background' })).toEqual({
+  expect(await at.core.offer({ resultId: portrait.id, action: 'remove_background' })).toEqual({
     models: [{ id: 'image_background_remover', name: recordedModel('image_background_remover').name }], modelId: 'image_background_remover', sizes: [], price: { credits: 1 },
   })
   expect(await refusal({ credits: 0.5 }, 'remove_background')).toBe('Removing the background of "Anna" takes 1 credit now, not 0.5. Nothing was sent.')
@@ -47,7 +47,7 @@ it('says the Credits before it sends anything, and takes no more than was agreed
 it('offers only what the Model can make, and says why for everything else', async () => {
   const at = await filmWithAnna()
   const portrait = await at.portrait()
-  const offer = (modelId?: string, times?: 2 | 4) => at.core.offer({ resultId: portrait.id, task: 'upscale_result', modelId, times })
+  const offer = (modelId?: string, times?: 2 | 4) => at.core.offer({ resultId: portrait.id, action: 'upscale_result', modelId, times })
   expect(await offer()).toEqual({
     models: [{ id: 'topaz_image', name: 'Topaz' }, { id: 'bytedance_image_upscale', name: 'Bytedance Image Upscale' }], modelId: 'bytedance_image_upscale',
     sizes: [{ times: 2, makes: '2k', why: null }, { times: 4, makes: '2k', why: null }], price: { credits: 2 },
@@ -68,14 +68,14 @@ it('offers only what the Model can make, and says why for everything else', asyn
   await writeFile((await at.core.fileOf(portrait.id))!, '<svg/>')
   expect((await offer()).price).toEqual({ unknown: 'Its file does not say how large it is, so HiggsFlow cannot upscale it.' })
   // That does not matter for this.
-  expect((await at.core.offer({ resultId: portrait.id, task: 'remove_background' })).price).toEqual({ credits: 1 })
+  expect((await at.core.offer({ resultId: portrait.id, action: 'remove_background' })).price).toEqual({ credits: 1 })
 })
 
 it('says what keeps it from a Result, whoever asks', async () => {
   const at = await filmWithAnna()
   const portrait = await at.portrait()
   const why = async (id: string) => {
-    const { price } = await at.core.offer({ resultId: id, task: 'remove_background' })
+    const { price } = await at.core.offer({ resultId: id, action: 'remove_background' })
     const reason = await refused(at.core, 'remove_background', { id, credits: ENOUGH })
     expect(price).toEqual({ unknown: reason })
     return reason
@@ -89,16 +89,16 @@ it('says what keeps it from a Result, whoever asks', async () => {
   expect(await why(portrait.id)).toBe(`The file "${portrait.file}" is missing from the folder of this Project. Put it back, or use another Asset.`)
   expect(await refused(at.core, 'upscale_result', { id: portrait.id, times: 3, credits: 2 })).toBe('"times" must be one of: 2, 4.')
   expect(await refused(at.core, 'remove_background', { id: 'gone', credits: 2 })).toBe('This Result no longer exists.')
-  await expect(at.core.offer({ resultId: 'gone', task: 'remove_background' })).resolves.toMatchObject({ models: [], modelId: null, price: { unknown: 'This Result no longer exists.' } })
+  await expect(at.core.offer({ resultId: 'gone', action: 'remove_background' })).resolves.toMatchObject({ models: [], modelId: null, price: { unknown: 'This Result no longer exists.' } })
 })
 
 it('says when Higgsfield offers no Model for it any more, and takes the next one of the list', async () => {
   const without = await filmWithAnna({ offered: OFFERED.filter((id) => id !== 'bytedance_image_upscale' && id !== 'image_background_remover') })
   const portrait = await without.portrait()
-  expect(await without.core.offer({ resultId: portrait.id, task: 'remove_background' })).toMatchObject({
+  expect(await without.core.offer({ resultId: portrait.id, action: 'remove_background' })).toMatchObject({
     models: [], modelId: null, price: { unknown: 'Higgsfield does not offer a Model for this at the moment.' },
   })
-  expect(await without.core.offer({ resultId: portrait.id, task: 'upscale_result' })).toMatchObject({ models: [{ id: 'topaz_image' }], modelId: 'topaz_image' })
+  expect(await without.core.offer({ resultId: portrait.id, action: 'upscale_result' })).toMatchObject({ models: [{ id: 'topaz_image' }], modelId: 'topaz_image' })
   expect(await refused(without.core, 'upscale_result', { id: portrait.id, times: 2, model: 'bytedance_image_upscale', credits: ENOUGH }))
     .toBe('This cannot be done with bytedance_image_upscale. Use one of: Topaz (topaz_image).')
   expect(await refused(without.core, 'upscale_result', { id: portrait.id, times: 2, model: 'gpt_image_2_5', credits: ENOUGH }))
@@ -108,9 +108,9 @@ it('says when Higgsfield offers no Model for it any more, and takes the next one
 it('does not take the Models it knows from its samples for all that Higgsfield offers', async () => {
   const at = await filmWithAnna({ models: { list: () => Promise.reject(new Error('offline')), get: async (id) => recordedModel(id) } })
   const { id } = await at.project.act('add_file', { nodeId: at.anna, path: await pictureFile('me.png') })
-  expect(await at.core.offer({ resultId: id, task: 'remove_background' })).toMatchObject({ modelId: 'image_background_remover', price: { credits: 1 } })
+  expect(await at.core.offer({ resultId: id, action: 'remove_background' })).toMatchObject({ modelId: 'image_background_remover', price: { credits: 1 } })
   const offline = await filmWithAnna({ models: { list: () => Promise.reject(new Error('offline')), get: () => Promise.reject(new Error('offline')) } })
   const own = await offline.project.act('add_file', { nodeId: offline.anna, path: await pictureFile('me.png') })
-  expect((await offline.core.offer({ resultId: own.id, task: 'remove_background' })).price)
+  expect((await offline.core.offer({ resultId: own.id, action: 'remove_background' })).price)
     .toEqual({ unknown: 'What Higgsfield’s models for this take could not be read. Check your connection and try again.' })
 })

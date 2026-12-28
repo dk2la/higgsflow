@@ -79,7 +79,7 @@ it('gives the Ports, settings and rules of a Model, and reads them from Higgsfie
   await film.act('change_model_group', { id: 'videos', modelIds: ['veo3_1'] })
   const veo = {
     id: 'veo3_1', name: 'Veo 3.1', kind: 'video', groups: ['Video gens'],
-    ports: { prompt: 'prompt, several texts', start_image: 'first frame, one image', video_references: 'video references, several videos' },
+    ports: { prompt: 'prompt, several texts', start_image: 'first frame, one picture', video_references: 'video references, several videos' },
     settings: [
       { name: 'duration', type: 'integer', default: 8, values: [4, 6, 8] },
       { name: 'style', type: 'string|null', default: null, required: true },
@@ -107,7 +107,7 @@ it('gives every Port a Model has, and says which mode follows them and what Higg
   const setting = ({ settings }: Read, wanted: string) => settings.find(({ name }) => name === wanted)
   const intone = await read('intone')
   expect(intone.ports).toEqual({
-    prompt: 'prompt, several texts', character_images: 'character images, several images', location_image: 'location image, one image',
+    prompt: 'prompt, several texts', character_images: 'character images, several pictures', location_image: 'location image, one picture',
     video: 'video, one video', audio_references: 'audio references, several sounds',
   })
   expect(intone).not.toHaveProperty('cannotGenerate')
@@ -121,7 +121,7 @@ it('gives every Port a Model has, and says which mode follows them and what Higg
   expect(setting(await read('kling3_0'), 'mode')).not.toHaveProperty('automatic')
 
   const animation = await read('meshy_multi_animation')
-  expect(animation.ports).toEqual({ model_url: '3D model, one 3D file' })
+  expect(animation.ports).toEqual({ model_url: '3D model, one 3D model' })
   expect(animation.cannotGenerate).toBe('Meshy Multi Animation needs "animation action ids", which HiggsFlow does not support. Choose another model.')
   // Only a rule says it.
   expect((await read('nano_banana_2_ai_stylist')).cannotGenerate).toMatch(/HiggsFlow does not support that\. Choose another model\.$/)

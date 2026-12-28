@@ -1,11 +1,11 @@
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
-import { beforeAll, expect, it, vi } from 'vitest'
-import type { AskedAction } from '../../src/core/actions'
+import { beforeAll, expect, it } from 'vitest'
 import type { HiggsflowApi } from '../../src/preload'
 import { frameOf as frameOn } from './clip'
-import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { comeBack, doInWindow, fitBoard, newProject, playSlowly } from './steps'
 
 /**
  * Adds and plays small real videos like a user. The steps share one window and depend on each other. `clip.mp4` has 150
@@ -14,10 +14,9 @@ import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from 
 let app: ElectronApplication
 let page: Page
 let profile: string
+const [take, other] = [crypto.randomUUID(), crypto.randomUUID()]
 const errors: string[] = []
 
-// Several real videos are played in a step, and the computer may be busy.
-vi.setConfig({ testTimeout: 40_000 })
 const media = (name: string) => join(import.meta.dirname, '..', 'media', name)
 const card = (name: string) => cardOf(page, name)
 const shot = (name: string) => screenshot(page, `video ${name}`)
@@ -32,26 +31,14 @@ async function stills(): Promise<Record<string, number>> {
 }
 const frameOf = (selector: string) => frameOn(page, selector)
 
-const sizeOf = async (element: Locator) => { const box = (await element.boundingBox())!; return [box.width, box.height].map(Math.round) }
+/** On the Board. That on the screen also changes with how near it is. */
+const sizeOf = (element: Locator) => element.evaluate((element: HTMLElement) => [element.offsetWidth, element.offsetHeight])
 
-/** Does Actions as the user, for what these steps do not test. */
-async function run(ask: (projectId: string, nodeId: (name: string) => string) => AskedAction[]) {
-  const [projectId, nodes] = await page.evaluate(async () => {
-    const { rows } = await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()
-    return [rows.projects.at(-1)!.id, rows.nodes.map(({ id, name }) => [name, id] as const)]
-  })
-  const outcome = await page.evaluate((asked) => (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.run(asked), ask(projectId, (name) => new Map(nodes).get(name)!))
-  if (!outcome.ok) throw new Error(outcome.reason)
-}
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
+const fit = () => fitBoard(page)
 
 async function launch() {
   ;({ app, page } = await openApp(profile, errors))
+  await playSlowly(page)
   await boardShown(page)
 }
 
@@ -62,14 +49,13 @@ beforeAll(async () => {
   await writeFile(join(profile, 'previews', 'old'), '')
   await utimes(join(profile, 'previews', 'old'), new Date(), new Date(Date.now() - 31 * 24 * 60 * 60 * 1000))
   await launch()
-  await page.getByTitle('New project').click()
-  await page.getByLabel('Project name').fill('Film')
-  await run((projectId) => [
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Take', x: 0, y: 0 } },
-    { action: 'add_node', input: { projectId, kind: 'video', name: 'Other', x: 340, y: 0 } },
+  const projectId = await newProject(page, 'Film')
+  await doInWindow(page, [
+    { action: 'add_node', input: { id: take, projectId, kind: 'video', name: 'Take', x: 0, y: 0 } },
+    { action: 'add_node', input: { id: other, projectId, kind: 'video', name: 'Other', x: 340, y: 0 } },
+    ...[take, other].map((id) => ({ action: 'choose_model', input: { id, modelId: 'seedance_2_0' } }) as const),
   ])
   await card('Other').waitFor()
-  for (const name of ['Take', 'Other']) await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId(name), modelId: 'seedance_2_0' } }])
   await fit()
 }, 90_000)
 
@@ -146,7 +132,7 @@ it('puts a video straight into a Port that takes videos', async () => {
     return !element.querySelector('.node')!.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer }))
   }, type)
   expect(await Promise.all([takes('Other', 'video/mp4'), takes('Other', 'image/png')])).toEqual([true, true])
-  await run((_, nodeId) => [{ action: 'choose_model', input: { id: nodeId('Other'), modelId: 'kling3_0' } }])
+  await doInWindow(page, [{ action: 'choose_model', input: { id: other, modelId: 'kling3_0' } }])
   await expect.poll(() => takes('Other', 'video/mp4')).toBe(false)
 })
 
@@ -160,9 +146,8 @@ it('plays a video on its Node, and only one at a time', async () => {
   await expect.poll(() => frameOf('video')).toBeGreaterThan(3)
   await shot('4 playing')
   await rain.getByTitle('Pause').click()
-  const stopped = await frameOf('video')
-  await page.waitForTimeout(150)
-  expect(await frameOf('video')).toBe(stopped)
+  await rain.getByTitle('Play').waitFor()
+  expect(await page.locator('video').evaluate((video) => (video as HTMLVideoElement).paused)).toBe(true)
   expect(await sizeOf(rain)).toEqual(size)
 
   await rain.getByTitle('Play').click()
@@ -285,12 +270,64 @@ it('goes on where the Node was, and from variant to variant', async () => {
   await page.keyboard.press('Escape')
 })
 
+it('shows a file anew that was changed in another program, and plays it if it can now', async () => {
+  const folder = join(profile, 'HiggsFlow', 'Film')
+  const strange = card('Other').locator('.result').filter({ hasText: 'This Mac cannot play this video' })
+  await strange.waitFor()
+  await copyFile(media('single.mp4'), join(folder, 'Take.mp4'))
+  await copyFile(media('clip.mp4'), join(folder, 'Other.mov'))
+  await comeBack(page)
+  await expect.poll(() => card('Take').locator('img[alt="rain.mp4"]').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(640)
+  await card('Other').locator('img[alt="unplayable.mov"][src]').waitFor()
+  expect(await strange.count()).toBe(0)
+  await card('Other').locator('.result').filter({ has: page.locator('[alt="unplayable.mov"]') }).getByTitle('Play').click()
+  await expect.poll(() => frameOf('video')).toBeGreaterThan(3)
+  await page.locator('.react-flow__node .result:has(video)').getByTitle('Pause').click()
+  await shot('8 changed files')
+})
+
+it('lets a video that gives no picture hold up no other, also at the next start', async () => {
+  await copyFile(media('cutInside.mp4'), join(profile, 'HiggsFlow', 'Film', 'Take.mp4'))
+  /** Whether each video that is opened for its still is the damaged one. */
+  const opened = () => page.evaluate(async () => {
+    const id = (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.results.find(({ name }) => name === 'rain.mp4')!.id
+    return (window as unknown as { opened: string[] }).opened.map((src) => src.includes(id))
+  })
+  await page.addInitScript(() => {
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!
+    const opened: string[] = []
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', { configurable: true, get, set(src: string) { opened.push(src); set!.call(this, src) } })
+    Object.assign(window, { opened })
+  })
+  const forgetStills = async () => {
+    const folder = join(profile, 'previews')
+    for (const name of await readdir(folder)) if ((await stat(join(folder, name))).size) await rm(join(folder, name))
+  }
+  await forgetStills()
+  await page.reload()
+  await expect.poll(async () => (await opened()).filter(Boolean).length, { timeout: 30_000 }).toBe(3)
+  const first = await opened()
+  expect(first.length).toBeGreaterThan(5)
+  expect(first.slice(-2)).toEqual([true, true])
+  await card('Take').getByText('This Mac cannot play this video').waitFor()
+
+  await expect.poll(async () => Object.keys(await stills()).length).toBe(first.length - 2)
+  await forgetStills()
+  await page.reload()
+  await expect.poll(async () => (await opened()).length).toBe(first.length - 2)
+  expect((await opened()).indexOf(true)).toBe(first.length - 3)
+  // Each start noted it. Whether the video opens without a frame or not at all depends on what decodes it.
+  const noted = expect.stringContaining('A video or sound could not be shown')
+  await expect.poll(() => errors).toEqual([noted, noted])
+  errors.length = 0
+})
+
 it('lists the keys for playing', async () => {
   await fit()
   await page.keyboard.press('Shift+Slash')
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await dialog.getByText('Play or pause').waitFor()
-  await shot('8 shortcuts')
+  await shot('9 shortcuts')
   await page.keyboard.press('Escape')
 })
 

@@ -2,6 +2,7 @@ import { Handle, Position } from '@xyflow/react'
 import { Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { assetsOf, linkedAssets } from '../../../shared/board'
+import { KIND_NAMES } from '../../../shared/names'
 import type { Port } from '../../../shared/ports'
 import type { BoardNode, Model, Result } from '../../../shared/types'
 import { attach, detach } from '../actions/links'
@@ -9,7 +10,6 @@ import { addFile } from '../actions/results'
 import { useProject } from '../copy'
 import { OWN_FILES } from '../ownFiles'
 import { useView } from '../view'
-import { KIND_LABEL } from './kinds'
 import { Thumb } from './Media'
 import { useDismiss } from './useDismiss'
 
@@ -38,7 +38,7 @@ function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close
       <div className="options">
         {section('Assets', fits.filter((result) => result.status === 'kept'))}
         {section('Not kept yet: choosing one keeps it', fits.filter((result) => result.status === 'new'))}
-        {!fits.some((result) => result.status !== 'trashed') && <div className="label">No {KIND_LABEL[port.kind]} results in this project yet</div>}
+        {!fits.some((result) => result.status !== 'trashed') && <div className="label">No {KIND_NAMES[port.kind]} results in this project yet</div>}
       </div>
       {own && (
         <>

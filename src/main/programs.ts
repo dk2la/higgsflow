@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, constants, open, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { access, constants, open, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -82,7 +82,7 @@ export function findPrograms(remembered: string, places: PlacesToLook): Programs
     const app = APPS[id]
     if (app) {
       return await firstOf(id, places.apps.map((folder) => join(folder, `${app.name}.app`)))
-        ?? firstOf(id, places.spotlight ? await knownToMac(places.spotlight, app.bundleId) : [])
+        ?? firstOf(id, places.spotlight ? await knownToMac(places.spotlight, app.bundleId, (path) => fileOf(id, path)) : [])
     }
     const inFolders = (folders: string[]) => firstOf(id, folders.map((folder) => join(folder, id)))
     return await inFolders(places.folders) ?? inFolders(await askOnce())
@@ -187,12 +187,37 @@ async function isScript(file: string): Promise<boolean> {
 /** Those the app was started with. When it was opened from Finder, only the ones of the system. */
 const ownFolders = () => (process.env.PATH ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
 
-/** Where Spotlight knows an app with this id. */
-async function knownToMac(spotlight: string, bundleId: string): Promise<string[]> {
+/**
+ * Where Spotlight knows an app with this id. Any app can say that it has this id, so one that somebody else may have put there is left
+ * out. The user can still choose it.
+ */
+async function knownToMac(spotlight: string, bundleId: string, fileIn: (app: string) => string): Promise<string[]> {
   try {
     const { stdout } = await promisify(execFile)(spotlight, [`kMDItemCFBundleIdentifier == '${bundleId}'`], { timeout: 5000 })
-    return stdout.split('\n').filter((path) => path && !path.includes('/.Trash/'))
+    const apps = stdout.split('\n').filter((path) => path && !path.includes('/.Trash/'))
+    const areOwn = await Promise.all(apps.map(async (app) => (await isOwn(app)) && isOwn(fileIn(app))))
+    return apps.filter((_, index) => areOwn[index])
   } catch {
     return []
+  }
+}
+
+/** `wheel` and `admin`: whoever is in them may change everything on the Mac anyway. */
+const GROUPS_OF_SYSTEM = [0, 80]
+/** Whether the file or folder and all folders above it belong to the user or the system, and no other user may write to them. */
+async function isOwn(path: string): Promise<boolean> {
+  try {
+    const real = await realpath(path)
+    // Another disk need not say whose its files are. The Mac then says that they are the user's.
+    if (real.startsWith('/Volumes/')) return false
+    for (let at = real; ; at = dirname(at)) {
+      const { uid, gid, mode } = await stat(at)
+      const mayOthersWrite = Boolean(mode & 0o002) || (Boolean(mode & 0o020) && !GROUPS_OF_SYSTEM.includes(gid))
+      // With 0o1000 others can add something there, which is theirs then, but not replace what is not.
+      if (![0, process.getuid!()].includes(uid) || (mayOthersWrite && !(mode & 0o1000))) return false
+      if (at === dirname(at)) return true
+    }
+  } catch {
+    return false
   }
 }

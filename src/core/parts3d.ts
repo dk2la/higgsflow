@@ -37,6 +37,12 @@ async function partsOfGltf(path: string, find: Find): Promise<string[]> {
   const found = await Promise.all(shapes.map((address) => find(nameIn(address))))
   const lost = shapes.find((_, index) => found[index] === null)
   if (lost !== undefined) throw new Refusal(`"${basename(path)}" needs the file "${nameIn(lost)}", which is not in the same folder.`)
+  for (const [index, address] of shapes.entries()) {
+    const { byteLength } = (buffers as { uri?: unknown; byteLength?: unknown }[]).find(({ uri }) => uri === address)!
+    if (typeof byteLength === 'number' && (await stat(join(dirname(path), found[index]!))).size < byteLength) {
+      throw new Refusal(`"${nameIn(address)}" is damaged: its end is missing.`)
+    }
+  }
   return [...found, ...(await Promise.all(addressesIn(images).map((address) => find(nameIn(address)))))].filter(isThere)
 }
 
@@ -58,15 +64,16 @@ async function partsOfObj(path: string, find: Find): Promise<string[]> {
   const names: string[] = []
   const lines = createInterface({ input: createReadStream(path) })
   for await (const line of lines) {
-    const [, name] = /^\s*mtllib\s+(.*\S)/.exec(line) ?? []
-    if (name) names.push(name)
+    // Anybody may have written it. Whatever it holds, no pattern here may look at the same blanks again and again.
+    const [, name] = /^\s*mtllib\s+(\S.*)/.exec(line) ?? []
+    if (name) names.push(name.trimEnd())
     // They are named before they are used.
     if (/^\s*usemtl\s/.test(line)) break
   }
   const materials = (await Promise.all(names.map(find))).filter(isThere)
   const pictures = await Promise.all(materials.map(async (name) => {
     const text = await readFile(join(dirname(path), name), 'utf8')
-    const asked = [...text.matchAll(/^\s*(?:map_\w+|bump|norm|disp|decal|refl)\s+(.*\S)/gim)].map(([, rest]) => rest!)
+    const asked = [...text.matchAll(/^[ \t]*(?:map_\w+|bump|norm|disp|decal|refl)[ \t]+(\S.*)/gim)].map(([, rest]) => rest!.trimEnd())
     return Promise.all(asked.map((rest) => pictureIn(rest, (picture) => find(posix.join(posix.dirname(name), picture.replaceAll('\\', '/'))))))
   }))
   return [...materials, ...pictures.flat().filter(isThere)]
@@ -74,6 +81,8 @@ async function partsOfObj(path: string, find: Find): Promise<string[]> {
 
 /** Options may come before the name, and both may have spaces: "-s 1 1 1 old wood.png". */
 async function pictureIn(rest: string, find: Find): Promise<string | null> {
+  // No path is longer.
+  if (rest.length > 1024) return null
   const words = rest.split(/\s+/)
   for (let first = 0; first < words.length; first++) {
     const found = await find(words.slice(first).join(' '))

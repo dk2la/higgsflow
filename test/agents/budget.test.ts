@@ -67,7 +67,7 @@ it('leaves the Budget as it is when the user stops the chat at the Board, and th
   await film.act('set_budget', { id: film.id, credits: 7 })
   const server = await openTestServer(core)
   // The chat does this once the program is gone.
-  const inChat = (message: string) => enter(server, server.letIn(NAME, message, () => core.stopAgent(NAME, message)).secret)
+  const inChat = (message: string) => enter(server, server.letIn({ name: NAME, message: message }, () => core.stopAgent(NAME, message)).secret)
   const [first, second] = [await inChat('message-1'), await inChat('message-2')]
   const generate = { id: nodes[0], credits: 2 }
   expect(await first.read('generate', generate)).toMatchObject({ done: true, withinBudget: true, budgetLeft: 5 })

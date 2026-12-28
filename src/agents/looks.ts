@@ -4,6 +4,7 @@ import { checkInput, Refusal, view3d } from '../core'
 import type { Rows } from '../shared/changes'
 import type { FramesToSee, Looks, Picture, SeenResult } from '../shared/looks'
 import { isPlaceholder, mediaType } from '../shared/media'
+import { aThingOf } from '../shared/names'
 import { voiceIn } from '../shared/runs'
 import type { MediaKind } from '../shared/types'
 import { FIRST_VIEW } from '../shared/view3d'
@@ -19,8 +20,6 @@ const SIDE = 512
 /** For one side alone. */
 const LARGE_SIDE = 1024
 const SIDES = Object.entries({ front: 0, left: 90, back: 180, right: 270 })
-
-const CALLED: Record<MediaKind, string> = { image: 'a picture', video: 'a video', audio: 'a sound', '3d': 'a 3D model' }
 
 const moment = z.number().min(0, 'A video has no moments before 0.').optional()
 const input = z.strictObject({
@@ -120,7 +119,7 @@ export const lookAtResult: Tool = {
     const what = whatIs(result)
     for (const [field, only] of Object.entries(ONLY_FOR)) {
       if (asked[field as keyof Input] !== undefined && only !== what) {
-        throw new Refusal(`"${field}" is only for ${CALLED[only]}, and this Result is ${CALLED[what]}.`)
+        throw new Refusal(`"${field}" is only for ${aThingOf(only)}, and this Result is ${aThingOf(what)}.`)
       }
     }
     if (what === 'image') return [asImage(await looks.picture(seen, LONGEST))]

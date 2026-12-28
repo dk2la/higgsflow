@@ -3,9 +3,8 @@ import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog, net } from 'electron'
 import { CHAT_PROGRAMS } from '../shared/chat'
-import { HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
+import { APPROVALS_SHOW, HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
-import { notYet } from '../shared/notYet'
 import { connectAgents } from './agents'
 import { connectApprovals } from './approvals'
 import { connectBlender } from './blenderConnection'
@@ -117,11 +116,11 @@ function bringForward(): void {
   app.focus({ steal: true })
 }
 
-/** Opens one of the places in the window that the menu of the Mac leads to. */
-function showPlace(channel: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW): void {
+/** Opens one of the places in the window that the Mac leads to, from its menu or a notification. `id` says which one, if there are several. */
+function showPlace(channel: typeof HIGGSFIELD_SET_UP | typeof UPDATES_SHOW | typeof APPROVALS_SHOW, id?: string): void {
   bringForward()
   const { webContents } = BrowserWindow.getAllWindows()[0]!
-  const show = () => webContents.send(channel)
+  const show = () => webContents.send(channel, id)
   // A window that was only made now hears nothing before.
   if (webContents.isLoading()) webContents.once('did-finish-load', show)
   else show()
@@ -155,7 +154,6 @@ function start(showErrorNotes: () => void): void {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
     voices: higgsfield.listVoices,
     generator: {
-      notYet: ({ model }) => notYet(model.kind),
       price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, workspace: higgsfield.workspace, upload: higgsfield.upload,
       addressOf: higgsfield.addressOf, send: higgsfield.send, follow: higgsfield.follow, recent: higgsfield.recent,
     },
@@ -179,7 +177,7 @@ function start(showErrorNotes: () => void): void {
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, agents: agents.started, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
-  const approvals = connectApprovals(data.opened, bringForward, unseen)
+  const approvals = connectApprovals(data.opened, (id) => showPlace(APPROVALS_SHOW, id), unseen)
   const updates = connectUpdates({ idle: data.idle, bringBack: bringForward, unseen })
   // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed. Before that, a
   // restart for an update waits for what began at the last moment.

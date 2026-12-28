@@ -5,7 +5,7 @@ import { currentProject } from './copy'
 import { tell as tellUser } from './core'
 import { frameNow, Frames, THE_END } from './frames'
 import { soundLength } from './previews'
-import { closeVideo } from './videos'
+import { closeMedia } from './videos'
 import { useView } from './view'
 
 /**
@@ -87,7 +87,7 @@ export function openPlayer(media: HTMLMediaElement, resultId: string): () => voi
     cancelAnimationFrame(next)
     for (const event of EVENTS) media.removeEventListener(event, tell)
     media.removeEventListener('pause', showEnd)
-    closeVideo(media)
+    closeMedia(media)
     if (open === mine) open = null
   }
 }

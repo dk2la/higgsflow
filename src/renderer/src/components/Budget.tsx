@@ -1,7 +1,7 @@
-import { X } from 'lucide-react'
 import { useState } from 'react'
 import { leftOf, MOST_CREDITS, TOO_MANY } from '../../../shared/budget'
 import { inCreditsLeft } from '../../../shared/credits'
+import { projectName } from '../../../shared/names'
 import { act } from '../actions/act'
 import { showBudget } from '../actions/projects'
 import { useCopy, useProjects } from '../copy'
@@ -54,8 +54,7 @@ export function BudgetDialog({ id }: { id: string }) {
   const credits = Number(value)
   const set = (budget: number | null) => { close(); void act('set_budget', { id, credits: budget }) }
   return (
-    <Modal label="Budget">
-      <header>Budget of “{project.name || 'Untitled project'}”<button className="icon" title="Close" onClick={close}><X /></button></header>
+    <Modal label="Budget" title={<>Budget of “{projectName(project.name)}”</>}>
       <form className="budget" onSubmit={(event) => { event.preventDefault(); set(credits) }}>
         <p className="hint">
           Agents ask you before each run. With a budget they generate in this project without asking until it is used up. It does not

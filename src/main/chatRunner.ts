@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { stripVTControlCharacters } from 'node:util'
 import { z } from 'zod'
-import type { ChatProgram } from '../shared/chat'
+import type { ChatProgram, SignIn } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 import { PROGRAM_NAMES } from '../shared/programs'
 import type { Programs } from './programs'
 
@@ -32,7 +33,11 @@ export type AgentEvent =
   /** With what HiggsFlow answered, as far as the program says. */
   | { type: 'action ended'; id: string; failed: boolean; answer: string | null }
 
-interface Failed { state: 'failed'; problem: string; until: number | null; unknownVersion?: string }
+interface Failed {
+  state: 'failed'; problem: string; until: number | null; unknownVersion?: string
+  /** It could do or did something nobody allowed, so it gets no moment to end by itself. */
+  forbidden?: true
+}
 /** How an answer ends. `forgotten` when the program no longer knows the session it should go on with, so that nothing was asked. */
 export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'forgotten' } | Failed
 
@@ -55,6 +60,12 @@ export interface AgentProgram {
   id: ChatProgram
   /** With what it prints its version and does nothing else. Only for one that does not say it later, when it answers. */
   saysVersion?: string[]
+  signIn: {
+    /** With what it says who is signed in, and does nothing else. */
+    args: string[]
+    /** What that means, and what the variables mean that take the place of it. `printed` is empty if it said nothing. */
+    read(printed: string, env: NodeJS.ProcessEnv): SignIn
+  }
   /** `settings` is the path of a file it may use, and `version` what it printed as that. An ending if it must not be started. */
   start(question: Question, env: NodeJS.ProcessEnv, settings: string, version: string): Start | Ending
 }
@@ -96,7 +107,7 @@ export function ask(
     .catch((error: unknown): Ending => {
       // That it is not on this Mac is for the user to solve.
       if (found) noteError('An Agent could not be asked', error, { program: id })
-      return failed(error instanceof Error ? error.message : String(error))
+      return failed(messageOf(error))
     })
     .then((ending): Ending => (stopped ? { state: 'stopped' } : ending))
 
@@ -130,7 +141,7 @@ export function ask(
         } else {
           ending = event
           if (event.state === 'done') setTimeout(kill, end).unref()
-          else endGroup(child!, stop)
+          else endGroup(child!, 'forbidden' in event ? 0 : stop)
         }
       }
     }
@@ -207,6 +218,24 @@ export function ask(
   }
 }
 
+/** With which sign-in the program answers now. Asks nobody anything that costs. */
+export async function signInOf({ id, signIn: { args, read } }: AgentProgram, programs: Pick<Programs, 'toStart'>, folder: string): Promise<SignIn> {
+  try {
+    const { file, env } = await programs.toStart(id)
+    await mkdir(folder, { recursive: true })
+    const printed = await new Promise<string>((resolve) => {
+      // It ends with an error when nobody is signed in.
+      const child = execFile(file, args, { cwd: folder, env, timeout: SIGN_IN_MS, killSignal: 'SIGKILL' }, (_, printed, errors) => resolve(printed + errors))
+      child.stdin?.on('error', () => {}).end()
+    })
+    return read(printed, env)
+  } catch {
+    // It is not there or cannot be started, which the user learns where they need it.
+    return { paidBy: 'unknown' }
+  }
+}
+const SIGN_IN_MS = 10_000
+
 /** Another start may read the file at the same moment. */
 async function writeWhole(path: string, content: string): Promise<void> {
   const part = `${path}.${crypto.randomUUID()}`
@@ -215,6 +244,13 @@ async function writeWhole(path: string, content: string): Promise<void> {
 }
 
 export const failed = (problem: string, until: number | null = null): Failed => ({ state: 'failed', problem, until })
+export const forbidden = (why: string): Failed => ({ ...failed(`${why}, so it was stopped. Look for a new version of HiggsFlow.`), forbidden: true })
+/** The program used a tool of its own. What that is called is text from outside. */
+export function usedItsOwn(program: ChatProgram, tool: string): Failed {
+  noteError('An Agent used a tool of its own', null, { program })
+  const name = PROGRAM_NAMES[program]
+  return forbidden(`${name} used something of its own (${/^[\w.:/ -]{1,80}$/.test(tool) ? tool : 'unknown'}), which HiggsFlow does not allow`)
+}
 
 const textPart = z.object({ type: z.literal('text'), text: z.string() })
 /** What HiggsFlow answered to a program, in the parts that every one of them hands on as they are. */
@@ -238,7 +274,7 @@ export function quoted(words: string): string {
 }
 const MOST_QUOTED = 200
 
-function parsed(line: string): unknown {
+export function parsed(line: string): unknown {
   try {
     return JSON.parse(line)
   } catch {

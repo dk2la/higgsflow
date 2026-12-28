@@ -1,13 +1,14 @@
 import type { Actor, Outcome } from '../shared/changes'
+import { projectName } from '../shared/names'
 import { findAction, type KnownAction } from './actions'
 import { checkInput, needAllowed, StageAgain, type Ready, type Staging } from './actions/action'
 import { existing } from './actions/board'
 import { ApprovalNeeded, creditsOf, needApproved, wantedRuns, type Wanted } from './approvals'
 import { takeFromBudget } from './budget'
-import { projectName } from './deleting'
 import { measureIn, missingIn, type Files } from './files'
 import type { Generator } from './generator'
 import { KnownModels, ModelNeeded } from './models'
+import { overwrittenBy } from './overwritten'
 import { PriceNeeded, type PlannedRuns } from './prices'
 import { failedOutcome, Refusal } from './refusal'
 import type { RowStore } from './rows'
@@ -99,12 +100,11 @@ export async function runActions(
         at = index
         if (gate && !gate.approved && action.needsApproval === 'deletion') {
           const { id, name } = await existing(rows, 'projects', (input as { id: string }).id)
-          needApproved({ about: 'deletion', project: { id, name: projectName(name) }, runs: [], others: 0, files: [] }, null)
+          needApproved({ about: 'deletion', project: { id, name: projectName(name) }, runs: [], others: 0, files: [], overwritten: new Map() }, null)
         }
         let made = 0
         const done = await action.run({
-          input, rows, models, staged, found, runs, practice: surroundings.generator.practice ?? false, now: surroundings.now(),
-          notYet: (order) => surroundings.generator.notYet?.(order) ?? null,
+          input, rows, models, staged, found, runs, now: surroundings.now(),
           place: (each, projectId, named) => files.place(sql, each, projectId, named),
           placeFolder: (each, projectId) => files.placeFolder(sql, each, projectId),
           newId: () => (ids[made++] ??= crypto.randomUUID()),
@@ -151,7 +151,8 @@ async function wantedBy(rows: RowStore, asked: Prepared[], runs: PlannedRuns, fi
   return {
     about: 'credits', project: { id: project.id, name: projectName(project.name) }, runs: wantedRuns(runs),
     others: asked.length - runs.begun.length,
-    files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.contentOf(each))),
+    files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.hashOfAll(each))),
+    overwritten: await overwrittenBy(rows, rows.changes),
   }
 }
 

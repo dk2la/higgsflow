@@ -2,10 +2,11 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
-import type { Core } from '../../src/core'
+import type { AskedAction } from '../../src/core/actions'
 import { jobIs } from '../standIn'
 import { outOfRange } from '../standIn/failures'
-import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, generateOn, newProfile, openApp, screenshot, type StandIn } from './open'
+import { coreOf, doTogether, fitBoard } from './steps'
 
 /** Makes videos with the stand-in for Higgsfield's CLI, and quits in between. The steps depend on each other. */
 let app: ElectronApplication
@@ -30,18 +31,8 @@ async function launch() {
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
 }
-/** Shows the whole Board, with no Node selected. */
-async function fit() {
-  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('f')
-  await boardStill(page)
-}
-/** Does Actions in the core, past the window. */
-const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(async (_, asked) => {
-  const core = await (globalThis as unknown as { higgsflowCore: Promise<Core> }).higgsflowCore
-  const outcome = await core.runTogether({ kind: 'user' }, asked)
-  if (!outcome.ok) throw new Error(outcome.reason)
-}, asked)
+const fit = () => fitBoard(page)
+const act = (...asked: AskedAction[]) => doTogether(app, asked)
 
 beforeAll(async () => {
   ;({ profile, cli } = await newProfile())
@@ -95,7 +86,8 @@ it('says how long a Run has been going on, also after the app was closed, and dr
   await app.close()
   await launch()
   // More than an hour goes by, and nobody looks meanwhile.
-  await page.clock.install({ time: Date.now() + 65 * 60_000 })
+  const { startedAt } = await (await coreOf(app)).evaluate(async (core) => (await core.snapshot()).rows.runs.at(-1)!)
+  await page.clock.install({ time: startedAt + 65 * 60_000 })
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect.poll(() => going('Tram').textContent()).toBe('Generating… · 1 h 5 min')
   await fit()

@@ -28,6 +28,9 @@ export interface ChatAccess {
   end(): void
 }
 
+/** Which one it is, and for what it is started. */
+export type AgentInChat = Omit<ActingAgent, 'kind'>
+
 const newSecret = (): string => randomBytes(32).toString('base64url')
 /** A secret has 256 random bits, so nobody can find it from its fingerprint by trying. */
 const fingerprintOf = (secret: string): string => createHash('sha256').update(secret).digest('hex')
@@ -47,7 +50,7 @@ export class ConnectedAgents {
   #savedAt = 0
   /** Whether an Agent was active and the file does not say so yet. */
   #unsaved = false
-  #last: Promise<unknown> = Promise.resolve()
+  #last: Promise<void> = Promise.resolve()
   /** The Agents of the chat, by the fingerprints of their secrets. They are known here only, and gone when the app closes. */
   readonly #inChat = new Map<string, { actor: ActingAgent; stop: () => Promise<void> }>()
 
@@ -96,10 +99,10 @@ export class ConnectedAgents {
   remove = (id: string): Promise<void> => this.#change((agents) => agents.filter((agent) => agent.id !== id))
 
   /** Lets in the Agent of the chat, for this message. Its secret is written down nowhere. `stop` is what ends it. */
-  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess {
+  letIn(agent: AgentInChat, stop: () => Promise<void>): ChatAccess {
     const secret = newSecret()
     const fingerprint = fingerprintOf(secret)
-    this.#inChat.set(fingerprint, { actor: { kind: 'agent', name, message }, stop })
+    this.#inChat.set(fingerprint, { actor: { kind: 'agent', ...agent }, stop })
     return { secret, end: () => { this.#inChat.delete(fingerprint) } }
   }
 
@@ -144,9 +147,9 @@ export class ConnectedAgents {
     return { kind: 'agent', name: agent.name }
   }
 
-  /** Only for the user to look at, so nothing is wrong if it does not work. */
+  /** Ends when the file says it, also if that is under way already. Only for the user to look at, so nothing is wrong if it does not work. */
   async saveActive(): Promise<void> {
-    if (!this.#unsaved) return
+    if (!this.#unsaved) return this.#last
     await this.#change((agents) => agents).catch((error: unknown) => noteError('When the Agents were active was not saved', error))
   }
 

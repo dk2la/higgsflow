@@ -24,6 +24,7 @@ it('offers the files of a release that is not published yet to an app on this co
 
   let got: string | undefined
   const updates = openUpdates({
+    macOS: '13.0',
     version: '1.2.0', address: /http:\S+/.exec(said)![0], fetch, folder: await emptyFolder(), idle: async () => {},
     installer: { check: async () => {}, prepare: async ({ path }) => { got = await readFile(path, 'utf8') }, restart: async () => {} },
   })
@@ -33,4 +34,4 @@ it('offers the files of a release that is not published yet to an app on this co
   await updates.install()
   expect(updates.state()).toMatchObject({ step: 'ready', problem: null })
   expect(got).toBe('the new version')
-}, 30_000)
+})
