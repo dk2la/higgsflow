@@ -2,7 +2,9 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Answered, Approval, ApprovalState } from '../shared/approvals'
-import { madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Rows, type Snapshot } from '../shared/changes'
+import {
+  madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Part, type PartAnswer, type PartOutcome, type Rows, type Snapshot,
+} from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { Model } from '../shared/types'
@@ -28,6 +30,7 @@ import { readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
 import { DoesNotFit, passOver, redoNext, redoStep, undoNext, undoStep } from './undo'
+import { lookAtPart, needUser, NotWhatWasSeen, undoPart } from './undoPart'
 import { NO_VOICES, rememberVoices, type VoiceSource } from './voices'
 
 export { listActions, type ActionDescription } from './actions'
@@ -117,6 +120,17 @@ export interface Core {
   undoStep(actor: Actor, step: number): Promise<Outcome>
   /** Brings back this step and never another one, if it is the one that was undone last. */
   redoStep(actor: Actor, step: number): Promise<Outcome>
+  /**
+   * What `undoPart` would do now, and what cannot be undone because something was built on it, with the reasons. Changes nothing.
+   * Only for the user.
+   */
+  partToUndo(actor: Actor, part: Part): Promise<PartAnswer>
+  /**
+   * Undoes single entries of the Activity, or all that an Agent did from one on, although other things were done since. Those stay
+   * as they are. Give in `seen` what `partToUndo` gave: if something else would be undone by now, nothing is done, and the answer
+   * says what. Unlike `undo` it makes an entry of its own, which undo takes back. Its result is the same. Only for the user.
+   */
+  undoPart(actor: Actor, part: Part, seen: string): Promise<PartOutcome>
   snapshot(): Promise<Snapshot>
   /** What was said in the chat. Not for Agents. */
   conversations: Conversations
@@ -481,6 +495,24 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     redo: (actor, projectId) => step('redo', actor, () => redoNext(surroundings, actor, projectId)),
     undoStep: (actor, id) => step('undo', actor, () => undoStep(surroundings, actor, id)),
     redoStep: (actor, id) => step('redo', actor, () => redoStep(surroundings, actor, id)),
+    partToUndo: (actor, part) => inTurn(async () => {
+      try {
+        needUser(actor)
+        return { ok: true, part: await database.transaction((sql) => lookAtPart(new RowStore(sql), sql, part)) }
+      } catch (error) {
+        return failedOutcome(error, 'undo')
+      }
+    }),
+    undoPart: (actor, part, seen) => inTurn(async () => {
+      try {
+        needUser(actor)
+        const { change, result, entry } = await undoPart(surroundings, actor, part, seen)
+        tell(change)
+        return { ok: true, change, result, entry }
+      } catch (error) {
+        return { ...failedOutcome(error, 'undo'), ...(error instanceof NotWhatWasSeen && { part: error.part }) }
+      }
+    }),
     snapshot: () => inTurn(() => database.transaction(readSnapshot)),
     conversations: conversationsIn(staging),
     async fileOf(resultId, name) {
