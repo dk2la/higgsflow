@@ -2,7 +2,7 @@ import type { Page } from 'playwright'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { AskedAction } from '../../src/core/actions'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
+import { boardShown, boardStill, cardOf, newProfile, openApp, screenshot } from './open'
 
 /** Looks at what a Node says about what its Model takes, needs and refuses. Each step leaves an empty Board. */
 let page: Page
@@ -32,7 +32,7 @@ async function add(kind: 'image' | 'video' | 'audio', name: string, modelId: str
 async function fit() {
   await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('f')
-  await page.waitForTimeout(300)
+  await boardStill(page)
 }
 
 beforeAll(async () => {

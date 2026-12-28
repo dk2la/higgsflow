@@ -174,7 +174,7 @@ export function DeleteProject({ id }: { id: string }) {
       <header>Delete “{name}”?</header>
       <p className="hint">
         Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
-        before you empty the Trash. Undo does not bring it back.
+        before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
       <div className="answer">

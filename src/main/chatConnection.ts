@@ -1,19 +1,21 @@
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import type { ChatMessage } from '../shared/chat'
-import { CHAT_AGAIN, CHAT_CHANGE, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, LINK_OPEN } from '../shared/connection'
+import { CHAT_AGAIN, CHAT_CHANGE, CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, LINK_OPEN } from '../shared/connection'
 import type { Chat } from './chat'
 
 /** For `openChat`: shows a message in the window. */
-export function showInWindow(projectId: string, message: ChatMessage): void {
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CHAT_CHANGE, projectId, message)
+export function showInWindow(conversationId: string, message: ChatMessage): void {
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CHAT_CHANGE, conversationId, message)
 }
 
 /** Lets the user talk to an Agent in the window. Sending a message is no Action: it changes nothing in a Project, and Agents cannot do it. */
 export function connectChat(chat: Chat, unseen: boolean): void {
-  ipcMain.handle(CHAT_MESSAGES, (_event, projectId: unknown) => chat.messages(String(projectId)))
-  ipcMain.handle(CHAT_SEND, (_event, projectId: unknown, text: unknown) => chat.send(String(projectId), String(text)))
-  ipcMain.handle(CHAT_AGAIN, (_event, projectId: unknown) => chat.again(String(projectId)))
-  ipcMain.handle(CHAT_STOP, (_event, projectId: unknown) => chat.stop(String(projectId)))
+  ipcMain.handle(CHAT_CONVERSATIONS, (_event, projectId: unknown) => chat.conversations(String(projectId)))
+  ipcMain.handle(CHAT_MESSAGES, (_event, id: unknown) => chat.messages(String(id)))
+  ipcMain.handle(CHAT_SEND, (_event, projectId: unknown, id: unknown, text: unknown) =>
+    chat.send({ projectId: String(projectId), conversationId: String(id) }, String(text)))
+  ipcMain.handle(CHAT_AGAIN, (_event, id: unknown) => chat.again(String(id)))
+  ipcMain.handle(CHAT_STOP, (_event, id: unknown) => chat.stop(String(id)))
   ipcMain.on(LINK_OPEN, (_event, address: unknown) => openLink(String(address), unseen))
 }
 

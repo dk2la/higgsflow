@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { Refusal, type Core } from '../core'
+import { Refusal } from '../core'
 import type { JobState, Rows } from '../shared/changes'
 import { creditsUsed } from '../shared/runs'
 import { listed, named, nameOf, shorten } from './size'
-import { defineReading } from './tool'
+import { defineReading, type CoreForAgents } from './tool'
 import { secondsToWait, waitFor } from './waiting'
 
 export const readPrice = defineReading({
@@ -37,7 +37,7 @@ interface Look {
   isOnBoard: boolean
 }
 
-async function lookAt(core: Core, id: string): Promise<Look> {
+async function lookAt(core: CoreForAgents, id: string): Promise<Look> {
   const { rows } = await core.snapshot()
   const run = rows.runs.find((each) => each.id === id)
   if (!run) throw new Refusal('There is no such Run.')
