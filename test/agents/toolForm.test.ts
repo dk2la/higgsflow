@@ -25,6 +25,11 @@ it('says what to do about a tool that is badly described', () => {
   ])
 })
 
+it('has no tool that opens something in Blender or starts another program', () => {
+  expect(TOOLS.filter((tool) => /blender|finder/i.test(JSON.stringify(tool)))).toEqual([])
+  expect(listActions().filter((action) => /blender|finder/i.test(JSON.stringify(action)))).toEqual([])
+})
+
 it('has no tool for an Action that only the user may do', () => {
   const [first, ...others] = listActions() as [ActionDescription, ...ActionDescription[]]
   const tools = actionTools([{ ...first, userOnly: true }, ...others])

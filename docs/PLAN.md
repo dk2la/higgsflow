@@ -112,8 +112,8 @@ return, how do uploads look to `cost`, how many Jobs may run at once, do "unlimi
 - First start: find the CLI, or explain how to install it and sign in.
 - **Check first:** that the database opens from the packed app, and which builder and updater fit the present Electron version.
   **Answer:** it opens from inside the app's archive, so nothing has to lie beside it. The app is packed with
-  `@electron/packager`, which Electron's own team keeps up with each version, and updates are meant to use the updater that is
-  part of Electron.
+  `@electron/packager`, which Electron's own team keeps up with each version. The app finds and downloads updates itself, and the updater
+  that is part of Electron compares the signature and replaces the app.
 
 ## Later
 
