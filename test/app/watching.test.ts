@@ -47,6 +47,7 @@ beforeAll(async () => {
   await dialog.getByRole('button', { name: 'Another program' }).click()
   await dialog.getByLabel('Name').fill(NAME)
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+  await dialog.locator('pre').nth(1).waitFor()
   const [address, secret] = await dialog.locator('pre').allInnerTexts()
   access = { address: address!, secret: secret! }
   await page.keyboard.press('Escape')
@@ -133,6 +134,8 @@ it('shows older entries when asked', async () => {
 
 it('follows an Agent until the user moves the Board', async () => {
   await connect()
+  await page.keyboard.press('f')
+  await expect.poll(() => isInView('Max')).toBe(true)
   await card('Max').locator('header').click()
   const selected = () => page.locator('.react-flow__node.selected').getByLabel('Node name').inputValue()
   await agent.read('list_projects')
