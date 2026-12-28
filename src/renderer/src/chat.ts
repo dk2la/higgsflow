@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage } from '../../shared/chat'
+import type { ChatMessage, SentNode } from '../../shared/chat'
 import { newId } from './actions/act'
 import { useView } from './view'
 
@@ -64,13 +64,13 @@ export function showConversations(): void {
 export const write = (projectId: string, text: string): void =>
   useChat.setState(({ drafts }) => ({ drafts: { ...drafts, [projectId]: text }, problem: null }))
 
-/** Sends what the user has written. */
-export async function sendDraft(projectId: string): Promise<void> {
+/** Sends what the user has written, with these Nodes. */
+export async function sendDraft(projectId: string, nodes: SentNode[]): Promise<void> {
   const { drafts, open: { [projectId]: conversationId } } = useChat.getState()
   const text = drafts[projectId]?.trim()
   if (!text || !conversationId) return
   write(projectId, '')
-  const problem = await window.higgsflow.sendMessage(projectId, conversationId, text)
+  const problem = await window.higgsflow.sendMessage(projectId, conversationId, text, nodes)
   if (!problem) return
   // It stays with the user, before what they wrote since.
   write(projectId, [text, useChat.getState().drafts[projectId]].filter(Boolean).join('\n'))

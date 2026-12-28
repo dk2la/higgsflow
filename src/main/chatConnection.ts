@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, shell } from 'electron'
-import type { ChatMessage } from '../shared/chat'
+import type { ChatMessage, SentNode } from '../shared/chat'
 import { CHAT_AGAIN, CHAT_CHANGE, CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, LINK_OPEN } from '../shared/connection'
 import type { Chat } from './chat'
 
@@ -12,8 +12,8 @@ export function showInWindow(conversationId: string, message: ChatMessage): void
 export function connectChat(chat: Chat, unseen: boolean): void {
   ipcMain.handle(CHAT_CONVERSATIONS, (_event, projectId: unknown) => chat.conversations(String(projectId)))
   ipcMain.handle(CHAT_MESSAGES, (_event, id: unknown) => chat.messages(String(id)))
-  ipcMain.handle(CHAT_SEND, (_event, projectId: unknown, id: unknown, text: unknown) =>
-    chat.send({ projectId: String(projectId), conversationId: String(id) }, String(text)))
+  ipcMain.handle(CHAT_SEND, (_event, projectId: unknown, id: unknown, text: unknown, nodes: SentNode[]) =>
+    chat.send({ projectId: String(projectId), conversationId: String(id) }, String(text), nodes))
   ipcMain.handle(CHAT_AGAIN, (_event, id: unknown) => chat.again(String(id)))
   ipcMain.handle(CHAT_STOP, (_event, id: unknown) => chat.stop(String(id)))
   ipcMain.on(LINK_OPEN, (_event, address: unknown) => openLink(String(address), unseen))

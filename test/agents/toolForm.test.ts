@@ -32,3 +32,9 @@ it('has no tool for an Action that only the user may do', () => {
   expect(JSON.stringify(tools.find(({ name }) => name === 'do_together')!.input)).not.toContain(first.name)
   expect(tools).toHaveLength(actionTools(listActions()).length - 1)
 })
+
+it('knows of every Action that names a file on this Mac, because the Agent in the chat gets none of them', () => {
+  const named = listActions().filter(({ input }) => 'path' in (input as { properties: object }).properties)
+  expect(named.length).toBeGreaterThan(0)
+  expect(listActions().filter(({ usesFiles }) => usesFiles)).toEqual(named)
+})

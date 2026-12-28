@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { stripVTControlCharacters } from 'node:util'
 import { noteError } from '../shared/errorNotes'
 import { PROGRAM_NAMES, type ProgramId } from '../shared/programs'
@@ -10,14 +10,23 @@ export interface Question {
   text: string
   /** The program's own name for the conversation that goes on, or `null` for a new one. */
   session: string | null
+  /** Where it reaches HiggsFlow, and with which secret. */
+  access: { address: string; secret: string }
 }
+
+/**
+ * The variable a program finds the secret in. The secret is never among the arguments, which every program on the Mac can see, and in
+ * no file, which could be left behind.
+ */
+export const SECRET = 'HIGGSFLOW_SECRET'
 
 /** What an Agent does while it answers. */
 export type AgentEvent =
   | { type: 'started'; session: string; notes: string[] }
   | { type: 'text'; text: string }
   | { type: 'action begun'; id: string; name: string; input: unknown }
-  | { type: 'action ended'; id: string; failed: boolean }
+  /** With what HiggsFlow answered, as far as the program says. */
+  | { type: 'action ended'; id: string; failed: boolean; answer: string | null }
 
 /** How an answer ends. `forgotten` when the program no longer knows the session it should go on with, so that nothing was asked. */
 export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'forgotten' } | { state: 'failed'; problem: string; until: number | null }
@@ -28,6 +37,8 @@ export interface Start {
   /** What it reads from its standard input. */
   input: string
   env: NodeJS.ProcessEnv
+  /** What it reads from the file `settings`, if it needs one. The file stays, so nothing secret belongs in it. */
+  settings?: string
   /** Told every line the program prints, as far as it is JSON. The ending is the last thing it says. */
   read(line: unknown): (AgentEvent | Ending)[]
   /** What it means that the program did not answer and printed this as an error, if there is more to it than those words. */
@@ -37,7 +48,8 @@ export interface Start {
 /** There is one for each program. Only it knows the program's options and what the program prints. */
 export interface AgentProgram {
   id: ProgramId
-  start(question: Question, env: NodeJS.ProcessEnv): Start
+  /** `settings` is the path of a file it may use. */
+  start(question: Question, env: NodeJS.ProcessEnv, settings: string): Start
 }
 
 /** In milliseconds. */
@@ -82,15 +94,19 @@ export function ask(
     .then((ending): Ending => (stopped ? { state: 'stopped' } : ending))
 
   async function run(): Promise<Ending> {
-    const { file, env } = await programs.toStart(id)
+    const { file: program, env } = await programs.toStart(id)
     found = true
     await mkdir(folder, { recursive: true })
     if (stopped) return { state: 'stopped' }
-    const { args, input, env: own, read, readErrors } = start(question, env)
+    // Beside the folder, which stays empty.
+    const file = `${folder}.json`
+    const { args, input, env: own, settings, read, readErrors } = start(question, env, file)
+    if (settings !== undefined) await writeWhole(file, settings)
+    if (stopped) return { state: 'stopped' }
     // In a group of its own it can be ended with everything it started.
     let running: ChildProcessWithoutNullStreams
     try {
-      running = child = spawn(file, args, { cwd: folder, env: own, detached: true })
+      running = child = spawn(program, args, { cwd: folder, env: own, detached: true })
     } catch (problem) {
       // Most reasons come as an event, further down.
       return couldNotStart(problem)
@@ -158,7 +174,14 @@ export function ask(
   }
 }
 
-export const failed = (problem: string, until: number | null = null): Ending => ({ state: 'failed', problem, until })
+/** Another start may read the file at the same moment. */
+async function writeWhole(path: string, content: string): Promise<void> {
+  const part = `${path}.${crypto.randomUUID()}`
+  await writeFile(part, content, { mode: 0o600 })
+  await rename(part, path)
+}
+
+export const failed = (problem: string, until: number | null = null): Extract<Ending, { state: 'failed' }> => ({ state: 'failed', problem, until })
 
 /**
  * What a program said, for a sentence to the user. It can be anything, so only the first line is repeated, without colours and

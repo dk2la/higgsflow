@@ -54,7 +54,7 @@ beforeAll(async () => {
 
 it('goes on in the same conversation after a restart', async () => {
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
-  await chat().getByText('Ask for ideas').waitFor()
+  await chat().getByText('Ask for a change on this board').waitFor()
   await answers(FOX, 'A **red** fox')
   await say('An animal for the rain')
   await chat().getByText('red', { exact: true }).waitFor()
@@ -74,7 +74,7 @@ it('goes on in the same conversation after a restart', async () => {
 it('begins a new conversation, and finds the earlier one again', async () => {
   await field().fill('A melody')
   await press('New conversation')
-  await chat().getByText('Ask for ideas').waitFor()
+  await chat().getByText('Ask for a change on this board').waitFor()
   await expect.poll(hasFocus).toBe(true)
   expect(await mine().count()).toBe(0)
   // What was written goes along.
@@ -159,7 +159,7 @@ it('keeps the conversations of each Project apart, and deletes them with it', as
     return Promise.all(projects.map(async ({ id }) => (await core.conversations.list(id)).map(({ title }) => title)))
   })
   await page.getByRole('button', { name: 'New project' }).click()
-  await chat().getByText('Ask for ideas').waitFor()
+  await chat().getByText('Ask for a change on this board').waitFor()
   await press('Earlier conversations')
   await chat().getByText('Nothing was said in this project yet.').waitFor()
   await press('Earlier conversations')
