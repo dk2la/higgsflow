@@ -531,6 +531,7 @@ same again by asking an Agent, while watching it work.
 - Changes to Model groups belong to no Project, so the panel shows them apart.
 - Pressing an entry selects the Nodes it changed and brings them into view. When only a Link, a Port or a Result was changed,
   these are the Nodes it is on. An entry whose Nodes are all gone leads nowhere.
+- The button on an entry undoes it although others came later (see [Undoing a part](#undoing-a-part)).
 - The list follows what happens while it is open, also when an entry changes: by undo, by redo, or by more typing in the same field.
 
 ## The app on the Mac
@@ -597,6 +598,24 @@ same again by asking an Agent, while watching it work.
 - An Agent has to name the step it wants undone or redone, because it does not see on the screen which one is next. Undo still
   goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
   one it is.
+
+### Undoing a part
+
+- From the Activity the user undoes one entry although others came later, or everything one Agent did from that entry on. What the
+  user and other Agents did stays.
+- A dialog first shows what will be undone and what cannot be, because something was built on it, with the reason: who did what
+  later, by the names of the Nodes. Nothing is undone before the user agrees.
+- What stays is never overwritten. So an entry cannot be undone if a later change that stays wrote the same value again, needs what
+  the entry added, or leaves no room for what would come back: a Port that is taken by now, a Link that would make a loop, a text
+  that would be too long. Settings and a voice go with the Model they were chosen for. Otherwise each field and each setting is a
+  value of its own, so a new text of a Node does not keep its old name from coming back. An entry is undone completely or not at all.
+- A generated Result stays, and so does the Node it is on. Generating is not undone either, because its Credits are spent.
+- When something else would be undone by the time the user agrees, because an Agent went on working, nothing is, and the dialog
+  shows what would happen now.
+- It is one change with an entry of its own, such as "Take back 5 changes by Codex". So `⌘Z` takes it back, and it can be undone from
+  the Activity as well. What it undid counts as undone: it is crossed out, and `⌘Z` passes over it.
+- Creating a Project cannot be undone in this way either: it is deleted instead.
+- Only the user can do this, because it goes past what others did since. An Agent takes back its steps one after the other.
 
 ## Error notes
 

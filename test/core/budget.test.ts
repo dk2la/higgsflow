@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { left, waits } from './asking'
 import { accepted, AGENT, newProject, refused, sharedCore, testGenerator, USER } from './helper'
-import { next, redo, undo } from './undoing'
+import { entryOf, next, planned, redo, undo, undoPart } from './undoing'
 
 const CODEX = { ...AGENT, name: 'Codex' }
 const fake = testGenerator()
@@ -149,6 +149,26 @@ it('gives no Credits back when somebody undoes what an Agent did', async () => {
   for (let step = 0; step < 2; step++) await undo(core, id, AGENT)
   expect((await core.snapshot()).rows.projects.find((each) => each.id === id)).toMatchObject({ name: 'Film', budget: { credits: 10 } })
   expect(await project.left()).toBe(8)
+  await redo(core, id)
+  expect(await project.left()).toBe(8)
+})
+
+it('leaves the Budget and what was taken from it alone when the user undoes a part', async () => {
+  const { core, id, nodes: [anna], ...project } = await film('Anna')
+  const renamed = await entryOf(core, 'rename_project', { id, name: 'Fog' })
+  await project.budget(10)
+  await project.generate(anna!)
+  await project.budget(8)
+  expect(await project.generate(anna!)).toMatchObject({ ok: false })
+  const [set] = await core.activityOf(id, 1)
+  expect(await planned(core, { entries: [set!.id] })).toEqual({ undone: [], stays: { 'change the budget to 8 credits': ['It cannot be undone.'] } })
+
+  const spent = 'Its Credits are spent, and what was generated stays.'
+  expect(await planned(core, { from: renamed })).toEqual({ undone: ['rename Film'], stays: { 'generate Anna': [spent] } })
+  await undoPart(core, { from: renamed })
+  expect((await core.snapshot()).rows.projects.find((each) => each.id === id)).toMatchObject({ name: 'Film', budget: { credits: 8 } })
+  // Also in what undoing the part wrote.
+  await undo(core, id)
   await redo(core, id)
   expect(await project.left()).toBe(8)
 })

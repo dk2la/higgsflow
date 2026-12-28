@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
-import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
+import type { Change, MissingFiles, Outcome, Part, PartAnswer, PartOutcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation, SentNode } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
@@ -31,6 +31,7 @@ import {
   CORE_CHANGE,
   CORE_IMPORT_PROTOTYPE,
   CORE_MISSING_FILES,
+  CORE_PART_TO_UNDO,
   CORE_PRICE,
   CORE_REDO,
   CORE_REFRESH_MODELS,
@@ -38,6 +39,7 @@ import {
   CORE_RUN,
   CORE_SNAPSHOT,
   CORE_UNDO,
+  CORE_UNDO_PART,
   CORE_USE_PROJECT,
   DATA_PROBLEM,
   DATA_RESTORE,
@@ -100,6 +102,10 @@ const api = {
   /** `seen` is the id of the step that was named to the user. */
   undo: (projectId: string | null, seen: number): Promise<Outcome> => ipcRenderer.invoke(CORE_UNDO, projectId, seen),
   redo: (projectId: string | null): Promise<Outcome> => ipcRenderer.invoke(CORE_REDO, projectId),
+  /** What undoing a part would do now. Changes nothing. */
+  partToUndo: (part: Part): Promise<PartAnswer> => ipcRenderer.invoke(CORE_PART_TO_UNDO, part),
+  /** Undoes it, if that is still what the user has `seen`. */
+  undoPart: (part: Part, seen: string): Promise<PartOutcome> => ipcRenderer.invoke(CORE_UNDO_PART, part, seen),
   snapshot: async (): Promise<Snapshot> => {
     const answer: SnapshotAnswer = await ipcRenderer.invoke(CORE_SNAPSHOT)
     if (!answer.ok) throw new Error(answer.reason)
