@@ -10,7 +10,7 @@ import { prototypeExample, prototypeFilm, prototypeState, stored } from '../core
 import { standIn } from '../standIn'
 import { noNetworkElsewhere } from '../standIn/failures'
 import type { HiggsflowApi } from '../../src/preload'
-import { boardShown, boardStill, cardOf, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
+import { boardShown, boardStill, cardOf, generateOn, newProfile, openApp, PROGRAM, screenshot, unseenEnv, type StandIn } from './open'
 
 /**
  * Walks through the built app like a user. The steps share one window and depend on each other.
@@ -112,7 +112,7 @@ it('explains what is missing, then generates once it is kept', async () => {
   await shot('2-problem')
   await card('Max').locator('.result').hover()
   await card('Max').getByTitle('Keep').click()
-  await scene.getByRole('button', { name: /Generate/ }).click()
+  await generateOn(scene).click()
   await scene.locator('.result').waitFor()
   await shot('3-generated')
 })
@@ -259,6 +259,7 @@ it('works from the keyboard', async () => {
   await card('Image').getByText('A fox in snow').waitFor()
   await card('Image').locator('textarea:focus').waitFor()
   await page.keyboard.type('close-up')
+  await generateOn(card('Image')).waitFor()
   await page.keyboard.press('ControlOrMeta+Enter')
   await card('Image').locator('.result.next').waitFor()
   await page.keyboard.press('Escape')
@@ -358,7 +359,7 @@ it('keeps a Node under the mouse when something else changes, and leaves it wher
 })
 
 it('puts a Result in its Project when another one is open', async () => {
-  await card('Image').getByRole('button', { name: /Generate/ }).click()
+  await generateOn(card('Image')).click()
   await card('Image').locator('.waiting').first().waitFor()
   await project('Example').click()
   await card('Scene 1').waitFor()
@@ -660,9 +661,9 @@ it('shows a Run as interrupted after quitting, how a Result was made, and no Cre
   await asAgent('add_node', { id, projectId: 'example', kind: 'video', name: 'Clip', x: 0, y: 800 })
   await asAgent('write_text', { id, text: 'A tram in the rain' })
   const clip = () => card('Clip') // of the window that is open now
-  await clip().getByRole('button', { name: /Generate/ }).waitFor()
+  await generateOn(clip()).waitFor()
   const before = await used()
-  await clip().getByRole('button', { name: /Generate/ }).click()
+  await generateOn(clip()).click()
   await clip().locator('.waiting').waitFor()
   await app.close() // long before a fake video is ready
   await launch()
@@ -671,7 +672,7 @@ it('shows a Run as interrupted after quitting, how a Result was made, and no Cre
   expect(await used()).toBe(before)
   await shot('15-interrupted')
 
-  await clip().getByRole('button', { name: /Generate/ }).click()
+  await generateOn(clip()).click()
   await clip().locator('.result').waitFor({ timeout: 10_000 })
   expect(await clip().getByText('Interrupted').count()).toBe(0)
   await app.close()
