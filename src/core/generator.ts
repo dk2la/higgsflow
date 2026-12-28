@@ -39,6 +39,10 @@ export interface Generator {
    */
   price(order: Order): Promise<Price>
   /**
+   * What is left of the Credits of the user, or `null` if nobody says. After a rejection, and without this, it is not known either.
+   */
+  creditsLeft?(): Promise<number | null>
+  /**
    * Sends one Job, and gives Higgsfield's id for it as soon as it was taken. The core calls it once for each Job, ever.
    * Rejects with a `Refusal` only if it is certain that nothing was made, for example because a value was wrong. After any
    * other rejection nobody knows, and the Job is unclear.

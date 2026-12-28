@@ -87,7 +87,7 @@ it('gives up at once what waits for a price, also when the user has approved it,
 it('gives up what waits for the description of a Model', async () => {
   const description = held<Model>({ id: 'veo3_1', name: 'Veo 3.1', kind: 'video', rules: [], params: [] })
   const core = await openTestCore(undefined, { models: {
-    list: async () => [{ id: 'veo3_1', name: 'Veo 3.1', kind: 'video' }],
+    list: async () => [{ id: 'kling3_0', name: 'Kling v3.0', kind: 'video' }, { id: 'veo3_1', name: 'Veo 3.1', kind: 'video' }],
     get: (id) => (id === 'veo3_1' ? description.wait() : Promise.reject(new Error('offline'))),
   } })
   await core.refreshModels()
@@ -98,7 +98,7 @@ it('gives up what waits for the description of a Model', async () => {
   await core.stopAgent(AGENT.name)
   expect(await changing).toEqual(refused)
   description.letGo()
-  expect((await film.node(scene)).modelId).not.toBe('veo3_1')
+  expect((await film.node(scene)).modelId).toBe('kling3_0')
 })
 
 it('leaves nothing of a file that is being written, and notes no error', async () => {

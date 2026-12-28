@@ -186,9 +186,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
+  `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
+  `src/main/higgsfield.ts`.
 - Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
   belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
-  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
+  and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
@@ -217,7 +221,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
   `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
-  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+  `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
+  what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
@@ -231,6 +236,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
+  App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
@@ -267,7 +274,8 @@ input is open.
 const cli = await standIn(folder)                          // for higgsfieldCli(cli); cli.folder for HIGGSFLOW_PROGRAMS
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
-await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true,
+                                                           // waits: true (until the test tells another one)
 await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
 expect(await cli.running('auth login')).toBe(0)            // none was left behind

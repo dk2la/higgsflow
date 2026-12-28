@@ -140,7 +140,7 @@ function isOneEntryMore(expected: Snapshot, found: Snapshot, activity: ActivityE
   return activity.some(({ actor, changes, state, turns }) => {
     // Undo and redo leave Runs and Jobs alone.
     const written = changes.filter(({ table }) => !['runs', 'jobs'].includes(table) || !turns.length).map(({ table, id, before, after }) => ({ table, id, row: state === 'undone' ? before : after }) as Change['written'][number])
-    const next = applyChange(expected, { revision: found.revision, actor, written })!
+    const next = applyChange(expected, { revision: found.revision, actor, written, nodeIds: [] })!
     // `checkActivity` compares what can be undone.
     return isDeepStrictEqual({ ...opened(next), steps: null }, { ...found, steps: null })
   })
@@ -156,7 +156,7 @@ function isOneStepMore(expected: Snapshot, found: Snapshot): boolean {
   })
   const [step] = steps
   if (steps.length !== 1 || !step) return false
-  const next = applyChange(expected, { revision: found.revision, actor: null, written: [{ table: 'jobs', id: step.id, row: step }] })!
+  const next = applyChange(expected, { revision: found.revision, actor: null, written: [{ table: 'jobs', id: step.id, row: step }], nodeIds: [] })!
   return isDeepStrictEqual(opened(next), found)
 }
 

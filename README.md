@@ -3,8 +3,8 @@
 A calm desktop board for generating with [Higgsfield](https://higgsfield.ai): link texts, images,
 videos, sounds and 3D models, and reuse what you like. Unofficial, not affiliated with Higgsfield.
 
-**Status: clickable prototype.** Results and credits are fake, and nothing is spent. The models and their
-settings are real if Higgsfield's CLI is installed; otherwise a few samples are shown. Projects and Model groups are
+**Status: clickable prototype.** Results are placeholders, and nothing is spent. The models, their settings and the credits
+they take are real if Higgsfield's CLI is installed and signed in; otherwise a few sample models are shown. Projects and Model groups are
 saved in a database on this Mac, with automatic backups, and their pictures and other media are normal files in
 `~/HiggsFlow`. The chat is real: it uses your Claude plan.
 
@@ -42,6 +42,7 @@ workspace, or see what to do.
 - **Link** by dragging from the dot on a node's right side to a dot of the same colour, or drop it on
   empty space to add the next node.
 - **Linked text comes first**, then what you type in the node. "Show the full prompt" shows exactly what is sent.
+- **The Generate button** shows the credits all variants take, and the top of the window what is left in your workspace.
 - **Keep** a result (✓) to make it an asset. Only assets pass through links.
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
@@ -67,8 +68,11 @@ workspace, or see what to do.
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
-  look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
-  asks you: approve it, or decline and say why.
+  look at your pictures. What it does appears at once, with its name on the nodes it changes, and you can undo it. Before it spends
+  credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
+- **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
+  moving the board ends that.
+- **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
 
 | Keys | |
 |---|---|
@@ -80,7 +84,7 @@ workspace, or see what to do.
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
-| `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `F`, `G` then `A` / `T` / `M` / `Y` / `C` | whole board, open Assets / Trash / Model groups / Activity / Chat |
 | `G` then `N` | start a new conversation in the chat |
 | `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |

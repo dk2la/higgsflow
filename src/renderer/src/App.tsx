@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
-  Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus, Trash2, X,
+  Activity, Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus, Trash2, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
@@ -10,7 +10,7 @@ import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
 import { Above, ProjectList, Working } from './components/Frame'
-import { HiggsfieldStatus } from './components/Higgsfield'
+import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
 import { PlayerControls } from './components/Player'
@@ -45,6 +45,7 @@ function Sidebar() {
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
+      {toggle('activity', <Activity />, 'Activity', null)}
       {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'agents' } })}>
         <Plug /><span className="grow">Connect an agent</span>
@@ -180,9 +181,10 @@ function Work() {
             <button className="icon" title="Delete project" onClick={() => askToDelete(project.id)}><Trash2 /></button>
             <div className="status">
               <Working />
-              <span className="demo">Prototype: results and prices are fake</span>
+              <span className="demo">Results are placeholders, nothing is spent</span>
               <HiggsfieldStatus />
-              <span>{inCredits(spent)} used</span>
+              <CreditsLeft />
+              <span title="In this project">{inCredits(spent)} used</span>
             </div>
           </div>
           <Board key={project.id} />

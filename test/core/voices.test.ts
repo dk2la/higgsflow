@@ -53,6 +53,24 @@ it('remembers the voices, so that they can be chosen without a connection, those
   expect((await rowsOf(again.core)).nodes.find(({ id }) => id === anna)!.voice).toEqual({ id: 'v-alder', name: 'Alder', type: 'preset' })
 })
 
+it.each(['qwen_audio_tts', 'elevenlabs_v4'])('asks for the price with the chosen voice, exactly as it is sent then: %s', async (modelId) => {
+  const { core, fake } = await speaking()
+  await core.refreshVoices()
+  const film = await newProject(core)
+  const anna = await film.add('audio', 'Anna', 'Hello', modelId)
+  fake.answers.price = async ({ settings }) => ({ credits: JSON.stringify(settings).includes(GRANDMA.id) ? 3 : 2 })
+  await film.act('choose_voice', { id: anna, voiceId: ALDER.id })
+  expect(await core.price(anna)).toEqual({ credits: 2 })
+  // Another voice is another price, not the one that is remembered.
+  await film.act('choose_voice', { id: anna, voiceId: GRANDMA.id })
+  expect(await core.price(anna)).toEqual({ credits: 3 })
+  await film.act('generate', { id: anna, credits: 3 })
+  await expect.poll(() => fake.sent.length).toBe(1)
+  expect(fake.asked).toHaveLength(3)
+  expect(fake.asked[1]!.settings).toEqual(fake.sent[0]!.settings)
+  expect(JSON.stringify(fake.sent[0]!.settings)).toContain('"voice_id":"v-grandma","voice_type":"element"')
+})
+
 it('sets both values with one Action and one undo, which leaves alone what was used last', async () => {
   const { core, shown, fake } = await speaking()
   await core.refreshVoices()

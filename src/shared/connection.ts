@@ -8,6 +8,8 @@ export const CORE_UNDO = 'core:undo'
 export const CORE_REDO = 'core:redo'
 export const CORE_SNAPSHOT = 'core:snapshot'
 export const CORE_CHANGE = 'core:change'
+export const CORE_ACTIVITY = 'core:activity'
+export const CORE_PRICE = 'core:price'
 export const CORE_MISSING_FILES = 'core:missing-files'
 export const CORE_USE_PROJECT = 'core:use-project'
 export const CORE_REFRESH_MODELS = 'core:refresh-models'
@@ -103,6 +105,8 @@ export const AGENTS_CONNECT = 'agents:connect'
 export const AGENTS_REMOVE = 'agents:remove'
 export const AGENTS_LISTEN = 'agents:listen'
 export const AGENTS_USE_ANOTHER_PORT = 'agents:use-another-port'
+/** Tells the window that an Agent asks for something, or has its answer. */
+export const AGENTS_AT_WORK = 'agents:at-work'
 export const TEXT_COPY = 'text:copy'
 
 /** Asks for what waits for the user now. It comes as an `APPROVALS_CHANGE`, so that it cannot arrive after something newer. */

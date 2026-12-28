@@ -1,0 +1,14 @@
+{
+  "recorded": [
+    "generate",
+    "cost",
+    "seedance_2_0",
+    "--prompt",
+    "a red fox",
+    "--image_references",
+    "00000000-0000-4000-8000-000000000000"
+  ],
+  "json": {
+    "credits": 22.5
+  }
+}

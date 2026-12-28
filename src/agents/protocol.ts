@@ -47,9 +47,10 @@ async function use(tool: Tool, input: unknown, call: Call, stopped: AbortSignal)
 
 /**
  * Speaks MCP with Agents, in both forms that are in use: 2026-07-28, and those before it, which begin with `initialize`. Every
- * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`.
+ * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`, and hears in `onWork`
+ * when an Agent uses a tool and when it has its answer.
  */
-export function speakProtocol(core: Core, version: string, drawPicture: DrawPicture): McpHttpHandler {
+export function speakProtocol(core: Core, version: string, drawPicture: DrawPicture, onWork: (agent: string) => void): McpHttpHandler {
   return createMcpHandler(({ authInfo }) => {
     const actor = { kind: 'agent', name: authInfo!.clientId } as const
     // Not the library's `McpServer`: that one checks inputs itself, and an Agent would not get the sentence the user would see.
@@ -58,12 +59,18 @@ export function speakProtocol(core: Core, version: string, drawPicture: DrawPict
     server.setRequestHandler('tools/call', async ({ params }, { mcpReq: { signal } }) => {
       const tool = BY_NAME.get(params.name)
       if (!tool) return said(`There is no tool called "${params.name}".`)
+      const stopped = core.untilStopped(actor.name)
+      // One that is stopped is not at work, however often it asks.
+      const tellOfWork = () => { if (!stopped.aborted) onWork(actor.name) }
+      tellOfWork()
       try {
-        return { content: await use(tool, params.arguments ?? {}, { core, actor, signal, drawPicture }, core.untilStopped(actor.name)) }
+        return { content: await use(tool, params.arguments ?? {}, { core, actor, signal, drawPicture }, stopped) }
       } catch (error) {
         if (error instanceof Refusal) return said(error.message)
         noteError('An Agent got no answer', error)
         return said('HiggsFlow could not answer because something went wrong. Try again, and tell the user if it keeps happening.')
+      } finally {
+        tellOfWork()
       }
     })
     return server
