@@ -1,7 +1,8 @@
+import { projectName } from '../../../shared/names'
 import { findProject, useCopy } from '../copy'
+import { showReady, whileShowing } from '../core'
 import { useView } from '../view'
 import { act } from './act'
-import { showReady, whileShowing } from './projectFiles'
 import { openProject } from './projects'
 
 /** Asks the user, who confirms in a dialog. */
@@ -15,7 +16,7 @@ export async function whileDeleting(id: string, remove: () => Promise<boolean>):
   const { deleting } = useView.getState()
   const project = useCopy.getState().rows?.projects.find((each) => each.id === id)
   if (!project || deleting.includes(id)) return
-  const name = project.name || 'Untitled project'
+  const name = projectName(project.name)
   const deleted = remove()
   useView.setState({ deleting: [...deleting, id], ...(findProject()?.id === id && { viewing: null, added: null, changed: null }) })
   const done = await whileShowing(`Deleting ${name}…`, deleted)

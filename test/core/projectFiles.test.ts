@@ -277,6 +277,11 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
     ['an Asset in no known Port', (all) => { all.attachedAssets[0].port = 'constructor' }],
     ['a loop', (all) => { all.links.push({ id: 'l', port: 'text', from: all.links[0].to, to: all.links[0].from }) }],
     ['a Link to itself', (all) => { all.links.push({ id: 'l', port: 'text', from: all.nodes[0].id, to: all.nodes[0].id }) }],
+    ['the same Link twice', (all) => { all.links.push({ ...all.links[0], id: 'l' }) }],
+    ['two Assets in a Port that takes one', (all) => {
+      const [first] = all.attachedAssets
+      all.attachedAssets.push(...['a', 'b'].map((id, at) => ({ ...first, id, port: 'start_image', resultId: all.results[at].id })))
+    }],
     ['an Asset that is not there', (all) => { all.attachedAssets[0].resultId = 'x' }],
     ['a Run that is not there', (all) => { all.results[0].runId = 'x' }],
     ['a Run that did something with no Result', (all) => { all.runs[0].action = 'upscale_result' }],

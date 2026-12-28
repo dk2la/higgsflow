@@ -1,6 +1,6 @@
 import type { SoundShape } from '../../shared/sounds'
 import { THE_END } from './frames'
-import { closeVideo, Damaged, happens, openSound, playsToTheEnd, tryAgain } from './videos'
+import { closeMedia, Damaged, happens, openSound, playsToTheEnd, tryAgain } from './videos'
 
 /** What the window can do with a sound that is not being played. */
 
@@ -31,7 +31,7 @@ export async function isWholeSound(file: Blob): Promise<boolean> {
     if (typeof sound === 'string') return sound === 'unplayable'
     const { duration } = sound
     const plays = await playsToTheEnd(sound)
-    closeVideo(sound)
+    closeMedia(sound)
     if (!plays || !duration || (await lacksBytes(file))) return false
     if (duration > LONGEST || (await guessesLength(file))) return true
     const whole = await decoded(await file.arrayBuffer())
@@ -61,7 +61,7 @@ export async function shapeOf(src: string): Promise<Blob | null> {
   if (sound === 'unplayable') return null
   if (sound === 'damaged') throw new Damaged('A sound is damaged')
   const length = await lengthOf(sound)
-  closeVideo(sound)
+  closeMedia(sound)
   const whole = length > LONGEST ? null : await decoded(await (await fetch(src)).arrayBuffer())
   const shape: SoundShape = whole ? { length: whole.duration, peaks: peaksOf(whole) } : { length, peaks: [] }
   return new Blob([JSON.stringify(shape)])

@@ -1,7 +1,8 @@
+import { THINGS } from './names'
 import { isEmpty, isOfVoice, label, settingParams, takesVoice, unsupportedParams } from './params'
 import { isPortName, mediaPorts, portLabel, type Port } from './ports'
 import { brokenRules, paramsIn } from './rules'
-import type { MediaKind, Model, Param, Rule, Voice } from './types'
+import type { Model, Param, Rule, Voice } from './types'
 
 /**
  * What a Model takes together, going by its rules. No Model is named here: whatever Higgsfield says about one is in its description.
@@ -144,13 +145,12 @@ export function unsupportedNeed(model: Model, values: Values): string | null {
 /** More are not read. The rule itself is there too. */
 const MOST_WAYS = 3
 type Mended = (more: Counts, settings?: Values) => boolean
-const ONE: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
 
 const toAdd = (ports: Port[], counts: Counts, mended: Mended): string[] =>
   ports.flatMap(({ id, label, kind, many }) => {
     const count = counts[id] ?? 0
     if ((count && !many) || !mended({ [id]: count + 1 })) return []
-    return [`add ${count ? 'another' : 'a'} ${ONE[kind as MediaKind]} to "${label}"`]
+    return [`add ${count ? 'another' : 'a'} ${THINGS[kind][0]} to "${label}"`]
   })
 
 /** Far more than any Model takes. An imported Board can have any number in a Port, and each try takes time. */

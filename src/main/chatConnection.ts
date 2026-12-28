@@ -1,11 +1,12 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { CHAT_PROGRAMS, type ChatMessage, type ChatProgram, type SentNode } from '../shared/chat'
 import { CHAT_AGAIN, CHAT_CHANGE, CHAT_CONVERSATIONS, CHAT_MESSAGES, CHAT_SEND, CHAT_SIGN_IN, CHAT_STOP, LINK_OPEN } from '../shared/connection'
 import type { Chat } from './chat'
+import { toWindows } from './windows'
 
 /** For `openChat`: shows a message in the window. */
 export function showInWindow(conversationId: string, message: ChatMessage): void {
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CHAT_CHANGE, conversationId, message)
+  toWindows(CHAT_CHANGE, conversationId, message)
 }
 
 /** Lets the user talk to an Agent in the window. Sending a message is no Action: it changes nothing in a Project, and Agents cannot do it. */

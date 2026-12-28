@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Actor } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
+import { projectName } from '../shared/names'
 import type { Staging } from './actions/action'
 import { existing } from './actions/board'
 import type { Files } from './files'
@@ -27,8 +28,6 @@ export interface Deletion {
 
 /** Said until the next start, for everything that would change such a Project: that would not be in the export. */
 const halfDeletedReason = (name: string) => `The folder of "${name}" is in the Trash, but the Project could not be removed. Start HiggsFlow again to finish deleting it.`
-
-export const projectName = (name: string) => name.trim() || 'Untitled project'
 
 /** Exports the Project into its folder, which is made if need be. `cancel` takes that back. */
 export async function prepareDeletion(

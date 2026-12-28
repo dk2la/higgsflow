@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
+import { projectName } from '../../../shared/names'
 import { askToDelete } from '../actions/deleteProject'
 import { useOpenRow } from '../copy'
 import { useView } from '../view'
@@ -31,7 +32,7 @@ function NotDrawn({ again }: { again: () => void }) {
       <nav className="sidebar"><ProjectList /></nav>
       <main className="work">
         <div className="start">
-          <p role="alert">“{project.name || 'Untitled project'}” cannot be shown. Nothing in it was changed, and your other projects still work.</p>
+          <p role="alert">“{projectName(project.name)}” cannot be shown. Nothing in it was changed, and your other projects still work.</p>
           <button className="secondary" onClick={tryAgain}>Try again</button>
           <button className="secondary danger" onClick={() => askToDelete(project.id)}><Trash2 />Delete project</button>
           <Working />

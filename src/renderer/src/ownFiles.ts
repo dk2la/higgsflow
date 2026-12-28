@@ -1,16 +1,17 @@
 import { format3d } from '../../shared/media'
+import { THINGS } from '../../shared/names'
 import type { Kind, MediaKind } from '../../shared/types'
 import { tell } from './core'
 import { library } from './pictures3d'
 import { isWholeSound } from './sounds'
-import { closeVideo, openVideo, playsToTheEnd } from './videos'
+import { closeMedia, openVideo, playsToTheEnd } from './videos'
 
 /** The files the user can add from this Mac, by kind: what they are called, and which ones the dialog of the Mac offers. */
 export const OWN_FILES: Partial<Record<Kind, { called: string; accept: string }>> = {
-  image: { called: 'picture', accept: 'image/*' },
-  video: { called: 'video', accept: 'video/*' },
-  audio: { called: 'sound', accept: 'audio/*' },
-  '3d': { called: '3D model', accept: '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' },
+  image: { called: THINGS.image[0], accept: 'image/*' },
+  video: { called: THINGS.video[0], accept: 'video/*' },
+  audio: { called: THINGS.audio[0], accept: 'audio/*' },
+  '3d': { called: THINGS['3d'][0], accept: '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' },
 }
 
 /** What a file from this Mac is, by its type. The core looks at the content, and refuses one that does not fit. */
@@ -69,7 +70,7 @@ async function videoPlays(file: File): Promise<void> {
     if (video === 'unplayable') return
     if (video === 'damaged') throw new Error('Damaged')
     const isWhole = await playsToTheEnd(video)
-    closeVideo(video)
+    closeMedia(video)
     if (!isWhole) throw new Error('Cut short')
   } finally {
     URL.revokeObjectURL(url)

@@ -99,6 +99,15 @@ export function reaches(links: Pick<Link, 'from' | 'to'>[], start: string, goal:
   return false
 }
 
+/**
+ * The place a Link or an Asset has in a Port, for everybody who has to know that no two are in the same one: a Port that takes one file has
+ * one place for all, and any other one for each Node or Result, which can be in it once.
+ */
+export function placeInPort(held: { from: string; to: string; port: string } | { nodeId: string; port: string; resultId: string }): string {
+  const [nodeId, gives] = 'to' in held ? [held.to, held.from] : [held.nodeId, held.resultId]
+  return JSON.stringify(takesMany(held.port) ? [nodeId, held.port, gives] : [nodeId, held.port])
+}
+
 export function canLink(from: BoardNode, to: BoardNode, port: Port | undefined, links: Link[]): boolean {
   if (!port || port.unsupported || port.kind !== from.kind) return false
   if (links.some((link) => link.from === from.id && link.to === to.id && link.port === port.id)) return false

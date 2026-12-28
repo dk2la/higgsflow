@@ -13,6 +13,19 @@ const selected = (table: Table) =>
   Object.entries(columnsOf(table)).map(([field, column]) => `${column} AS "${field}"`).join(', ')
 
 /**
+ * The fields in which two versions of a row differ. One that did not exist yet when one of them was written, as in an old entry of the
+ * Activity, says nothing.
+ */
+export function differingFields(table: Table, before: object, after: object): string[] {
+  const [old, now] = [before, after] as Record<string, unknown>[]
+  return Object.keys(columnsOf(table)).filter((field) =>
+    old![field] !== undefined && now![field] !== undefined && !isDeepStrictEqual(old![field], now![field]))
+}
+/** The same with what is in them after. */
+export const changedFields = (table: Table, before: object, after: object): Record<string, unknown> =>
+  Object.fromEntries(differingFields(table, before, after).map((field) => [field, (after as Record<string, unknown>)[field]]))
+
+/**
  * Reads and writes rows inside one transaction, and remembers every row it wrote. Actions write only through it:
  * a row written past it would be missing from the Activity, from undo and from the window.
  */
@@ -83,6 +96,13 @@ export class RowStore {
     const before = await this.#existing(table, id)
     await this.#sql.query(`DELETE FROM ${TABLES[table].name} WHERE id = $1`, [id])
     this.#remember(table, id, before, null)
+  }
+
+  /** Does a change that was worked out before. In a row that stays, only what differs is written: something else may have changed the rest. */
+  async write({ table, id, before, after }: RowChange): Promise<void> {
+    if (!after) await this.remove(table, id)
+    else if (!before) await this.insert(table, after)
+    else await this.update(table, id, changedFields(table, before, after))
   }
 
   async #existing<T extends Table>(table: T, id: string): Promise<Rows[T]> {

@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
+import { KIND_NAMES } from '../../shared/names'
 import type { KnownModels } from '../models'
 import { Refusal } from '../refusal'
 import type { RowStore } from '../rows'
 import { defineAction } from './action'
-import { emptyPort, existing, KIND_NAMES, nameOf, nodeId, nodeOnBoard, portFor, resultId } from './board'
+import { emptyPort, existing, nameOf, nodeId, nodeOnBoard, portFor, resultId } from './board'
 
 const portName = z.string().describe('The name of the Port, such as "start_image".')
 

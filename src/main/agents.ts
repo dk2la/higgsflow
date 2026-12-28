@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
+import { app, clipboard, ipcMain } from 'electron'
 import { openAgentServer, type AgentServer } from '../agents'
 import type { Core } from '../core'
 import type { AgentAccess } from '../shared/agents'
@@ -7,7 +7,9 @@ import {
   type AgentsAnswer, type ConnectAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 import { looksUntil } from './looks'
+import { toWindows } from './windows'
 
 /** Where Agents connect, unless the user had to choose another port. Below those that macOS hands out by itself. */
 const PORT = 43569
@@ -19,7 +21,7 @@ const PORT = 43569
 export function connectAgents(opening: Promise<Core>, folder: string, unseen: boolean): { started: Promise<AgentServer>; close(): Promise<void> } {
   let starting: Promise<AgentServer> | undefined
   const onWork = (agent: string) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(AGENTS_AT_WORK, agent)
+    toWindows(AGENTS_AT_WORK, agent)
   }
   const started = opening.then((core) => (starting = openAgentServer(core, {
     folder, port: unseen ? 0 : PORT, version: app.getVersion(), looks: looksUntil, onWork,
@@ -32,7 +34,7 @@ export function connectAgents(opening: Promise<Core>, folder: string, unseen: bo
       const extra = await work(server)
       return { ok: true as const, access: server.state(), ...(extra as Extra) }
     } catch (error) {
-      return { ok: false as const, reason: error instanceof Error ? error.message : String(error) }
+      return { ok: false as const, reason: messageOf(error) }
     }
   }
   ipcMain.handle(AGENTS_ACCESS, async (): Promise<AgentAccess> => (await started).state())

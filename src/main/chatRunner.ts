@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from 'node:util'
 import { z } from 'zod'
 import type { ChatProgram, SignIn } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 import { PROGRAM_NAMES } from '../shared/programs'
 import type { Programs } from './programs'
 
@@ -106,7 +107,7 @@ export function ask(
     .catch((error: unknown): Ending => {
       // That it is not on this Mac is for the user to solve.
       if (found) noteError('An Agent could not be asked', error, { program: id })
-      return failed(error instanceof Error ? error.message : String(error))
+      return failed(messageOf(error))
     })
     .then((ending): Ending => (stopped ? { state: 'stopped' } : ending))
 

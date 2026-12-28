@@ -11,8 +11,9 @@ import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { JobState, Rows } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
+import { UNTITLED } from '../shared/names'
 import { alike } from '../shared/parts'
-import { isPortName } from '../shared/ports'
+import { isPortName, placeInPort } from '../shared/ports'
 import { RESULT_ACTIONS } from '../shared/resultRuns'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
@@ -143,7 +144,7 @@ export type ProjectData = z.infer<typeof projectData>
 const filesIn = ({ results }: ProjectData): Set<string> => new Set(results.flatMap(({ file, parts }) => (file === null ? [] : [file, ...parts])))
 
 /** The name for a Project file that the user is likely to want. */
-export const projectFileName = (projectName: string): string => (safeName(projectName) || 'Untitled project') + PROJECT_FILE_EXTENSION
+export const projectFileName = (name: string): string => (safeName(name) || UNTITLED) + PROJECT_FILE_EXTENSION
 
 /** What a Project file is made from, or needs from the core. See `Staging` in actions/action.ts. */
 interface Outside {
@@ -338,7 +339,9 @@ export async function openFileToImport(path: string): Promise<OpenProjectFile> {
   const file = await openProjectFile(path)
   try {
     const { nodes, links, attachedAssets } = file.data
-    for (const { port } of [...links, ...attachedAssets]) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    const inPorts = [...links, ...attachedAssets]
+    for (const { port } of inPorts) if (!isPortName(port)) throw damaged(path, new Error(`There is no Port "${port}"`))
+    if (new Set(inPorts.map(placeInPort)).size < inPorts.length) throw damaged(path, new Error('Two things are in the same place of a Port'))
     if (new Set(nodes.flatMap(({ modelId }) => modelId ?? [])).size > MOST_MODELS) {
       throw new Refusal(`"${basename(path)}" uses more than ${MOST_MODELS} different Models. Nothing was imported.`)
     }

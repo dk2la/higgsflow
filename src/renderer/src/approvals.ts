@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Answered, Approval } from '../../shared/approvals'
 import { whileDeleting } from './actions/deleteProject'
 import { useCopy } from './copy'
-import { tell } from './core'
+import { answerTo, tell } from './core'
 import { lookAgain } from './prices'
 import { saveNow } from './unsaved'
 import { useView } from './view'
@@ -50,9 +50,6 @@ export function followApprovals(): void {
   })
 }
 
-const answered = (asking: Promise<Answered>): Promise<Answered> =>
-  asking.catch((error: unknown) => ({ ok: false, reason: error instanceof Error ? error.message : String(error) }))
-
 export const writeWhy = ({ id }: Approval, why: string): void => useApprovals.setState(({ whys }) => ({ whys: { ...whys, [id]: why } }))
 
 /** Whether pressing does nothing now. */
@@ -71,7 +68,7 @@ async function doApprove({ id, about, project, runs }: Approval): Promise<void> 
   const doIt = async () => {
     // What the user typed a moment ago counts too. If it would be overwritten, they are asked anew.
     await saveNow()
-    const answer = await answered(window.higgsflow.approve(id))
+    const answer: Answered = await answerTo(window.higgsflow.approve(id))
     // Asked anew, the Approval itself says why.
     tell(answer.ok || answer.approval ? null : [answer.reason])
     if (!answer.ok && answer.problem) useView.setState({ dialog: { type: 'higgsfield' } })
@@ -84,7 +81,7 @@ async function doApprove({ id, about, project, runs }: Approval): Promise<void> 
 }
 
 async function doDecline({ id }: Approval): Promise<void> {
-  const answer = await answered(window.higgsflow.decline(id, useApprovals.getState().whys[id] ?? ''))
+  const answer = await answerTo(window.higgsflow.decline(id, useApprovals.getState().whys[id] ?? ''))
   tell(answer.ok ? null : [answer.reason])
 }
 

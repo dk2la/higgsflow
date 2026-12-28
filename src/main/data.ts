@@ -2,6 +2,7 @@ import { app, ipcMain } from 'electron'
 import { CannotOpen, openCore, restoreBackup, type Core, type CoreOptions } from '../core'
 import { APP_QUIT, DATA_PROBLEM, DATA_RESTORE, type DataProblem } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 
 export interface Data {
   /** Stays unanswered while the data cannot be opened: the user may still restore a backup. */
@@ -57,4 +58,3 @@ export function openData(folder: string, options: CoreOptions): Data {
   }
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))

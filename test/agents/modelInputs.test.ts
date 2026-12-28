@@ -23,6 +23,6 @@ it('tells an Agent what the user sees of what a Model takes, needs and refuses',
 
   expect((await node(await film.add('audio', 'Music', 'piano', 'sonilo_music'))).problems).toEqual(['Set "duration" first.'])
   expect((await node(await film.add('video', 'Talk', '', 'intone'))).ports).toMatchObject({
-    character_images: 'character images, several images', location_image: 'location image, one image',
+    character_images: 'character images, several pictures', location_image: 'location image, one picture',
   })
 })

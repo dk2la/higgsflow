@@ -5,6 +5,7 @@ import type { Rows } from '../../../shared/changes'
 import { fullText, isMadeFrom, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { creditsFor, inCreditsOrFree } from '../../../shared/credits'
+import { KIND_NAMES } from '../../../shared/names'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import type { ResultAction } from '../../../shared/resultRuns'
@@ -21,7 +22,6 @@ import { pricedOf, usePrice } from '../prices'
 import { everyMinuteOf, howLong } from '../time'
 import { useView } from '../view'
 import { AgentMark } from './AgentMark'
-import { KIND_LABEL } from './kinds'
 import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { AboutPrice, amountOf } from './Price'
@@ -245,7 +245,7 @@ export function NodeCard({ id }: NodeProps) {
       <header>
         <span className="dot" />
         <NodeName node={node} />
-        <span className="output">{KIND_LABEL[node.kind].toLowerCase()}</span>
+        <span className="output">{KIND_NAMES[node.kind].toLowerCase()}</span>
         <Handle type="source" position={Position.Right} id="out" />
       </header>
       {ports.map((port) => <PortRow key={port.id} node={node} port={port} model={model} />)}

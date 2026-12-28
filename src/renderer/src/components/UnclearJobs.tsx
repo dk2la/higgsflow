@@ -1,4 +1,3 @@
-import { X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ActionInputs } from '../../../core/actions'
 import type { Rows } from '../../../shared/changes'
@@ -7,7 +6,7 @@ import type { FoundJob, FoundJobs } from '../../../shared/foundJobs'
 import { askedInTrash, SINCE_BACKUP, unsettled } from '../../../shared/runs'
 import { actTogether } from '../actions/act'
 import { useCopy, useProject } from '../copy'
-import { clock, timeOf } from '../time'
+import { timeOf, timeOfDay } from '../time'
 import { useView } from '../view'
 import { close, Modal } from './Modal'
 
@@ -67,8 +66,7 @@ function Question({ run, unclear }: { run: Rows['runs']; unclear: Rows['jobs'][]
   const goes = !isOnBoard ? 'goes to the Trash, because its node is gone' : run.resultId === null ? 'comes to the node' : 'appears beside the original'
   const sent = `${unclear.length === 1 ? 'It was' : 'They were'} ${isSinceBackup ? 'asked for' : 'sent'} ${timeOf(Math.min(...unclear.flatMap(({ sentAt }) => sentAt ?? [])))}.`
   return (
-    <Modal label="Look on Higgsfield">
-      <header>Look for “{run.name}” on Higgsfield<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+    <Modal label="Look on Higgsfield" title={<>Look for “{run.name}” on Higgsfield</>}>
       <div className="unclear" aria-live="polite">
         {!answer && <p className="hint">Looking at the newest ones you have on Higgsfield…</p>}
         {answer && 'unknown' in answer && (
@@ -134,7 +132,7 @@ const STATES: Record<FoundJob['state'], string> = { 'goes on': 'Being generated'
 /** The user knows it by its picture and its time. */
 function FoundCard({ found: { id, madeAt, state, hasPicture }, off, take }: { found: FoundJob; off: boolean; take: () => void }) {
   const [isGone, setIsGone] = useState(false)
-  const time = clock(madeAt, 'medium')
+  const time = timeOfDay(madeAt, 'medium')
   return (
     <li aria-label={`From ${time}`}>
       {hasPicture && !isGone

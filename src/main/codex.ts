@@ -4,6 +4,7 @@ import type { SignIn } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
 import { failed, firstText, quoted, SECRET, usedItsOwn, type AgentEvent, type AgentProgram, type Ending, type Question, type Start } from './chatRunner'
 import { INSTRUCTION } from './instruction'
+import { isOlder } from './versions'
 
 /**
  * The version whose options, output and own tools are known, from its source (tag rust-v0.180.0) and its documentation. It cannot be
@@ -153,18 +154,11 @@ function reader(notes: string[]): Start['read'] {
   }
 }
 
-const numbers = (version: string) => version.split(/[.-]/).slice(0, 3).map(Number)
-function isOlder(version: string): boolean {
-  const [those, ours] = [numbers(version), numbers(KNOWN)]
-  const differs = those.findIndex((number, index) => number !== ours[index])
-  return differs !== -1 && those[differs]! < ours[differs]!
-}
-
 /** Why this version is not started, or `null`. */
 function refusal(version: string | undefined, allowed: ReadonlySet<string>): Ending | null {
   if (!version) return failed('HiggsFlow could not find out which version of Codex this is, so it was not started. Update Codex, then send your message again.')
   if (version === KNOWN || allowed.has(version)) return null
-  if (isOlder(version)) {
+  if (isOlder(version, KNOWN)) {
     return failed(`This is Codex ${version}. HiggsFlow needs version ${KNOWN}, because it does not know what an older one can do on your Mac. Update Codex, then send your message again.`)
   }
   return {

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
 import { isSameActor, type Actor, type Change, type Part, type PartEntry, type PartToUndo, type Rows, type Turned } from '../shared/changes'
 import { modelPorts } from '../shared/ports'
@@ -11,7 +10,7 @@ import {
 import { planPart, type Held, type Plan } from './builtOn'
 import type { Recorded } from './fields'
 import { Refusal } from './refusal'
-import { RowStore } from './rows'
+import { changedFields, RowStore } from './rows'
 import { transactAll, type Surroundings } from './save'
 import { TABLES } from './tables'
 
@@ -56,11 +55,7 @@ export const undoPart = (
     const nodeIds: string[] = []
     for (const { projectId, undone, writes, backAgain } of reached) {
       const { change } = await one(async (rows) => {
-        for (const { table, id, before, after } of writes) {
-          if (!after) await rows.remove(table, id)
-          else if (!before) await rows.insert(table, after)
-          else await rows.update(table, id, changedFields(before, after))
-        }
+        for (const change of writes) await rows.write(change)
         for (const node of nodesOf(rows.changes)) if (await rows.get('nodes', node)) nodeIds.push(node)
         return {
           result: null,
@@ -80,9 +75,6 @@ export const undoPart = (
     }
     return { change: changes[0]!, others: changes.slice(1), result: { nodeIds }, entry: entries[0]! }
   })
-
-const changedFields = (before: object, after: object) =>
-  Object.fromEntries(Object.entries(after).filter(([field, value]) => !isDeepStrictEqual(value, (before as Record<string, unknown>)[field])))
 
 const ELSEWHERE = / and \d+ changes? elsewhere$/
 
@@ -109,7 +101,7 @@ function shown(scopes: Scope[]): PartToUndo {
   // Also what is written belongs to it: an entry can grow while more is typed, and then goes back further.
   const seen = createHash('sha256').update(JSON.stringify(scopes.map(({ projectId, undone, stays, writes }) => [
     projectId, undone.map(({ id }) => id), stays.map(({ entry, why }) => [entry.id, why]), writes.map(({ table, id, before, after }) => (
-      [table, id, ...(before && after ? [changedFields(after, before), changedFields(before, after)] : [before, after])]
+      [table, id, ...(before && after ? [changedFields(table, after, before), changedFields(table, before, after)] : [before, after])]
     )),
   ]))).digest('hex')
   const newestFirst = (one: PartEntry, other: PartEntry) => other.id - one.id

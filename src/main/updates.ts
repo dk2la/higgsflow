@@ -8,6 +8,7 @@ import { freeSpaceOf, needRoom } from '../core/diskSpace'
 import { Refusal } from '../core/refusal'
 import { noteError } from '../shared/errorNotes'
 import type { Release, UpdateState } from '../shared/updates'
+import { isOlder } from './versions'
 
 /** A downloaded version. */
 export interface Archive {
@@ -92,13 +93,7 @@ const newsIn = (text: string): string => text.replace(/^[^]*?^## What is new\s*$
 /** Not for one for a trial, for example. */
 const isReleased = (version: string): boolean => /^\d+\.\d+\.\d+$/.test(version)
 
-/** Goes by one number after the other. One that is not there counts as 0. */
-function isLower(version: string, than: string): boolean {
-  const [numbers, others] = [version, than].map((each) => each.split('.').map(Number)) as [number[], number[]]
-  const different = others.findIndex((number, index) => number !== (numbers[index] ?? 0))
-  return different >= 0 && (numbers[different] ?? 0) < others[different]!
-}
-const isNewer = (version: string, than: string): boolean => isReleased(version) && isReleased(than) && isLower(than, version)
+const isNewer = (version: string, than: string): boolean => isReleased(version) && isReleased(than) && isOlder(than, version)
 
 /** Finds newer versions of the app and installs one when the user agrees. Requests carry nothing but what is asked for. */
 export function openUpdates({ version, macOS, address, fetch, folder, installer, idle, freeSpace = freeSpaceOf }: UpdateOptions): Updates {
@@ -158,7 +153,7 @@ export function openUpdates({ version, macOS, address, fetch, folder, installer,
     if (!update) throw new Error('This release describes another version')
     const { minimumSystemVersion: needed } = update
     // The Mac would not open it, and the version that works would be gone.
-    if (needed !== undefined && isLower(macOS, needed)) {
+    if (needed !== undefined && isOlder(macOS, needed)) {
       throw new Refusal(`Version ${update.version} needs macOS ${needed} or newer, and this Mac has ${macOS}.`)
     }
     needRoom(await freeSpace(folder), update.size * TIMES_THE_SIZE)

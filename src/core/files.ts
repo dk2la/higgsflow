@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { endingOf, MEDIA_TYPES } from '../shared/media'
+import { KIND_NAMES, THINGS, UNTITLED } from '../shared/names'
 import { alike, nameAmongParts } from '../shared/parts'
 import type { Measured } from '../shared/resultRuns'
 import type { MediaKind } from '../shared/types'
@@ -62,8 +63,7 @@ const UNFINISHED = '.unfinished'
  * database, which forgets when a backup is restored.
  */
 const TRASHED = '.trashed-folders'
-const CALLED: Record<MediaKind, string> = { image: 'picture', video: 'video', audio: 'sound', '3d': '3D model' }
-const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
+const FALLBACK = { ...KIND_NAMES, project: UNTITLED }
 
 /** Of 3D models that the app keeps without knowing them. None of them can run anything. */
 export const UNKNOWN_FORMATS_3D = ['splat', 'ksplat', 'spz', 'abc', '3ds']
@@ -167,8 +167,8 @@ export class Files {
     const extension = found?.kind !== kind && (await otherForm(staged.path, kind, found?.extension).catch(() => null))
     if (extension) return { ...staged, extension }
     await this.discard([staged])
-    if (found?.kind === kind) throw new WrongFile(`The ${CALLED[kind]} Higgsfield handed out is not whole.`)
-    throw new WrongFile(`What Higgsfield handed out is no ${CALLED[kind]} this app can open.`)
+    if (found?.kind === kind) throw new WrongFile(`The ${THINGS[kind][0]} Higgsfield handed out is not whole.`)
+    throw new WrongFile(`What Higgsfield handed out is no ${THINGS[kind][0]} this app can open.`)
   }
 
   async #stage(content: Uint8Array | AsyncIterable<Uint8Array>, extension: string, signal?: AbortSignal): Promise<Staged> {

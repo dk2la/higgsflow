@@ -1,10 +1,10 @@
-import { Undo2, X } from 'lucide-react'
+import { Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import type { ChatMessage } from '../../../shared/chat'
 import { undoMessage } from '../actions/undo'
 import { useProject } from '../copy'
-import { close, Modal } from './Modal'
+import { Modal } from './Modal'
 import { WhatWouldHappen } from './UndoPart'
 
 /** The messages of the open conversation from which something came that can be undone. */
@@ -59,8 +59,7 @@ export function UndoMessage({ message: { id, state } }: { message: ChatMessage }
 export function UndoMessageDialog({ message }: { message: string }) {
   const { id } = useProject()
   return (
-    <Modal label="Undo a message">
-      <header>Undo what the agent changed for this message<button className="icon" title="Close" onClick={close}><X /></button></header>
+    <Modal label="Undo a message" title="Undo what the agent changed for this message">
       <WhatWouldHappen
         part={{ message }} hereId={id}
         rest="Everything else stays as it is, also what was generated, whether you approved it or your budget covered it."

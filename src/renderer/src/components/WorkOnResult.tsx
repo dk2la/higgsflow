@@ -1,4 +1,3 @@
-import { X } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import type { Price } from '../../../shared/credits'
@@ -168,11 +167,7 @@ export function WorkOnResult({ resultId }: { resultId: string }) {
   const result = useProject().results.find(({ id }) => id === resultId)
   if (!result) return null
   return (
-    <Modal label="Upscale or remove background">
-      <header>
-        <span className="line"><span className="thumb small"><Thumb result={result} /></span>{result.name}</span>
-        <button className="icon" title="Close" autoFocus onClick={close}><X /></button>
-      </header>
+    <Modal label="Upscale or remove background" title={<span className="line"><span className="thumb small"><Thumb result={result} /></span>{result.name}</span>}>
       <Work result={result} action="upscale_result" />
       <Work result={result} action="remove_background" />
       <p className="hint">The original stays as it is. What is made appears beside it as a new result.</p>

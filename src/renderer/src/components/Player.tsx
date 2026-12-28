@@ -61,7 +61,7 @@ function Progress() {
 }
 
 /** "0:02.04": hundredths tell the frames apart. */
-export const clock = (seconds: number): string =>
+export const toTheFrame = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`
 
 /** Where the user is, and where to jump. */
@@ -88,7 +88,7 @@ export function PlayerControls({ result }: { result: Result }) {
         </>
       )}
       {!isSound(result) && <Position />}
-      <span className="time">{clock(time)} / {clock(length)}</span>
+      <span className="time">{toTheFrame(time)} / {toTheFrame(length)}</span>
       <Control title="Loop (L)" pressed={loop} onClick={switchLoop}><Repeat /></Control>
       <Control title="Sound (M)" pressed={!muted} onClick={switchSound}>{muted ? <VolumeOff /> : <Volume2 />}</Control>
       {isVideo(result) && <SaveFrames video={result.id} />}

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
 import { noteError } from '../shared/errorNotes'
+import { messageOf } from '../shared/messageOf'
 import type { Programs } from './programs'
 
 /** What Blender ends with when the script fails. It then does not stay open with nothing in it. */
@@ -16,7 +17,7 @@ export async function openInBlender(path: string, programs: Pick<Programs, 'toSt
   try {
     start = await programs.toStart('blender')
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return messageOf(error)
   }
   try {
     // The path is an argument of its own, after everything Blender itself reads. No shell sees it, and it is in no script.

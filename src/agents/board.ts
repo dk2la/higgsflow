@@ -4,11 +4,12 @@ import { isOutdated, linkedAssets, missingFile, passedDown, plannedMode, problem
 import { boardOf, type BoardOfRows } from '../shared/boardOf'
 import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
+import { THINGS } from '../shared/names'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
 import type { ResultAction } from '../shared/resultRuns'
 import { actionsOnResults, heldUp, lackingOf, ONLY_USER_SETTLES, unfinished, unfinishedActions, unsettled, waitingResults } from '../shared/runs'
-import type { Kind, Model } from '../shared/types'
+import type { Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
 import { bytesOf, listed, MOST_BYTES, named, nameOf, partOf, Room, shorten } from './size'
@@ -48,10 +49,10 @@ async function lookAt(core: CoreForAgents, find: (snapshot: Snapshot) => string)
 
 const nodeIn = ({ board }: Look, id: string) => named(board.nodes.find((node) => node.id === id)!)
 
-const ONE: Record<Kind, string> = { text: 'one text', image: 'one image', video: 'one video', audio: 'one sound', '3d': 'one 3D file' }
-const SEVERAL: Record<Kind, string> = { text: 'several texts', image: 'several images', video: 'several videos', audio: 'several sounds', '3d': 'several 3D files' }
-const takes = ({ label, kind, many, unsupported }: Port) =>
-  `${label}, ${unsupported ? 'which this Model does not take' : (many ? SEVERAL : ONE)[kind]}`
+const takes = ({ label, kind, many, unsupported }: Port) => {
+  const [one, several] = THINGS[kind]
+  return `${label}, ${unsupported ? 'which this Model does not take' : many ? `several ${several}` : `one ${one}`}`
+}
 export const portsOf = (ports: Port[]) => Object.fromEntries(ports.map((port) => [port.id, takes(port)]))
 
 /** What keeps the Node from generating, in the words the user would see. */

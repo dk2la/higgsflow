@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
+import { projectName } from '../shared/names'
 import { nameOf } from './actions/board'
 import { isInActivity, nodesOf } from './activity'
 import { differing, valueIn, valuesOf } from './builtOn'
-import { projectName } from './deleting'
 import type { RowChange, RowStore } from './rows'
 
 /** What was there in place of what Actions write or delete, by where it was, and what the user calls the thing it belongs to. */

@@ -1,5 +1,6 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { FILES_OPENED, FILES_TAKE_OPENED } from '../shared/connection'
+import { toWindows } from './windows'
 
 /** Project files that the user opened with the app, in Finder or in another way, and that no window has taken yet. */
 const waiting: string[] = []
@@ -7,7 +8,7 @@ const waiting: string[] = []
 /** Has the window import these files as soon as it can. One that is still starting asks for them itself. */
 export function importOpened(paths: string[]): void {
   waiting.push(...paths)
-  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(FILES_OPENED)
+  toWindows(FILES_OPENED)
 }
 
 // Here and not later, because the Mac names the files that the app was started with before the app is ready.

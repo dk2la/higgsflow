@@ -21,8 +21,8 @@ export const Shape = memo(function Shape({ peaks = [], size, name }: { peaks: nu
 })
 
 /** "0:06". A very short sound still takes a moment. */
-const lengthOf = (seconds: number): string => clock(Math.max(1, Math.round(seconds)))
-const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+const lengthOf = (seconds: number): string => toTheSecond(Math.max(1, Math.round(seconds)))
+const toTheSecond = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
 /** The part of a shape that was played, over all of it. */
 function Played({ children }: { children: ReactNode }) {
@@ -31,7 +31,7 @@ function Played({ children }: { children: ReactNode }) {
 }
 
 function Time() {
-  return <>{clock(usePlayer(({ time }) => Math.floor(time)))} / </>
+  return <>{toTheSecond(usePlayer(({ time }) => Math.floor(time)))} / </>
 }
 
 /** The shape of a sound and its length, and how far it is while it is open. Shown large, the controls below tell that. */

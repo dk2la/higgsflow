@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Actor, PartEntry, ShownEntry } from '../../../shared/changes'
 import { useProject } from '../copy'
 import { followActivity, type ActivityList } from '../followActivity'
-import { clock, dayOf, timeOf } from '../time'
+import { dayOf, timeOf, timeOfDay } from '../time'
 import { useView } from '../view'
 import { showNodes } from '../watching'
 import { Panel } from './Panel'
@@ -71,7 +71,7 @@ function Entry({ entry, nodes }: { entry: ShownEntry; nodes: string[] }) {
   const content = (
     <>
       <span className="what">{lineOf(entry)}</span>
-      <small><span className="who">{nameOf(entry.actor)}</span> · {clock(entry.at)}</small>
+      <small><span className="who">{nameOf(entry.actor)}</span> · {timeOfDay(entry.at)}</small>
       {turn && <small>{turn}</small>}
     </>
   )

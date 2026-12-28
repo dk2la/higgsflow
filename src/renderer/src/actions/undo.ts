@@ -1,4 +1,5 @@
 import { stepsOf, type Outcome, type Part, type PartAnswer, type PartOutcome, type Step, type Steps, type Turned } from '../../../shared/changes'
+import { projectName } from '../../../shared/names'
 import { answered, answerTo, takeOver, tell, tellToo } from '../core'
 import { findProject, useCopy } from '../copy'
 import { saveNow } from '../unsaved'
@@ -54,7 +55,7 @@ function showChanged(outcome: Outcome): void {
 export function placeOf(projectId: string | null): string {
   if (projectId === null) return 'your model groups'
   const project = useCopy.getState().rows?.projects.find(({ id }) => id === projectId)
-  return project ? `“${project.name || 'Untitled project'}”` : 'a deleted project'
+  return project ? `“${projectName(project.name)}”` : 'a deleted project'
 }
 
 /** What undoing a part would do, with everything that was typed until now. */

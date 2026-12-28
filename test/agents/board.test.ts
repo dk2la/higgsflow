@@ -32,13 +32,13 @@ it('gives a Board with its Nodes, Links, Ports, Results, Assets and what is wron
       { id: style, name: 'Style', kind: 'text', x: 0, y: 0, text: 'rain, neon', ports: { text: 'text, several texts' } },
       {
         id: anna, name: 'Anna', kind: 'image', x: 0, y: 0, text: 'red coat', model: { id: 'gpt_image_2_5', name: 'GPT Image 2.5' }, variants: 1,
-        ports: { prompt: 'prompt, several texts', image_references: 'image references, several images' },
+        ports: { prompt: 'prompt, several texts', image_references: 'image references, several pictures' },
         results: [{ id: made, name: 'Anna', status: 'new' }, { id: portrait, name: 'portrait.png', status: 'kept' }], trashed: 1,
         outdated: true,
       },
       {
         id: scene, name: 'Scene', kind: 'video', x: 0, y: 0, model: { id: 'kling3_0', name: 'Kling v3.0' }, variants: 1, changedSettings: { duration: 5 },
-        ports: { prompt: 'prompt, several texts', start_image: 'first frame, one image', end_image: 'last frame, one image' },
+        ports: { prompt: 'prompt, several texts', start_image: 'first frame, one picture', end_image: 'last frame, one picture' },
         putInPorts: [{ port: 'end_image', id: portrait, name: 'portrait.png' }],
         problems: ['Write a prompt or link a text.'],
       },
@@ -119,7 +119,7 @@ it('gives everything about one Node', async () => {
   expect(read).toEqual({
     project: { id: film.id, name: 'One', open: true },
     id: anna, name: 'Anna', kind: 'image', x: 0, y: 0, model: { id: 'gpt_image_2_5', name: 'GPT Image 2.5' }, variants: 1,
-    ports: { prompt: 'prompt, several texts', image_references: 'image references, several images' },
+    ports: { prompt: 'prompt, several texts', image_references: 'image references, several pictures' },
     text: 'red coat',
     passedDown: [{ from: { id: style, name: 'Style' }, text: 'rain\n\nneon' }],
     settings: { aspect_ratio: '1:1', resolution: '2k', quality: 'low' }, changedSettings: { resolution: '2k' },

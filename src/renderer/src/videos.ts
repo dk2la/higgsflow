@@ -58,7 +58,7 @@ async function openVideoOnce(src: string): Promise<HTMLVideoElement | NotOpened>
   const hasPictures = video.videoWidth > 0
   if (hasPictures && await new Frames(video).arrived()) return video
   const failed = new NotNow('A video gave no first frame', video)
-  closeVideo(video)
+  closeMedia(video)
   if (hasPictures) throw failed
   return 'unplayable'
 }
@@ -72,14 +72,14 @@ async function openMedia<Media extends HTMLMediaElement>(media: Media, src: stri
   if (!media.error) return media
   const { message } = media.error
   const failed = new NotNow('A video or sound did not open', media)
-  closeVideo(media)
+  closeMedia(media)
   if (message.includes('COULD_NOT_OPEN')) return 'damaged'
   if (/NO_SUPPORTED_STREAMS|NOT_SUPPORTED/.test(message)) return 'unplayable'
   throw failed
 }
 
-/** Gives back the memory it takes at once. */
-export function closeVideo(media: HTMLMediaElement): void {
+/** Gives back the memory a video or sound takes at once. */
+export function closeMedia(media: HTMLMediaElement): void {
   media.pause()
   media.removeAttribute('src')
   media.load()
@@ -99,7 +99,7 @@ export async function stillOf(src: string): Promise<Blob | null> {
   try {
     return await pictureOf(video, STILL_SIZE).canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
   } finally {
-    closeVideo(video)
+    closeMedia(video)
   }
 }
 
@@ -121,7 +121,7 @@ export const framesOf = (src: string, moments: number[]): Promise<Frame[] | 'unp
     }
     return pictures
   } finally {
-    closeVideo(video)
+    closeMedia(video)
   }
 })
 
@@ -149,7 +149,7 @@ export const videoFrames = (
     }
     return { length, hasSound, frames: pictures }
   } finally {
-    closeVideo(video)
+    closeMedia(video)
   }
 })
 

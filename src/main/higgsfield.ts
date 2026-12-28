@@ -8,6 +8,7 @@ import { charactersIn, textTooLong } from '../shared/combinations'
 import { label } from '../shared/params'
 import type { Price } from '../shared/credits'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState } from '../shared/higgsfield'
+import { messageOf } from '../shared/messageOf'
 import { takesAssets } from '../shared/ports'
 import { PROGRAM_NAMES } from '../shared/programs'
 import { KINDS, type Kind, type MediaKind, type Model, type ModelSummary } from '../shared/types'
@@ -15,6 +16,7 @@ import {
   addressOf3d, cliJob, cliListedJob, ENDS, filesOf3d, isAboutFile, isRefused, jobIdIn, recentJob, sentenceFor, uploadIdIn,
 } from './higgsfieldJobs'
 import { ProgramMissing, type Programs } from './programs'
+import { isOlder } from './versions'
 
 /** Higgsfield's own CLI, and the only place that talks to it. Only `send` spends Credits. */
 const run = promisify(execFile)
@@ -54,8 +56,6 @@ const notUnderstood = (cause?: unknown) => new CliFailure(0, `${CLI} gave an ans
 /** HiggsFlow was tested with the first version. Before the second it expects no surprises. CONTRIBUTING.md says when to raise them. */
 const TESTED = { from: '1.2.5', before: '1.3.0' }
 
-const isOlder = (version: string, than: string) => version.localeCompare(than, 'en', { numeric: true }) < 0
-
 /** One that does not say its number is nothing that was tested either. */
 function versionIn(says: string): Pick<HiggsfieldState, 'version' | 'untested'> {
   const version = /^higgsfield (\d+\.\d+\.\d+)/.exec(says)?.[1] ?? null
@@ -71,7 +71,7 @@ const NO_WORKSPACE: HiggsfieldProblem = { kind: 'no-workspace', words: 'No works
  * there is to show. Being signed out goes by the exit code, because its words can be those of a missing connection.
  */
 export function problemOf(error: unknown): HiggsfieldProblem {
-  const words = error instanceof Error ? error.message : String(error)
+  const words = messageOf(error)
   const kind = (): HiggsfieldProblem['kind'] => {
     if (error instanceof ProgramMissing) return error.chosen === null ? 'no-cli' : 'cli-moved'
     if (!(error instanceof CliFailure)) return 'other'
@@ -394,7 +394,7 @@ export function higgsfieldCli(
         if (!isPlainId(model.id)) throw new Refusal(`"${model.name}" is no Model that Higgsfield has.`)
         const values = argumentsOf(settings, idIn(files))
         const id = jobIdIn(await call(['generate', 'create', model.id, ...values, '--json'], { timeout: timeToSend }))
-        if (!id) throw new CliFailure(0, `${CLI} gave an answer that HiggsFlow does not understand.`)
+        if (!id) throw notUnderstood()
         return { id }
       } catch (error) {
         if (error instanceof Refusal) throw error

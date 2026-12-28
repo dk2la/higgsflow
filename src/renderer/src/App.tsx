@@ -16,7 +16,7 @@ import { Above, ProjectList, Working } from './components/Frame'
 import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
-import { clock, PlayerControls } from './components/Player'
+import { PlayerControls, toTheFrame } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -83,7 +83,7 @@ function Details({ result }: { result: Rows['results'] }) {
   // One of another account is known only from the Node it is chosen on.
   const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: ReactNode][] = [
-    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${toTheFrame(cameFrom.moment)}`] as [string, string]] : []),
     ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
     ...(original && cameFrom?.action ? [[
       cameFrom.action === 'upscale_result' ? 'upscaled from' : 'background removed from',

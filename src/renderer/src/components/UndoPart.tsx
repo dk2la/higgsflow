@@ -1,4 +1,3 @@
-import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Part, PartEntry, PartToUndo, ShownEntry } from '../../../shared/changes'
 import { lookAtPart, placeOf, undoPart } from '../actions/undo'
@@ -10,8 +9,7 @@ import { close, Modal } from './Modal'
 export function UndoPart({ entry }: { entry: ShownEntry }) {
   const [isAll, setIsAll] = useState(false)
   return (
-    <Modal label="Undo a part">
-      <header>Undo “{lineOf(entry)}”<button className="icon" title="Close" onClick={close}><X /></button></header>
+    <Modal label="Undo a part" title={<>Undo “{lineOf(entry)}”</>}>
       {entry.actor.kind === 'agent' && (
         <div className="tabs" role="group" aria-label="How much">
           <button aria-pressed={!isAll} onClick={() => setIsAll(false)}>Only this</button>

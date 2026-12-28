@@ -1,7 +1,6 @@
 import { AudioLines, Box, Clapperboard, Image, Type } from 'lucide-react'
 import type { Kind } from '../../../shared/types'
 
-export const KIND_LABEL: Record<Kind, string> = { text: 'Text', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 export const KIND_COLOR: Record<Kind, string> = {
   text: 'var(--text-kind)',
   image: 'var(--image-kind)',

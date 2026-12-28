@@ -24,11 +24,11 @@ export const saveFrame = defineAction({
     const [frame] = await pictures.ofVideo(input.resultId, [input.moment ?? Infinity])
     return { staged: [await files.stagePng(frame!.picture)], found: frame!.moment }
   },
-  async run({ input, rows, staged, found: moment, place, now }) {
+  async run({ input, rows, staged, found: moment, place, newId, now }) {
     const video = await existing(rows, 'results', input.resultId)
     // Like a picture put straight into a Port, it belongs to no Node.
     const named = { kind: 'image', name: `${titleOf(video)} frame`.trim() } as const
-    const id = await idFor(rows, 'results', input.id)
+    const id = await idFor(rows, 'results', input.id ?? newId())
     await rows.insert('results', {
       ...named, id, projectId: video.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
       ...(await place(staged[0]!, video.projectId, named)), cameFrom: { resultId: video.id, moment }, seed: 0, prompt: '',

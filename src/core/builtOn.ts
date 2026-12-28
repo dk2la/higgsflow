@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import { tooLong } from '../shared/board'
 import type { Actor, Rows } from '../shared/changes'
-import { portLabel, reaches, takesMany } from '../shared/ports'
+import { placeInPort, portLabel, reaches } from '../shared/ports'
 import { nameOf } from './actions/board'
 import { isInActivity, isLeftByUndo, undidPart, type ActivityEntry, type Wrote } from './activity'
 import { fieldOf, namedIn, type Recorded } from './fields'
+import { differingFields } from './rows'
 
 /**
  * Works out what of the Activity can be undone although other things were done since, and what stays because something was built on
@@ -58,17 +59,11 @@ class Rehearsal {
   texts = () => ({ nodes: this.all('nodes'), links: this.all('links') })
 }
 
-/**
- * The names of the values that differ. A value is a field, or each setting in one: "settings duration". A field that did not exist
- * yet when one of the rows was written says nothing.
- */
+/** The names of the values that differ. A value is a field, or each setting in one: "settings duration". */
 export function differing(table: Recorded, before: Held['row'], after: Held['row']): string[] {
-  const [a, b] = [before, after] as unknown as Record<string, unknown>[]
-  return Object.keys(a!).flatMap((field) => {
-    const [old, now] = [a![field], b![field]]
-    if (old === now || !(field in b!) || isDeepStrictEqual(old, now)) return []
+  return differingFields(table, before, after).flatMap((field) => {
     if (!fieldOf(table, field)?.byName) return [field]
-    const [some, others] = [old, now] as Record<string, unknown>[]
+    const [some, others] = [before, after].map((row) => (row as unknown as Record<string, Record<string, unknown>>)[field])
     return Object.keys({ ...some, ...others }).filter((name) => !isDeepStrictEqual(some![name], others![name])).map((name) => `${field} ${name}`)
   })
 }
@@ -193,12 +188,10 @@ export function planPart({ rows, entries, chosen, ports }: Known): Plan {
       if (reaches(board.all('links'), old.to, old.from)) {
         return [`${words({ table: 'nodes', id: old.from }).it} now gets something from ${words({ table: 'nodes', id: old.to }).it}, so a Link between them would make a loop.`]
       }
-      return inPorts(old.to).filter((each) => each.id !== id && each.row.port === old.port && (!takesMany(old.port) || (each.table === 'links' && each.row.from === old.from)))
-        .map((each) => whoDid(each, 'made'))
     }
-    if (table === 'attachedAssets') {
-      return inPorts(old.nodeId).filter((each) => each.id !== id && each.row.port === old.port && (!takesMany(old.port) || (each.table === 'attachedAssets' && each.row.resultId === old.resultId)))
-        .map((each) => whoDid(each, 'made'))
+    if (table === 'links' || table === 'attachedAssets') {
+      const place = placeInPort(old)
+      return inPorts(table === 'links' ? old.to : old.nodeId).filter((each) => each.id !== id && placeInPort(each.row) === place).map((each) => whoDid(each, 'made'))
     }
     if (table === 'nodes' && after && after.modelId !== old.modelId) {
       const offered = old.modelId === null ? new Set<string>() : ports.get(old.modelId)
