@@ -3,7 +3,7 @@ import { Refusal, type Core } from '../core'
 import { noteError } from '../shared/errorNotes'
 import type { DrawPicture } from './pictures'
 import { shorten } from './size'
-import type { Tool } from './tool'
+import type { Call, Tool } from './tool'
 import { TOOLS } from './tools'
 
 const INSTRUCTIONS = `HiggsFlow is a desktop app with a Board of linked Nodes (text, image, video, audio and 3D), for which Higgsfield generates pictures and clips. The user sees the same Board.
@@ -28,10 +28,29 @@ const LIST = TOOLS.map(({ name, description, input, readOnly }) => ({
 const said = (text: string) => ({ content: [{ type: 'text' as const, text: shorten(text, 4000) }], isError: true })
 
 /**
- * Speaks MCP with Agents, in both forms that are in use: 2026-07-28, and those before it, which begin with `initialize`. Every
- * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`.
+ * Every call goes through here, so that no tool has to know that the user can stop an Agent. What reads or waits is given up at
+ * once. Of a change the core says whether it was still done.
  */
-export function speakProtocol(core: Core, version: string, drawPicture: DrawPicture): McpHttpHandler {
+async function use(tool: Tool, input: unknown, call: Call, stopped: AbortSignal) {
+  stopped.throwIfAborted()
+  const work = tool.run(input, { ...call, signal: AbortSignal.any([call.signal, stopped]) })
+  if (!tool.readOnly) return work
+  const { promise: stop, reject } = Promise.withResolvers<never>()
+  const giveUp = () => reject(stopped.reason as Refusal)
+  stopped.addEventListener('abort', giveUp, { once: true })
+  try {
+    return await Promise.race([work, stop])
+  } finally {
+    stopped.removeEventListener('abort', giveUp)
+  }
+}
+
+/**
+ * Speaks MCP with Agents, in both forms that are in use: 2026-07-28, and those before it, which begin with `initialize`. Every
+ * request gets a server of its own, so nothing depends on a session. The caller says who asks, as `clientId`, and hears in `onWork`
+ * when an Agent uses a tool and when it has its answer.
+ */
+export function speakProtocol(core: Core, version: string, drawPicture: DrawPicture, onWork: (agent: string) => void): McpHttpHandler {
   return createMcpHandler(({ authInfo }) => {
     const actor = { kind: 'agent', name: authInfo!.clientId } as const
     // Not the library's `McpServer`: that one checks inputs itself, and an Agent would not get the sentence the user would see.
@@ -40,12 +59,18 @@ export function speakProtocol(core: Core, version: string, drawPicture: DrawPict
     server.setRequestHandler('tools/call', async ({ params }, { mcpReq: { signal } }) => {
       const tool = BY_NAME.get(params.name)
       if (!tool) return said(`There is no tool called "${params.name}".`)
+      const stopped = core.untilStopped(actor.name)
+      // One that is stopped is not at work, however often it asks.
+      const tellOfWork = () => { if (!stopped.aborted) onWork(actor.name) }
+      tellOfWork()
       try {
-        return { content: await tool.run(params.arguments ?? {}, { core, actor, signal, drawPicture }) }
+        return { content: await use(tool, params.arguments ?? {}, { core, actor, signal, drawPicture }, stopped) }
       } catch (error) {
         if (error instanceof Refusal) return said(error.message)
         noteError('An Agent got no answer', error)
         return said('HiggsFlow could not answer because something went wrong. Try again, and tell the user if it keeps happening.')
+      } finally {
+        tellOfWork()
       }
     })
     return server

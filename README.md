@@ -70,8 +70,13 @@ workspace, or see what to do.
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
-  look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
-  asks you: approve it, or decline and say why.
+  look at your pictures. What it does appears at once, with its name on the nodes it changes, and you can undo it. Before it spends
+  credits or deletes a project, HiggsFlow asks you: approve it, or decline and say why.
+- **Watch an agent:** while one works, its name is at the top of the board. Your view stays where it is, unless you press "Follow";
+  moving the board ends that.
+- **Stop an agent** with "Stop" next to its name there, or under "Connect an agent". Nothing more of it happens until you press "Let
+  it continue". What it already generates still arrives, because it is paid for.
+- **Activity** in the sidebar lists every change with who made it and when. Press one to see its nodes.
 
 | Keys | |
 |---|---|
@@ -83,7 +88,7 @@ workspace, or see what to do.
 | `K`, `X` | keep or trash the outlined result |
 | `M`, `⌘D`, `⌫` | choose the model, duplicate, delete |
 | `⌘Z`, `⇧⌘Z` | undo, redo; in a text field, your typing |
-| `F`, `G` then `A` / `T` / `M` / `C` | whole board, open Assets / Trash / Model groups / Chat |
+| `F`, `G` then `A` / `T` / `M` / `Y` / `C` | whole board, open Assets / Trash / Model groups / Activity / Chat |
 | `G` then `N` | start a new conversation in the chat |
 | `↵`, `⇧↵` | in the chat: send the message, start a new line |
 | **In the large view** | |

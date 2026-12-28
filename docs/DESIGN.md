@@ -89,7 +89,7 @@ same again by asking an Agent, while watching it work.
   another MCP client. Only the user can connect and remove Agents, so that is no Action.
 - Each Agent has its own secret, which is shown once. HiggsFlow keeps only a fingerprint of it, in a file beside the database, so
   that restoring a backup does not bring back access that was taken away. The screen says when each Agent was last active, and
-  removing one does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
+  removing one declines what it waits for and does not disturb the others. The name the user gave stands in the Activity, so no two are the same.
 - Agents reach the app at `http://127.0.0.1:43569/mcp`, only from this computer and only while it is open. It refuses a missing or
   wrong secret, every website, and requests that were meant for another address. If another program uses the port, the app says so
   at the start and on the screen. It takes another port only when the user asks for that, because each Agent then has to be
@@ -110,9 +110,28 @@ same again by asking an Agent, while watching it work.
   and of each other one why it did not.
 - The Activity comes newest first and page by page, for one Project or for the Model groups. Each change says its step, who did it,
   which Nodes it was about, and who undid or redid it since. An Agent sees its own changes as "you".
-- The user sees the work as it happens: Nodes appear and fill in, the one being worked on carries the Agent's
-  name, and the Activity panel lists every Action. The view does not jump unless the user chooses to follow.
-- The user can stop an Agent at any time, and undo what it did (see [Undo](#undo)).
+- The user sees the work as it happens: Nodes appear and fill in, and the Activity panel lists it (see [Activity](#activity)). A
+  Node carries the name of the Agent that changed it last for a few seconds, and for as long as a Run goes on there that an
+  Agent started, or an Agent asks the user about it.
+- The view, the selection and the cursor stay with the user. They can choose to follow an Agent: then the view goes to what it
+  changes, except while the user types in a Node or holds something, until they move the view themselves.
+- The Agents at work stand at the top of the Board, from the first thing they ask for until a minute after the last, and for as
+  long as they wait for the user. One that works in another Project than the open one is shown with the name of that Project,
+  which one press opens. Following an Agent does not open another Project by itself, because `⌘Z` would then mean something else
+  from one moment to the next.
+- Which Agent is at work, its name on a Node, and following are neither saved nor Actions.
+- **The user can stop an Agent** with one press: at the top of the Board where it stands while it works, in the list on the "Connect
+  an agent" screen, or with `⌘K`. What it did can be undone (see [Undo](#undo)).
+  - Everything it asks for is refused from then on, reading included, and what waits for an Approval is declined. If it is waiting
+    for something, that ends at once. It is told that the user stopped it, and to wait until they say that it may go on.
+  - An Action that is being saved at that moment is done completely, and any other is not done at all. Runs that began go on, because
+    their Credits are spent. Other Agents notice nothing, not even another one of the same program.
+  - It stays stopped until the user lets it continue, also after a restart. It then stands at the top of the Board for as long as it
+    is stopped. This is kept with its access, beside the database, so that restoring a backup does not let it continue. If it
+    cannot be saved, the Agent is stopped all the same and the user is told.
+  - Letting it continue brings nothing back that was declined or given up. The Agent does not hear of it by itself, so HiggsFlow
+    asks the user to tell it.
+  - Stopping changes nothing in a Project, so it is no Action. No Agent can stop another one or let itself continue.
 - **Credits need Approval**, and so does deleting a Project. What the user would be refused as well is refused at once. Everything
   else an Agent asks for in one go is one Approval, and nothing of it is done or saved before the user answers.
   - It appears above the Board with the Agent, the Nodes, the number of Results and all Credits together, and each of the Nodes
@@ -401,6 +420,15 @@ same again by asking an Agent, while watching it work.
   What was already made in this version stays. The prototype's example and default Model groups are brought in only if
   the user changed them. They take the place of those here, or are added beside them if the user changed those too. A
   default group that was deleted in the prototype is removed here as well, unless the user changed it here.
+
+## Activity
+
+- The Activity panel lists what was done in the open Project, newest first, and says who did it and when. What was undone stays in
+  the list, crossed out, with who undid it. Older entries come page by page.
+- Changes to Model groups belong to no Project, so the panel shows them apart.
+- Pressing an entry selects the Nodes it changed and brings them into view. When only a Link, a Port or a Result was changed,
+  these are the Nodes it is on. An entry whose Nodes are all gone leads nowhere.
+- The list follows what happens while it is open, also when an entry changes: by undo, by redo, or by more typing in the same field.
 
 ## The app on the Mac
 
