@@ -1,14 +1,15 @@
 import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
+import { EXAMPLE_ID } from '../shared/example'
 import { fakePicture } from '../shared/fake'
 import type { Kind, Result } from '../shared/types'
 import { addToMove } from './oldPictures'
 import type { RowStore } from './rows'
 
-/** The ids are those of the prototype's example, so that the import can put a changed one in its place (`prototype.ts`). */
-export const EXAMPLE_ID = 'example'
-
-/** The Project there is on the first start: two characters, a scenario and a scene made from them. */
+/**
+ * The Project there is on the first start: two characters, a scenario and a scene made from them. The ids are those of the
+ * prototype's example, so that the import can put a changed one in its place (`prototype.ts`).
+ */
 export async function addExample(rows: RowStore, sql: Transaction): Promise<void> {
   const projectId = EXAMPLE_ID
   const node = async (id: string, kind: Kind, name: string, x: number, y: number, text: string, more: Partial<Rows['nodes']> = {}) =>

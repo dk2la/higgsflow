@@ -52,6 +52,19 @@ it('sends nothing without a price, and says why there is none', async () => {
   logged.mockRestore()
 })
 
+it('says which problem with Higgsfield kept a Node from generating, unless something is missing on the Node', async () => {
+  const fake = testGenerator()
+  fake.answers.price = async () => ({ unknown: 'Signed out of Higgsfield.', problem: 'signed-out' })
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  const empty = await film.add('image', 'Max')
+  expect(await core.run(USER, 'generate', { id: anna, credits: 100 })).toEqual({
+    ok: false, reason: 'It is not known how many credits "Anna" takes, so nothing was sent. Signed out of Higgsfield.', problem: 'signed-out',
+  })
+  expect(await core.run(USER, 'generate', { id: empty, credits: 100 })).not.toHaveProperty('problem')
+})
+
 /** Lets the test answer when it wants to. */
 function later<Answer>() {
   let answer!: (answer: Answer) => void
