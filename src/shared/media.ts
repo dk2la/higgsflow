@@ -35,3 +35,8 @@ export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3
 
 /** Whether it only stands for a 3D model. Those made without Higgsfield are all the same cube, or have no file at all. */
 export const isPlaceholder = ({ kind, practice }: Pick<Result, 'kind' | 'practice'>): boolean => kind === '3d' && practice
+
+/** What Blender can import, in each version since 3.6. `importIntoBlender.py` says how. */
+export const FORMATS_OF_BLENDER = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', 'usd', 'usda', 'usdc', 'usdz'] as const
+export const opensInBlender = (result: Pick<Result, 'kind' | 'file' | 'practice'>): boolean =>
+  result.kind === '3d' && !isPlaceholder(result) && FORMATS_OF_BLENDER.some((format) => result.file?.toLowerCase().endsWith(`.${format}`))

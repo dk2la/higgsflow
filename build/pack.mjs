@@ -17,11 +17,14 @@ const [folder] = await packager({
   appBundleId: 'io.github.dk2la.higgsflow',
   appCategoryType: 'public.app-category.graphics-design',
   icon: join(import.meta.dirname, 'icon.icns'),
-  // One archive, which Electron reads like a folder. The database opens from in it, so nothing has to lie beside it.
-  asar: true,
+  // One archive, which Electron reads like a folder. The database opens from in it. Only the script for Blender lies beside it, in
+  // `app.asar.unpacked`, because another program has to read that.
+  asar: { unpack: '*.py' },
   // Only what was built, and what it needs at run time: the `dependencies`. PGlite brings extensions we do not use.
   ignore: [/^\/(?!(out|node_modules|package\.json)(\/|$))/, /^\/node_modules\/\.vite/, /\.(map|d\.c?ts)$/, /\/pglite\/dist\/.*\.tar\.gz$/],
   extendInfo: {
+    // Electron's updater then refuses an older version, which might not open the data any more.
+    ElectronSquirrelPreventDowngrades: true,
     CFBundleDocumentTypes: [{
       CFBundleTypeName: 'HiggsFlow Project',
       CFBundleTypeRole: 'Editor',

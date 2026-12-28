@@ -1,6 +1,7 @@
-import { cp } from 'node:fs/promises'
+import { cp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { Refusal, Unclear, type Core } from '../../src/core'
+import { Refusal, Unclear, type Core, type CoreOptions } from '../../src/core'
 import { creditsUsed } from '../../src/shared/runs'
 import { ask } from './asking'
 import { AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
@@ -285,4 +286,117 @@ it('marks what a generator made that only pretends, and copies of it, and counts
   expect(rows.runs).toMatchObject([{ practice: true, credits: 2 }])
   expect((await film.board()).results.map(({ name, practice }) => [name, practice])).toEqual([['Anna', true], ['Anna', true], ['me.png', false]])
   expect(creditsUsed(rows.runs, rows.jobs)).toBe(0)
+})
+
+/** Two Runs with more Jobs than may be on their way at once, and the answers for them. */
+async function moreThanGoAtOnce() {
+  const folder = await newDataFolder()
+  const fake = testGenerator()
+  const answers = Array.from({ length: 8 }, () => Promise.withResolvers<string>())
+  fake.answers.send = () => answers[fake.sent.length - 1]!.promise
+  const core = await openTestCore(folder, { generator: fake.generator })
+  const { film, id } = await anna(core, 4)
+  const max = await film.add('image', 'Max', 'beard')
+  await film.act('change_variants', { id: max, variants: 2 })
+  for (const node of [id, max]) await film.generate(node)
+  await expect.poll(() => fake.sent.length).toBe(4)
+  const namesSent = () => fake.sent.map(({ name }) => name)
+  return { folder, fake, core, film, id, answers, namesSent }
+}
+const said = async (core: Core) => (await jobsOf(core)).map(({ state, reason }) => (reason ? `${state}: ${reason}` : state)).toSorted()
+
+it('is ready to restart once every Job that was being sent has its id or has ended, and sends no other one meanwhile', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { fake, core, film, answers, namesSent } = await moreThanGoAtOnce()
+  let states: string[] | undefined
+  const calledOff = new AbortController()
+  const idle = core.idle(calledOff.signal).then(async () => { states = await said(core) })
+  for (const [index, job] of ['one', 'two', 'three'].entries()) answers[index]!.resolve(job)
+  await expect.poll(async () => (await statesOf(core)).filter((state) => state === 'accepted').length).toBe(3)
+  // Frees places for those that wait.
+  await fake.finish('Anna')
+  await fake.finish('Anna')
+  await expect.poll(async () => (await film.results()).length).toBe(2)
+  // What the user or an Agent starts now is saved, and waits too.
+  await film.generate(await film.add('image', 'Bea', 'blue coat'))
+  expect(states).toBeUndefined()
+  answers[3]!.reject(new Unclear('The connection was lost.'))
+  await idle
+  expect(states).toEqual(['accepted', 'arrived', 'arrived', 'unclear: The connection was lost.', 'waiting', 'waiting', 'waiting'])
+  expect(namesSent()).toEqual(['Anna', 'Anna', 'Anna', 'Anna'])
+
+  // The user thinks otherwise, or the new version could not be installed.
+  for (const answer of answers.slice(4)) answer.resolve(`later ${answers.indexOf(answer)}`)
+  calledOff.abort()
+  await expect.poll(namesSent).toEqual(['Anna', 'Anna', 'Anna', 'Anna', 'Max', 'Max', 'Bea'])
+  logged.mockRestore()
+})
+
+it('sends after a restart what waited for its turn, once, and never from the data of before', async () => {
+  const { folder, core, film, answers, namesSent } = await moreThanGoAtOnce()
+  const idle = core.idle(new AbortController().signal)
+  for (const [index, answer] of answers.entries()) answer.resolve(`job ${index}`)
+  await idle
+  await core.close()
+  expect(namesSent()).toEqual(['Anna', 'Anna', 'Anna', 'Anna'])
+  // Such as the backup that a new version makes before it upgrades the data.
+  const before = await emptyFolder()
+  await cp(join(folder, 'database'), before, { recursive: true })
+
+  const next = testGenerator()
+  const again = await openTestCore(folder, { generator: next.generator })
+  expect((await again.snapshot()).rows.runs.map(({ state }) => state)).toEqual(['running', 'running'])
+  // Those that Higgsfield has are on their way already.
+  await expect.poll(() => next.followed.length).toBe(4)
+  expect(next.sent).toEqual([])
+  for (let result = 0; result < 4; result++) await next.finish('Anna')
+  await expect.poll(() => next.sent.map(({ name }) => name)).toEqual(['Max', 'Max'])
+  for (let result = 0; result < 2; result++) await next.finish('Max')
+  await expect.poll(async () => (await again.snapshot()).rows.runs.map(({ state }) => state)).toEqual(['done', 'done'])
+  expect(await film.results(again)).toHaveLength(6)
+  await again.close()
+
+  await rm(join(folder, 'database'), { recursive: true })
+  await cp(before, join(folder, 'database'), { recursive: true })
+  const last = testGenerator()
+  const old = await openTestCore(folder, { generator: last.generator })
+  const notSent = 'failed: HiggsFlow was closed before that.'
+  expect(await said(old)).toEqual(['accepted', 'accepted', 'accepted', 'accepted', notSent, notSent])
+  await expect.poll(() => last.followed.length).toBe(4)
+  expect(last.sent).toEqual([])
+})
+
+it('sends nothing that waited when the user quits, or opens the app long after the restart, or it takes more Credits by then', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const states = async (folder: string, options: CoreOptions, count: number) => {
+    const next = testGenerator()
+    next.answers.price = async () => ({ credits: 3 })
+    const core = await openTestCore(folder, { generator: next.generator, ...options })
+    // They have to wait for a place first.
+    if (count) for (let result = 0; result < 4; result++) await next.finish('Anna')
+    await expect.poll(async () => (await said(core)).filter((each) => each.startsWith('failed')).length).toBe(2)
+    expect(next.sent).toEqual([])
+    return (await said(core)).filter((each) => each.startsWith('failed'))
+  }
+  const closed = 'failed: HiggsFlow was closed before that.'
+
+  // The user quits while the restart is still waited for.
+  const quit = await moreThanGoAtOnce()
+  void quit.core.idle(new AbortController().signal)
+  const closing = quit.core.close()
+  for (const answer of quit.answers) answer.resolve(crypto.randomUUID())
+  await closing
+  expect(await states(quit.folder, {}, 0)).toEqual([closed, closed])
+
+  const { folder, core, answers } = await moreThanGoAtOnce()
+  const idle = core.idle(new AbortController().signal)
+  for (const answer of answers) answer.resolve(crypto.randomUUID())
+  await idle
+  await core.close()
+  const late = await emptyFolder()
+  await cp(folder, late, { recursive: true })
+  expect(await states(late, { now: () => NOON + 2 * 60 * 60_000 }, 0)).toEqual([closed, closed])
+  const dearer = 'failed: It takes 3 credits now, not 2.'
+  expect(await states(folder, { now: () => NOON + 5 * 60_000 }, 4)).toEqual([dearer, dearer])
+  logged.mockRestore()
 })

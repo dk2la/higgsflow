@@ -2,7 +2,7 @@ import { chmod, cp, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal } from '../../src/core'
-import { accepted, emptyFolder, ENOUGH, newProject, openTestCore, testGenerator, USER } from './helper'
+import { accepted, emptyFolder, ENOUGH, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
 import { jobsOf, names, notFound, scene, slowUpload, statesOf, usedIn } from './uploads'
 
 /** When the files a Run needs are uploaded, and what becomes of its Jobs meanwhile. */
@@ -182,4 +182,43 @@ it('uploads nothing for a Job of a Project that is deleted right before that', a
   await busy.generate(await busy.add('image', 'Anna', 'red coat'))
   await expect.poll(() => fake.sent).toHaveLength(1)
   expect(fake.uploaded).toEqual([])
+})
+
+it('does not wait for an upload before a restart, and uploads and sends after it', async () => {
+  const { fake, core, film, id, own, folder } = await scene()
+  slowUpload(fake)
+  await film.act('change_variants', { id, variants: 2 })
+  await film.generate(id)
+  await expect.poll(() => fake.uploaded).toHaveLength(1)
+  await core.idle(new AbortController().signal)
+  await core.close()
+  expect(fake.sent).toEqual([])
+
+  const next = testGenerator()
+  const again = await openTestCore(folder, { generator: next.generator })
+  await expect.poll(() => next.sentFiles).toEqual([{ [own]: 'upload-1' }, { [own]: 'upload-1' }])
+  expect(next.uploaded).toHaveLength(1)
+  for (let result = 0; result < 2; result++) await next.finish('Scene')
+  await expect.poll(() => statesOf(again)).toEqual(['arrived', 'arrived'])
+})
+
+it('sends nothing when an upload ends right before a restart, until that is called off', async () => {
+  let now = NOON
+  const { fake, core, film, id, own } = await scene({ now: () => now })
+  const ends = slowUpload(fake)
+  await film.generate(id)
+  await expect.poll(() => ends).toHaveLength(1)
+  const calledOff = new AbortController()
+  await core.idle(calledOff.signal)
+  // The price is asked for again after the upload, and that is the last thing before a Job is sent.
+  now += 5 * 60_000
+  const asked = fake.asked.length
+  ends[0]!('upload-1')
+  await expect.poll(() => fake.asked.length).toBe(asked + 1)
+  // Waits for whatever is being sent.
+  await core.idle(calledOff.signal)
+  expect(fake.sent).toEqual([])
+  calledOff.abort()
+  await expect.poll(() => fake.sentFiles).toEqual([{ [own]: 'upload-1' }])
+  expect(fake.uploaded).toHaveLength(1)
 })

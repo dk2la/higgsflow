@@ -19,6 +19,8 @@ export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
+/** Imports the file of a Result into Blender. The answer comes once Blender is closed. */
+export const BLENDER_OPEN = 'blender:open'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
 /** Tells the window that the user opened Project files in Finder. It then takes them, which it also tries by itself at its start. */
@@ -59,6 +61,16 @@ export const CHAT_STOP = 'chat:stop'
 export const CHAT_CHANGE = 'chat:change'
 /** Opens a page in the user's browser. */
 export const LINK_OPEN = 'link:open'
+export const UPDATES_STATE = 'updates:state'
+/** Tells the window what is different now. */
+export const UPDATES_CHANGE = 'updates:change'
+/** Asks the window to show the version and what is known about newer ones. */
+export const UPDATES_SHOW = 'updates:show'
+export const UPDATES_LOOK = 'updates:look'
+export const UPDATES_LOOK_BY_ITSELF = 'updates:look-by-itself'
+export const UPDATES_INSTALL = 'updates:install'
+export const UPDATES_RESTART = 'updates:restart'
+export const UPDATES_STOP = 'updates:stop'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'

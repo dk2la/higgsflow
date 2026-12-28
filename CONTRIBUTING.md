@@ -45,11 +45,13 @@ new features (while the major version is 0, a minor bump may also break things).
    `package.json` or is not on `master`. Then it packs the app, signs it, has Apple notarise it, asks the Mac's own programs
    whether they accept it, takes the walk through the signed app, and attaches the files to a **draft** of the GitHub Release.
    Only those who may write to the repository see the draft.
-4. Edit the text of the draft. It begins with the Macs it is for, which stays, followed by the release pull request's
-   description. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
+4. Edit the text of the draft. It begins with the Macs it is for, which stays. After the heading "What is new", which stays too,
+   comes the release pull request's description. Installed apps show what is after that heading, so write it for users. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
 5. Download the disk image from the draft with a browser, move the app to Applications and open it. The Mac may ask whether to open
    an app from the internet, but must not warn of an unknown developer or a damaged app.
-6. The maintainer publishes the draft, because from then on it is offered to everybody. Agents do not.
+6. [Try the update](#trying-an-update-before-it-is-published) from the previous release to this one. Publish nothing that does not
+   pass.
+7. The maintainer publishes the draft, because from then on every installed app offers it to its user. Agents do not.
 
    ```sh
    gh release edit vX.Y.Z --draft=false --latest
@@ -64,7 +66,36 @@ version. The tag without a release stays; delete its draft if there is one.
 |---|---|
 | `HiggsFlow-X.Y.Z-apple-silicon.dmg` | People |
 | `HiggsFlow-X.Y.Z-apple-silicon.zip` | Updates: the same app |
-| `update.json` | Electron's updater (`serverType: 'json'`), which finds the archive with it and compares its size and `sha256` |
+| `update.json` | Installed apps, which find the archive with it and compare its size and `sha256` |
+
+### Trying an update before it is published
+
+Tests replace the app only with certificates of nobody. That the real one is accepted, that Apple's check lets the new version start,
+and that it finds the data of the old one shows only here. The previous release has to be one that has updates, so the first that has
+them cannot be tried this way.
+
+1. Offer the files of the draft on this Mac only. The script prints an address, and goes on until you stop it:
+
+   ```sh
+   gh release download vX.Y.Z --dir try/new
+   gh release view vX.Y.Z --json body --jq .body > try/new/notes.md
+   node build/offer.mjs try/new
+   ```
+
+2. Copy the app of the **previous** release from its disk image into the folder `try`, not over the one you use. Start it from
+   another terminal, with data of its own and the address from the script:
+
+   ```sh
+   HIGGSFLOW_UPDATES=<address> HIGGSFLOW_USER_DATA=$PWD/try/data HIGGSFLOW_FILES=$PWD/try/files try/HiggsFlow.app/Contents/MacOS/HiggsFlow
+   ```
+
+3. Change something on the Board. Press "Version X.Y.Z is available", read what is new as users will, and press "Download and
+   install".
+4. **Quit** when it is ready, wait a few seconds, and start it with the same line. "Version and updates" shows the new version, and the
+   Board is as you left it. If the form of the data changed, `try/data/data/backups` has one "before an upgrade".
+5. "Restart now" has the Mac start the new version, without the variables: it opens the data of whoever is signed in to the Mac. So
+   try that in another user account of the Mac, with a fresh copy of the previous release and only `HIGGSFLOW_UPDATES`.
+6. Delete `try`, after the Mac has forgotten the copy in it: `lsregister -u`, as `test/packed/finder.ts` does.
 
 ### Trying the workflow without a release
 
@@ -178,6 +209,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `build/icon.svg` is the icon. After a change, `node build/icon.mjs` makes `icon.icns` from it.
 - `HIGGSFLOW_APP=<path of an app>` has the tests in `test/app` start that app instead of what was built, and those in `test/packed`
   need it. It has to be packed again after every change.
+- `src/main/updates.ts` finds a new version, downloads it and compares it with what the release says. It knows nothing of Electron.
+  `src/main/installer.ts` gives the file to Electron's updater, which compares the signature and replaces the app. The updater never
+  asks a server itself, because its requests name the version of macOS and keep cookies.
+- `HIGGSFLOW_UPDATES=<address>` has the app look there instead of at GitHub. **No test asks GitHub:** an unseen app without it never
+  looks. `test/standIn/releases.ts` stands in for GitHub at this computer.
+- `test/packed/updates.test.ts` replaces copies of the app. The new versions there are programs that do nothing: the Mac starts them
+  without the variables of the test, and a real one would open your data.
 - A test that opens a file as Finder does gives the app a copy of its own, or the Mac may hand the file to the copy of another test.
 
 ## Rules for a change
@@ -196,6 +234,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
+- `src/main/importIntoBlender.py` is run by Blender. It gets the path of a file as an argument, and nothing is ever written into it.
+  The importers have other names in other versions of Blender. They were read in its source, from 3.6 to 5.2. A file of ours that
+  another program reads is imported with `?asset&asarUnpack`, and `build/pack.mjs` keeps it out of the archive of the packed app.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
@@ -253,12 +294,12 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
 - `HIGGSFLOW_UNSEEN=1` starts the app for a test without a window or sound. It then needs `HIGGSFLOW_USER_DATA` and `HIGGSFLOW_FILES`,
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
-  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli) and [Claude Code](#the-stand-in-for-claude-code). It
-  refuses to start without them, and with a `higgsfield` or `claude` in that folder that is not ours. Nothing it asks for over https
-  leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and everything else is not
-  found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or shown as a
-  notification. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also saves the
-  screenshot of a failure and cleans up.
+  for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli), [Claude Code](#the-stand-in-for-claude-code) and
+  Blender. It refuses to start without them, and with a `higgsfield`, a `claude` or a Blender in that folder that is not ours. Nothing
+  it asks for over https leaves the Mac: `https://example.com/fox.png` is the file `files/fox.png` in the folder of the stand-in, and
+  everything else is not found. Agents then connect at a free port instead of the user's, and nothing is copied to the clipboard or
+  shown as a notification. `test/app/open.ts` makes these folders and starts the app with them, for every walk in `test/app`. It also
+  saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start
@@ -277,9 +318,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   middle of the picture tells from where it is seen: red in front, yellow behind, green on its left, magenta on its right, blue
   above, cyan below.
 - A bug fix comes with a test that fails without it.
-- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
-  only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts` hides the credentials.
-  A core that a test opens has no web unless it is given one (`fetch`).
+- **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI, the real Claude Code
+  or the real Blender, only the stand-ins. Should one reach the real CLI by oversight, it is signed out there: `vitest.config.ts`
+  hides the credentials. A core that a test opens has no web unless it is given one (`fetch`).
 - The crash test (`test/crash`) also kills processes that upload files and send Jobs through the stand-in, and compares its calls with
   what is saved.
 
@@ -336,3 +377,18 @@ expect(await claude.starts()).toHaveLength(1)              // with the arguments
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before
 it is saved here. The same test as for the CLI checks this, but it does not know names.
+
+## The stand-in for Blender
+
+`test/standIn/Blender` is a Python script that takes its arguments like the real one, and runs the script it is given with a `bpy` of
+its own. That one knows which importers each version has, and refuses what the real one refuses, such as an importer without a
+window. It opens no window and imports nothing. It needs `python3`, which comes with Apple's command line tools.
+
+```ts
+const blender = await blenderStandIn(folder)               // makes Blender.app in it, also for HIGGSFLOW_PROGRAMS
+await blender.is({ version: [3, 6, 23] })                  // from now on; or: staysOpen: true, for a minute
+expect(await blender.starts()).toHaveLength(1)             // with the arguments, what was imported and what is in the scene
+```
+
+It cannot import a model whose content begins with "broken". What it knows about the versions is from their source, so that the real
+one does the same has to be tried by hand.
