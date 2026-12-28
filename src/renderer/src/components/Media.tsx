@@ -37,8 +37,7 @@ function Video({ result, playing }: { result: Result; playing: boolean }) {
   if (preview === 'unreadable') {
     return (
       <span className="missing">
-        <VideoOff />This Mac cannot play this video
-        {playing && <span>It gives no frames either.</span>}
+        <VideoOff />This Mac cannot play this video{playing && ', so it gives no frames'}
         {/* The large view, which plays at once, has this button for every Result. */}
         {!playing && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
       </span>

@@ -88,5 +88,10 @@ function SaveFrames({ video }: { video: string }) {
       {saved[which] ? <><Check />Saved to Assets</> : <><Camera />{saving === which ? 'Saving…' : <>{name}<Keys keys={keys} /></>}</>}
     </button>
   )
-  return <>{button('shown', 'Save frame', 's', saveShownFrame)}{button('last', 'Save last frame', 'shift+s', saveLastFrame)}</>
+  return (
+    <span className="save-frames">
+      {button('shown', 'Save frame', 's', saveShownFrame)}
+      {button('last', 'Save last frame', 'shift+s', saveLastFrame)}
+    </span>
+  )
 }

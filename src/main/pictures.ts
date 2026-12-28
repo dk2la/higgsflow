@@ -36,9 +36,11 @@ const awake = new WeakMap<WebContents, number>()
 /** A window that is covered or minimised opens no videos, until what this returns is called. An Agent asks while the user is elsewhere. */
 function keepAwake(page: WebContents): () => void {
   const count = awake.get(page) ?? 0
-  if (!count && !page.getBackgroundThrottling()) return () => {}
+  if (!count) {
+    if (!page.getBackgroundThrottling()) return () => {}
+    page.setBackgroundThrottling(false)
+  }
   awake.set(page, count + 1)
-  page.setBackgroundThrottling(false)
   return () => {
     const left = awake.get(page)! - 1
     awake.set(page, left)

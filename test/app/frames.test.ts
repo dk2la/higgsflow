@@ -50,11 +50,12 @@ beforeAll(async () => {
   await page.getByTitle('New project').click()
   await page.getByLabel('Project name').fill('Film')
   await page.keyboard.press('Enter')
-  await expect.poll(async () => {
+  // `act` goes past the window, so the name has to be saved first: the folder of the files is named after it.
+  await vi.waitFor(async () => {
     const project = await page.evaluate(async () => (await window.higgsflow.snapshot()).rows.projects.at(-1)!)
+    expect(project.name).toBe('Film')
     projectId = project.id
-    return project.name
-  }).toBe('Film')
+  }, { timeout: 10_000 })
   rain = await addVideo('Take', 'clip.mp4', 'rain.mp4', 0)
   strange = await addVideo('Strange', 'unplayable.mov', 'strange.mov', 340)
   await card('Take').locator('img[alt="rain.mp4"][src]').waitFor()
@@ -113,7 +114,7 @@ it('puts a saved frame straight into a Port and on the Board, and tells where it
   await act('choose_model', { id, modelId: 'kling3_0' })
   await fit()
   await card('Next').getByTitle('Choose for first frame').click()
-  const chosen = card('Next').getByRole('dialog').getByTitle('rain frame').last()
+  const chosen = card('Next').getByRole('dialog').getByTitle('rain frame').first() // the newest
   await chosen.waitFor()
   await shot('3 choosing')
   await chosen.click()
@@ -136,28 +137,29 @@ it('puts a saved frame straight into a Port and on the Board, and tells where it
 it('says of a video that the app cannot play that it gives no frames', async () => {
   await card('Strange').getByTitle('View large').click()
   const viewer = page.getByRole('dialog', { name: 'strange.mov' })
-  await viewer.getByText('It gives no frames either.').waitFor()
+  await viewer.getByText('This Mac cannot play this video, so it gives no frames').waitFor()
   expect(await viewer.getByTitle(/^Save/).count()).toBe(0)
   await shot('6 no frames')
   await page.keyboard.press('Escape')
 })
 
-it('gives an Agent a frame also while nobody sees the window', async () => {
+it('gives an Agent frames, and keeps the window awake for that as long as it takes', async () => {
   const agent: Actor = { kind: 'agent', name: 'Claude Code' }
-  const throttled = (value?: boolean) => app.evaluate(({ BrowserWindow }, value) => {
+  // A covered or minimised window sleeps and opens no video. Under Playwright a page is never hidden, so this only sees that it is woken.
+  await app.evaluate(({ BrowserWindow }) => {
     const { webContents } = BrowserWindow.getAllWindows()[0]!
-    if (value !== undefined) webContents.setBackgroundThrottling(value)
-    return webContents.getBackgroundThrottling()
-  }, value)
-  // As when the window is covered or minimised. No video opens in it then.
-  await throttled(true)
-  await expect.poll(() => page.evaluate(() => document.hidden)).toBe(true)
+    webContents.setBackgroundThrottling(true)
+    const sleeps: boolean[] = []
+    const set = webContents.setBackgroundThrottling.bind(webContents)
+    webContents.setBackgroundThrottling = (allowed) => { sleeps.push(allowed); set(allowed) }
+    Object.assign(globalThis, { sleeps })
+  })
+  const sleeps = () => app.evaluate(() => (globalThis as unknown as { sleeps: boolean[] }).sleeps.splice(0))
   const frames = await Promise.all([act('save_frame', { resultId: rain, moment: 1.21 }, agent), act('save_frame', { resultId: rain }, agent)])
   expect(frames).toMatchObject([{ moment: 1.2 }, { moment: 5.96 }])
-  expect(await throttled()).toBe(true)
+  expect(await sleeps()).toEqual([false, true])
   expect(await act('save_frame', { resultId: strange }, agent)).toBe('This Mac cannot play "strange.mov", so it gives no frames.')
-  expect(await throttled()).toBe(true)
-  await throttled(false)
+  expect(await sleeps()).toEqual([false, true])
 })
 
 it('logged no errors', () => expect(errors).toEqual([]))

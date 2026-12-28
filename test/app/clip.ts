@@ -2,8 +2,14 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from 'playwright'
 
 /** Which frame of `clip.mp4` a picture or video on the page shows. */
-export const frameOf = (page: Page, selector: string): Promise<number> => page.locator(selector).evaluate((element) => {
-  const shown = element as HTMLVideoElement & HTMLImageElement
+export const frameOf = (page: Page, selector: string): Promise<number> => page.locator(selector).evaluate(async (element) => {
+  let shown = element as HTMLVideoElement | HTMLImageElement
+  if (shown instanceof HTMLImageElement) {
+    // Only what was opened this way may be read.
+    const { src } = shown
+    shown = Object.assign(new Image(), { crossOrigin: 'anonymous', src })
+    await shown.decode()
+  }
   const canvas = new OffscreenCanvas(160, 90)
   const context = canvas.getContext('2d')!
   context.drawImage(shown, 0, 0, 160, 90)

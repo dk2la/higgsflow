@@ -118,7 +118,8 @@ inside the app.
 - From there the user goes from variant to variant, which are the Results of the same Node that are not in the Trash. While one
   plays, the next plays from its start. For pictures it works the same way.
 - Where the user is in a video, loop and sound are only about looking. They are neither saved nor Actions.
-- A video this Mac cannot play says so in place of its picture and offers "Show in Finder". It gives no frames either.
+- A video this Mac cannot play says so in place of its picture and offers "Show in Finder". The large view adds
+  that it gives no frames.
 
 ### Saving a frame
 
