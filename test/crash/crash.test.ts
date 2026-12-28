@@ -313,7 +313,9 @@ it('sends no Job twice however the app is killed, always knows which may have be
   // Long enough for many kills to land between a call and its answer.
   await cli.answer('generate create', { json: ['<new id>'], after: 100 })
   await cli.answer('upload create', { json: { id: '<new id>' }, after: 100 })
-  const landed = { sending: 0, uploading: 0, 'after a Result': 0 }
+  const uploadsOf = async () => (await cli.calls('upload create')).map(([, , path]) => path!)
+  const withPicture = async () => (await cli.calls('generate create')).filter((args) => args.includes('--image_references'))
+  const landed = { sending: 0, uploading: 0, 'after a Result': 0, 'after a second use of a picture': 0 }
   /** How often a kill came while this Result was being uploaded, or before the app could have saved that it was. */
   const cutShort = new Map<string, number>()
   for (let kill = 0; kill < SENDING_KILLS + MOST_EXTRA; kill++) {
@@ -328,6 +330,8 @@ it('sends no Job twice however the app is killed, always knows which may have be
     const needed = last.rows.runs.flatMap(({ id, settings }) => (uploading.has(id) ? settings.image_references as string[] : []))
     for (const id of new Set(needed)) cutShort.set(id, (cutShort.get(id) ?? 0) + 1)
     if (changes.some(({ written }) => written.some(({ table }) => table === 'results'))) landed['after a Result']++
+    // More Jobs than uploaded pictures, so some went by an id that was remembered.
+    if ((await withPicture()).length > new Set(await uploadsOf()).size) landed['after a second use of a picture']++
   }
   // What was started goes on without the process that started it, and still counts.
   for (const command of ['generate create', 'upload create']) await expect.poll(() => cli.running(command), { timeout: 60_000 }).toBe(0)
@@ -352,22 +356,21 @@ it('sends no Job twice however the app is killed, always knows which may have be
   const prompts = new Set(runs.map(({ prompt }) => prompt))
   expect(calls.filter((args) => !args.some((arg) => prompts.has(arg)))).toEqual([])
   // A file is uploaded once, for all Runs in all processes, and again only after a kill in the middle of it.
-  const uploads = (await cli.calls('upload create')).map(([, , path]) => path!)
+  const uploads = await uploadsOf()
   const own = results.filter(({ origin }) => origin === 'file')
   for (const { id, file } of own) {
     expect(uploads.filter((path) => path.endsWith(`/${file}`)).length, `uploads of ${file}`).toBeLessThanOrEqual(1 + (cutShort.get(id) ?? 0))
   }
   expect(uploads.every((path) => own.some(({ file }) => path.endsWith(`/${file}`))), 'only own pictures are uploaded').toBe(true)
   const isWithPicture = ({ settings }: Rows['runs']) => (settings.image_references as string[] | undefined)?.length
-  const sentWithPicture = calls.filter((args) => args.includes('--image_references')).length
+  const sentWithPicture = (await withPicture()).length
   expect(sentWithPicture, 'Jobs sent with a picture').toBe(calls.filter((args) => runs.some((run) => isWithPicture(run) && args.includes(run.prompt))).length)
-  // More than were uploaded, so some went by an id that was remembered.
-  expect(sentWithPicture, 'Jobs sent with a picture').toBeGreaterThan(new Set(uploads).size)
   console.log(`Uploads: ${uploads.length} of ${new Set(uploads).size} pictures, for ${sentWithPicture} Jobs. Kills while one went on: ${landed.uploading}.`)
   console.log(`Jobs sent: ${calls.length}. Kills while one was being sent: ${landed.sending}. What became of all Jobs: ${Object.entries(states).map(([state, count]) => `${state} ${count}`).join(', ')}.`)
   expect(landed.sending, 'kills while a Job was being sent').toBeGreaterThan(0)
   expect(landed.uploading, 'kills while a file was uploaded').toBeGreaterThan(0)
   expect(landed['after a Result'], 'processes that brought a Result').toBeGreaterThan(0)
+  expect(landed['after a second use of a picture'], 'kills after a picture was used again').toBeGreaterThan(0)
   rmSync(base, { recursive: true })
 }, 300_000)
 
