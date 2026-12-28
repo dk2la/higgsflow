@@ -5,6 +5,7 @@ import { changeGroup, createGroup, deleteGroup } from '../actions/modelGroups'
 import { assetToBoard } from '../actions/results'
 import { useModelGroups, useModels, useProject } from '../copy'
 import { useView } from '../view'
+import { Activity } from './Activity'
 import { Chat } from './Chat'
 import { KindIcon } from './kinds'
 import { Panel } from './Panel'
@@ -74,5 +75,6 @@ export function OpenPanel() {
       </Panel>
     )
   }
+  if (panel === 'activity') return <Activity />
   return panel === 'chat' ? <Chat /> : null
 }

@@ -105,7 +105,8 @@ it('generates once the user approves', async () => {
   for (const name of ['Rain on Anna', 'Rain on Max']) await cardOf(page, name).locator('.result').waitFor()
   // Real Jobs, each sent once.
   expect(await sent()).toEqual(['Rain on Anna in the rain', 'Rain on Max in the rain'])
-  expect(await page.locator('.agent-mark').count()).toBe(0)
+  // The name stays for a few seconds after the last change.
+  await expect.poll(() => page.locator('.agent-mark').count()).toBe(0)
   await shot('2 approved')
 })
 

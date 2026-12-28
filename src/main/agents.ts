@@ -1,9 +1,9 @@
-import { app, clipboard, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
 import { openAgentServer, type AgentServer } from '../agents'
 import type { Core } from '../core'
 import type { AgentAccess } from '../shared/agents'
 import {
-  AGENTS_ACCESS, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, TEXT_COPY,
+  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, TEXT_COPY,
   type AgentsAnswer, type ConnectAnswer,
 } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -18,7 +18,12 @@ const PORT = 43569
  */
 export function connectAgents(opening: Promise<Core>, folder: string, unseen: boolean): { close(): Promise<void> } {
   let starting: Promise<AgentServer> | undefined
-  const started = opening.then((core) => (starting = openAgentServer(core, { folder, port: unseen ? 0 : PORT, version: app.getVersion(), drawPicture })))
+  const onWork = (agent: string) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(AGENTS_AT_WORK, agent)
+  }
+  const started = opening.then((core) => (starting = openAgentServer(core, {
+    folder, port: unseen ? 0 : PORT, version: app.getVersion(), drawPicture, onWork,
+  })))
   started.catch((error: unknown) => noteError('Agents cannot connect', error))
 
   const answer = async <Extra extends object>(work: (server: AgentServer) => Promise<Extra | void>) => {
