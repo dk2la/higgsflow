@@ -126,3 +126,34 @@ it('marks what a generator made that only pretends, and copies of it, and counts
   expect((await film.board()).results.map(({ name, practice }) => [name, practice])).toEqual([['Anna', true], ['Anna', true], ['me.png', false]])
   expect(creditsUsed(rows.runs, rows.jobs)).toBe(0)
 })
+
+it('is idle once every Job was taken by Higgsfield or ended, and does not wait for Results', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  await core.idle()
+  const { film, id } = await anna(core, 2)
+  const taken = [Promise.withResolvers<string>(), Promise.withResolvers<string>()]
+  const answers = [...taken]
+  fake.answers.send = () => answers.shift()!.promise
+  await film.generate(id)
+  let states: string[] | undefined
+  const idle = core.idle().then(async () => { states = await statesOf(core) })
+  await expect.poll(() => fake.sent.length).toBe(2)
+  taken[0]!.resolve('one')
+  await expect.poll(() => statesOf(core)).toContain('accepted')
+  expect(states).toBeUndefined()
+  // Something that begins while somebody waits is waited for too.
+  const bea = await film.add('image', 'Bea', 'blue coat')
+  const third = Promise.withResolvers<string>()
+  answers.push(third)
+  await film.generate(bea)
+  taken[1]!.reject(new Error('The connection was lost'))
+  await expect.poll(() => statesOf(core)).toContain('unclear')
+  expect(states).toBeUndefined()
+  third.resolve('three')
+  await idle
+  // Both Runs still wait for a Result.
+  expect(states!.toSorted()).toEqual(['accepted', 'accepted', 'unclear'])
+  logged.mockRestore()
+})

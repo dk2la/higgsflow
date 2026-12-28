@@ -116,6 +116,30 @@ it('makes a backup before it upgrades the data', async () => {
   expect(await readAsOld(join(folder, 'backups', backups[0]!))).toEqual(OLD)
 })
 
+it('keeps the backup from before the last upgrade beside the last seven, and it can be restored', async () => {
+  const folder = await oldFolder()
+  let time = NOON
+  const before = await openTestCore(folder, { now: () => time })
+  for (let hour = 1; hour <= 8; hour++) {
+    time += HOUR
+    await create(before, `Film ${hour}`)
+  }
+  await before.close()
+  const kept = await backupsIn(folder)
+  expect(kept).toHaveLength(8)
+  expect(await readAsOld(join(folder, 'backups', kept[0]!))).toEqual(OLD)
+
+  // Nothing newer opens, so it is the one that is offered.
+  await damage(join(folder, 'database'))
+  for (const name of kept.slice(1)) await damage(join(folder, 'backups', name))
+  const { backup } = await problemOf(folder)
+  expect(backup).toBe(NOON)
+  await restoreBackup(folder, backup!)
+  const core = await openTestCore(folder)
+  expect((await core.snapshot()).rows.modelGroups.map(({ name }) => name)).toEqual(['Clips'])
+  expect(await projects(core)).toEqual([])
+})
+
 it('leaves the old data usable when upgrading it fails', async () => {
   // The upgrade creates a table of this name.
   const folder = await oldFolder('CREATE TABLE projects (id text);')

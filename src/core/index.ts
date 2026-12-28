@@ -130,6 +130,11 @@ export interface Core {
   /** Calls the listener after each accepted Action and everything else that is saved, in order. Returns a function that stops it. */
   onChange(listener: (change: Change) => void): () => void
   /**
+   * Resolves once nothing is under way that closing would break off: every Action has its answer, exports and imports among them,
+   * and every Job that began was taken by Higgsfield or has ended. Does not wait for Results, and refuses nothing meanwhile.
+   */
+  idle(): Promise<void>
+  /**
    * Finishes what was already asked for and a backup that is being made, then closes the database. Does not wait for
    * Results, prices or descriptions of Models, and stops exports and imports. An Action that needs such a description does
    * without it if it can, and is refused otherwise. So is one that needs a price.
@@ -240,6 +245,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const stopped = new Promise<void>((resolve) => { closing.signal.addEventListener('abort', () => resolve(), { once: true }) })
   /** What was asked for and has no answer yet. */
   const working = new Set<Promise<unknown>>()
+  /** Jobs that Higgsfield has not taken yet. */
+  const sending = new Set<Promise<void>>()
   const staging: Omit<Staging, 'actor'> = {
     files, pictures, freeSpaceAt, moveToTrash, halfDeleted, signal: closing.signal,
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
@@ -280,7 +287,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       }
     }
   }
-  const forJobs: ForJobs = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
+  const forJobs: Omit<ForJobs, 'sent'> = { generator, files, now, signal: closing.signal, save: saveNews, saveUntilDone }
 
   /** Quitting does not wait for it. */
   const priceOf = (order: Order): Promise<Price> =>
@@ -356,7 +363,11 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     const begun = new Map(written.flatMap(({ table, row }) => (table === 'runs' && row?.state === 'running' ? [[row.id, row] as const] : [])))
     for (const { table, row } of written) {
       const run = table === 'jobs' && row ? begun.get(row.runId) : undefined
-      if (run) void carryOut(forJobs, actor, run, row as Rows['jobs'])
+      if (!run) continue
+      const { promise, resolve: sent } = Promise.withResolvers<void>()
+      sending.add(promise)
+      void promise.then(() => sending.delete(promise))
+      void carryOut({ ...forJobs, sent }, actor, run, row as Rows['jobs']).finally(sent)
     }
   }
 
@@ -455,6 +466,9 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    async idle() {
+      while (working.size || sending.size) await Promise.allSettled([...working, ...sending])
     },
     close: () => (closed ??= (async () => {
       closing.abort()
