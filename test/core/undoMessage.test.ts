@@ -109,6 +109,19 @@ it('names first what stays in any of the Projects: what was generated or approve
   expect(await planned(core, { message: 'm2' })).toEqual({ undone: [], stays: { 'generate Hanna': ['Its Credits are spent, and what was generated stays.'] } })
 })
 
+it('leaves an Approval that waits as it is, which can still be answered', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const { film, anna } = await reached(core)
+  await film.act('write_text', { id: anna, text: 'red coat' })
+  const { id } = waits(await core.run(chat('m1'), 'generate', { id: anna, credits: 100 }))
+  await undoPart(core, { message: 'm1' })
+  expect(core.approvals()).toMatchObject([{ id, message: 'm1' }])
+  expect(await core.approve(USER, id)).toEqual({ ok: true })
+  await fake.finish('Anna')
+  await expect.poll(() => film.results()).toEqual(['Anna: new'])
+})
+
 it('undoes nothing anywhere when something changed in one Project after the user looked, and shows all of it anew', async () => {
   const core = await openTestCore()
   const { film, other, tree, names } = await reached(core)
