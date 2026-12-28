@@ -50,6 +50,26 @@ it('generates from a file that is added in the same go, and asks anew when there
   expect(await readdir(join(files, 'Film'))).toEqual(['portrait.png'])
 })
 
+it('does the same with a 3D model of several files, whichever of them is another one', async () => {
+  const fake = testGenerator()
+  const core = await openTestCore(undefined, { generator: fake.generator })
+  const film = await newProject(core)
+  const [chair, anna] = [await film.add('3d', 'Chair'), await film.add('image', 'Anna', 'red coat')]
+  const folder = await emptyFolder()
+  await writeFile(join(folder, 'chair.gltf'), JSON.stringify({ asset: { version: '2.0' }, images: [{ uri: 'wood.png' }] }))
+  await writeFile(join(folder, 'wood.png'), PNG)
+  const asked: [string, unknown][] = [['add_file', { nodeId: chair, path: join(folder, 'chair.gltf') }], ['generate', { id: anna, credits: 2 }]]
+  const first = await ask(core, asked)
+  expect(await ask(core, asked)).toEqual(first)
+  await writeFile(join(folder, 'wood.png'), Buffer.concat([PNG, Buffer.from('somebody else')]))
+  const second = await askedAnew(core, first)
+  expect(second.again).toBe('What would be generated has changed since you were asked.')
+  expect(await core.approve(USER, second.id)).toEqual({ ok: true })
+  expect((await film.board()).results).toMatchObject([{ file: 'Chair/chair.gltf', parts: ['Chair/wood.png'] }])
+  expect(await runs(core)).toMatchObject([{ nodeId: anna }])
+  await fake.finish('Anna')
+})
+
 it('keeps nothing of what waits when the app closes', async () => {
   const folder = await newDataFolder()
   const fake = testGenerator()

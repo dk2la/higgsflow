@@ -65,13 +65,16 @@ it('saves no view of what was generated for practice, and one of what was not', 
     const fake = testGenerator()
     const { asked, pictures } = testPictures()
     const { core, film } = await withModel({ pictures, generator: { ...fake.generator, practice } })
-    const cube = await film.add('3d', 'Cube', 'a cube', 'tripo_3d')
+    const cube = await film.add('3d', 'Cube 1.5', 'a cube', 'tripo_3d')
     await film.act('generate', { id: cube, credits: 2 })
-    await fake.finish('Cube', [{ name: 'cube.glb', src: `data:model/gltf-binary;base64,${GLB.toString('base64')}` }])
+    await fake.finish('Cube 1.5', [{ name: 'cube.glb', src: `data:model/gltf-binary;base64,${GLB.toString('base64')}` }])
     await expect.poll(async () => (await film.board()).results).toHaveLength(2)
     const { id, name } = (await film.board()).results[1]!
     if (practice) expect(await refused(core, 'save_view', { resultId: id })).toBe(`"${name}" only stands for a 3D model. It was made for practice.`)
-    else await accepted(core, 'save_view', { resultId: id })
+    else {
+      await accepted(core, 'save_view', { resultId: id })
+      expect((await film.board()).results.at(-1)).toMatchObject({ name: 'Cube 1.5 view', file: 'Cube 1.5 view.png' })
+    }
     expect(asked).toHaveLength(practice ? 0 : 1)
   }
 })

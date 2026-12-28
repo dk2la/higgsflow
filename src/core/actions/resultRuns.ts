@@ -1,6 +1,6 @@
-import { parse } from 'node:path'
 import { z } from 'zod'
 import type { Rows } from '../../shared/changes'
+import { titleOf } from '../../shared/media'
 import { keptFrom, modelsFor, settingsFor, TIMES, type Measured, type Offer, type Task, type Times } from '../../shared/resultRuns'
 import { SAMPLE_MODELS } from '../../shared/sampleModels'
 import type { Model } from '../../shared/types'
@@ -64,7 +64,7 @@ async function wayOf(
   const made = all.get(times)!
   if ('why' in made) return { model, sizes, plan: null, why: made.why }
   const plan: Plan = {
-    projectId: result.projectId, nodeId, kind: result.kind, name: result.origin === 'file' ? parse(result.name).name || result.name : result.name,
+    projectId: result.projectId, nodeId, kind: result.kind, name: titleOf(result),
     prompt: result.prompt, modelId: model.id, modelName: model.name, settings: made.settings,
     madeFrom: JSON.stringify([model.id, made.settings]), count: 1, resultId: result.id,
   }

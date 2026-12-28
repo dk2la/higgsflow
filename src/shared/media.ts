@@ -44,6 +44,17 @@ const OTHER_FORMATS_3D = ['fbx', 'usdz', 'usdc', 'usda', 'usd', 'vrm', 'dae', '3
 /** What a file is called at the end, in small letters: "glb". */
 export const endingOf = (file: string): string => /\.([^./\\]+)$/.exec(file)?.[1]!.toLowerCase() ?? ''
 
+/** Those a file of the user may have at the end of its name. */
+const ENDINGS = new Set([...Object.keys(MEDIA_TYPES), ...OTHER_FORMATS_3D, 'jpeg', 'm4v', 'm4b'])
+/**
+ * What a Result is called without the ending of a file. Only the user's own files have one. Copies and saved frames count as such too, and
+ * may have a dot in the name, such as "Dr. No".
+ */
+export function titleOf({ name, origin }: Pick<Result, 'name' | 'origin'>): string {
+  const ending = endingOf(name)
+  return (origin === 'file' && ENDINGS.has(ending) && name.slice(0, -ending.length - 1)) || name
+}
+
 /**
  * Which of the files of one 3D model is shown: the one with the lowest number, and of several the first. `Infinity` for a file that is no
  * model, such as a texture. The window cannot read one that is compressed.

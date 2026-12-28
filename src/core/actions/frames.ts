@@ -1,6 +1,5 @@
-import { parse } from 'node:path'
 import { z } from 'zod'
-import { isVideo } from '../../shared/media'
+import { isVideo, titleOf } from '../../shared/media'
 import { folderOf } from '../files'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
@@ -27,8 +26,8 @@ export const saveFrame = defineAction({
   },
   async run({ input, rows, staged, found: moment, place, now }) {
     const video = await existing(rows, 'results', input.resultId)
-    // Like a picture put straight into a Port, it belongs to no Node. Only the name of a file has an ending.
-    const named = { kind: 'image', name: `${video.origin === 'file' ? parse(video.name).name : video.name} frame`.trim() } as const
+    // Like a picture put straight into a Port, it belongs to no Node.
+    const named = { kind: 'image', name: `${titleOf(video)} frame`.trim() } as const
     const id = await idFor(rows, 'results', input.id)
     await rows.insert('results', {
       ...named, id, projectId: video.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',

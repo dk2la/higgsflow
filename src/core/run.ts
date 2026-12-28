@@ -152,7 +152,7 @@ async function wantedBy(rows: RowStore, asked: Prepared[], runs: PlannedRuns, fi
   return {
     about: 'credits', project: { id: project.id, name: projectName(project.name) }, runs: wantedRuns(runs),
     others: asked.length - runs.begun.length,
-    files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.contentOf(each))),
+    files: await Promise.all(asked.flatMap(({ staged }) => staged).map((each) => files.hashOfAll(each))),
     overwritten: await overwrittenBy(rows, rows.changes),
   }
 }

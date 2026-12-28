@@ -132,3 +132,20 @@ it('brings back a Result that was undone before Results could have several files
   await redo(core, 'film')
   expect((await rowsOf(core)).results).toEqual([{ ...own, parts: [], cameFrom: null }])
 })
+
+it('adds new fields to every row in the Activity, whatever became of its entry, because any of them can come back', async () => {
+  const folder = await versionSeven()
+  const old = await PGlite.create(join(folder, 'database'))
+  const trashed = [{ table: 'results', id: 'own', before: result('own', {}), after: result('own', { status: 'trashed' }) }]
+  await old.exec(`INSERT INTO activity (project_id, at, actor, actions, summary, changes, undoable, state)
+    VALUES ${['done', 'replaced'].map((state) => `('film', now(), '{"kind": "user"}', '["trash_result"]', 'trash own', '${JSON.stringify(trashed)}', true, '${state}')`).join(', ')}`)
+  await old.close()
+  await (await openTestCore(folder)).close()
+  const now = await PGlite.create(join(folder, 'database'))
+  const { rows } = await now.query<{ changes: { before: object | null; after: object }[] }>('SELECT changes FROM activity')
+  await now.close()
+  expect(rows).toHaveLength(3)
+  for (const row of rows.flatMap(({ changes }) => changes.flatMap(({ before, after }) => [before, after])).filter((row) => row !== null)) {
+    expect(row).toMatchObject({ jobId: null, practice: expect.any(Boolean), parts: [], cameFrom: null })
+  }
+})

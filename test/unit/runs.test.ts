@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState, Rows } from '../../src/shared/changes'
+import { settingParams } from '../../src/shared/params'
 import { creditsUsed, generatingSince, heldUp, jobsGoingOn, shownSettings, unfinished, unfinishedWork, unsettled, workOnResults } from '../../src/shared/runs'
+import { recordedModel } from '../standIn'
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
   id, projectId: 'film', nodeId: 'anna', state: 'done', kind: 'image', name: 'Anna', prompt: '', modelId: 'm', modelName: 'M',
@@ -119,6 +121,15 @@ it('shows only the settings that are single values, not what came through Ports'
     prompt: 'red coat', image_references: ['a'], start_image: 'b', aspect_ratio: '16:9', seed: null, duration: 5, sound: false, folder_id: 'x', extra: {},
   }, () => undefined)).toEqual([['aspect ratio', '16:9'], ['duration', '5'], ['sound', 'off']])
   expect(shownSettings(null, () => undefined)).toEqual([])
+})
+
+it('shows no setting that the Node does not have', () => {
+  for (const id of ['seed_audio_1_5', 'mirelo_text_to_sfx_2', 'elevenlabs_v4', 'gpt_image_2_5', 'tripo_3d']) {
+    const model = recordedModel(id)
+    const sent = Object.fromEntries(model.params.map((param) => [param.name, param.default]))
+    const onNode = settingParams(model).map(({ name }) => name.replaceAll('_', ' '))
+    expect(shownSettings(sent, () => undefined).map(([name]) => name).filter((name) => !onNode.includes(name)), id).toEqual([])
+  }
 })
 
 describe('a Run that upscales a Result or removes its background', () => {
