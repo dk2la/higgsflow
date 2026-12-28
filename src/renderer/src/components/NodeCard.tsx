@@ -68,13 +68,14 @@ function amountOf(price: Price | null): string {
   return price.credits === 0 ? 'free' : inCredits(price.credits)
 }
 
-/** Why the button cannot say what generating takes, or that it takes more than there is. */
-function AboutPrice({ price }: { price: Price | null }) {
+/** Why the button cannot say what generating takes, or that it takes more than there is. `said` is what the Node says anyway. */
+function AboutPrice({ price, said }: { price: Price | null; said: string[] }) {
   const left = usePayingWorkspace()?.credits ?? null
   if (!price) return null
   if ('credits' in price) {
     return left !== null && price.credits > left ? <div className="note">Not enough credits: you have {inCreditsLeft(left)} left.</div> : null
   }
+  if (said.some((reason) => price.unknown.includes(reason))) return null
   const why = `Credits not known: ${price.unknown}`
   if (!price.problem) return <div className="hint">{why}</div>
   return <button className="hint" title="Put this right" onClick={() => useView.setState({ dialog: { type: 'higgsfield' } })}>{why}</button>
@@ -130,7 +131,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
-      {!running && !reported?.length && <AboutPrice price={price} />}
+      {!running && !reported?.length && <AboutPrice price={price} said={toSet ? [...errors, toSet] : errors} />}
       <div className="actions">
         <button className="primary" title="⌘ Enter" disabled={running} onClick={() => void generate(node.id)}>
           {running ? 'Generating…' : `Generate · ${amountOf(price)}`}

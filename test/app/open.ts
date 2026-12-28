@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron, type ElectronApplication, type Page } from 'playwright'
+import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright'
 import { afterAll, afterEach, vi } from 'vitest'
 import { standIn } from '../standIn'
 
@@ -74,3 +74,6 @@ afterAll(async ({}, suite) => {
 
 /** The Node of this name. */
 export const cardOf = (page: Page, name: string) => page.locator('.react-flow__node').filter({ has: page.locator(`input[value="${name}"]`) })
+
+/** The button to generate on this Node, once it says what that takes. Pressed earlier, nothing is sent. */
+export const generateOn = (card: Locator) => card.getByRole('button', { name: /^Generate · [\d.]+ credits?$/ })
