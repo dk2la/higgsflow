@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import type { Core } from '../../src/core'
 import { stepsOf, type ActingAgent, type Actor, type Part } from '../../src/shared/changes'
-import type { ChatMessage } from '../../src/shared/chat'
+import { nameInChat, type ChatMessage, type ChatProgram } from '../../src/shared/chat'
 import { AGENT, newProject, NOON, USER } from './helper'
 
 /** What the tests of undo share. */
@@ -29,7 +29,6 @@ export async function undoUntil(core: Core, projectId: string | null, step: numb
   while (stepsOf((await core.snapshot()).steps, projectId).undo?.id !== step) await undo(core, projectId)
 }
 
-export const CODEX: Actor = { kind: 'agent', name: 'Codex' }
 /** Does an Action and gives the id of its entry in the Activity. */
 export async function entryOf(core: Core, action: string, input: unknown, actor: Actor = AGENT): Promise<number> {
   const outcome = await core.run(actor, action, input)
@@ -55,8 +54,8 @@ export async function undoPart(core: Core, part: Part) {
   return outcome
 }
 
-/** The Agent of the chat, for one message. */
-export const chat = (message: string): ActingAgent => ({ kind: 'agent', name: 'Claude Code (chat)', message })
+/** The Agent of the chat, at work for one message. Each conversation has other messages, and all with the same program have its name. */
+export const chat = (message: string, program: ChatProgram = 'claude') => ({ kind: 'agent', name: nameInChat(program), message }) satisfies ActingAgent
 /** Keeps messages of one conversation, which belongs to this Project. */
 export async function said(core: Core, projectId: string, ids: string[], state: ChatMessage['state'] = 'done'): Promise<void> {
   for (const id of ids) {

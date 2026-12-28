@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import { Refusal, type CoreOptions } from '../../src/core'
 import type { Rows } from '../../src/shared/changes'
 import { recordedModel } from '../standIn'
@@ -38,10 +38,9 @@ export async function filmWithAnna({ offered = OFFERED, folder, ...options }: Co
       return (await this.arrived(1))[0]!
     },
     /** Waits until this many Results are there, and gives them. */
-    arrived: (count: number) => vi.waitFor(async () => {
-      const all = await results()
-      expect(all).toHaveLength(count)
-      return all
-    }),
+    async arrived(count: number): Promise<Rows['results'][]> {
+      await expect.poll(results).toHaveLength(count)
+      return results()
+    },
   }
 }

@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest'
-import { nameInChat, type ChatProgram } from '../../src/shared/chat'
 import { left, waits } from './asking'
 import { AGENT, newDataFolder, newProject, openTestCore, testGenerator } from './helper'
-
-/** The Agent of the chat, at work for one message. Each conversation has other messages, and all with the same program have its name. */
-const chat = (message: string, program: ChatProgram = 'claude') => ({ kind: 'agent' as const, name: nameInChat(program), message })
+import { chat } from './undoing'
 
 /** A Project with a Budget and one Node for each name. */
 async function filmWithBudget(credits: number, names: string[], folder?: string) {

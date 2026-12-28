@@ -8,6 +8,7 @@ import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { describedModel } from '../../src/shared/models'
 import { FIRST_VIEW } from '../../src/shared/view3d'
+import { visible } from './deleting'
 import {
   accepted, AGENT, emptyFolder, GLB, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, testPictures, USER, videoFile,
 } from './helper'
@@ -83,7 +84,6 @@ async function contentOf(core: Core, projectId: string) {
   return { name: rows.projects.find(({ id }) => id === projectId)!.name, ...(JSON.parse(text) as typeof own), files }
 }
 const importFrom = async (core: Core, path: string) => (await accepted<{ id: string }>(core, 'import_project', { path })).id
-const visible = async (folder: string) => (await readdir(folder).catch(() => [])).filter((name) => !name.startsWith('.')).toSorted()
 
 it('brings a whole Project to another Mac, twice as two Projects of their own', async () => {
   const { core, film, path } = await exportedFilm()
@@ -526,13 +526,15 @@ it('says why a Project is not exported, and never replaces a file unasked', asyn
 
 const SIZE = 512 * 1024 ** 2
 it('takes a large video without holding it in memory, lets others go on, and stops when the app quits', async () => {
-  const { core, files, openAgain } = await anotherMac()
+  const folder = await emptyFolder()
+  /** An export writes only once it knows how much room there is beside its file. */
+  const room = Promise.withResolvers<number>()
+  const { core, files, openAgain } = await anotherMac({ freeSpace: async (path: string) => (path === folder ? room.promise : 1e12) })
   const film = await newProject(core)
   await film.picture(await film.add('image', 'Anna'), 'a.png')
   const large = await open(join(files, 'Film', 'Anna.png'), 'r+')
   await large.truncate(SIZE) // takes no space on the disk
   await large.close()
-  const folder = await emptyFolder()
   const path = join(folder, 'Film.higgsflow')
   const before = process.memoryUsage().rss
   let most = 0
@@ -543,6 +545,7 @@ it('takes a large video without holding it in memory, lets others go on, and sto
   void exported.then(() => { done = true })
   await film.act('rename_project', { id: film.id, name: 'Rain' })
   expect(done).toBe(false)
+  room.resolve(1e12)
   // Whoever wants to end the app without breaking it off waits for this.
   const left = core.idle().then(() => readdir(folder))
   await exported
@@ -557,7 +560,8 @@ it('takes a large video without holding it in memory, lets others go on, and sto
   const [exporting, importing] = [
     core.run(USER, 'export_project', { id: film.id, path: join(folder, 'Second.higgsflow') }), core.run(USER, 'import_project', { path }),
   ]
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  // Both are in the middle of it.
+  await expect.poll(async () => [(await readdir(folder)).length, (await readdir(join(files, '.unfinished'))).length], { interval: 1 }).toEqual([2, 1])
   await core.close()
   expect([(await exporting).ok, (await importing).ok]).toEqual([false, false])
   expect(await readdir(folder)).toEqual(['Film.higgsflow'])

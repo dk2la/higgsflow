@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import type { Actor } from '../../src/shared/changes'
 import { forEveryAction } from './everyAction'
-import { accepted, AGENT, ENOUGH, newDataFolder, newProject, NOON, openTestCore, USER } from './helper'
-import { CODEX, entryOf, inDatabase, look, next, planned, redo, rowsOf, undo, undoPart } from './undoing'
+import { accepted, AGENT, CODEX, ENOUGH, newDataFolder, newProject, NOON, openTestCore, USER } from './helper'
+import { entryOf, inDatabase, look, next, planned, redo, rowsOf, undo, undoPart } from './undoing'
 
 /** Undoing a part, mixed with undo, redo, and with what happens meanwhile. */
 

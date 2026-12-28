@@ -22,6 +22,8 @@ type Opened = Extract<Report, { kind: 'opened' }>
 /** Each data folder is killed this often in each phase, while the next kill comes on top of what the last one left. */
 const PER_FOLDER = { creation: 2, opening: 4, writing: 4 }
 const FOLDERS = Number(process.env.HIGGSFLOW_CRASH_FOLDERS ?? 4)
+/** Usually less than half a minute, in ms. But one of GitHub's computers once needed four times as long, for the kills and the checks alike. */
+const PER_FOLDER_AT_MOST = 200_000
 const LONGEST_WRITING = 150
 const MOST_EXTRA = 20
 /** How long a process that sends lives at most, in ms, and how often one is killed. */
@@ -303,7 +305,7 @@ it('keeps every confirmed change however the app is killed', async () => {
   expect(wentOn, 'Results that arrived although the process that sent them was killed').toBeGreaterThan(0)
   // Kept when something failed, so that the damaged folder can be looked at.
   rmSync(base, { recursive: true })
-}, FOLDERS * 100_000)
+}, FOLDERS * PER_FOLDER_AT_MOST)
 
 it('sends no Job twice however the app is killed, always knows which may have been sent, and uploads no file again without need', async () => {
   const base = mkdtempSync(join(tmpdir(), 'higgsflow-crash-'))
@@ -372,7 +374,7 @@ it('sends no Job twice however the app is killed, always knows which may have be
   expect(landed['after a Result'], 'processes that brought a Result').toBeGreaterThan(0)
   expect(landed['after a second use of a picture'], 'kills after a picture was used again').toBeGreaterThan(0)
   rmSync(base, { recursive: true })
-}, 300_000)
+}, 600_000)
 
 /** How many Runs were going at the kill and are now interrupted. */
 const newlyInterrupted = (before: Expected, after: Expected): number =>

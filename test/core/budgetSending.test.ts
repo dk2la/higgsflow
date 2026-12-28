@@ -1,12 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Refusal, Unclear, type Core, type CoreOptions } from '../../src/core'
 import { left, waits } from './asking'
-import { AGENT, emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
+import { AGENT, CODEX, emptyFolder, newDataFolder, newProject, NOON, openTestCore, testGenerator } from './helper'
 import { scene, slowUpload, statesOf } from './uploads'
 
 /** What becomes of the Budget while Jobs wait for their turn, are sent, or are not sent any more. At most four are on their way at once. */
 
-const CODEX = { ...AGENT, name: 'Codex' }
 beforeEach(() => {
   const noted = vi.spyOn(console, 'error').mockImplementation(() => {})
   return () => noted.mockRestore()

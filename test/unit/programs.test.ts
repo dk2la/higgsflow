@@ -74,10 +74,10 @@ it('gives up on a shell that hangs, with everything it started', async () => {
 it('does not wait for what a start file left running, and does without a shell that fails or never stops talking', async () => {
   const mac = await newMac()
   const claude = await mac.program(mac.at('bin', 'claude'))
-  const leaves = mac.start({ shell: await mac.shell([mac.at('bin')], 'sleep 3 &') })
+  const leaves = mac.start({ shell: await mac.shell([mac.at('bin')], 'sleep 40 &'), shellTimeLimit: 50_000 })
   const began = Date.now()
   expect((await leaves.find('claude')).path).toBe(claude)
-  expect(Date.now() - began).toBeLessThan(2500)
+  expect(Date.now() - began).toBeLessThan(30_000)
   for (const shell of [mac.at('none'), await mac.shell([], 'exit 1'), await mac.shell([], 'exec yes')]) {
     expect((await mac.start({ shell }).find('claude')).path).toBeNull()
   }

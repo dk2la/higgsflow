@@ -34,4 +34,4 @@ it('offers the files of a release that is not published yet to an app on this co
   await updates.install()
   expect(updates.state()).toMatchObject({ step: 'ready', problem: null })
   expect(got).toBe('the new version')
-}, 30_000)
+})

@@ -5,9 +5,7 @@ import { creditsUsed, unfinished } from '../../src/shared/runs'
 import { ask } from './asking'
 import { AGENT, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, testGenerator, USER } from './helper'
 import { asPractice } from './projectFileParts'
-
-const jobsOf = async (core: Core) => (await core.snapshot()).rows.jobs
-const statesOf = async (core: Core) => (await jobsOf(core)).map(({ state }) => state)
+import { jobsOf, statesOf } from './uploads'
 
 /** A Node that asks for several Results. */
 async function anna(core: Core, variants: number) {

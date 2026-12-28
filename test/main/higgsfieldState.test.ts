@@ -124,7 +124,7 @@ it('waits for the user to sign in longer than for an answer, until it is told to
   stop.abort()
   await expect(signingIn).rejects.toMatchObject({ exit: null })
   // It does not go when it is asked to, so it has to be ended.
-  await expect.poll(() => cli.running('auth login'), { timeout: 2000 }).toBe(0)
+  await expect.poll(() => cli.running('auth login')).toBe(0)
   // Nor does it start when it was stopped before.
   await expect(higgsfield.signIn(stop.signal)).rejects.toThrow()
   expect(await cli.calls('auth login')).toHaveLength(1)

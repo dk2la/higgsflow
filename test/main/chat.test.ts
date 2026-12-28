@@ -623,7 +623,7 @@ it('ends a Claude Code whose first line it cannot read, or that does anything be
   await program.plays({ type: 'system', subtype: 'hook_started' }, limits('allowed'), BEGINS, writes('A fox'), ENDS)
   await send('film', 'A fox')
   await expect.poll(state).toBe('done')
-}, 30_000)
+})
 
 both('ends a program at once when it used something forbidden, without a moment to go on', async (agent) => {
   // It does not end when it is asked to. Whoever only asks waits for this limit.
@@ -666,7 +666,7 @@ it('stops Codex when it uses anything but the tools of HiggsFlow, whatever that 
   await send('film', 'Call it Seen', film.id)
   await expect.poll(state).toBe('done')
   expect(actionsOf(await last())).toMatchObject([{ name: 'rename_project', state: 'done' }])
-}, 30_000)
+})
 
 it('starts no Codex whose own tools it does not know, unless the user allows that version', async () => {
   const { program, last, send, again, state, stateOf } = await newChat(codex)

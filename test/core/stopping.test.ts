@@ -4,11 +4,9 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Model } from '../../src/shared/types'
 import { ask, filmWithAnna, runs, stands } from './asking'
 import { macWithTrash, projectNames, visible, whileExporting } from './deleting'
-import { accepted, AGENT, emptyFolder, newProject, openTestCore, USER } from './helper'
+import { accepted, AGENT, emptyFolder, newProject, openTestCore, STOPPED, USER } from './helper'
 
 const OTHER: typeof AGENT = { kind: 'agent', name: 'Claude Code 2' }
-
-const STOPPED = 'The user stopped you in HiggsFlow, so nothing you ask for is done. Do not try again or look for another way: tell them so, and wait until they say that you may go on.'
 
 it('refuses all that a stopped Agent asks for, and nobody else, until the user lets it continue', async () => {
   const { core, film, anna } = await filmWithAnna()
