@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { Core } from '../../src/core'
 import { CUBE_IN_FILES, cubeGlb, cubeGltf, onePixel, SQUARE_IN_FILES, TRIANGLES } from '../media/models3d'
-import { boardShown, cardOf, openApp, screenshot } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot } from './open'
 
 /**
  * Adds, turns and saves views of small 3D models like a user. The steps share one window and depend on each other. The cube
@@ -77,7 +76,7 @@ async function launch() {
 }
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-3d-'))
+  ;({ profile } = await newProfile())
   await launch()
   await page.getByTitle('New project').click()
   await page.getByLabel('Project name').fill('Film')
