@@ -158,7 +158,7 @@ it('makes a model group', async () => {
   await shot('4-model-browser')
   await page.keyboard.type('kling v3')
   await dialog.getByRole('option').first().click()
-  expect(await dialog.getByRole('option', { selected: true }).count()).toBe(1)
+  await expect.poll(() => dialog.getByRole('option', { selected: true }).count()).toBe(1)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await group.getByText('Kling v3').waitFor()
   await card('Scene 1').locator('.picker').click()
