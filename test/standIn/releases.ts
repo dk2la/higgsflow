@@ -30,9 +30,12 @@ export async function releasesStandIn() {
     requests,
     /** What this path answers from now on, or with `null` that nothing is there. */
     answer: (path: string, answer: Answer | null) => { if (answer) answers.set(path, answer); else answers.delete(path) },
-    /** Publishes a release with this archive, and with files of these names, for Macs that have at least this macOS. */
+    /**
+     * Publishes a release with this archive, and with files of these names, for Macs that have at least this macOS. In the walk on Linux
+     * the app gets the number of that system, which is lower than that of any Mac today.
+     */
     publish(version: string, {
-      news = '', macOS = '13.0', archive = Buffer.from(`HiggsFlow ${version}`) as Buffer, assets = [`HiggsFlow-${version}-apple-silicon.zip`, 'update.json'],
+      news = '', macOS = '1.0', archive = Buffer.from(`HiggsFlow ${version}`) as Buffer, assets = [`HiggsFlow-${version}-apple-silicon.zip`, 'update.json'],
     } = {}) {
       const name = `HiggsFlow-${version}-apple-silicon.zip`
       answers.set('/latest', json({
