@@ -9,11 +9,11 @@ import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { AppDialog, Keys, OpenDialog } from './components/Dialogs'
 import { OpenPanel } from './components/Panels'
-import { Notice, ProjectList, Working } from './components/Frame'
+import { Above, ProjectList, Working } from './components/Frame'
 import { CreditsLeft, HiggsfieldStatus } from './components/Higgsfield'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
-import { PlayerControls } from './components/Player'
+import { clock, PlayerControls } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -63,13 +63,17 @@ const close = () => useView.setState({ viewing: null })
 const go = (variant: { id: string } | undefined) => { if (variant) viewLarge(variant.id) }
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
-/** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
+/** How a Result was made. Nothing for the user's own files; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const { cameFrom } = result
+  const { nodes, results } = useProject()
+  const source = results.find(({ id }) => id === cameFrom?.resultId)?.name
   const voices = useVoices()
-  const { nodes } = useProject()
   // One of another account is known only from the Node it is chosen on.
   const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
@@ -117,8 +121,8 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
     const onKey = (event: KeyboardEvent) => {
       const key = pressed(event)
       const target = event.target as HTMLElement
-      // The chat stays beside it, and the user can write there.
-      if (target.matches('textarea')) return key === 'escape' ? target.blur() : undefined
+      // The chat stays beside it and Approvals above it, and the user can write there.
+      if (target.matches('textarea, .approval input')) return key === 'escape' ? target.blur() : undefined
       if (key === 'space' && target.matches('button')) return // presses that button
       if (!does(key, event.repeat)) return
       event.preventDefault()
@@ -191,7 +195,7 @@ function Work() {
         <OpenPanel />
         <Viewer />
         <OpenDialog />
-        <Notice />
+        <Above />
         <Shortcuts />
       </div>
     </ReactFlowProvider>
@@ -204,7 +208,7 @@ function BeingDeleted() {
     <div className="app">
       <nav className="sidebar"><ProjectList /></nav>
       <main className="work"><div className="start"><Working /></div></main>
-      <Notice />
+      <Above />
     </div>
   )
 }
@@ -218,7 +222,7 @@ function Start() {
       {!rows && !failure && <p>Opening your projects…</p>}
       {rows && <><p>There is no project.</p><button className="secondary" onClick={() => void addProject()}><Plus />New project</button><button className="secondary" onClick={() => void importProject()}><FileInput />Import project</button></>}
       <Working />
-      <Notice />
+      <Above />
       {rows && <AppDialog />}
     </div>
   )

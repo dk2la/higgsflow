@@ -3,6 +3,7 @@ import { importProject } from '../actions/projectFiles'
 import { addProject, openProject } from '../actions/projects'
 import { useOpenRow, useProjects } from '../copy'
 import { useView } from '../view'
+import { Approvals } from './Approvals'
 
 /** What surrounds the Board. None of it looks at what is on the Board, so it can be shown without one. */
 
@@ -28,7 +29,10 @@ export function ProjectList() {
   )
 }
 
-export function Notice() {
+/** What the user should see whatever they are doing, above everything else. */
+export const Above = () => <div className="above"><Approvals /><Notice /></div>
+
+function Notice() {
   const notice = useView((state) => state.notice)
   if (!notice) return null
   return (

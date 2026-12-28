@@ -84,6 +84,12 @@ export class Prices {
  */
 export class PriceNeeded extends Error {}
 
+/** What a Run is for, and the Credits each of its Jobs takes. */
+export interface Begun {
+  plan: Plan
+  each: number
+}
+
 /** What has to be asked of Higgsfield before a Run starts. Neither rejects. */
 export interface Questions {
   price(order: Order): Promise<Price>
@@ -105,6 +111,20 @@ interface Planned {
 export class PlannedRuns {
   readonly #runs = new Map<string, { plan: Plan; price?: Price }>()
   #left: number | null = null
+  /**
+   * Whether the user approved them for an Agent. What the Agent said about their Credits then no longer matters, because the user
+   * was shown the real ones.
+   */
+  readonly approved: boolean
+
+  constructor(approved = false) {
+    this.approved = approved
+  }
+
+  /** Those whose price is known, in the order in which they were planned. */
+  get begun(): Begun[] {
+    return [...this.#runs.values()].flatMap(({ plan, price }) => (price && 'credits' in price ? [{ plan, each: price.credits }] : []))
+  }
 
   /** What the Run of this Node is for and takes. `make` plans it, which is done once. */
   async priced(nodeId: string, make: () => Promise<Plan>): Promise<Planned> {

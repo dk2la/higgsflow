@@ -14,7 +14,7 @@ import type { PictureSize, View3d } from '../../src/shared/view3d'
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 export const USER: Actor = { kind: 'user' }
-export const AGENT: Actor = { kind: 'agent', name: 'Claude Code' }
+export const AGENT = { kind: 'agent', name: 'Claude Code' } satisfies Actor
 export const NOON = Date.UTC(2026, 11, 26, 12)
 
 /** It is removed when the test ends. */
@@ -55,10 +55,17 @@ export const GLB = Buffer.concat([Buffer.from('glTF'), Buffer.from(new Uint32Arr
 
 /** What `testPictures` draws. */
 export const DRAWN = Buffer.concat([PNG, Buffer.from('drawn')])
-/** Stands in for the window: draws the same for every view, and remembers what it was asked for. */
+/**
+ * Stands in for the window: videos of six seconds with 25 frames in each, which all look the same, and so does every view of a 3D
+ * model. Remembers what it was asked for.
+ */
 export function testPictures() {
-  const asked: { resultId: string; views: View3d[]; size: PictureSize }[] = []
+  const asked: { resultId: string; moments?: number[]; views?: View3d[]; size?: PictureSize }[] = []
   const pictures: Pictures = {
+    async ofVideo(resultId, moments) {
+      asked.push({ resultId, moments })
+      return moments.map((moment) => ({ moment: Math.floor(Math.min(moment, 5.96) * 25) / 25, picture: DRAWN }))
+    },
     async of3d(resultId, views, size) {
       asked.push({ resultId, views, size })
       return views.map(() => DRAWN)
@@ -124,8 +131,8 @@ export function testGenerator() {
     /** Every Job that was sent, whatever became of it. */
     sent,
     /** Finishes the oldest Result a Node of this name waits for. The file holds this text, unless several are given. */
-    finish: async (name: string, made: string | NamedFile[] = 'picture') =>
-      (await next(name)).resolve({ src: typeof made === 'string' ? `data:image/png,${made}` : made, seed: 7 }),
+    finish: async (name: string, made: string | NamedFile[] = 'picture', type = 'image/png') =>
+      (await next(name)).resolve({ src: typeof made === 'string' ? `data:${type},${made}` : made, seed: 7 }),
     fail: async (name: string, reason = new Error('no')) => (await next(name)).reject(reason),
   }
 }

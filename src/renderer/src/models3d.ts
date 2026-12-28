@@ -23,6 +23,12 @@ const withinZoom = (zoom: number) => Math.max(LEAST_ZOOM, Math.min(MOST_ZOOM, zo
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 const degrees = (radians: number) => (radians * 180) / Math.PI
 
+/**
+ * The graphics card failed, or the process of Chromium that uses it. It comes back by itself. Whatever fails once a model was read
+ * is taken for this, because the model is not to blame any more.
+ */
+class CardFailed extends Error {}
+
 /** A model on a canvas. Whoever opens one closes it, because a page can only have a few. */
 export class Stage {
   readonly faces: number
@@ -32,26 +38,28 @@ export class Stage {
   readonly #scene = new Scene()
   readonly #camera = new PerspectiveCamera(ANGLE)
   readonly #model: Object3D
-  readonly #light: Texture
+  #light?: Texture
   /** What each part is made of, to put it back. */
   readonly #colours = new Map<Mesh | Points, Material | Material[]>()
   readonly #clay: Material[]
+  readonly #canvas: HTMLCanvasElement | OffscreenCanvas
   #hasColours = true
 
   static async open(canvas: HTMLCanvasElement | OffscreenCanvas, source: Source3d): Promise<Stage> {
-    const { model, isIncomplete } = await readModel(source)
+    const { model, isIncomplete } = await readInMiddle(source)
     try {
       return new Stage(canvas, model, isIncomplete)
     } catch (error) {
       dispose(model)
-      throw error
+      throw new CardFailed('There is no canvas for a model', { cause: error })
     }
   }
 
   private constructor(canvas: HTMLCanvasElement | OffscreenCanvas, model: Object3D, isIncomplete: boolean) {
     this.isIncomplete = isIncomplete
+    this.#canvas = canvas
     this.#model = model
-    this.#scene.add(inMiddle(model))
+    this.#scene.add(model)
     this.#scene.background = new Color(BACKGROUND)
     this.#scene.environmentIntensity = 0.55
     // It goes along with the camera, from above its left shoulder, so that every side has light and shade.
@@ -71,12 +79,25 @@ export class Stage {
     })
     this.#renderer = new WebGLRenderer({ canvas, antialias: true })
     this.#renderer.toneMapping = NeutralToneMapping
+    this.#lightUp()
+    canvas.addEventListener('webglcontextrestored', this.#drawAgain)
+  }
+
+  /** What the model is lit with is a picture of a room, drawn on the graphics card. */
+  #lightUp(): void {
     const lights = new PMREMGenerator(this.#renderer)
     const room = new RoomEnvironment()
+    this.#light?.dispose()
     this.#light = lights.fromScene(room, 0.04).texture
     this.#scene.environment = this.#light
     room.dispose()
     lights.dispose()
+  }
+
+  /** For when the graphics card is back after it failed. The library loads the model again, but not what was drawn on the card. */
+  readonly #drawAgain = (): void => {
+    this.#lightUp()
+    this.#draw()
   }
 
   /** In pixels of the picture. The canvas gets this size, whatever it has on the page. */
@@ -161,10 +182,11 @@ export class Stage {
 
   close(): void {
     this.#stopControls()
+    this.#canvas.removeEventListener('webglcontextrestored', this.#drawAgain)
     this.#wear(true)
     dispose(this.#model)
     for (const material of this.#clay) material.dispose()
-    this.#light.dispose()
+    this.#light?.dispose()
     this.#renderer.dispose()
     // The page would otherwise keep it until it has too many.
     this.#renderer.forceContextLoss()
@@ -177,8 +199,23 @@ export interface Controls {
   go(view: View3d): void
 }
 
+/** How often a model is drawn if the graphics card fails, and how long the card gets to come back. */
+const MOST_TRIES = 3
+const REST_MS = 500
+
 /** What a model looks like from each of these sides, as files of this type. */
 export async function drawModel(source: Source3d, views: View3d[], size: PictureSize, type: 'image/png' | 'image/webp'): Promise<Blob[]> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await drawOnce(source, views, size, type)
+    } catch (error) {
+      if (!(error instanceof CardFailed) || tries === MOST_TRIES) throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, REST_MS))
+  }
+}
+
+async function drawOnce(source: Source3d, views: View3d[], size: PictureSize, type: string): Promise<Blob[]> {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const stage = await Stage.open(canvas, source)
   try {
@@ -186,29 +223,47 @@ export async function drawModel(source: Source3d, views: View3d[], size: Picture
     const pictures: Blob[] = []
     for (const view of views) {
       stage.show(view)
-      pictures.push(await canvas.convertToBlob({ type, quality: 0.85 }))
+      const picture = await canvas.convertToBlob({ type, quality: 0.85 })
+      if (!await isDrawn(picture)) throw new Error('The picture is empty')
+      pictures.push(picture)
     }
     return pictures
+  } catch (error) {
+    throw new CardFailed('A model was not drawn', { cause: error })
   } finally {
     stage.close()
   }
 }
 
+/** If the graphics card fails at the wrong moment, the picture is empty and there is no error. The background would fill it. */
+async function isDrawn(picture: Blob): Promise<boolean> {
+  const corner = await createImageBitmap(picture, 0, 0, 1, 1)
+  const context = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+  context.drawImage(corner, 0, 0)
+  corner.close()
+  return context.getImageData(0, 0, 1, 1).data[3] === 255
+}
+
 /** Rejects if a model is damaged. One that may be fine, but needs something this app does not have, is not. */
 export async function tryModel(source: Source3d): Promise<void> {
   try {
-    const { model } = await readModel(source)
-    try {
-      inMiddle(model)
-    } finally {
-      dispose(model)
-    }
+    dispose((await readInMiddle(source)).model)
   } catch (error) {
     if (!(error instanceof NotReadable)) throw error
   }
 }
 
-/** The same model with its middle at the origin and a radius of 1. */
+/** Reads a model. It has its middle at the origin and a radius of 1. */
+async function readInMiddle(source: Source3d): Promise<{ model: Object3D; isIncomplete: boolean }> {
+  const { model, isIncomplete } = await readModel(source)
+  try {
+    return { model: inMiddle(model), isIncomplete }
+  } catch (error) {
+    dispose(model)
+    throw error
+  }
+}
+
 function inMiddle(model: Object3D): Group {
   model.updateWorldMatrix(true, true)
   const box = new Box3().setFromObject(model)

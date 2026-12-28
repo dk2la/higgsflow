@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
+import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, Snapshot } from '../shared/changes'
 import type { ChatMessage, ListedConversation } from '../shared/chat'
 import type { Price } from '../shared/credits'
@@ -11,6 +12,11 @@ import {
   AGENTS_REMOVE,
   AGENTS_USE_ANOTHER_PORT,
   APP_QUIT,
+  APPROVALS_APPROVE,
+  APPROVALS_CHANGE,
+  APPROVALS_DECLINE,
+  APPROVALS_FOLLOW,
+  APPROVALS_SHOW,
   CHAT_AGAIN,
   CHAT_CHANGE,
   CHAT_CONVERSATIONS,
@@ -172,7 +178,8 @@ const api = {
   /** Draws pictures when the core needs some that only the window can make. */
   onDraw: (draw: (wanted: PicturesToDraw) => Promise<DrawnPictures>): void => {
     ipcRenderer.on(PICTURES_DRAW, ({ ports: [port] }, wanted: PicturesToDraw) => {
-      void draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
+      // Closing it says that there is no answer. The error itself is noted in the window.
+      draw(wanted).then((drawn) => port!.postMessage(drawn), () => port!.close())
     })
   },
   /** Which Agents are connected, and whether they can reach the app. */
@@ -182,6 +189,22 @@ const api = {
   /** Tries again to let Agents in at the port that was taken. */
   listenForAgents: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LISTEN),
   useAnotherPort: (): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_USE_ANOTHER_PORT),
+  /** Hears of all that Agents ask the user for: how it stands now, and each time it is different. Returns a function that stops listening. */
+  onApprovals: (listener: (approvals: Approval[]) => void): (() => void) => {
+    const hear = (_event: unknown, approvals: Approval[]) => listener(approvals)
+    ipcRenderer.on(APPROVALS_CHANGE, hear)
+    ipcRenderer.send(APPROVALS_FOLLOW)
+    return () => ipcRenderer.removeListener(APPROVALS_CHANGE, hear)
+  },
+  /** Has it done. Answers when that is finished, or the user is asked anew. */
+  approve: (id: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_APPROVE, id),
+  decline: (id: string, why: string): Promise<Answered> => ipcRenderer.invoke(APPROVALS_DECLINE, id, why),
+  /** Hears the id of an Approval whose notification the user clicked. Returns a function that stops listening. */
+  onShowApproval: (listener: (id: string) => void): (() => void) => {
+    const hear = (_event: unknown, id: string) => listener(id)
+    ipcRenderer.on(APPROVALS_SHOW, hear)
+    return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
+  },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {

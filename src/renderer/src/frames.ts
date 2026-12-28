@@ -38,6 +38,18 @@ export class Frames {
     else work()
   }
 
+  /** Stops, and gives the moment of the frame that then stays on the screen, after everything that was asked for before. */
+  stop(): Promise<number> {
+    const stopped = this.#last.then(async () => {
+      this.#video.pause()
+      await this.#arrived()
+      return shownFrame(this.#video)
+    })
+    this.#steps++
+    this.#last = stopped.then(() => {}).finally(() => { this.#steps-- })
+    return stopped
+  }
+
   async #step(direction: 1 | -1): Promise<void> {
     const video = this.#video
     video.pause()

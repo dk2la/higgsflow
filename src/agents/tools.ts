@@ -1,6 +1,7 @@
 import { listActions } from '../core'
 import { actionTools } from './actions'
 import { readActivity } from './activity'
+import { waitForApproval } from './approvals'
 import { readBoard, readNode } from './board'
 import { readModel, readModelGroups, searchModels } from './models'
 import { lookAtResult } from './pictures'
@@ -13,5 +14,5 @@ import { searchVoices } from './voices'
 export const TOOLS: Tool[] = [
   listProjects, readBoard, readNode, searchModels, readModel, readModelGroups, searchVoices, readPrice, waitForRun, readActivity,
   lookAtResult,
-  ...actionTools(listActions()),
+  ...actionTools(listActions()), waitForApproval,
 ]

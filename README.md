@@ -46,6 +46,8 @@ The top of the window says when you are signed out or something else is wrong wi
 - **Choose a voice** by its name on a node whose model speaks. Voices you cloned on Higgsfield are in the same list.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
 - **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
+- **Save a frame** of a video in the large view: the one you see, or the last one with a single press. The picture is an asset
+  right away, for example for the "first frame" of the next clip.
 - **Turn a 3D model** in the large view: drag to turn, `⇧` drag to move, scroll to zoom. **Save view** makes a picture of what
   you see, to use as a frame or reference.
 - **Use any picture, video, sound or 3D model without a link:** press **+** beside an input such as "first frame", or drag a
@@ -65,7 +67,8 @@ The top of the window says when you are signed out or something else is wrong wi
   said stays with the project: go on where you were, start a new conversation, or go back to an earlier one, at the top of the chat.
 - **Connect an agent** such as Claude Code or Codex with "Connect an agent" in the sidebar, and paste what it shows. While
   HiggsFlow is open, the agent can then read your projects and boards and change them as you can, find models, voices and prices, and
-  look at your pictures. What it does appears at once, and you can undo it. It cannot generate or delete a project.
+  look at your pictures. What it does appears at once, and you can undo it. Before it spends credits or deletes a project, HiggsFlow
+  asks you: approve it, or decline and say why.
 
 | Keys | |
 |---|---|
@@ -84,6 +87,7 @@ The top of the window says when you are signed out or something else is wrong wi
 | `Space`, `←` `→` | play or pause, one second back or on |
 | `,` `.`, `Home` `End` | previous or next frame, first or last frame |
 | `L`, `M` | loop, sound |
+| `S`, `⇧S` | save the frame you see, or the last one, as a picture |
 | `↑` `↓` | previous or next variant |
 | `←` `→`, `+` `-` | turn a 3D model, zoom |
 | `Home`, `C`, `S` | the whole 3D model, its colours, save the view |

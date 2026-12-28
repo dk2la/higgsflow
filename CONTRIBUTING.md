@@ -218,8 +218,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   shown. A model may come from anybody: whatever it asks for goes through `partUrl`, which knows only its own files. The content
   security policy of the page forbids WebAssembly, and scripts and workers made from text, so leave out what needs them, such as
   the decoders for compressed models.
-- The core cannot draw. When an Action needs a picture of a Result, it asks for it while it stages (`Pictures` in
-  `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window. Tests of the core hand in pictures of their own.
+- The core cannot draw, and only the window can read a frame out of a video. When an Action needs a picture of a Result, it asks for
+  it while it stages (`Pictures` in `src/core/pictures.ts`), and `src/main/pictures.ts` passes that on to the window, which answers in
+  `src/renderer/src/pictures.ts`. Core tests hand in `testPictures()`. A Result made out of another one says so in `cameFrom`.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
@@ -230,8 +231,11 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that spends Credits or deletes a Project says so with `needsApproval`, because no Agent may do that
-  by itself, and one that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`.
+- An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
+  Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
+  the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
+  ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening
   one takes about half a second, so check several refusals in one test.
 - Agent tests (`test/agents`) go through a real MCP client over HTTP, at a free port.
@@ -239,8 +243,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   folders of its own in place of the user's data (outside of `~/Library`) and `~/HiggsFlow`, and `HIGGSFLOW_PROGRAMS`, a folder
   for the stand-ins for [Higgsfield's CLI](#the-stand-in-for-higgsfields-cli) and [Claude Code](#the-stand-in-for-claude-code). It
   refuses to start without them, and with a `higgsfield` or `claude` in that folder that is not ours. Agents then connect at a
-  free port instead of the user's, and nothing is copied to the clipboard. `test/app/open.ts` makes these folders and starts the app
-  with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
+  free port instead of the user's, and nothing is copied to the clipboard or shown as a notification. `test/app/open.ts` makes
+  these folders and starts the app with them, for every walk in `test/app`. It also saves the screenshot of a failure and cleans up.
 - The files in `test/app` run side by side, the steps of one file after each other. So a new subject gets a file of its own: that
   keeps the walk short.
 - A walk begins with everything there that HiggsFlow needs, because the stand-in is signed in and has a workspace. So the first start

@@ -1,8 +1,15 @@
+import type { Approval } from './approvals'
 import type { HiggsfieldProblem } from './higgsfield'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
+import type { View3d } from './view3d'
 
+/** An Agent that does an Action, by the name the user gave it. */
+export interface ActingAgent {
+  kind: 'agent'
+  name: string
+}
 /** Who did an Action. */
-export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
+export type Actor = { kind: 'user' } | ActingAgent
 
 /**
  * How far a Job is. `waiting`: not sent. `sending`: Higgsfield is being asked and may have taken it. `accepted`: it was taken, and
@@ -10,6 +17,15 @@ export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
  * Higgsfield took it. No Job is ever sent twice.
  */
 export type JobState = 'waiting' | 'sending' | 'accepted' | 'arrived' | 'failed' | 'unclear'
+
+/** The Result another one was made out of, such as the video of a saved frame. It may be gone. */
+export interface CameFrom {
+  resultId: string
+  /** In a video: when the frame begins, in seconds. */
+  moment?: number
+  /** Of a 3D model: from where it was seen. */
+  view?: View3d
+}
 
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
 interface Row {
@@ -68,6 +84,7 @@ export interface Rows {
     runId: string | null
     /** The Job that brought it. A copy of the Result has the same. */
     jobId: string | null
+    cameFrom: CameFrom | null
     modelId: string | null
     settings: Record<string, unknown> | null
   }
@@ -153,11 +170,19 @@ export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['p
  * What became of an Action, or of several sent as one: then `result` is the list of theirs. `entry` is the id of the entry of
  * the Activity it made or was added to, if any.
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
- * when there are several. `problem` says how things stand with Higgsfield, if that is the reason. `refusedAt` says which of several Actions it was, counted from 0, unless it was about all of them.
+ * when there are several. `problem` says how things stand with Higgsfield, if that is the reason. `refusedAt` says which of
+ * several Actions it was, counted from 0, unless it was about all of them.
+ * `approval` is there when nothing was wrong, but an Agent asked for what the user has to decide about.
  */
 export type Outcome =
   | { ok: true; change: Change; result?: unknown; entry?: number }
-  | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; refusedAt?: number }
+  | { ok: false; reason: string; reasons?: string[]; problem?: HiggsfieldProblem['kind']; refusedAt?: number; approval?: Approval }
+
+/** What undo can take back of what was just done. `null` if that cannot be undone, or if nothing was changed. */
+export function madeStep({ change, entry }: Extract<Outcome, { ok: true }>): Step | null {
+  const next = change.steps?.undo
+  return next && next.id === entry ? next : null
+}
 
 /** The snapshot after the change, or `null` if a change before it was missed and a new snapshot is needed. */
 export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null {

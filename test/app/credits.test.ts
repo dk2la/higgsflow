@@ -1,7 +1,7 @@
 import type { Page } from 'playwright'
 import { beforeAll, expect, it } from 'vitest'
 import { noNetwork, noNetworkElsewhere, outOfRange } from '../standIn/failures'
-import { boardShown, cardOf, newProfile, openApp, screenshot, type StandIn } from './open'
+import { boardShown, cardOf, newProfile, openApp, screenshot, workspace, type StandIn } from './open'
 
 /** Sees what generating takes and what is left. The steps share one window and depend on each other. */
 let page: Page
@@ -15,10 +15,6 @@ const button = (name: string, takes: string) => card(name).getByRole('button', {
 const status = (text: string) => page.locator('.status').getByRole('button', { name: text, exact: true })
 const costs = (credits: number) => cli.answer('generate cost', { json: { credits } })
 const asked = () => cli.calls('generate cost')
-/** Higgsfield's list of workspaces with one that has these Credits. */
-const workspace = (credits: number, id = 'a1') => ({
-  json: [{ id: `00000000-0000-4000-8000-0000000000${id}`, name: 'Studio Fox', plan_type: 'team', credits, is_selected: true, user_role: 'owner' }],
-})
 /** Clicks an empty part of the Board, which takes the cursor out of a field. */
 const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
 
