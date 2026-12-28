@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    // What is only printed never reaches the user's file. Use `noteError` from src/shared/errorNotes.ts.
+    { "files": ["src/**"], "rules": { "no-console": "error" } }
+  ]
+}

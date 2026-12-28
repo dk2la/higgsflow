@@ -150,6 +150,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Delete project', group: 'Go to', run: () => askToDelete(currentProject().id) },
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]
 }

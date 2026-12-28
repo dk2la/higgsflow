@@ -5,6 +5,7 @@ import { openChat, type ChatOptions } from '../../src/main/chat'
 import type { Limits } from '../../src/main/chatRunner'
 import { findPrograms, onlyIn } from '../../src/main/programs'
 import type { ChatMessage } from '../../src/shared/chat'
+import { keepErrorNotes } from '../../src/shared/errorNotes'
 import { emptyFolder } from '../core/helper'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes, type Step } from '../standIn/claudeCode'
 
@@ -337,6 +338,46 @@ it('says so when what is there cannot be started', async () => {
     await expect.poll(() => last()?.state).toBe('failed')
     expect(last()?.problem).toBe('Claude Code could not be started. Install it again, or choose another one under "Installed programs" in the command menu (⌘K).')
   }
+})
+
+it('notes what went wrong with the program, but nothing that was said to it or by it', async () => {
+  const hidden = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const notes: string[] = []
+  keepErrorNotes([], (note) => { notes.push(note) })
+  onTestFinished(() => { keepErrorNotes([], () => {}); hidden.mockRestore() })
+  const { root, claude, chat, last } = await newChat()
+  const noted = async (...steps: Step[]) => {
+    await claude.plays(...steps)
+    const before = notes.length
+    chat.send('film', 'Anna misses the tram')
+    await expect.poll(() => last()?.state).not.toBe('working')
+    return notes.slice(before).map((note) => note.split('\n').slice(0, 2).join('\n'))
+  }
+  const ended = "An Agent's program ended without an answer\n  program: claude"
+  const repeats = { error: 'Error: cannot answer "Anna misses the tram" with token tok-123\n' }
+  expect(await noted(BEGINS, writes('Anna is late'), repeats, { exit: 3 })).toEqual([`${ended}, silent: false, exit: 3`])
+  expect(await noted(repeats, { exit: 1 })).toEqual([`${ended}, silent: true, exit: 1`])
+  expect(await noted(BEGINS, ...failsWith('server_error: Anna', 'API Error: 500 for "Anna misses the tram"'))).toEqual(['Claude Code could not answer'])
+
+  // Up to the user, so nothing went wrong.
+  expect(await noted(...recorded('signed-out'), { exit: 1 })).toEqual([])
+  expect(await noted(...recorded('answer'))).toEqual([])
+  await claude.plays(BEGINS, { waitFor: 'nothing' })
+  chat.send('film', 'Anna misses the tram')
+  await expect.poll(async () => (await claude.starts()).length).toBe(6)
+  await chat.stop('film')
+  expect(notes).toHaveLength(3)
+  await rm(claude.file)
+  expect(await noted()).toEqual([])
+
+  await writeFile(claude.file, '#!/nowhere/node\n', { mode: 0o755 })
+  expect(await noted()).toEqual(["An Agent's program could not be started\n  program: claude"])
+  expect(notes.at(-1)).toContain('code ENOENT')
+  // The folder it works in cannot be made.
+  await rm(join(root, 'chat'), { recursive: true })
+  await writeFile(join(root, 'chat'), '')
+  expect(await noted()).toEqual(['An Agent could not be asked\n  program: claude'])
+  for (const text of ['Anna', 'tram', 'tok-123', 'API Error', root, '--print']) expect(notes.join('\n')).not.toContain(text)
 })
 
 it('repeats only a short line of what the program says, without anything that is not for reading', async () => {

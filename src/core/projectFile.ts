@@ -11,6 +11,7 @@ import * as yazl from 'yazl'
 import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
+import { noteError } from '../shared/errorNotes'
 import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
@@ -138,7 +139,7 @@ export async function exportProject(projectId: string, path: string, { files, re
     return data
   } catch (error) {
     await rm(unfinished, { force: true }).catch(() => {})
-    if (error instanceof NotAProjectFile) console.error('An exported Project could not be read again', error.cause)
+    if (error instanceof NotAProjectFile) noteError('An exported Project could not be read again', error)
     else if (error instanceof Refusal) throw error
     throw new Refusal(diskIsFull(error)
       ? 'The Project was not exported because the disk is full. Free some space and try again.'
