@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
@@ -37,7 +37,9 @@ async function centre(selector: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-const unseenEnv = () => ({ ...process.env, HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
+/** The only folder in which the app looks for programs. Without it, it looks everywhere. */
+let programs: string | undefined
+const unseenEnv = () => ({ ...process.env, ...(programs && { HIGGSFLOW_PROGRAMS: programs }), HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_UNSEEN: '1' }) as Record<string, string>
 
 /** Starts the app and waits until the Board is there, or the question that takes its place when the data does not open. */
 async function launch({ opens = true } = {}) {
@@ -895,6 +897,59 @@ it('brings the open window forward when started again, and leaves the database t
   expect(app.windows()).toHaveLength(1)
   expect(await opened()).toBe(before)
 }, 30_000)
+
+it('starts the CLI where the user shows it, and says when nothing is there any more', async () => {
+  programs = join(profile, 'programs')
+  await mkdir(programs)
+  await app.close()
+  await launch()
+  // Of the window that is open now.
+  const dialog = () => page.getByRole('dialog', { name: 'Installed programs' })
+  const cli = () => dialog().getByRole('group', { name: 'Higgsfield’s CLI' })
+  const open = async () => {
+    await clickBoard()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog', { name: 'Command menu' }).getByRole('combobox').fill('installed')
+    await page.keyboard.press('Enter')
+  }
+  const choose = async (path: string) => {
+    await app.evaluate((_, path) => { (globalThis as { filesToChoose?: string[] }).filesToChoose = [path] }, path)
+    await cli().getByRole('button', { name: 'Choose…' }).click()
+  }
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await open()
+  await expect.poll(() => dialog().locator('.program small').allInnerTexts()).toEqual(Array(4).fill('Not found'))
+  await shot('28-programs')
+
+  const notes = join(profile, 'notes.txt')
+  await writeFile(notes, 'not a program')
+  await choose(notes)
+  await dialog().getByRole('alert').filter({ hasText: '"notes.txt" is not a program that can be started, so nothing was changed.' }).waitFor()
+  const chosen = join(profile, 'my-higgsfield')
+  await writeFile(chosen, `#!/bin/sh\n[ "$2" = list ] && echo '[{"job_type":"made_up","display_name":"Made up","type":"image","params":[]}]'\n`)
+  await chmod(chosen, 0o755)
+  await choose(chosen)
+  await cli().getByText(`${chosen} · chosen by you`).waitFor()
+  expect(await dialog().getByRole('alert').count()).toBe(0)
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  await shot('29-program-chosen')
+
+  await app.close()
+  await rename(chosen, join(programs, 'higgsfield'))
+  await launch()
+  await page.locator('.notice').getByText(`Higgsfield’s CLI is no longer at ${chosen}.`).waitFor()
+  await shot('30-program-gone')
+  await open()
+  await cli().getByText(`Nothing is at ${chosen} any more.`).waitFor()
+  await page.locator('.status').getByText('Higgsfield CLI not available').waitFor()
+  await cli().getByRole('button', { name: 'Find it for me' }).click()
+  await cli().getByText(join(programs, 'higgsfield')).waitFor()
+  await page.locator('.status').getByText('models from Higgsfield').waitFor({ timeout: 10_000 })
+  await rm(join(programs, 'higgsfield'))
+  await dialog().getByRole('button', { name: 'Look again' }).click()
+  await cli().getByText('Not found').waitFor()
+  programs = undefined // from the next start on
+}, 90_000)
 
 it('keeps its data in the folder it was given', async () => {
   expect((await readdir(join(profile, 'data'))).sort()).toEqual(['backups', 'database'])
