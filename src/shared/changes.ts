@@ -113,6 +113,10 @@ export interface Snapshot {
   steps: AllSteps
 }
 
+/** The Project shown for this id: that one, or the first when it is gone or none was opened yet. */
+export const shownProject = (rows: Snapshot['rows'], id: string | null): Rows['projects'] | undefined =>
+  rows.projects.find((each) => each.id === id) ?? rows.projects[0]
+
 /**
  * What became of an Action, or of several sent as one: then `result` is the list of theirs.
  * A refusal or a failure to save changes nothing, and `reason` is a sentence for the user. `reasons` has them one by one
