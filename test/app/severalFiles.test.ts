@@ -49,8 +49,8 @@ it('gives the window every file of a 3D model, and says which one is missing unt
     all.name = 'Robots'
     all.nodes = [{ ...node, kind: '3d', name: 'Robot', modelId: 'tripo_3d' }]
     ;[all.links, all.attachedAssets] = [[], []]
-    all.results = [{ ...result, nodeId: node.id, kind: '3d', name: 'Robot', file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/textures/Wood 1#.png'] }]
-  }, ([data]) => [data!, ...Object.entries({ 'scene.gltf': '{}', 'scene.bin': 'points', 'textures/Wood 1#.png': PIXEL }).map(
+    all.results = [{ ...result, nodeId: node.id, kind: '3d', name: 'Robot', file: 'Robot/scene.gltf', parts: ['Robot/scene.bin', 'Robot/Skin.JPEG', 'Robot/textures/Wood 1#.png'] }]
+  }, ([data]) => [data!, ...Object.entries({ 'scene.gltf': '{}', 'scene.bin': 'points', 'Skin.JPEG': PIXEL, 'textures/Wood 1#.png': PIXEL }).map(
     ([name, content]) => ({ name: `media/Robot/${name}`, content: Buffer.from(content) }),
   )]) })
   const folder = join(profile, 'HiggsFlow', 'Robots', 'Robot')
@@ -65,7 +65,7 @@ it('gives the window every file of a 3D model, and says which one is missing unt
     image.src = new URL(name!, from).href
     return image.decode().then(() => image.naturalWidth, () => 0)
   }, [mediaUrl(id, 'scene.gltf'), address])
-  expect(await drawn('textures/Wood%201%23.png')).toBe(1)
+  for (const other of ['textures/Wood%201%23.png', 'Skin.JPEG']) expect(await drawn(other), other).toBe(1)
   await writeFile(join(folder, 'mine.png'), PIXEL)
   for (const other of ['mine.png', '../mine.png', 'textures/../../mine.png', '..%2F..%2FExample rainy city%2FAnna.svg']) expect(await drawn(other), other).toBe(0)
 
