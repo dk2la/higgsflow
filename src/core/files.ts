@@ -37,15 +37,13 @@ const UNFINISHED = '.unfinished'
 const TRASHED = '.trashed-folders'
 const FALLBACK = { project: 'Untitled project', image: 'Image', video: 'Video', audio: 'Audio', '3d': '3D' }
 
-const EXTENSIONS: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension])), 'model/obj': 'obj',
-}
+const EXTENSIONS: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([extension, type]) => [type, extension]))
 /**
  * The endings a file from a Project file may have. Somebody else may have made it, and what opens as a program or a script may
  * not get into the user's folders. Every ending the app gives to a file has to be here.
  */
 const MEDIA_EXTENSIONS = new Set([
-  ...Object.values(EXTENSIONS), 'bin', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'glb', 'gltf', 'fbx', 'stl', 'ply', 'usdz',
+  ...Object.values(EXTENSIONS), 'bin', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'fbx', 'usdz',
 ])
 /** Whether this is a plain name as the app gives them to media: no path, not hidden, and no program. */
 export const isMediaFile = (name: string): boolean =>
@@ -74,6 +72,9 @@ export class Files {
     const type = response.headers.get('content-type')?.split(';')[0] ?? ''
     return this.#stage(new Uint8Array(await response.arrayBuffer()), EXTENSIONS[type] ?? 'bin')
   }
+
+  /** Writes a picture that the app drew itself. */
+  stagePng = (content: Uint8Array): Promise<Staged> => this.#stage(content, 'png')
 
   async #stage(content: Uint8Array | NodeJS.ReadableStream, extension: string): Promise<Staged> {
     const staged = { path: join(this.#root, UNFINISHED, crypto.randomUUID()), extension }
@@ -337,6 +338,15 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
   [/^[^]{4}(ftypqt {2}|moov|mdat|wide)/, 'mov', 'video'],
   [/^[^]{4}ftyp(iso[\dm]|mp4[12]|avc1|M4V|MSNV|XAVC|dash|3g[p2])/, 'mp4', 'video'],
   [/^[^]E\xdf\xa3[^]{0,60}\x42\x82[^]{1,8}webm/, 'webm', 'video'],
+  [/^glTF/, 'glb', '3d'],
+  [/^(\xef\xbb\xbf)?\s*\{\s*"(asset|scenes?|nodes|meshes|accessors|buffers|bufferViews|materials|textures|images|samplers|skins|animations|cameras|extensions(Used|Required)?|extras)"\s*:/, 'gltf', '3d'],
+  [/^(Kaydara FBX Binary|; FBX \d)/, 'fbx', '3d'],
+  [/^ply\r?\n/, 'ply', '3d'],
+  [/^\s*solid\b.*\s+(facet|endsolid)\b/, 'stl', '3d'],
+  // An archive whose first file is the model.
+  [/^PK[^]{28}[ -\xff]{0,250}\.usd[ac]?/, 'usdz', '3d'],
+  // It does not say what it is, but its points come before anything that is not a name or a remark.
+  [/^(\s*(#|(mtllib|usemtl|o|g|s)\b).*\r?\n)*\s*v([ \t]+-?[\d.]+(e[+-]?\d+)?){3}/, 'obj', '3d'],
   [/^BM/, 'bmp', 'image'],
   [/<svg[\s>]/, 'svg', 'image'],
 ]
@@ -344,22 +354,29 @@ const BEGINNINGS: [begins: RegExp, extension: string, kind: MediaKind][] = [
 /** What a file is, by its content: names can be wrong. */
 async function contentOf(path: string): Promise<{ extension: string; kind: MediaKind }> {
   const name = basename(path)
-  const start = await startOf(path).catch((error: unknown) => {
+  const { start, size } = await startOf(path).catch((error: unknown) => {
     throw new Refusal(`"${name}" could not be read.`, { cause: error })
   })
+  // An STL that is not text says nothing but how many triangles it has, and those make its length.
+  if (start.length >= 84 && size === 84 + 50 * start.readUInt32LE(80)) return { extension: 'stl', kind: '3d' }
   const text = start.toString('latin1')
   const found = BEGINNINGS.find(([begins]) => begins.test(text))
-  if (!found) throw new Refusal(`"${name}" is not a picture or video this app can open.`)
-  return { extension: found[1], kind: found[2] }
+  if (!found) throw new Refusal(`"${name}" is not a picture, video or 3D model this app can open.`)
+  const [, extension, kind] = found
+  if (extension === 'glb' && (start.length < 12 || size < start.readUInt32LE(8))) throw new Refusal(`"${name}" is damaged: its end is missing.`)
+  return { extension, kind }
 }
 
-async function startOf(path: string): Promise<Buffer> {
+/** Enough to get past the remarks some programs begin a file with. */
+const START = 4096
+
+async function startOf(path: string): Promise<{ start: Buffer; size: number }> {
   // Anything else, such as a pipe, might never end.
   if (!isAbsolute(path) || !(await stat(path)).isFile()) throw new Error('Not a file')
   const file = await open(path)
   try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(1024), 0, 1024, 0)
-    return buffer.subarray(0, bytesRead)
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(START), 0, START, 0)
+    return { start: buffer.subarray(0, bytesRead), size: (await file.stat()).size }
   } finally {
     await file.close()
   }

@@ -1,0 +1,49 @@
+import { parse } from 'node:path'
+import { z } from 'zod'
+import { FIRST_VIEW, LEAST_ZOOM, MOST_ZOOM, VIEW_SIZE } from '../../shared/view3d'
+import { folderOf } from '../files'
+import { Refusal } from '../refusal'
+import { defineAction } from './action'
+import { existing, idFor, newId, resultId } from './board'
+
+/** An Agent says only what differs from how a model is shown at first. */
+const view = z.strictObject({
+  turn: z.number().default(FIRST_VIEW.turn)
+    .describe('Degrees around the model: 0 shows its front, 90 its left side, 180 its back, 270 its right side.'),
+  tilt: z.number().min(-90).max(90).default(FIRST_VIEW.tilt)
+    .describe('Degrees above it: 0 is level with it, 90 looks straight down on it, -90 up from below.'),
+  zoom: z.number().min(LEAST_ZOOM).max(MOST_ZOOM).default(FIRST_VIEW.zoom).describe('1 shows all of it, 2 twice as large.'),
+  centre: z.tuple([z.number(), z.number(), z.number()]).default(FIRST_VIEW.centre)
+    .describe('What is in the middle of the picture: how far left, up and to the front from the middle of the model, as parts of its size.'),
+  colours: z.boolean().default(FIRST_VIEW.colours).describe('False shows only its shape.'),
+}).default(FIRST_VIEW)
+
+export const saveView = defineAction({
+  name: 'save_view',
+  description: 'Saves what a 3D Result looks like from one side as a picture, which becomes an image Asset of the Project. Returns the id of the picture.',
+  input: z.strictObject({ id: newId, resultId: resultId.describe('The id of the 3D Result.'), view }),
+  async stage(input, { files, pictures, read }) {
+    await read(async (rows, sql) => {
+      const model = await existing(rows, 'results', input.resultId)
+      if (model.kind !== '3d') throw new Refusal(`"${model.name}" is not a 3D model.`)
+      if (!model.file) throw new Refusal(`"${model.name}" is a placeholder without a file.`)
+      if (await files.isMissing(await folderOf(sql, model.projectId), model)) {
+        throw new Refusal(`The file "${model.file}" is missing from the folder of this Project. Put it back and try again.`)
+      }
+    })
+    const [picture] = await pictures.of3d(input.resultId, [input.view], VIEW_SIZE)
+    return { staged: [await files.stagePng(picture!)] }
+  },
+  async run({ input, rows, staged, place, now }) {
+    const model = await existing(rows, 'results', input.resultId)
+    // Like a picture put straight into a Port, it belongs to no Node.
+    const named = { kind: 'image', name: `${parse(model.name).name} view` } as const
+    const id = await idFor(rows, 'results', input.id)
+    await rows.insert('results', {
+      ...named, id, projectId: model.projectId, nodeId: '', runId: null, status: 'kept', origin: 'file',
+      file: await place(staged[0]!, model.projectId, named), seed: 0, prompt: '', modelId: null, modelName: null, settings: null,
+      credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
+    })
+    return { summary: `save a view of ${model.name}`, result: { id } }
+  },
+})

@@ -83,7 +83,7 @@ it('refuses a file that is no picture or video, and one where it does not belong
   expect(await add({ path: dirname(picture) })).toMatch(/could not be read\.$/)
   // The last one is a sound in the same kind of file as a video.
   for (const content of ['no picture', '\0\0\0\x1cftypM4A \0\0\0\0']) {
-    expect(await add({ path: await pictureFile('notes.png', Buffer.from(content)) })).toBe('"notes.png" is not a picture or video this app can open.')
+    expect(await add({ path: await pictureFile('notes.png', Buffer.from(content)) })).toBe('"notes.png" is not a picture, video or 3D model this app can open.')
   }
   expect(await add({ port: undefined })).toBe('"Scene" cannot hold a picture. Add it to an Image Node or put it into a Port.')
   expect(await add({ nodeId: anna, port: undefined, path: await videoFile('b.mp4') })).toBe('"Anna" cannot hold a video. Add it to a Video Node or put it into a Port.')
