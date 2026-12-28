@@ -14,6 +14,7 @@ let page: Page
 let profile: string
 let cli: StandIn
 const errors: string[] = []
+const film = crypto.randomUUID()
 
 const card = (name: string) => cardOf(page, name)
 const at = (name: string) => `https://example.com/${name}?key=secret`
@@ -28,7 +29,7 @@ const act = (...asked: { action: string; input: unknown }[]) => app.evaluate(asy
 async function add(name: string, x: number, modelId: string, text = '') {
   const id = crypto.randomUUID()
   await act(
-    { action: 'add_node', input: { id, projectId: 'film', kind: '3d', name, x, y: 0 } },
+    { action: 'add_node', input: { id, projectId: film, kind: '3d', name, x, y: 0 } },
     { action: 'choose_model', input: { id, modelId } },
     ...(text ? [{ action: 'write_text', input: { id, text } }] : []),
   )
@@ -52,7 +53,7 @@ beforeAll(async () => {
   })) await writeFile(join(cli.files, name), content)
   ;({ app, page } = await openApp(profile, errors))
   await boardShown(page)
-  await act({ action: 'create_project', input: { id: 'film', name: 'Film' } })
+  await act({ action: 'create_project', input: { id: film, name: 'Film' } })
   await page.locator('.projects .row').filter({ hasText: 'Film' }).click()
 }, 90_000)
 
@@ -78,7 +79,7 @@ it('shows a model that comes as an archive with its pictures, and keeps every fi
 
 it('gives a kept model to one that changes it, by the address it has now', async () => {
   await card('Robot').locator('.result').hover()
-  await card('Robot').locator('.result').getByTitle('Keep').click()
+  await card('Robot').locator('.result').getByTitle('Keep', { exact: true }).click()
   const bones = await add('Bones', 680, '3d_rigging')
   await act({ action: 'link', input: { from: robot, to: bones } })
   // Of the Job that made the robot. Every Job of the stand-in has an id of its own.

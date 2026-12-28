@@ -239,8 +239,8 @@ it('asks for the room that a model with its textures may take, before anything i
 it('waits for room when what is in an archive needs more, and does not fetch it again', async () => {
   const filesFolder = await emptyFolder()
   let free = 1e12
-  const web = webWith({ 'robot.zip': () => { free = 100e6; return new Response(new Uint8Array(large)) } })
-  const large = await zipOf({ 'robot.glb': cubeGlb(), 'skin.png': Buffer.alloc(60e6) })
+  const web = webWith({ 'robot.zip': () => { free = 70e6; return new Response(new Uint8Array(large)) } })
+  const large = await zipOf({ 'robot.glb': cubeGlb(), 'skin.png': Buffer.alloc(5e6) })
   const { fake, film, robot, job, arrived } = await robotOn(web, { filesFolder, freeSpace: async (path) => (path === filesFolder ? free : 1e12) })
   await film.generate(robot)
   await fake.finish('Robot', [at('robot.zip')])

@@ -14,14 +14,14 @@ beforeEach(() => {
 })
 
 const MODELS = ['tripo_3d', '3d_rigging'].map(recordedModel)
+const ALL_MODELS = { list: async () => MODELS, get: async (id: string) => MODELS.find((model) => model.id === id)! }
 const GLB = `data:model/gltf-binary;base64,${cubeGlb().toString('base64')}`
 
 /** A Project with a Robot that Higgsfield generated and the user kept, linked into a Node that gives it bones. */
 async function rigged() {
   const folder = await newDataFolder()
   const fake = testGenerator()
-  const models = { list: async () => MODELS, get: async (id: string) => MODELS.find((model) => model.id === id)! }
-  const core = await openTestCore(folder, { generator: fake.generator, models })
+  const core = await openTestCore(folder, { generator: fake.generator, models: ALL_MODELS })
   await core.refreshModels()
   const film = await newProject(core)
   const robot = await film.add('3d', 'Robot', 'a robot', 'tripo_3d')
@@ -58,6 +58,24 @@ it('gives Higgsfield the address its model has now, asks for it before each Job,
   const path = join(await emptyFolder(), 'Film.higgsflow')
   await film.act('export_project', { id: film.id, path })
   for (const kept of [JSON.stringify([await core.snapshot(), await core.activity()]), await readFile(path, 'latin1')]) expect(kept).not.toMatch(/example\.com|secret/)
+})
+
+it('still knows its model after a restart, and in a Project that was exported and imported', async () => {
+  const { folder, fake, core, film, rig, made } = await rigged()
+  const path = join(await emptyFolder(), 'Film.higgsflow')
+  await film.act('export_project', { id: film.id, path })
+  await core.close()
+  const again = await openTestCore(folder, { generator: fake.generator, models: ALL_MODELS })
+  await again.refreshModels()
+  const { id: imported } = await accepted<{ id: string }>(again, 'import_project', { path })
+  const { nodes, results } = (await again.snapshot()).rows
+  const copy = { rig: nodes.find((node) => node.projectId === imported && node.name === 'Bones')!.id, made: results.find((result) => result.projectId === imported)!.id }
+  for (const [index, [node, model]] of ([[rig, made], [copy.rig, copy.made]] as const).entries()) {
+    await accepted(again, 'generate', { id: node, credits: ENOUGH })
+    await expect.poll(() => fake.sent).toHaveLength(index + 2)
+    expect(fake.sentFiles.at(-1)).toEqual({ [model]: 'https://example.com/job-1.glb' })
+  }
+  expect(fake.uploaded).toEqual([])
 })
 
 it('sends nothing for a model that Higgsfield does not have, and does not try to upload it', async () => {
