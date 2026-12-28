@@ -1,7 +1,7 @@
 import type { Rows } from './changes'
 import { sumOfCredits } from './credits'
 import { isNoSetting, label } from './params'
-import { doing, taskOf, type Task } from './resultRuns'
+import { doing, type ResultAction } from './resultRuns'
 
 type Run = Rows['runs']
 type Job = Rows['jobs']
@@ -30,9 +30,11 @@ export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | n
 }
 
 /** The Jobs that go on to upscale Results or remove their backgrounds, of the Runs that are meant. */
-export const workOnResults = (runs: Run[], jobs: Job[], isMeant: (run: Run) => boolean): { run: Run; job: Job; task: Task }[] =>
-  runs.filter((run) => run.resultId !== null && run.state === 'running' && isMeant(run))
-    .flatMap((run) => jobs.filter((job) => job.runId === run.id && goesOn(job)).map((job) => ({ run, job, task: taskOf(run.modelId) })))
+export const actionsOnResults = (runs: Run[], jobs: Job[], isMeant: (run: Run) => boolean): { run: Run; job: Job; action: ResultAction }[] =>
+  runs.filter((run) => run.state === 'running' && isMeant(run)).flatMap((run) => {
+    const { action } = run
+    return action === 'generate' ? [] : jobs.filter((job) => job.runId === run.id && goesOn(job)).map((job) => ({ run, job, action }))
+  })
 
 /** When the newest Run began that still goes on for a Node. `null` when it is not generating. */
 export const generatingSince = (runs: Run[], nodeId: string): number | null =>
@@ -119,18 +121,18 @@ export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runI
  * The same about Runs that upscaled a Result or removed its background: the newest of each kind for each Result, until the Node
  * generated again.
  */
-export function unfinishedWork(runs: Run[], jobs: Job[], results: Pick<Result, 'id' | 'runId' | 'status'>[]): { run: Run; says: string }[] {
+export function unfinishedActions(runs: Run[], jobs: Job[], results: Pick<Result, 'id' | 'runId' | 'status'>[]): { run: Run; says: string }[] {
   return runs.flatMap((run, index) => {
     if (run.resultId === null || results.find(({ id }) => id === run.resultId)?.status === 'trashed') return []
     const isOld = runs.slice(index + 1).some((later) => (later.resultId === null
-      ? later.nodeId === run.nodeId : later.resultId === run.resultId && taskOf(later.modelId) === taskOf(run.modelId)))
+      ? later.nodeId === run.nodeId : later.resultId === run.resultId && later.action === run.action))
     const says = isOld ? null : missingOf(run, jobs, results, 'You can try again.')
     return says === null ? [] : [{ run, says: [...aboutResult(run), says].join(' ') }]
   })
 }
 
 /** What is said first, so that nobody takes it for something about the Node. */
-const aboutResult = ({ resultId, modelId, name }: Run): string[] => (resultId === null ? [] : [`${doing(taskOf(modelId), name)}:`])
+const aboutResult = ({ action, name }: Run): string[] => (action === 'generate' ? [] : [`${doing(action, name)}:`])
 
 /** The Jobs of a Run that brought no Result and will bring none, without those that only the user can settle. */
 const lostOf = (run: Run, jobs: Job[]): Job[] =>

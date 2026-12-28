@@ -7,7 +7,6 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
 import { opensInBlender } from '../../shared/media'
-import { taskOf } from '../../shared/resultRuns'
 import { askedInTrash, creditsUsed, lackingOf, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { BudgetLeft } from './components/Budget'
@@ -86,8 +85,8 @@ function Details({ result }: { result: Rows['results'] }) {
   const facts: [name: string, value: ReactNode][] = [
     ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
     ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
-    ...(original && !cameFrom?.view && cameFrom?.moment === undefined ? [[
-      taskOf(result.modelId ?? '') === 'upscale_result' ? 'upscaled from' : 'background removed from',
+    ...(original && cameFrom?.action ? [[
+      cameFrom.action === 'upscale_result' ? 'upscaled from' : 'background removed from',
       <button key="original" className="inline" title="View the original" onClick={() => viewLarge(original.id)}>{original.name}</button>,
     ] as [string, ReactNode]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),

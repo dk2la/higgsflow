@@ -11,7 +11,7 @@ const whatOf = ({ about, project, runs, results, credits }: Approval) => ({
   project: named(project),
   ...(about === 'deletion' ? { deletes: 'the Project' } : {
     ...listed('runs', runs, 8000, (run) => ({
-      ...(run.nodeId && { node: { id: run.nodeId, name: nameOf(run) } }), ...(run.does !== 'generate' && { action: run.does }), results: run.count, credits: run.credits,
+      ...(run.nodeId && { node: { id: run.nodeId, name: nameOf(run) } }), ...(run.action !== 'generate' && { action: run.action }), results: run.count, credits: run.credits,
     })),
     results, credits,
   }),

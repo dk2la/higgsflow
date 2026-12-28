@@ -29,7 +29,7 @@ export const TABLES: { [T in Table]: { name: string; columns: Record<keyof Rows[
       id: 'id', projectId: 'project_id', nodeId: 'node_id', state: 'state', kind: 'kind', name: 'name', prompt: 'prompt',
       modelId: 'model_id', modelName: 'model_name', settings: 'settings', credits: 'credits', madeFrom: 'made_from',
       count: 'count', startedAt: 'started_at', practice: 'practice', budgetId: 'budget_id', resultId: 'result_id',
-      position: 'position',
+      action: 'action', position: 'position',
     },
   },
   jobs: {

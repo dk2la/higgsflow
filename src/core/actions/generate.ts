@@ -25,10 +25,10 @@ export async function draftRun(
   }
   const noVoice = missingVoiceOf(node, model, await rows.all('voices'))
   if (noVoice) hindrances.push(noVoice)
-  const plan = {
+  const plan: Plan = {
     projectId: node.projectId, nodeId: node.id, kind: model.kind, name: node.name, prompt: fullText(board, node), modelId: model.id,
     modelName: model.name, settings: runParams(board, node, model), madeFrom: fingerprint(board, node, model), count: node.variants,
-    resultId: null,
+    resultId: null, action: 'generate',
   }
   return { plan, hindrances }
 }

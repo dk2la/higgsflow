@@ -2,19 +2,18 @@ import { createHash } from 'node:crypto'
 import type { Rows } from '../shared/changes'
 import type { Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
-import { taskOf } from '../shared/resultRuns'
 import { FewAtOnce } from './fewAtOnce'
 import { orderOf, type FilesOfOrder, type Generator, type Order } from './generator'
 import { Refusal } from './refusal'
 
 /** What a Run is for. All of it is fixed when Generate is pressed. */
 export type Plan = Pick<
-  Rows['runs'], 'projectId' | 'nodeId' | 'kind' | 'name' | 'prompt' | 'modelId' | 'modelName' | 'settings' | 'madeFrom' | 'count' | 'resultId'
+  Rows['runs'], 'projectId' | 'nodeId' | 'kind' | 'name' | 'prompt' | 'modelId' | 'modelName' | 'settings' | 'madeFrom' | 'count' | 'resultId' | 'action'
 >
 
 /** The same for Runs that would take each other's place: those of one Node, and those that do the same with one Result. */
-export const keyOfRun = ({ nodeId, resultId, modelId }: Pick<Plan, 'nodeId' | 'resultId' | 'modelId'>): string =>
-  (resultId === null ? nodeId : `${resultId} ${taskOf(modelId)}`)
+export const keyOfRun = ({ nodeId, resultId, action }: Pick<Plan, 'nodeId' | 'resultId' | 'action'>): string =>
+  (resultId === null ? nodeId : `${resultId} ${action}`)
 
 /** The Credits one Job for this Order takes. Never rejects. */
 async function askPrice(generator: Generator, order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {

@@ -1,6 +1,7 @@
 import type { Approval } from './approvals'
 import type { Budget } from './budget'
 import type { HiggsfieldProblem } from './higgsfield'
+import type { ResultAction, RunAction } from './resultRuns'
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule, Voice } from './types'
 import type { View3d } from './view3d'
 
@@ -35,6 +36,8 @@ export interface CameFrom {
   moment?: number
   /** Of a 3D model: from where it was seen. */
   view?: View3d
+  /** Which Action made it, if a Run did. */
+  action?: ResultAction
 }
 
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
@@ -79,6 +82,8 @@ export interface Rows {
     /** How many Results were asked for. */
     count: number
     startedAt: number
+    /** What started it. */
+    action: RunAction
     /** The Budget it was taken from. `null` for one the user started or approved. */
     budgetId: string | null
     /** The Result it upscales or removes the background of. `null` for a Run of its Node, which makes what the Node asks for. */

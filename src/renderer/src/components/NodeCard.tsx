@@ -8,8 +8,8 @@ import { creditsFor, inCreditsOrFree } from '../../../shared/credits'
 import { notYet } from '../../../shared/notYet'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
-import type { Task } from '../../../shared/resultRuns'
-import { generatingSince, heldUp, newestRun, notMade, unfinished, unfinishedWork, workOnResults } from '../../../shared/runs'
+import type { ResultAction } from '../../../shared/resultRuns'
+import { generatingSince, heldUp, newestRun, notMade, unfinished, unfinishedActions, actionsOnResults } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
 import { generate, waitingFor } from '../actions/generate'
@@ -86,10 +86,10 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const ofNode = project.runs.filter((run) => run.nodeId === node.id)
   const held = heldUp(ofNode, project.jobs)
   // What is made of its Results does not keep it from generating.
-  const works = workOnResults(ofNode, project.jobs, () => true)
-  const notDone = unfinishedWork(ofNode, project.jobs, project.results)
+  const works = actionsOnResults(ofNode, project.jobs, () => true)
+  const notDone = unfinishedActions(ofNode, project.jobs, project.results)
   const newest = newestRun(ofNode, node.id)
-  const places: { job: Rows['jobs']; task?: Task }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
+  const places: { job: Rows['jobs']; action?: ResultAction }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const ownFile = useRef<HTMLInputElement>(null)
@@ -179,7 +179,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       </div>
       {results.length + places.length > 0 && (
         <div className={`results ${results.length + places.length === 1 ? 'single' : ''}`}>
-          {places.map(({ job, task }) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{stageOf(job, task)}</div>)}
+          {places.map(({ job, action }) => <div key={job.id} className={`waiting ${job.state === 'waiting' ? 'waiting-turn' : ''}`}>{stageOf(job, action)}</div>)}
           {results.toReversed().map((result) => <ResultCard key={result.id} result={result} next={result === next} />)}
         </div>
       )}

@@ -268,7 +268,8 @@ async function receive(
           origin: 'generated', name: run.name, ...(staged ? await files.place(sql, staged, run.projectId, run) : { file: null, parts: [] }),
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
           madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: run.practice,
-          cameFrom: run.resultId === null ? null : { resultId: run.resultId }, position: await rows.nextPosition(),
+          cameFrom: run.resultId === null || run.action === 'generate' ? null : { resultId: run.resultId, action: run.action },
+          position: await rows.nextPosition(),
         })
         if (known && content !== null) await knownFiles.remember(sql, known.workspace, content, { id: known.id, uploaded: false })
         await endJob(rows, job, { state: 'arrived', reason: staged?.lacks ?? null })

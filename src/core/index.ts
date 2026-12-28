@@ -187,7 +187,7 @@ export interface Core {
    */
   price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
   /**
-   * With which Models a Result can be upscaled or cut out, how large each makes it, and the Credits that takes, or why it cannot be
+   * With which Models a Result can be upscaled or loses its background, how large each makes it, and the Credits that takes, or why it cannot be
    * done. Otherwise like `price`.
    */
   offer(asked: OfferAsked): Promise<Offer>
@@ -688,16 +688,16 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         throw error
       }
     },
-    async offer({ resultId, task, times = 2, modelId }) {
+    async offer({ resultId, action, times = 2, modelId }) {
       const nothing: Offer = { models: [], modelId: null, sizes: [], price: { unknown: '' } }
       try {
         const unavailable = new Set<string>()
-        const saved = task === 'upscale_result' ? await measureSaved(files, staging.read, resultId) : undefined
+        const saved = action === 'upscale_result' ? await measureSaved(files, staging.read, resultId) : undefined
         const { ways, tries } = await withDescriptions(() => inTurn(() => database.transaction(async (sql) => {
           const rows = new RowStore(sql)
           const ways = await waysFor({
             rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), notYet: (order) => generator.notYet?.(order) ?? null,
-          }, async () => saved?.measured ?? null, resultId, task, task === 'upscale_result' ? times : undefined)
+          }, async () => saved?.measured ?? null, resultId, action, action === 'upscale_result' ? times : undefined)
           return { ways, tries: await toTry(rows, ways, modelId) }
         })), unavailable)
         const asked = await Promise.all(tries.map(async ({ plan, why }) => (plan ? untilClosed(prices.lately(orderOf(plan))) : { unknown: why })))

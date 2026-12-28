@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Approval, ApprovalEnd, ApprovalState, AskedRun } from '../shared/approvals'
 import type { ActingAgent } from '../shared/changes'
 import { creditsFor, inCredits, sumOfCredits } from '../shared/credits'
-import { taskOf } from '../shared/resultRuns'
 import { nameOf } from './actions/board'
 import { lostSince, type Overwritten } from './overwritten'
 import { keyOfRun, type Plan, type PlannedRuns } from './prices'
@@ -26,7 +25,7 @@ export const creditsOf = ({ runs }: Wanted): number => sumOfCredits(runs.map(({ 
 /** The Runs that were planned, as the user hears of them. */
 export const wantedRuns = (runs: PlannedRuns): Wanted['runs'] =>
   runs.begun.map(({ plan, each }) => ({
-    nodeId: plan.nodeId, name: nameOf(plan), does: plan.resultId === null ? 'generate' as const : taskOf(plan.modelId), count: plan.count,
+    nodeId: plan.nodeId, name: nameOf(plan), action: plan.action, count: plan.count,
     credits: creditsFor(each, plan.count), madeFrom: madeFromOf(plan), key: keyOfRun(plan),
   }))
 /** The Node may have got another Model meanwhile, or make more variants. */
@@ -127,7 +126,7 @@ export class Approvals {
     if (same) return same.approval
     const { about, project, runs, others } = wanted
     const approval: Approval = {
-      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, does, count, credits }) => ({ nodeId, name, does, count, credits })),
+      id: crypto.randomUUID(), agent: agent.name, message: agent.message ?? null, about, project, runs: runs.map(({ nodeId, name, action, count, credits }) => ({ nodeId, name, action, count, credits })),
       results: runs.reduce((sum, { count }) => sum + count, 0), credits: creditsOf(wanted), others, again, askedAt: this.#now(), state: 'waiting',
     }
     this.#all.set(approval.id, { agent, asked, wanted, approval, end: null })

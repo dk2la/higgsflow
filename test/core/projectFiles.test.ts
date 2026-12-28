@@ -195,7 +195,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":7')
+  expect(bytes).toContain('"format":"higgsflow-project","version":8')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -279,6 +279,7 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
     ['a Link to itself', (all) => { all.links.push({ id: 'l', port: 'text', from: all.nodes[0].id, to: all.nodes[0].id }) }],
     ['an Asset that is not there', (all) => { all.attachedAssets[0].resultId = 'x' }],
     ['a Run that is not there', (all) => { all.results[0].runId = 'x' }],
+    ['a Run that did something with no Result', (all) => { all.runs[0].action = 'upscale_result' }],
     ['a Job without its Run', (all) => { all.jobs[0].runId = 'x' }],
     ['a Job that is not there', (all) => { all.results.at(-1).jobId = 'x' }],
     ['a state nobody knows', (all) => { all.jobs[0].state = 'done' }],
@@ -352,15 +353,18 @@ it('still opens a file of version 1, in which everything generated was practice'
   expect(files[0]).toEqual(['Anna.png', PNG.toString('latin1')])
 })
 
-it('still opens files of versions 2 to 6, from before Results could have several files or be made out of others, Nodes a voice and Runs a Result', async () => {
+it('still opens files of versions 2 to 7, from before Results could have several files or be made out of others, Nodes a voice and Runs a Result or an Action', async () => {
   const { core, film, path } = await exportedFilm()
   // Importing ends what was still running.
   const now = { ...await contentOf(core, film.id), runs: [], jobs: [] }
   const { core: other } = await anotherMac()
-  for (const version of [2, 3, 4, 5, 6]) {
+  for (const version of [2, 3, 4, 5, 6, 7]) {
     const old = await rebuilt(path, (all) => {
       all.version = version
-      for (const run of all.runs) delete run.resultId
+      for (const run of all.runs) {
+        delete run.action
+        if (version < 7) delete run.resultId
+      }
       for (const result of all.results) {
         if (version < 6) delete result.cameFrom
         if (version < 4) delete result.parts
@@ -369,6 +373,24 @@ it('still opens files of versions 2 to 6, from before Results could have several
     })
     expect({ ...await contentOf(other, await importFrom(other, old)), runs: [], jobs: [] }, `${version}`).toEqual(now)
   }
+})
+
+it('knows of the Runs in a file of version 7 which Action started them, by the Model', async () => {
+  const { path } = await exportedFilm()
+  const { core } = await anotherMac()
+  const works = [['topaz_video', 'upscale_result'], ['image_background_remover', 'remove_background'], ['video_background_remover', 'remove_background']]
+  const file = await rebuilt(path, (all) => {
+    const [run] = all.runs
+    all.version = 7
+    const [result] = all.results
+    all.runs.push(...works.map(([modelId]) => ({ ...run, id: modelId, modelId, resultId: result.id })))
+    for (const each of all.runs) delete each.action
+    all.results.push(...works.map(([modelId]) => ({ ...result, file: null, id: modelId, modelId, cameFrom: { resultId: result.id } })))
+  })
+  const { runs, results } = await contentOf(core, await importFrom(core, file))
+  const actions = works.map(([, action]) => action)
+  expect(runs.slice(-4).map(({ action }) => action)).toEqual(['generate', ...actions])
+  expect(results.slice(-3).map(({ cameFrom }) => cameFrom?.action)).toEqual(actions)
 })
 
 it('refuses texts that grow too long along the Links, and more Models than there are', async () => {

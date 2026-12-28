@@ -63,7 +63,7 @@ export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
   },
   runs: {
     id: changed, projectId: changed, state: changed, practice: changed, kind: changed, name: changed, prompt: changed, modelId: changed,
-    modelName: changed, credits: changed, madeFrom: changed, count: changed, startedAt: changed, position: changed,
+    modelName: changed, credits: changed, madeFrom: changed, count: changed, startedAt: changed, action: changed, position: changed,
     // It names a Budget, which is no row of its own.
     budgetId: changed,
     // One that has ended does not need its Node any more. Its Results do.

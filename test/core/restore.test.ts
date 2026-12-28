@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { openCore, restoreBackup } from '../../src/core'
 import { modelGroups } from '../../src/core/migrations/1-model-groups'
 import { board } from '../../src/core/migrations/2-board'
-import { creditsUsed, unfinished, unfinishedWork, unsettled } from '../../src/shared/runs'
+import { creditsUsed, unfinished, unfinishedActions, unsettled } from '../../src/shared/runs'
 import { backupsIn, create, damage, damaged, filesIn, HOUR, problemOf, projects, threeBackups } from './backupHelper'
 import { accepted, emptyFolder, ENOUGH, newDataFolder, newProject, NOON, openTestCore, pictureFile, testGenerator } from './helper'
 import { filmWithAnna } from './portrait'
@@ -153,7 +153,7 @@ it('asks about Jobs that still waited in the backup, because they may have been 
     }It is not known whether Higgsfield made the result: It still waited to be sent when the backup was made that you went back to. HiggsFlow does not send it again, because it may have cost credits.`))
   // Nothing says that it was not sent, or to generate again.
   expect(unfinished(runs, jobs, results, max)).toBeNull()
-  expect(unfinishedWork(runs, jobs, results)).toEqual([])
+  expect(unfinishedActions(runs, jobs, results)).toEqual([])
   expect(next.sent).toEqual([])
 })
 

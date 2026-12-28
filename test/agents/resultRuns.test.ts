@@ -52,7 +52,7 @@ it('tells an Agent what it would take, asks the user for it, and says later what
 
   expect(await core.approve(USER, upscaling.approval.id)).toEqual({ ok: true })
   const { results: [{ id: run }] } = await agent.read<{ results: [{ id: string }] }>('wait_for_approval', { id: upscaling.approval.id })
-  expect(await agent.read('read_node', { id: anna })).toMatchObject({ workOnResults: [{ run, action: 'upscale_result', result: portrait }] })
+  expect(await agent.read('read_node', { id: anna })).toMatchObject({ actionsOnResults: [{ run, action: 'upscale_result', result: portrait }] })
   // Its Node does not generate.
   expect(await agent.read('read_node', { id: anna })).not.toHaveProperty('generating')
   await finish('Anna')
@@ -81,7 +81,7 @@ it('takes them from the Budget without asking, like any other Run', async () => 
   const { id } = await film.act('add_file', { nodeId: anna, path: await videoFile('me.png', 'fox.png') })
   // The rest does not fit any more.
   expect(await agent.read('upscale_result', { id, times: 2, credits: 2 })).toMatchObject({ done: false })
-  expect(core.approvals().at(-1)).toMatchObject({ runs: [{ does: 'upscale_result', name: 'me', credits: 2 }] })
+  expect(core.approvals().at(-1)).toMatchObject({ runs: [{ action: 'upscale_result', name: 'me', credits: 2 }] })
   await finish('Anna')
 })
 

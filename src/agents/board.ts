@@ -6,8 +6,8 @@ import type { Rows, Snapshot } from '../shared/changes'
 import { describedModel } from '../shared/models'
 import { settingParams, takesVoice } from '../shared/params'
 import { inputPorts, type Port } from '../shared/ports'
-import { taskOf, type Task } from '../shared/resultRuns'
-import { heldUp, lackingOf, ONLY_USER_SETTLES, unfinished, unfinishedWork, unsettled, waitingResults, workOnResults } from '../shared/runs'
+import type { ResultAction } from '../shared/resultRuns'
+import { actionsOnResults, heldUp, lackingOf, ONLY_USER_SETTLES, unfinished, unfinishedActions, unsettled, waitingResults } from '../shared/runs'
 import type { Kind, Model } from '../shared/types'
 import { missingVoiceOf, nameOfVoice } from '../shared/voices'
 import { findProject, projectHead, projectId } from './projects'
@@ -87,8 +87,8 @@ function basics(look: Look, node: Node) {
   const lastRun = unfinished(runs, jobs, board.results, node.id)
   const unclear = unsettled(runs, jobs, node.id)
   const ofNode = runs.filter((run) => run.nodeId === node.id && run.resultId === null)
-  const works = workOnResults(runs, jobs, (run) => run.nodeId === node.id)
-  const notDone = unfinishedWork(runs, jobs, board.results).filter(({ run }) => run.nodeId === node.id)
+  const works = actionsOnResults(runs, jobs, (run) => run.nodeId === node.id)
+  const notDone = unfinishedActions(runs, jobs, board.results).filter(({ run }) => run.nodeId === node.id)
   // What goes on comes before what is over, and that before what the user has to settle.
   const run = generating === null ? (lastRun ? ofNode.at(-1) : unclear.at(-1)?.run) : ofNode.find(({ state }) => state === 'running')
   return {
@@ -106,7 +106,7 @@ function basics(look: Look, node: Node) {
       ...(unclear.length && { unclear: `${unclear.map(({ says }) => says).join(' ')} ${ONLY_USER_SETTLES}` }),
       // For whoever wants to wait for it, or to know why something did not arrive.
       ...(run && { run: run.id }),
-      ...listed('workOnResults', works, 1000, ({ run: { id, resultId }, task }) => ({ run: id, action: task, result: originalOf(look, resultId!) })),
+      ...listed('actionsOnResults', works, 1000, ({ run: { id, resultId }, action }) => ({ run: id, action, result: originalOf(look, resultId!) })),
       ...listed('workNotDone', notDone, 1000, ({ says }) => shorten(says, 600)),
     },
   }
@@ -130,14 +130,14 @@ function lookOf(look: Look, result: Result) {
 }
 
 /** What an answer says of a Result that was upscaled or lost its background. */
-const MADE_FROM: Record<Task, string> = { upscale_result: 'upscaledFrom', remove_background: 'backgroundRemovedFrom' }
+const MADE_FROM: Record<ResultAction, string> = { upscale_result: 'upscaledFrom', remove_background: 'backgroundRemovedFrom' }
 
 /** What a Result was made out of, which may be gone. Nothing for one that was made from what its Node holds. */
-function sourceOf(look: Look, { cameFrom, origin, modelId }: Result) {
+function sourceOf(look: Look, { cameFrom, origin }: Result) {
   if (!cameFrom) return origin === 'file' ? { origin: 'a file of the user' } : {}
-  const { resultId, moment, view } = cameFrom
+  const { resultId, moment, view, action } = cameFrom
   const source = look.board.results.find(({ id }) => id === resultId)
-  if (!view && moment === undefined) return { [MADE_FROM[taskOf(modelId ?? '')]]: originalOf(look, resultId) }
+  if (action) return { [MADE_FROM[action]]: originalOf(look, resultId) }
   if (view) return { origin: 'a view of a 3D model', ...(source && { model3d: named(source) }), view }
   return { origin: 'a frame of a video', ...(source && { video: named(source) }), moment }
 }
