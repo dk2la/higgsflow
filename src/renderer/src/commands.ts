@@ -36,6 +36,8 @@ const LARGE_VIEW = [
   ['Play or pause', 'space'], ['Back one second', 'arrowleft'], ['On one second', 'arrowright'], ['Previous frame', ','], ['Next frame', '.'],
   ['First frame', 'home'], ['Last frame', 'end'], ['Loop', 'l'], ['Sound', 'm'],
   ['Save the frame', 's'], ['Save the last frame', 'shift+s'], ['Previous variant', 'arrowup'], ['Next variant', 'arrowdown'],
+  ['Turn a 3D model to its right', 'arrowleft'], ['Turn a 3D model to its left', 'arrowright'], ['Zoom in', '+'], ['Zoom out', '-'],
+  ['Whole 3D model', 'home'], ['Colours of a 3D model', 'c'], ['Save the view of a 3D model', 's'],
 ] as const
 
 /** Where the mouse is on the Board, in window coordinates. */

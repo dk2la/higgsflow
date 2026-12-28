@@ -4,6 +4,7 @@ import type { Result } from './types'
 export const MEDIA_TYPES: Readonly<Record<string, string>> = {
   png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
   mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'model/obj', stl: 'model/stl', ply: 'model/ply',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg',
 }
 
@@ -23,3 +24,14 @@ export interface Frame {
 export const isVideo = ({ file }: Pick<Result, 'file'>): boolean => isOf('video', file)
 /** The same for a sound. The fake generator gives Audio Nodes drawings of one. */
 export const isSound = ({ file }: Pick<Result, 'file'>): boolean => isOf('audio', file)
+
+const FORMATS_3D = ['glb', 'gltf', 'obj', 'stl', 'ply'] as const
+/** A format of 3D models that the window can show. The user can add others too, which programs such as Blender open. */
+export type Format3d = (typeof FORMATS_3D)[number]
+
+/** `null` for a Result that is no 3D model, or one the window cannot show. */
+export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3d | null =>
+  (kind === '3d' && FORMATS_3D.find((format) => file?.toLowerCase().endsWith(`.${format}`))) || null
+
+/** Whether it only stands for a 3D model. Those made without Higgsfield are all the same cube, or have no file at all. */
+export const isPlaceholder = ({ kind, practice }: Pick<Result, 'kind' | 'practice'>): boolean => kind === '3d' && practice

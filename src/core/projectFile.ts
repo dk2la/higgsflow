@@ -12,11 +12,13 @@ import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
 import type { Rows } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
+import { alike } from '../shared/parts'
 import { isPortName } from '../shared/ports'
 import { missingResults } from '../shared/runs'
 import { KINDS } from '../shared/types'
+import type { View3d } from '../shared/view3d'
 import { needRoom } from './diskSpace'
-import { alike, folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
+import { folderOf, isMediaFile, safeName, unfinishedExport, type Files } from './files'
 import { wasPractice } from './practice'
 import { diskIsFull, Refusal } from './refusal'
 import type { RowStore } from './rows'
@@ -82,13 +84,16 @@ const job = z.strictObject({
   id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
   sentAt: z.int().nullable(),
 }) satisfies z.ZodType<PackedJob>
+const view = z.strictObject({
+  turn: z.number(), tilt: z.number(), zoom: z.number(), centre: z.tuple([z.number(), z.number(), z.number()]), colours: z.boolean(),
+}) satisfies z.ZodType<View3d>
 const result = z.strictObject({
   id: z.string(), nodeId: z.string(), runId: z.string().nullable(), jobId: z.string().nullable(), kind: mediaKind,
   status: z.enum(['new', 'kept', 'trashed']), origin: z.enum(['generated', 'file']), name: z.string(), file: z.string().refine(isMediaFile).nullable(),
   parts: z.array(z.string().refine(isMediaFile)), seed: z.int(),
   prompt: z.string(), modelId: z.string().nullable(), modelName: z.string().nullable(), settings: sent.nullable(), credits: amount,
   madeFrom: howMade.nullable(), createdAt: z.int(), practice: z.boolean(),
-  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional() }).nullable(),
+  cameFrom: z.strictObject({ resultId: z.string(), moment: amount.optional(), view: view.optional() }).nullable(),
 }) satisfies z.ZodType<Packed<'results'>>
 
 const projectData = z.strictObject({

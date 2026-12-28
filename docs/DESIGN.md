@@ -153,14 +153,18 @@ same again by asking an Agent, while watching it work.
 - The folder is made with the first file and named after the Project at that moment. It is not renamed with the
   Project, because other programs may use its files.
 - A file is named after its Node, and one put straight into a Port after itself. Names already taken get a number.
+- The user's own pictures, videos, sounds and 3D models are copied unchanged, so the originals are not needed any more. One that
+  is damaged is refused when the user adds it: the app first draws the whole picture or model, or opens the video or sound and
+  plays its end. A sound also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing
+  end is not noticed.
+- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it. The same
+  goes for a 3D model the app cannot show.
+- A glTF or OBJ file often names others: its shape, what it is made of, pictures. When the user adds one, those beside it or in
+  folders there are copied along. A picture that is not there is left out, and a glTF without its shape is refused.
 - A Result can be several files that belong together, such as a 3D model with its colours. They are kept in a folder of their
   own in the Project's folder, named after the Node, and one of them is the file that is shown. They keep the names they came
   with, because they refer to each other by them. Only a name that would lead elsewhere, be hidden or open as a program is
   changed. No file is left out.
-- The user's own pictures, videos and sounds are copied unchanged, so the originals are not needed any more. One that is damaged
-  is refused when the user adds it: the app first draws the whole picture, or opens the video or sound and plays its end. A sound
-  also has to be as long as its file says. Some MP3, AAC and Ogg files do not say it, and then a missing end is not noticed.
-- A video that is fine but of a kind this Mac cannot play is added, because Higgsfield and other programs may take it.
 - The app never deletes or changes a file. Results in the Trash keep theirs. Only deleting a Project moves its folder, to
   the Trash of the Mac.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
@@ -205,6 +209,23 @@ same again by asking an Agent, while watching it work.
 - Sounds play like videos, on the Node or in the large view, and share one player with them: a sound that starts stops a video,
   and the other way round. The part that was played is brighter.
 - In the large view a click on the shape jumps to that place. The keys are those for videos, without the ones for frames.
+
+## Looking at 3D models
+
+- A Node shows a still picture of a 3D model, always from the same side. It is made once and kept in the same cache as those of
+  videos. What was generated for practice stays a cube to turn.
+- In the large view the user turns, moves and zooms the model with the mouse or the keys, and sees how many faces it has. It can
+  be shown without its colours, to judge the shape alone.
+- How the model is turned is only about looking. It is neither saved nor an Action, and opening it again starts from the same side.
+- **Save view** saves what is seen as a picture of 1920 × 1080, without the controls. It is an Asset of the Project right away, can
+  be put into a Port as a frame or reference, and belongs to no Node. This is an Action, so it can be undone, and an Agent can do
+  it from any side without the user looking at the model. The window draws the picture, so it has to be open, but may be covered
+  or minimised. The picture remembers its 3D model and the side, as a saved frame remembers its video.
+- The app shows GLB and glTF, OBJ, STL and PLY. FBX and USDZ can be added too, but like models with compressed shapes or
+  colours (Draco, meshopt, KTX2) they only say that HiggsFlow cannot show them, and offer "Show in Finder".
+- Only the files of the model itself are loaded. If it asks for another one, from the web or from elsewhere on the Mac, it is
+  shown without it, and the large view says that some of its files are missing.
+- Animations are not played: a model stands as it is saved.
 
 ## Project files
 
@@ -289,7 +310,7 @@ same again by asking an Agent, while watching it work.
   README has them too.
 - Single letters work while no text is being typed, on any keyboard layout. A new Node starts with the cursor
   in its text; Esc leaves it.
-- In the large view the keys are those of a video player, and only `K`, `X` and Esc mean the same as on the Board.
+- In the large view the keys are those of a video player, or turn a 3D model, and only `K`, `X` and Esc mean the same as on the Board.
 
 ## Saving
 

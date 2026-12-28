@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { ENOUGH, openTestCore, testGenerator, testPictures, videoFile } from '../core/helper'
+import { ENOUGH, GLB, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from '../core/helper'
 import { sharedCore, startIn } from './helper'
 
 const { generator, answers, finish, fail } = testGenerator()
@@ -130,7 +130,7 @@ it('gives everything about one Node', async () => {
   })
 })
 
-it('saves a frame of a video, puts it to use, and says later which video it is from', async () => {
+it('saves a frame of a video, puts it to use, and says later which video it is from, and the same for a view of a 3D model', async () => {
   const { asked, pictures } = testPictures()
   const { film, agent } = await startIn(await openTestCore(undefined, { pictures }), 'Frames')
   const take = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
@@ -144,6 +144,13 @@ it('saves a frame of a video, puts it to use, and says later which video it is f
     results: [{ name: 'rain frame', origin: 'a frame of a video', video: { id: take.id, name: 'rain.mp4' }, moment: 5.96 }],
   })
   expect(await agent.refused('save_frame', { resultId: last.id })).toBe('"rain frame" is not a video.')
+
+  const dragon = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+  const { result: side } = await agent.read<{ result: { id: string } }>('save_view', { resultId: dragon.id, view: { turn: 90 } })
+  const { result: shown } = await agent.read<{ result: { nodeId: string } }>('put_result_on_board', { id: side.id, x: 0, y: 0 })
+  expect(await agent.read('read_node', { id: shown.nodeId })).toMatchObject({
+    results: [{ name: 'dragon view', origin: 'a view of a 3D model', model3d: { id: dragon.id, name: 'dragon.glb' }, view: { turn: 90, tilt: 15 } }],
+  })
 })
 
 it('says what a Result took, and that a placeholder took nothing', async () => {

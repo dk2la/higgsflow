@@ -1,4 +1,5 @@
 import type { BoardNode, Link, MediaKind, ModelGroup, ModelSummary, Param, Result, Rule } from './types'
+import type { View3d } from './view3d'
 
 /** Who did an Action. */
 export type Actor = { kind: 'user' } | { kind: 'agent'; name: string }
@@ -15,6 +16,8 @@ export interface CameFrom {
   resultId: string
   /** In a video: when the frame begins, in seconds. */
   moment?: number
+  /** Of a 3D model: from where it was seen. */
+  view?: View3d
 }
 
 /** Every row has an `id`, and a `position` that keeps the order in which the user sees them or put them there. */
@@ -74,8 +77,6 @@ export interface Rows {
     runId: string | null
     /** The Job that brought it. A copy of the Result has the same. */
     jobId: string | null
-    /** Whether it is a placeholder, made before Higgsfield generated, or a copy of one. */
-    practice: boolean
     cameFrom: CameFrom | null
     modelId: string | null
     settings: Record<string, unknown> | null

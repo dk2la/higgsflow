@@ -1,6 +1,7 @@
 import type { AgentAccess, ConnectedAgent } from './agents'
 import type { Snapshot } from './changes'
 import type { Frame } from './media'
+import type { PictureSize, View3d } from './view3d'
 
 /** The names of the messages between the main process and the window. */
 export const CORE_RUN = 'core:run'
@@ -60,10 +61,12 @@ export type FileToShow = { resultId: string; projectId?: never } | { projectId: 
 /** With the name of a Project, where to export it to. Without, a file to import. */
 export type FileToChoose = { exportOf?: string }
 
-/** The frames a video Result shows at these moments, as `Pictures` in the core says. */
-export interface PicturesToDraw { resultId: string; moments: number[] }
+/** As `Pictures` in the core says: the frames of a video Result at these moments, or a 3D Result from each of these sides. */
+export type PicturesToDraw = { resultId: string } & ({ moments: number[] } | { views: View3d[]; size: PictureSize })
+/** A frame of a video, or the content of a PNG file. */
+export type DrawnPicture = Frame | Uint8Array
 /** With a sentence for the user if there are none. */
-export type DrawnPictures = { ok: true; pictures: Frame[] } | { ok: false; reason: string }
+export type DrawnPictures = { ok: true; pictures: DrawnPicture[] } | { ok: false; reason: string }
 
 /** The app's own protocol, through which the window gets the files of Results. */
 export const MEDIA_SCHEME = 'higgsflow-media'

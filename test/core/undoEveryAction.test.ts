@@ -3,7 +3,7 @@ import { rename } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { listActions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
-import { accepted, emptyFolder, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from './helper'
+import { accepted, emptyFolder, GLB, newDataFolder, openTestCore, pictureFile, testGenerator, testPictures, videoFile } from './helper'
 import { fullProject, next, redo, rowsOf, undo } from './undoing'
 type Full = Awaited<ReturnType<typeof fullProject>>
 
@@ -39,6 +39,10 @@ const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] 
   save_frame: async ({ film }) => {
     const { id } = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
     return { resultId: id, moment: 2 }
+  },
+  save_view: async ({ film }) => {
+    const { id } = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+    return { resultId: id, view: { turn: 90 } }
   },
   generate: ({ anna }) => ({ id: anna, credits: 2 }),
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),

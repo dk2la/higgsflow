@@ -43,6 +43,7 @@ it('saves the last frame when no moment is given, also of a generated video, and
   const { asked, pictures } = testPictures()
   let draw = () => {}
   const slow: Pictures = {
+    ...pictures,
     async ofVideo(...wanted) {
       await new Promise<void>((resolve) => { draw = resolve })
       return pictures.ofVideo(...wanted)
@@ -67,7 +68,7 @@ it('saves the last frame when no moment is given, also of a generated video, and
 })
 
 it('saves no frame of what is no video, is missing or cannot be played, and leaves nothing behind', async () => {
-  const pictures: Pictures = { ofVideo: () => Promise.reject(new Refusal('This Mac cannot play "rain.mp4", so it gives no frames.')) }
+  const pictures: Pictures = { ...testPictures().pictures, ofVideo: () => Promise.reject(new Refusal('This Mac cannot play "rain.mp4", so it gives no frames.')) }
   const fake = testGenerator()
   const { core, film, video, inFolder } = await withVideo({ pictures, generator: fake.generator })
   const portrait = await film.picture(await film.add('image', 'Anna'), 'portrait.png')

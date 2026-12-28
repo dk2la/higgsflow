@@ -7,8 +7,9 @@ import { boardOf } from '../../src/shared/boardOf'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
 import { describedModel } from '../../src/shared/models'
+import { FIRST_VIEW } from '../../src/shared/view3d'
 import {
-  accepted, AGENT, emptyFolder, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, testPictures, USER, videoFile,
+  accepted, AGENT, emptyFolder, GLB, newDataFolder, newProject, openTestCore, pictureFile, PNG, refused, testGenerator, testPictures, USER, videoFile,
 } from './helper'
 import { archiveOf, partsOf, rebuilt, type Data, type Part } from './projectFileParts'
 
@@ -296,24 +297,27 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   await importFrom(core, path)
 })
 
-it('knows after an import which video a saved frame is from', async () => {
+it('knows after an import what a saved frame or view is from', async () => {
   const { core } = await anotherMac({ pictures: testPictures().pictures })
   const film = await newProject(core)
   const video = await film.act('add_file', { nodeId: await film.add('video', 'Take'), path: await videoFile('rain.mp4') })
   await film.act('save_frame', { resultId: video.id, moment: 2 })
+  const dragon = await film.act('add_file', { nodeId: await film.add('3d', 'Dragon'), path: await pictureFile('dragon.glb', GLB) })
+  await film.act('save_view', { resultId: dragon.id, view: { turn: 90 } })
   const path = join(await emptyFolder(), 'Film.higgsflow')
   await film.act('export_project', { id: film.id, path })
   const imported = async (file: string) => {
     const id = await importFrom(core, file)
     return boardOf((await core.snapshot()).rows, id).results
   }
-  const [take, frame] = await imported(path)
+  const [take, frame, model, side] = await imported(path)
   expect(take!.id).not.toBe(video.id)
   expect([take!.cameFrom, frame!.cameFrom]).toEqual([null, { resultId: take!.id, moment: 2 }])
+  expect(side!.cameFrom).toEqual({ resultId: model!.id, view: { ...FIRST_VIEW, turn: 90 } })
 
   // Nothing is made up for a video that is not in the file.
   expect((await imported(await rebuilt(path, (all) => { all.results[1].cameFrom.resultId = 'x' })))[1]!.cameFrom).toBeNull()
-  for (const cameFrom of [{ resultId: 5 }, { resultId: 'x', moment: -1 }, { resultId: 'x', path: '/etc/hosts' }, 'x']) {
+  for (const cameFrom of [{ resultId: 5 }, { resultId: 'x', moment: -1 }, { resultId: 'x', view: { turn: 90 } }, { resultId: 'x', path: '/etc/hosts' }, 'x']) {
     const wrong = await rebuilt(path, (all) => { all.results[1].cameFrom = cameFrom })
     expect(await refused(core, 'import_project', { path: wrong })).toMatch(/is damaged or is not a HiggsFlow Project file/)
   }

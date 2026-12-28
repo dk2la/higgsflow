@@ -96,9 +96,11 @@ const lookOf = (look: Look, result: Result) => ({
   ...named(result), status: result.status, ...(look.missing.has(result.id) && { fileMissing: true }),
 })
 
-const frameOf = (look: Look, { resultId, moment }: CameFrom) => {
-  const video = look.board.results.find(({ id }) => id === resultId)
-  return { origin: 'a frame of a video', ...(video && { video: named(video) }), moment }
+/** For a Result that was made out of another one, which may be gone. */
+function sourceOf(look: Look, { resultId, moment, view }: CameFrom) {
+  const source = look.board.results.find(({ id }) => id === resultId)
+  if (view) return { origin: 'a view of a 3D model', ...(source && { model3d: named(source) }), view }
+  return { origin: 'a frame of a video', ...(source && { video: named(source) }), moment }
 }
 
 /** What a Node is, without its texts and lists. */
@@ -222,7 +224,7 @@ export const readNode = defineReading({
       ...lookOf(look, result), madeAt: new Date(result.createdAt).toISOString(),
       ...(result.origin === 'generated'
         ? { model: nameOf({ name: result.modelName ?? '' }), ...(result.practice ? { practice: true } : { credits: result.credits }) }
-        : result.cameFrom ? frameOf(look, result.cameFrom) : { origin: 'a file of the user' }),
+        : result.cameFrom ? sourceOf(look, result.cameFrom) : { origin: 'a file of the user' }),
     }), resultsFrom)
     return {
       ...answer,

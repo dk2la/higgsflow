@@ -20,13 +20,15 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
+import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
-import { useCanPlay } from './previews'
+import { useCanPlay, useCanTurn } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
+import { pressForViewer } from './viewer3d'
 
 function Sidebar() {
   const project = useProject()
@@ -65,9 +67,10 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 function Details({ result }: { result: Rows['results'] }) {
   const { cameFrom } = result
   const { results } = useProject()
-  const video = results.find(({ id }) => id === cameFrom?.resultId)?.name ?? 'a video that is gone'
+  const source = results.find(({ id }) => id === cameFrom?.resultId)?.name
   const facts: [name: string, value: string][] = [
-    ...(cameFrom?.moment !== undefined ? [['frame of', `${video}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.moment !== undefined ? [['frame of', `${source ?? 'a video that is gone'}, at ${clock(cameFrom.moment)}`] as [string, string]] : []),
+    ...(cameFrom?.view ? [['view of', source ?? 'a 3D model that is gone'] as [string, string]] : []),
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
     ...shownSettings(result.settings),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
@@ -97,12 +100,13 @@ function Viewer() {
 function Large({ result, variants }: { result: Rows['results']; variants: Rows['results'][] }) {
   const card = useRef<HTMLDivElement>(null)
   const canPlay = useCanPlay(result)
+  const canTurn = useCanTurn(result)
   const at = variants.indexOf(result)
   const [previous, next] = [variants[at - 1], variants[at + 1]]
   useEffect(() => card.current!.focus(), [])
   useEffect(() => {
     const does = (key: string, held: boolean): boolean => {
-      if (pressForPlayer(key, held)) return true
+      if (pressForPlayer(key, held) || pressForViewer(key, held)) return true
       if (key === 'escape') close()
       else if (key === 'k') decide(result, 'kept')
       else if (key === 'x') decide(result, 'trashed')
@@ -129,11 +133,12 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
     <div className="viewer" role="dialog" aria-label={result.name} onClick={(event) => event.target === event.currentTarget && close()}>
       <div
         className="card floating" tabIndex={-1} ref={card}
-        // A click on a button leaves the keys to the player: Space would press the button again.
+        // A click on a button leaves the keys to the player or viewer: Space would press the button again.
         onMouseDown={(event) => { if ((event.target as Element).closest('button')) event.preventDefault() }}
       >
         <Media key={result.id} result={result} playing />
         {canPlay && <PlayerControls result={result} />}
+        {canTurn && <ViewerControls />}
         <Details result={result} />
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
