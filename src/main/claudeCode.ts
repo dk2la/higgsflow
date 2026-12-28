@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { noteError } from '../shared/errorNotes'
 import { failed, quoted, type AgentEvent, type AgentProgram, type Ending, type Start } from './chatRunner'
 
 /** The version whose options and output were tried. They change often. */
@@ -71,6 +72,8 @@ function whyFailed(error: string | undefined, words: string, resetsAt: number | 
   if (error === 'rate_limit' && (resetsAt !== undefined || /\bhit your\b/.test(words))) {
     return failed('Your Claude plan has reached its limit. You can send your message again when it ends.', resetsAt ? resetsAt * 1000 : null)
   }
+  // Neither its words nor its reason: both are text from outside.
+  noteError('Claude Code could not answer')
   return failed(`Claude Code could not answer.${quoted(words)} Send your message again.`)
 }
 

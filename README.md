@@ -37,7 +37,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
 - **Click a result** to see it large, with the prompt, model, settings and credits it was made with. `↑` and `↓` go through the
   variants of its node.
 - **Play a video** on its node or in the large view, where you can also go frame by frame, loop it and switch the sound off.
-- **Use any picture or video without a link:** press **+** beside an input such as "first frame", or drag a result or a
+- **Play a sound** in the same way. Its node shows its shape and length, and in the large view a click on the shape jumps there.
+- **Use any picture, video or sound without a link:** press **+** beside an input such as "first frame", or drag a result or a
   file onto it.
 - **Undo** takes back changes on the open project, also after a restart. `⌘K` names the next one. While Model groups is
   open, it covers them too.
@@ -46,6 +47,8 @@ HiggsFlow finds the CLI by itself, however it was installed. If it does not, pre
   beside the list of projects adds the project from such a file.
 - **Delete a project** with "Delete project" at the top. Its folder goes to the Mac's Trash with an export inside: to bring the
   project back, use "Import project" with that file before the Trash is emptied. What was said in its chat does not come back.
+- **If something goes wrong**, "Show error notes in Finder" in `⌘K` or under Help shows a file that you can send to somebody. It says
+  what failed and where, without your prompts, names or secrets. HiggsFlow sends nothing by itself.
 - **Choose favourite models** under Model groups → Choose models.
 - **Ask an agent** in the chat beside the board, for ideas or a prompt. It runs the [Claude Code](https://code.claude.com/docs/en/setup)
   on your Mac with your own sign-in, and uses your Claude plan, not your credits. It cannot see or change the board yet. What you

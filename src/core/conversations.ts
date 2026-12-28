@@ -1,8 +1,9 @@
 import type { Transaction } from '@electric-sql/pglite'
 import { endAnswer, type ChatMessage, type Conversation, type ListedConversation } from '../shared/chat'
+import { noteError } from '../shared/errorNotes'
 import type { Staging } from './actions/action'
 import { existing } from './actions/board'
-import { failedOutcome, Refusal } from './refusal'
+import { reasonOf, Refusal } from './refusal'
 
 /**
  * The conversations of the chat. They belong to a Project and go with it, but are no part of what is made in it: nothing here is
@@ -72,5 +73,8 @@ export const conversationsIn = ({ read, write, halfDeleted }: Pick<Staging, 'rea
       [message.id, id, message.sentAt, message.text, message.state, restOf(message)],
     )
     return null
-  }).catch((error: unknown) => failedOutcome(error, 'a message').reason),
+  }).catch((error: unknown) => {
+    if (!(error instanceof Refusal)) noteError('A message of the chat was not saved', error)
+    return reasonOf(error)
+  }),
 })

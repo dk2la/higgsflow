@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { stripVTControlCharacters } from 'node:util'
+import { noteError } from '../shared/errorNotes'
 import { PROGRAM_NAMES, type ProgramId } from '../shared/programs'
 import type { Programs } from './programs'
 
@@ -68,14 +69,21 @@ export function ask(
   const name = PROGRAM_NAMES[id]
   let child: ChildProcess | undefined
   let stopped = false
+  let found = false
   let notStarted!: (ending: Ending) => void
   const early = new Promise<Ending>((resolve) => { notStarted = resolve })
   // Finding the program can take seconds. Whoever stops it by then does not wait for that.
-  const over = Promise.race([run(), early]).catch((error: unknown): Ending => failed(error instanceof Error ? error.message : String(error)))
+  const over = Promise.race([run(), early])
+    .catch((error: unknown): Ending => {
+      // That it is not on this Mac is for the user to solve.
+      if (found) noteError('An Agent could not be asked', error, { program: id })
+      return failed(error instanceof Error ? error.message : String(error))
+    })
     .then((ending): Ending => (stopped ? { state: 'stopped' } : ending))
 
   async function run(): Promise<Ending> {
     const { file, env } = await programs.toStart(id)
+    found = true
     await mkdir(folder, { recursive: true })
     if (stopped) return { state: 'stopped' }
     const { args, input, env: own, read, readErrors } = start(question, env)
@@ -101,8 +109,8 @@ export function ask(
           if (!stopped) hear(event)
         } else {
           ending = event
-          if (event.state === 'failed') endGroup(running, stop)
-          else setTimeout(() => endGroup(running, 0), end).unref()
+          if (event.state === 'done') setTimeout(() => endGroup(running, 0), end).unref()
+          else endGroup(running, stop)
         }
       }
     }
@@ -128,12 +136,14 @@ export function ask(
     take(rest)
     if (ending?.state !== 'done') ending = readErrors(errors) ?? ending
     if (ending) return ending
+    // What it printed is not noted, not even its errors: they can repeat the message.
+    if (!stopped) noteError("An Agent's program ended without an answer", null, { program: id, silent, exit: running.exitCode, signal: running.signalCode })
     if (silent && !errors) return failed(`${name} did not answer. Send your message again.`)
     return failed(`${name} stopped before it had answered.${quoted(errors)} Send your message again. If that does not help, update ${name}.`)
   }
 
   function couldNotStart(problem: unknown): Ending {
-    console.error(`${name} could not be started`, problem)
+    noteError("An Agent's program could not be started", problem, { program: id })
     return failed(`${name} could not be started. Install it again, or choose another one under "Installed programs" in the command menu (⌘K).`)
   }
 

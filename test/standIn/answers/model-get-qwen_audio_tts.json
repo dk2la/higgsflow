@@ -1,0 +1,120 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "qwen_audio_tts"
+  ],
+  "json": {
+    "display_name": "Qwen Audio 3.0 TTS Flash",
+    "job_type": "qwen_audio_tts",
+    "params": [
+      {
+        "name": "batch_size",
+        "type": "integer",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "format",
+        "type": "string",
+        "default": "mp3",
+        "required": false,
+        "enum": [
+          "wav",
+          "mp3",
+          "pcm",
+          "ogg_opus"
+        ]
+      },
+      {
+        "name": "instruction",
+        "type": "string|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "language",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "zh",
+          "en",
+          "fr",
+          "de",
+          "ja",
+          "ko",
+          "ru",
+          "pt",
+          "th",
+          "id",
+          "vi",
+          "it",
+          "ms"
+        ]
+      },
+      {
+        "name": "pitch_rate",
+        "type": "number",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "sample_rate",
+        "type": "integer",
+        "default": 24000,
+        "required": false,
+        "enum": [
+          "8000",
+          "16000",
+          "22050",
+          "24000",
+          "44100",
+          "48000"
+        ]
+      },
+      {
+        "name": "seed",
+        "type": "integer",
+        "default": 0,
+        "required": false
+      },
+      {
+        "name": "speech_rate",
+        "type": "number",
+        "default": 1,
+        "required": false
+      },
+      {
+        "name": "voice_id",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "voice_type",
+        "type": "string",
+        "default": null,
+        "required": true,
+        "enum": [
+          "preset",
+          "element"
+        ]
+      },
+      {
+        "name": "volume",
+        "type": "integer",
+        "default": 50,
+        "required": false
+      }
+    ],
+    "rules": [],
+    "type": "audio"
+  }
+}

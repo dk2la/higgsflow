@@ -1,0 +1,56 @@
+{
+  "recorded": [
+    "model",
+    "get",
+    "meshy_multi_animation"
+  ],
+  "json": {
+    "display_name": "Meshy Multi Animation",
+    "job_type": "meshy_multi_animation",
+    "params": [
+      {
+        "name": "animation_action_ids",
+        "type": "array",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "height_meters",
+        "type": "number|null",
+        "default": null,
+        "required": false
+      },
+      {
+        "name": "include_fingers",
+        "type": "boolean",
+        "default": false,
+        "required": false
+      },
+      {
+        "name": "model_url",
+        "type": "string",
+        "default": null,
+        "required": true
+      },
+      {
+        "name": "skeleton_template",
+        "type": "string|null",
+        "default": null,
+        "required": false,
+        "enum": [
+          "meshyrig",
+          "mixamo",
+          "ue5_mannequin",
+          "unity_humanoid",
+          "maya_human_ik",
+          "blender_rigify_basic_human",
+          "max_biped",
+          "cc5_hd_neutral_base",
+          "daz_genesis9"
+        ]
+      }
+    ],
+    "rules": [],
+    "type": "3d"
+  }
+}
