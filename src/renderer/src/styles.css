@@ -148,7 +148,7 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .selected .result.next { outline: 2px solid var(--text); outline-offset: -1px; }
 .result .open { display: block; width: 100%; }
 .result img { display: block; width: 100%; max-height: 210px; object-fit: cover; }
-.video { position: relative; display: block; }
+.still { position: relative; display: block; }
 .result img:not([src]) { aspect-ratio: 16 / 9; }
 .result video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card-player { position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 8px; padding: 5px; pointer-events: none; }
@@ -272,6 +272,10 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .viewer img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 7px; background: var(--canvas); }
 .viewer img:not([src]) { aspect-ratio: 16 / 9; }
 .viewer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 7px; }
+.viewer .still.kind-3d { flex: none; width: min(100%, calc(60vh * 16 / 9)); margin: 0 auto; }
+.viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 7px; cursor: grab; }
+.viewer canvas:active { cursor: grabbing; }
+.viewer canvas[data-open='false'] { visibility: hidden; }
 .viewer .sound { flex: none; height: 200px; padding: 20px; border-radius: 7px; background: var(--canvas); }
 /* The whole shape is the control, and what is dragged is a line over it. */
 .sound input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; }
@@ -281,6 +285,8 @@ kbd { min-width: 18px; padding: 0 4px; border: 1px solid var(--border); border-r
 .player input { flex: 1; min-width: 0; margin: 0 8px; accent-color: var(--text); }
 .player .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .player .icon + .time { margin: 0 auto 0 8px; }
+.player .about { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.player .about.hint { margin-left: auto; padding: 0 10px; }
 .player .icon[aria-pressed='true'] { color: var(--text); background: var(--hover); }
 .variants { display: flex; align-items: center; gap: 2px; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .viewer .prompt { white-space: pre-wrap; color: var(--muted); user-select: text; }

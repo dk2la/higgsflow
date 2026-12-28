@@ -1,5 +1,6 @@
 import type { AgentAccess, ConnectedAgent } from './agents'
 import type { Snapshot } from './changes'
+import type { PictureSize, View3d } from './view3d'
 
 /** The names of the messages between the main process and the window. */
 export const CORE_RUN = 'core:run'
@@ -30,6 +31,8 @@ export const PROGRAMS_CHOOSE = 'programs:choose'
 /** Forgets the place the user chose. */
 export const PROGRAMS_FORGET = 'programs:forget'
 export const PROGRAMS_GONE = 'programs:gone'
+/** Asks the window for pictures of what only it can show. The answer comes through the port that goes along. */
+export const PICTURES_DRAW = 'pictures:draw'
 /** Hands over a note about an error in the window. */
 export const ERRORS_KEEP = 'errors:keep'
 /** Shows the file with the notes about errors in Finder. */
@@ -53,6 +56,11 @@ export type FileToShow = { resultId: string; projectId?: never } | { projectId: 
 
 /** With the name of a Project, where to export it to. Without, a file to import. */
 export type FileToChoose = { exportOf?: string }
+
+/** Pictures of a 3D Result, one for each view. */
+export interface PicturesToDraw { resultId: string; views: View3d[]; size: PictureSize }
+/** The content of PNG files, or a sentence for the user. */
+export type DrawnPictures = { ok: true; pictures: Uint8Array[] } | { ok: false; reason: string }
 
 /** The app's own protocol, through which the window gets the files of Results and the examples of voices. */
 export const MEDIA_SCHEME = 'higgsflow-media'

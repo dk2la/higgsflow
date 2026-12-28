@@ -18,7 +18,7 @@ it('names key presses the same on any layout', () => {
   expect(press('?', 'Digit7', { shiftKey: true })).toBe('?') // Russian
   expect([press(',', 'Comma'), press('б', 'Comma'), press('.', 'Period'), press('ю', 'Period')]).toEqual([',', ',', '.', '.'])
   expect([press(' ', 'Space'), press(' ', 'Space', { shiftKey: true })]).toEqual(['space', 'shift+space'])
-  expect(keycaps('space').concat(keycaps('arrowup'))).toEqual(['Space', '↑'])
+  expect(keycaps('space').concat(keycaps('arrowup'), keycaps('+'))).toEqual(['Space', '↑', '+'])
 })
 
 it('leaves other combinations to the system', () => {

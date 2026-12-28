@@ -1,17 +1,18 @@
-import { FileX, VideoOff, VolumeOff } from 'lucide-react'
-import { useState } from 'react'
+import { Box, FileX, VideoOff, VolumeOff } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { mediaUrl } from '../../../shared/connection'
-import { isSound, isVideo } from '../../../shared/media'
+import { isPlaceholder, isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { checkFiles, showInFinder, useMissingFiles } from '../files'
 import { usePreview } from '../previews'
 import { KindIcon } from './kinds'
 import { Playing } from './Player'
 import { Shape, Sound } from './Sound'
+import { Turning } from './Viewer3d'
 
 const FACES = ['', 'rotateY(180deg)', 'rotateY(90deg)', 'rotateY(-90deg)', 'rotateX(90deg)', 'rotateX(-90deg)']
 
-/** PROTOTYPE ONLY: a cube to turn, in place of a real 3D viewer. */
+/** PROTOTYPE ONLY: a cube to turn, for what the fake generator makes in place of a 3D model. */
 function Cube({ seed }: { seed: number }) {
   const [turn, setTurn] = useState({ x: -22, y: 32 })
   const hue = (seed * 47) % 360
@@ -32,23 +33,24 @@ function Cube({ seed }: { seed: number }) {
   )
 }
 
-/** In place of a video or sound of a kind that cannot be played. */
-const Unplayable = ({ result, large }: { result: Result; large: boolean }) => (
+/** In place of a file of a kind that cannot be shown or played. */
+const Unreadable = ({ result, large }: { result: Result; large: boolean }) => (
   <span className="missing">
-    {isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video</>}
-    {/* The large view, which plays at once, has this button for every Result. */}
+    {result.kind === '3d' ? <><Box />HiggsFlow cannot show this 3D model</>
+      : isSound(result) ? <><VolumeOff />HiggsFlow cannot play this sound</> : <><VideoOff />This Mac cannot play this video</>}
+    {/* The large view, which opens at once, has this button for every Result. */}
     {!large && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}>Show in Finder</button>}
   </span>
 )
 
-/** A still picture, and the video over it once it is played. So nothing moves while that opens. */
-function Video({ result, playing }: { result: Result; playing: boolean }) {
+/** A still picture, and the video or 3D model over it once it is opened. So nothing moves while it opens. */
+function Still({ result, children }: { result: Result; children: ReactNode }) {
   const preview = usePreview(result)
   return (
-    <span className="video">
+    <span className={`still kind-${result.kind}`}>
       {/* Without an address until it is made, which the Board waits for before it shows itself whole. */}
       <img src={typeof preview === 'object' ? preview.url : undefined} alt={result.name} draggable={false} />
-      {playing && <Playing result={result} />}
+      {children}
     </span>
   )
 }
@@ -59,15 +61,16 @@ const Picture = ({ result }: { result: Result }) => (
 
 const sayMissing = ({ length }: string[]) => (length === 1 ? 'File is missing' : `${length} files are missing`)
 
-/** What a Result looks like. `playing` opens one that can be played, instead of what stands for it. */
+/** What a Result looks like. `playing` opens one that can be played or turned, instead of what stands for it. */
 export function Media({ result, playing = false }: { result: Result; playing?: boolean }) {
   const preview = usePreview(result)
   const missing = useMissingFiles(result.id)
   if (missing) return <span className="missing" title={`Not in the folder of the project: ${missing.join(', ')}`}><FileX />{sayMissing(missing)}</span>
-  if (preview === 'unreadable') return <Unplayable result={result} large={playing} />
-  if (isVideo(result)) return <Video result={result} playing={playing} />
+  if (preview === 'unreadable') return <Unreadable result={result} large={playing} />
+  if (isVideo(result)) return <Still result={result}>{playing && <Playing result={result} />}</Still>
   if (isSound(result)) return <Sound result={result} playing={playing} />
-  return result.kind === '3d' ? <Cube seed={result.seed} /> : <Picture result={result} />
+  if (isPlaceholder(result)) return <Cube seed={result.seed} />
+  return result.kind === '3d' ? <Still result={result}>{playing && <Turning result={result} />}</Still> : <Picture result={result} />
 }
 
 /** The same, small. */

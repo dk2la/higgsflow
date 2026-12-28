@@ -1,13 +1,13 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
-import { ChevronRight, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { fullText, isOutdated, misfits, passedDown, plannedMode, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
 import { inCredits } from '../../../shared/credits'
 import { isOwnVoice, label, settingParams } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import { unfinished } from '../../../shared/runs'
-import type { BoardNode, Model, Param } from '../../../shared/types'
+import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
 import { generate, shownCredits, waitingFor } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
@@ -26,6 +26,7 @@ import { VoiceField } from './VoicePicker'
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
 const MAIN_SETTINGS = ['aspect_ratio', 'duration', 'resolution']
 const VARIANTS = [1, 2, 3, 4]
+const OWN_FILE_ICON: Partial<Record<Kind, ReactNode>> = { image: <ImagePlus />, video: <FilePlay />, audio: <FileMusic />, '3d': <FileBox /> }
 
 /** With `follows`, the value fits what is in the Ports until the user chooses one, and can do so again. */
 function SettingField({ node, param, value, follows }: { node: BoardNode; param: Param; value: unknown; follows: boolean }) {
@@ -119,7 +120,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
         {own && (
           <>
             <button className="secondary" title={`Use my own ${own.called}`} onClick={() => ownFile.current?.click()}>
-              {node.kind === 'image' ? <ImagePlus /> : node.kind === 'audio' ? <FileMusic /> : <FilePlay />}
+              {OWN_FILE_ICON[node.kind]}
             </button>
             <input ref={ownFile} type="file" accept={own.accept} hidden onChange={(event) => {
               const file = event.target.files?.[0]

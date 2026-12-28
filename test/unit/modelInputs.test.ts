@@ -21,7 +21,7 @@ function scene(id: string, inside: Record<string, number | 'nothing kept'> = {},
     for (let made = 1; made <= (count === 'nothing kept' ? 0 : count); made++) {
       results.push({
         id: `${port} ${made}`, nodeId: from.id, kind, status: 'kept', origin: 'file', name: port, file: null, parts: [], seed: 1, prompt: '',
-        modelName: null, credits: 0, madeFrom: null, createdAt: 0,
+        practice: false, modelName: null, credits: 0, madeFrom: null, createdAt: 0,
       })
     }
   }

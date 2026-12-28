@@ -10,7 +10,7 @@ import { mediaType } from '../shared/media'
 /** Has to be called before the app is ready. */
 export function allowMediaProtocol(): void {
   // `stream` is what lets a video be played and searched before all of it was read, `corsEnabled` what lets the page take
-  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound.
+  // pictures out of one, and `supportFetchAPI` what lets it read all of a sound or 3D model.
   protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, corsEnabled: true, supportFetchAPI: true } }])
 }
 

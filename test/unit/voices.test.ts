@@ -17,7 +17,7 @@ function speech(modelId: string, voice: Voice | null, { settings = {}, picture =
     ...(picture && { attached: { image_references: ['fox'] } }),
   }
   const fox = {
-    id: 'fox', nodeId: '', kind: 'image', status: 'kept', origin: 'file', name: 'fox', file: null, parts: [], seed: 0, prompt: '',
+    id: 'fox', nodeId: '', kind: 'image', status: 'kept', origin: 'file', name: 'fox', file: null, parts: [], practice: false, seed: 0, prompt: '',
     modelName: null, credits: 0, madeFrom: null, createdAt: 0,
   } satisfies Result
   const all = [{ nodes: [node], links: [], results: [fox] } as Board, node, model] as const

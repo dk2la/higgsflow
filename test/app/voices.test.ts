@@ -27,10 +27,10 @@ async function run(asked: AskedAction[]) {
 const idOf = async (name: string) => (await snapshot()).rows.nodes.find((node) => node.name === name)!.id
 const chooseModel = async (name: string, modelId: string) => run([{ action: 'choose_model', input: { id: await idOf(name), modelId } }])
 
-/** Three seconds of a quiet tone. */
+/** Half a minute of a quiet tone, so that it does not end before a slow computer has paused it. */
 function tone(): Buffer {
   const rate = 8000
-  const samples = Buffer.from(Array.from({ length: 3 * rate }, (_, at) => 128 + Math.round(8 * Math.sin(at / 3))))
+  const samples = Buffer.from(Array.from({ length: 30 * rate }, (_, at) => 128 + Math.round(8 * Math.sin(at / 3))))
   const head = Buffer.alloc(44)
   head.write('RIFF', 0); head.writeUInt32LE(36 + samples.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16)
   head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate, 28)
@@ -71,11 +71,12 @@ it('finds a voice by its name and chooses it with one undo', async () => {
   expect(await field('Line').getByRole('option').allTextContents()).toEqual(['Alder', 'Birch', 'Clover', 'Dahlia', 'Elm', 'Fern', 'Grandmamine', 'Anna, whisperingmine'])
   await shot('1-list')
   await page.keyboard.type('mine')
-  expect(await field('Line').getByRole('option').count()).toBe(2)
+  await expect.poll(() => field('Line').getByRole('option').count()).toBe(2)
   await page.keyboard.type(' grand')
+  await expect.poll(() => field('Line').getByRole('option').count()).toBe(1)
   await page.keyboard.press('Enter')
   await expect.poll(() => picker('Line').textContent()).toBe('Grandma')
-  expect(await card('Line').getByText('Set "voice" first.').count()).toBe(0)
+  await card('Line').getByText('Set "voice" first.').waitFor({ state: 'detached' })
   expect((await snapshot()).rows.nodes.find(({ name }) => name === 'Line')!.voice).toMatchObject({ name: 'Grandma', type: 'element' })
 
   await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
@@ -158,7 +159,7 @@ it('names a voice without a connection, and shows it as missing once Higgsfield 
   await launch()
   await expect.poll(() => picker('Line').textContent()).toBe('Anna, whispering')
   await picker('Line').click()
-  expect(await field('Line').getByRole('option').count()).toBe(8)
+  await expect.poll(() => field('Line').getByRole('option').count()).toBe(8)
   await page.keyboard.press('Escape')
 
   await cli.answer('voices list', { json: { cursor: null, items: [{ id: 'other', name: 'Alder', voice_type: 'preset', status: 'completed' }] } })
