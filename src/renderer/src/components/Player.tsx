@@ -1,6 +1,6 @@
 import { Camera, Check, Pause, Play, Repeat, StepBack, StepForward, Volume2, VolumeOff } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
-import { mediaUrl } from '../../../shared/connection'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import { freshUrl } from '../../../shared/connection'
 import { isSound, isVideo } from '../../../shared/media'
 import type { Result } from '../../../shared/types'
 import { useProject } from '../copy'
@@ -24,7 +24,8 @@ export function Playing({ result }: { result: Result }) {
     if (video instanceof HTMLVideoElement) video.requestVideoFrameCallback(() => { video.dataset.shown = '' })
   }, [id])
   const onError = ({ currentTarget }: SyntheticEvent<HTMLMediaElement>) => void notRead(id, new NotNow('A video or sound stopped', currentTarget))
-  const same = { src: mediaUrl(id), loop, muted, preload: 'auto', onError }
+  const src = useMemo(() => freshUrl(id), [id])
+  const same = { src, loop, muted, preload: 'auto', onError }
   if (isSound(result)) return <audio ref={media as RefObject<HTMLAudioElement>} {...same} />
   return (
     <video

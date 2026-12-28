@@ -20,15 +20,18 @@ export async function checkFiles(): Promise<void> {
   if (results && findProject()?.id === id) useMissing.setState({ results })
 }
 
-/** Keeps that up to date. Files go missing in other programs, so the moment to look is when the user comes back from one. */
-export function useFileChecks(): void {
+/**
+ * Keeps that up to date. Files go missing in other programs, so the moment to look is when the user comes back from one. `then` is done
+ * after that: a file can have been changed there too.
+ */
+export function useFileChecks(then: () => void): void {
   const { id, results } = useProject()
   useEffect(() => void checkFiles(), [id, results.length])
   useEffect(() => {
-    const check = () => void checkFiles()
+    const check = () => void checkFiles().then(then)
     window.addEventListener('focus', check)
     return () => window.removeEventListener('focus', check)
-  }, [])
+  }, [then])
 }
 
 export async function showInFinder(what: FileToShow): Promise<void> {

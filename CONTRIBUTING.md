@@ -350,7 +350,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
 - `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
-  then blue. `unplayable.mov` is ProRes, which the app cannot play. In `soundLonger.mp4` the picture ends after one second and the
+  then blue. `unplayable.mov` is ProRes, which the app cannot play. `cutInside.mp4` ends within its first frames and gives neither a
+  picture nor an error. In `soundLonger.mp4` the picture ends after one second and the
   sound after two. `beginsLater.mp4` begins at 0.5 seconds and so lasts longer than it says.
   `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
   what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.

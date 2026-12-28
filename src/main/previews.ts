@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import type { Core } from '../core'
 import { freeSpaceOf, isAlmostFull } from '../core/diskSpace'
-import { PREVIEW_KEEP, PREVIEW_READ } from '../shared/connection'
+import { PREVIEW_KEEP, PREVIEW_READ, type KeptPreview } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 
 /** Raise it when the window makes them differently, so that the older ones are made again. */
@@ -27,20 +27,25 @@ class Previews {
   }
 
   /** The user may change a file in another program, and then it needs another preview. */
-  async #placeFor(file: string): Promise<string> {
+  async #placeFor(file: string): Promise<{ version: string; place: string }> {
     const { size, mtimeMs } = await stat(file)
-    return join(this.#folder, createHash('sha256').update(JSON.stringify([FORM, file, size, mtimeMs])).digest('hex'))
+    return {
+      version: `${size} ${mtimeMs}`,
+      place: join(this.#folder, createHash('sha256').update(JSON.stringify([FORM, file, size, mtimeMs])).digest('hex')),
+    }
   }
 
-  /** `null` if there is none. */
-  async read(file: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  /** `null` if the file is not there. */
+  async read(file: string): Promise<KeptPreview | null> {
+    const found = await this.#placeFor(file).catch(() => null)
+    if (!found) return null
+    const { version, place } = found
     try {
-      const place = await this.#placeFor(file)
       const content = await readFile(place)
       if (Date.now() - (await stat(place)).mtimeMs > DAY) await utimes(place, new Date(), new Date())
-      return content
+      return { version, content }
     } catch {
-      return null
+      return { version, content: null }
     }
   }
 
@@ -48,7 +53,7 @@ class Previews {
     await mkdir(this.#folder, { recursive: true })
     // The database needs what is left.
     if (isAlmostFull(await freeSpaceOf(this.#folder))) return
-    const place = await this.#placeFor(file)
+    const { place } = await this.#placeFor(file)
     const unfinished = `${place}.${crypto.randomUUID()}`
     await writeFile(unfinished, content)
     await rename(unfinished, place)

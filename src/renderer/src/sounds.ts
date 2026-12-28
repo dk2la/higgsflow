@@ -1,6 +1,6 @@
 import type { SoundShape } from '../../shared/sounds'
 import { THE_END } from './frames'
-import { closeVideo, Damaged, happens, openSound, playsToTheEnd } from './videos'
+import { closeVideo, Damaged, happens, openSound, playsToTheEnd, tryAgain } from './videos'
 
 /** What the window can do with a sound that is not being played. */
 
@@ -27,7 +27,7 @@ const SLACK = 1024
 export async function isWholeSound(file: Blob): Promise<boolean> {
   const url = URL.createObjectURL(file)
   try {
-    const sound = await openSound(url).catch(() => 'unplayable' as const)
+    const sound = await tryAgain(() => openSound(url)).catch(() => 'unplayable' as const)
     if (typeof sound === 'string') return sound === 'unplayable'
     const { duration } = sound
     const plays = await playsToTheEnd(sound)
@@ -55,7 +55,7 @@ async function lacksBytes(file: Blob): Promise<boolean> {
 /** An MP3 or AAC need not say how long it is, and what the app then takes from its beginning can be far too long. */
 const guessesLength = async (file: Blob): Promise<boolean> => /^(ID3|\xff)/.test(await startOf(file))
 
-/** The shape and length of a sound, as JSON of a `SoundShape`. `null` if the app cannot play it. */
+/** The shape and length of a sound, as JSON of a `SoundShape`. `null` if the app cannot play it. It is tried only once. */
 export async function shapeOf(src: string): Promise<Blob | null> {
   const sound = await openSound(src)
   if (sound === 'unplayable') return null

@@ -32,7 +32,7 @@ import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
-import { useCanPlay, useCanTurn } from './previews'
+import { lookAtChangedFiles, useCanPlay, useCanTurn } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 import { pressForViewer } from './viewer3d'
@@ -194,7 +194,7 @@ function Shortcuts() {
 
 function Work() {
   const project = useProject()
-  useFileChecks()
+  useFileChecks(lookAtChangedFiles)
   const spent = creditsUsed(project.runs, project.jobs)
   return (
     <ReactFlowProvider>

@@ -47,7 +47,7 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
         <Media result={result} />
       )}
       {canPlay && <CardControls card={card} result={result} />}
-      <div className="marks">
+      <div className="marks" onClick={opens ? view : undefined}>
         {kept && <span className="badge" title="Asset"><Check /></span>}
         {result.practice && <span className="pill" title="A placeholder that was made without Higgsfield. It took no credits.">Practice</span>}
         {lacking && <span className="pill" title={lacking}>Incomplete</span>}

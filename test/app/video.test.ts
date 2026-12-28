@@ -285,12 +285,63 @@ it('goes on where the Node was, and from variant to variant', async () => {
   await page.keyboard.press('Escape')
 })
 
+it('shows a file anew that was changed in another program, and plays it if it can now', async () => {
+  const folder = join(profile, 'HiggsFlow', 'Film')
+  const strange = card('Other').locator('.result').filter({ hasText: 'This Mac cannot play this video' })
+  await strange.waitFor()
+  await copyFile(media('single.mp4'), join(folder, 'Take.mp4'))
+  await copyFile(media('clip.mp4'), join(folder, 'Other.mov'))
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')) }) // the user comes back
+  await expect.poll(() => card('Take').locator('img[alt="rain.mp4"]').evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(640)
+  await card('Other').locator('img[alt="unplayable.mov"][src]').waitFor()
+  expect(await strange.count()).toBe(0)
+  await card('Other').locator('.result').filter({ has: page.locator('[alt="unplayable.mov"]') }).getByTitle('Play').click()
+  await expect.poll(() => frameOf('video')).toBeGreaterThan(3)
+  await page.locator('.react-flow__node .result:has(video)').getByTitle('Pause').click()
+  await shot('8 changed files')
+})
+
+it('lets a video that gives no picture hold up no other, also at the next start', async () => {
+  await copyFile(media('cutInside.mp4'), join(profile, 'HiggsFlow', 'Film', 'Take.mp4'))
+  /** Whether each video that is opened for its still is the damaged one. */
+  const opened = () => page.evaluate(async () => {
+    const id = (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.results.find(({ name }) => name === 'rain.mp4')!.id
+    return (window as unknown as { opened: string[] }).opened.map((src) => src.includes(id))
+  })
+  await page.addInitScript(() => {
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!
+    const opened: string[] = []
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', { configurable: true, get, set(src: string) { opened.push(src); set!.call(this, src) } })
+    Object.assign(window, { opened })
+  })
+  const forgetStills = async () => {
+    const folder = join(profile, 'previews')
+    for (const name of await readdir(folder)) if ((await stat(join(folder, name))).size) await rm(join(folder, name))
+  }
+  await forgetStills()
+  await page.reload()
+  await expect.poll(async () => (await opened()).filter(Boolean).length, { timeout: 30_000 }).toBe(3)
+  const first = await opened()
+  expect(first.length).toBeGreaterThan(5)
+  expect(first.slice(-2)).toEqual([true, true])
+  await card('Take').getByText('This Mac cannot play this video').waitFor()
+
+  await expect.poll(async () => Object.keys(await stills()).length).toBe(first.length - 2)
+  await forgetStills()
+  await page.reload()
+  await expect.poll(async () => (await opened()).length).toBe(first.length - 2)
+  expect((await opened()).indexOf(true)).toBe(first.length - 3)
+  // Each start noted it.
+  await expect.poll(() => errors.length).toBe(2)
+  expect(errors.splice(0).every((error) => error.includes('A video gave no first frame'))).toBe(true)
+})
+
 it('lists the keys for playing', async () => {
   await fit()
   await page.keyboard.press('Shift+Slash')
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await dialog.getByText('Play or pause').waitFor()
-  await shot('8 shortcuts')
+  await shot('9 shortcuts')
   await page.keyboard.press('Escape')
 })
 

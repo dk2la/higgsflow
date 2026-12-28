@@ -39,7 +39,7 @@ function covers(video: HTMLVideoElement, { begins, ends }: Shown): boolean {
 
 /**
  * Goes through a video frame by frame. How long a frame lasts is not always told right, but when the one that is shown begins is. A
- * step back is therefore exact, and the first step on looks for the next frame in small steps.
+ * step back is therefore exact, and the first step on looks for the next frame.
  *
  * That a video has arrived somewhere (`seeked`) does not mean that its frame is there. The page hears the one from one thread of
  * the browser and gets the other from a second one, which on a busy computer is later. Until then the video gives the frame from
@@ -147,17 +147,36 @@ export class Frames {
     video.pause()
     const from = await this.arrived()
     if (!from) return
-    let shown: Shown | null = null
-    if (direction === -1) shown = await this.#show(Math.max(0, from.begins - 0.001))
-    else {
-      for (let time = from.begins + (this.#length ?? 0) * 1.25 + SHORT; ; time += SHORT) {
-        shown = await this.#show(time)
-        const isAtEnd = video.currentTime < time - 0.0001
-        if (shown?.begins !== from.begins || isAtEnd) break
-      }
-    }
+    const shown = await (direction === 1 ? this.#next(from) : this.#show(Math.max(0, from.begins - 0.001)))
     const apart = shown ? Math.abs(shown.begins - from.begins) : 0
     if (apart) this.#length = Math.min(this.#length ?? Infinity, apart)
+  }
+
+  /**
+   * Shows the frame after this one, or this one if it is the last. In a recording of a screen one may stand for minutes. So the
+   * jumps grow until there is another, and then close in by halves on the first that is not this one.
+   */
+  async #next(from: Shown): Promise<Shown | null> {
+    /** Until when it is certain that no other begins. */
+    let same = from.begins + (this.#length ?? 0) * 1.25
+    let shown: Shown | null
+    for (let jump = SHORT; ; jump *= 2) {
+      const time = same + jump
+      shown = await this.#show(time)
+      if (shown?.begins !== from.begins) break
+      const isAtEnd = this.#video.currentTime < time - 0.0001
+      if (isAtEnd) return shown
+      same = time
+    }
+    let next = shown
+    while (next && next.begins - same > SHORT) {
+      const middle = (same + next.begins) / 2
+      shown = await this.#show(middle)
+      if (!shown) return null
+      if (shown.begins > from.begins && shown.begins < next.begins) next = shown
+      else same = middle
+    }
+    return next && shown?.begins !== next.begins ? this.#show(next.begins + 0.001) : next
   }
 
   #show(time: number): Promise<Shown | null> {

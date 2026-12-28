@@ -176,6 +176,31 @@ it('gives an Agent frames, and keeps the window awake for that as long as it tak
   expect(await sleeps()).toEqual([false, true])
 })
 
+it('finds the next frame at once, however long one stands', async () => {
+  await addVideo('Slides', 'hour.mp4', 'slides.mp4', 1700)
+  await fit()
+  await card('Slides').getByTitle('View large').click()
+  const video = page.getByRole('dialog', { name: 'slides.mp4' }).locator('video')
+  await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).readyState)).toBe(4)
+  await video.evaluate((element) => {
+    let jumps = 0
+    element.addEventListener('seeking', () => { element.dataset.jumps = String(++jumps) })
+  })
+  const place = () => video.evaluate((element) => (element as HTMLVideoElement).currentTime)
+  await page.keyboard.press('.')
+  await page.keyboard.press('Space')
+  await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(false)
+  await page.keyboard.press('Space')
+  // There is one every ten seconds.
+  expect(await place()).toBeGreaterThanOrEqual(10)
+  expect(await place()).toBeLessThan(20)
+  expect(Number(await video.getAttribute('data-jumps'))).toBeLessThan(40)
+  await page.keyboard.press(',')
+  await page.keyboard.press('.')
+  await expect.poll(place).toBeCloseTo(10, 1)
+  await page.keyboard.press('Escape')
+})
+
 it('finds the last frame also where the sound goes on after it, and in a video that is longer than it says', async () => {
   const last = async (file: string, x: number) => {
     const resultId = await addVideo(file, `${file}.mp4`, `${file}.mp4`, x)

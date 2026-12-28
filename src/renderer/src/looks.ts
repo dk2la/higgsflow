@@ -1,9 +1,9 @@
-import { mediaUrl } from '../../shared/connection'
+import { freshUrl, mediaUrl } from '../../shared/connection'
 import type { Looks, Picture, Seen, SeenInPage } from '../../shared/looks'
 import type { SoundShape } from '../../shared/sounds'
 import { library, sourceOf } from './pictures3d'
 import { shapeOf } from './sounds'
-import { Damaged, NotNow, sizeWithin, videoFrames } from './videos'
+import { Damaged, NotNow, sizeWithin, tryAgain, videoFrames } from './videos'
 
 /**
  * The page in which Agents see the files of Results. It is no window and nobody sees it: `src/main/looks.ts` opens one for each look
@@ -38,7 +38,7 @@ const looks: Looks = {
   },
 
   async video({ id }, wanted, longest) {
-    const seen = await videoFrames(mediaUrl(id), wanted, longest)
+    const seen = await videoFrames(freshUrl(id), wanted, longest)
     if (seen === 'damaged') throw new Damaged()
     if (seen === 'unplayable') throw new CannotSee('This Mac cannot play this video, so it gives no frames.')
     const frames = await Promise.all(seen.frames.map(async ({ moment, content }) => ({ moment, ...(await asPicture(content)) })))
@@ -59,7 +59,7 @@ const looks: Looks = {
   },
 
   async sound({ id }) {
-    const shape = await shapeOf(mediaUrl(id))
+    const shape = await tryAgain(() => shapeOf(freshUrl(id)))
     if (!shape) throw new CannotSee('This Mac cannot play this sound, so its length is not known.')
     return (JSON.parse(await shape.text()) as SoundShape).length
   },

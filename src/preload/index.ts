@@ -87,6 +87,7 @@ import {
   type DrawnPictures,
   type FileToChoose,
   type FileToShow,
+  type KeptPreview,
   type PicturesToDraw,
   type SnapshotAnswer,
 } from '../shared/connection'
@@ -149,8 +150,8 @@ const api = {
   showInFinder: (what: FileToShow): Promise<string | null> => ipcRenderer.invoke(FILES_SHOW, what),
   /** Imports the 3D model into Blender. Answers once Blender is closed, with why the model was not in it, or `null`. */
   openInBlender: (resultId: string): Promise<string | null> => ipcRenderer.invoke(BLENDER_OPEN, resultId),
-  /** What `keepPreview` was given for the file a Result has now. `null` if there is none, or no file. */
-  readPreview: (resultId: string): Promise<Uint8Array<ArrayBuffer> | null> => ipcRenderer.invoke(PREVIEW_READ, resultId),
+  /** What `keepPreview` was given for the file a Result has now. `null` if there is no file. */
+  readPreview: (resultId: string): Promise<KeptPreview | null> => ipcRenderer.invoke(PREVIEW_READ, resultId),
   /** Keeps something small that is made from the file of a Result to show it, until the file changes. */
   keepPreview: (resultId: string, content: Uint8Array): Promise<void> => ipcRenderer.invoke(PREVIEW_KEEP, resultId, content),
   /** Lets the user choose a Project file. Returns its path, or `null` if they did not. */

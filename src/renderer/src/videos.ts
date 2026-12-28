@@ -31,12 +31,13 @@ export class Damaged extends Error {}
 const MOST_TRIES = 3
 const REST_MS = 500
 
-async function tryAgain<Outcome>(work: () => Promise<Outcome>): Promise<Outcome> {
+/** `work` hears which try it is. */
+export async function tryAgain<Outcome>(work: (tries: number) => Promise<Outcome>, most = MOST_TRIES): Promise<Outcome> {
   for (let tries = 1; ; tries++) {
     try {
-      return await work()
+      return await work(tries)
     } catch (error) {
-      if (!(error instanceof NotNow) || tries === MOST_TRIES) throw error
+      if (!(error instanceof NotNow) || tries === most) throw error
     }
     await rest(REST_MS)
   }
@@ -47,8 +48,8 @@ type NotOpened = 'damaged' | 'unplayable'
 
 /** Opens a video as far as its first frame, which is there then. Whoever opens one closes it. */
 export const openVideo = (src: string): Promise<HTMLVideoElement | NotOpened> => tryAgain(() => openVideoOnce(src))
-/** The same for a sound. */
-export const openSound = (src: string): Promise<HTMLAudioElement | NotOpened> => tryAgain(() => openMedia(document.createElement('audio'), src))
+/** The same for a sound, which is tried only once. */
+export const openSound = (src: string): Promise<HTMLAudioElement | NotOpened> => openMedia(document.createElement('audio'), src)
 
 async function openVideoOnce(src: string): Promise<HTMLVideoElement | NotOpened> {
   const video = await openMedia(document.createElement('video'), src)
@@ -90,9 +91,9 @@ export const happens = (media: HTMLMediaElement, event: string): Promise<void> =
   media.addEventListener('error', () => done(), { once: true })
 })
 
-/** The first frame, small. `null` if this Mac cannot play the video. */
+/** The first frame, small. `null` if this Mac cannot play the video. It is tried only once. */
 export async function stillOf(src: string): Promise<Blob | null> {
-  const video = await openVideo(src)
+  const video = await openVideoOnce(src)
   if (video === 'unplayable') return null
   if (video === 'damaged') throw new Damaged('A video is damaged')
   try {
