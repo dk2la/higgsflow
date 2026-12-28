@@ -50,7 +50,7 @@ export class ConnectedAgents {
   #savedAt = 0
   /** Whether an Agent was active and the file does not say so yet. */
   #unsaved = false
-  #last: Promise<unknown> = Promise.resolve()
+  #last: Promise<void> = Promise.resolve()
   /** The Agents of the chat, by the fingerprints of their secrets. They are known here only, and gone when the app closes. */
   readonly #inChat = new Map<string, { actor: ActingAgent; stop: () => Promise<void> }>()
 
@@ -147,9 +147,9 @@ export class ConnectedAgents {
     return { kind: 'agent', name: agent.name }
   }
 
-  /** Only for the user to look at, so nothing is wrong if it does not work. */
+  /** Ends when the file says it, also if that is under way already. Only for the user to look at, so nothing is wrong if it does not work. */
   async saveActive(): Promise<void> {
-    if (!this.#unsaved) return
+    if (!this.#unsaved) return this.#last
     await this.#change((agents) => agents).catch((error: unknown) => noteError('When the Agents were active was not saved', error))
   }
 
