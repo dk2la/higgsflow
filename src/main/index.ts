@@ -1,6 +1,8 @@
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { openChat, type Chat } from './chat'
+import { connectChat, showInWindow } from './chatConnection'
 import { openData, type Data } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
@@ -75,14 +77,14 @@ function bringForward(): void {
 }
 
 /**
- * Waits for the last changes to be saved and the database to be closed, then ends the process. Electron's own shutdown
- * would wait for background work of Chromium, which gets no time on a busy computer: the app hung for many seconds and
- * could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
+ * Ends the Agent in the chat, which must not go on without the app, and waits for the last changes to be saved and the
+ * database to be closed. Then it ends the process. Electron's own shutdown would wait for background work of Chromium,
+ * which gets no time on a busy computer: the app hung for many seconds and could not be opened again. `app.exit()` goes the same way, and no timer runs meanwhile. By now the windows are closed.
  */
-function closeBeforeQuitting(data: Data): void {
+function closeBeforeQuitting(chat: Chat, data: Data): void {
   app.on('will-quit', (event) => {
     event.preventDefault()
-    void data.close().catch((error: unknown) => console.error('The data was not closed', error))
+    void chat.close().then(() => data.close()).catch((error: unknown) => console.error('The data was not closed', error))
       .then(() => process.kill(process.pid, 'SIGKILL'))
   })
 }
@@ -102,7 +104,9 @@ function start(): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
-  closeBeforeQuitting(data)
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
+  connectChat(chat, unseen)
+  closeBeforeQuitting(chat, data)
   // Lets a test act as somebody other than the user of the window.
   if (unseen) Object.assign(globalThis, { higgsflowCore: data.opened })
   createWindow()

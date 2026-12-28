@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { Check, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, Plus, Trash2, X } from 'lucide-react'
+import { Check, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { creditsUsed, shownSettings } from '../../shared/runs'
@@ -15,6 +15,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
+import { toggleChat } from './chat'
 import { useCopy, useModels, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { useShortcuts } from './useShortcuts'
@@ -26,8 +27,8 @@ function Sidebar() {
   const project = useProject()
   const open = useView((state) => state.panel)
   const count = (status: string) => project.results.filter((result) => result.status === status).length || null
-  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: number | null) => (
-    <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={() => useView.setState({ panel: open === panel ? null : panel })}>
+  const toggle = (panel: Panel, icon: ReactNode, name: string, amount: number | null, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
+    <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={press}>
       {icon}<span className="grow">{name}</span><span className="count">{amount}</span>
     </button>
   )
@@ -37,6 +38,7 @@ function Sidebar() {
       {toggle('assets', <Images />, 'Assets', count('kept'))}
       {toggle('trash', <Trash2 />, 'Trash', count('trashed'))}
       {toggle('models', <Layers />, 'Model groups', null)}
+      {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}
       <button className="row" onClick={() => useView.setState({ dialog: { type: 'commands' } })}>
         <Command /><span className="grow">Commands</span><Keys keys="mod+k" />
       </button>
@@ -74,6 +76,9 @@ function Viewer() {
     if (!result) return
     const onKey = (event: KeyboardEvent) => {
       const key = pressed(event)
+      // The chat stays beside it, and the user can write there.
+      const target = event.target as HTMLElement
+      if (target.matches('input, textarea')) return key === 'escape' ? target.blur() : undefined
       if (key === 'escape') close()
       if (key === 'k') decide(result, 'kept')
       if (key === 'x') decide(result, 'trashed')

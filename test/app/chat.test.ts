@@ -1,0 +1,233 @@
+import { mkdtemp, readdir, rename, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, type ElectronApplication, type Page } from 'playwright'
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
+import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
+
+/** Talks to a stand-in for Claude Code in the built app. The steps share one window, which is never shown, and depend on each other. */
+let app: ElectronApplication
+let page: Page
+let profile: string
+let claude: Awaited<ReturnType<typeof claudeStandIn>>
+const shots = process.env.HIGGSFLOW_SCREENSHOTS
+const errors: string[] = []
+/** Whatever the page asked for that is not a part of the app. */
+const asked: string[] = []
+
+const shot = async (name: string) => {
+  if (shots) await page.screenshot({ path: join(shots, `chat ${name}.png`) })
+}
+const chat = () => page.getByRole('complementary', { name: 'Chat' })
+const field = () => chat().getByLabel('Message')
+const say = async (text: string) => {
+  await field().fill(text)
+  await page.keyboard.press('Enter')
+}
+const isWorking = () => chat().getByRole('status').filter({ hasText: 'Claude Code is working…' })
+const clickBoard = () => page.locator('.react-flow__pane').click({ position: { x: 20, y: 500 } })
+const isRunning = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
+async function launch() {
+  const env = {
+    ...process.env, HIGGSFLOW_UNSEEN: '1', HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: join(profile, 'programs'),
+  } as Record<string, string>
+  app = await _electron.launch({ args: ['.'], env })
+  page = await app.firstWindow()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  page.on('request', (request) => { if (!/^(file|blob|data|higgsflow-media):/.test(request.url())) asked.push(request.url()) })
+  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
+}
+
+beforeAll(async () => {
+  profile = await mkdtemp(join(tmpdir(), 'higgsflow-chat-'))
+  claude = await claudeStandIn(join(profile, 'programs'))
+  await launch()
+}, 60_000)
+afterEach(async ({ task }) => {
+  if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
+})
+afterAll(async () => {
+  await app?.close()
+  if (profile) await rm(profile, { recursive: true, force: true })
+}, 30_000)
+
+it('opens beside the Board, and says whose plan it uses and what goes to Anthropic', async () => {
+  await clickBoard()
+  await page.keyboard.press('g')
+  await page.keyboard.press('c')
+  await expect.poll(() => field().evaluate((element) => element === document.activeElement)).toBe(true)
+  expect(await field().inputValue()).toBe('')
+  const terms = await chat().locator('footer').innerText()
+  expect(terms).toContain('It uses your Claude plan, not your Credits.')
+  expect(terms).toContain('Your messages go to Anthropic, and nothing else from HiggsFlow.')
+  await shot('1-empty')
+})
+
+it('shows the answer while it is written, and leaves the Board and the next message to the user', async () => {
+  await claude.plays(BEGINS, writes('A fox\n\nin the **sn'), { waitFor: 'more' }, writes('ow**.'), ENDS)
+  await say('What could be\nin the picture?')
+  await chat().getByText('A fox').waitFor()
+  await isWorking().waitFor()
+  await shot('2-working')
+
+  const nodes = await page.locator('.react-flow__node').count()
+  await page.getByRole('toolbar').getByRole('button', { name: 'Text' }).click()
+  await expect.poll(() => page.locator('.react-flow__node').count()).toBe(nodes + 1)
+  // The new Node is selected. In the chat this key must not generate it, or send what comes too early.
+  await field().fill('And at night?')
+  await page.keyboard.press('ControlOrMeta+Enter')
+  expect(await field().inputValue()).toBe('And at night?')
+  expect(await claude.starts()).toHaveLength(1)
+
+  await claude.goOn('more')
+  await isWorking().waitFor({ state: 'detached' })
+  expect(await chat().locator('.markdown strong').innerText()).toBe('snow')
+  expect(await chat().locator('.mine').innerText()).toBe('What could be\nin the picture?')
+  await field().focus()
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect.poll(async () => (await claude.starts()).map(({ message }) => message)).toEqual(['What could be\nin the picture?', 'And at night?'])
+  await expect.poll(() => chat().locator('.markdown').count()).toBe(2)
+  await isWorking().waitFor({ state: 'detached' })
+  expect(await field().inputValue()).toBe('')
+
+  const copied = await chat().locator('.markdown').first().evaluate((element) => { getSelection()!.selectAllChildren(element); return String(getSelection()) })
+  expect(copied).toMatch(/^A fox\s+in the snow\.$/)
+})
+
+it('runs nothing that an Agent writes, loads nothing from elsewhere, and opens a link only after a press', async () => {
+  const text = [
+    '# Prompts', '1. a *red* fox', '2. `35mm`', '   - at night', '- [x] kept', '', '| Shot | Lens |', '|---|---|', '| wide | 24<br>mm |', '',
+    '> quoted', '', '```', '<b>code</b>', '```', '', '<script>window.wasRun = 1</script>', '', '<img src="https://example.com/a.png" onerror="window.wasRun = 2">',
+    '', '![a fox](https://example.com/b.png) [guide](https://example.com/guide) [bad](javascript:window.wasRun=3) [file](file:///etc/hosts)', '', 'https://example.com/plain',
+  ].join('\n')
+  await claude.plays(BEGINS, writes(text), ENDS)
+  await say('Show me everything')
+  const answer = chat().locator('.markdown').last()
+  await answer.locator('table').waitFor()
+  await isWorking().waitFor({ state: 'detached' })
+  await shot('3-formatted')
+  expect(await answer.locator('ol > li').count()).toBe(2)
+  expect(await answer.locator('td').allInnerTexts()).toEqual(['wide', '24\nmm'])
+  expect(await answer.locator('pre').innerText()).toBe('<b>code</b>')
+  // As the text it is.
+  expect(await answer.innerText()).toContain('<script>window.wasRun = 1</script>')
+  expect(await answer.innerText()).toContain('<img src="https://example.com/a.png" onerror="window.wasRun = 2">')
+  expect(await answer.locator('img, script, b, iframe').count()).toBe(0)
+  expect(await answer.locator('a').allInnerTexts()).toEqual(['a fox', 'guide', 'https://example.com/plain'])
+
+  const opened = () => app.evaluate(() => (globalThis as { openedLinks?: string[] }).openedLinks)
+  expect(await opened()).toBeUndefined()
+  await answer.getByText('guide').click()
+  await answer.getByText('guide').press('Enter')
+  await expect.poll(opened).toEqual(['https://example.com/guide', 'https://example.com/guide'])
+  // Whatever the page asks for.
+  await page.evaluate(() => { for (const link of ['file:///etc/hosts', 'javascript:1', 'x']) window.higgsflow.openLink(link) })
+  await answer.locator('a').first().click()
+  await expect.poll(opened).toHaveLength(3)
+  expect(await page.evaluate(() => (window as { wasRun?: number }).wasRun)).toBeUndefined()
+  expect(asked).toEqual([])
+})
+
+it('stops with one press, and goes on with something else', async () => {
+  await claude.plays(BEGINS, writes('Once upon a time'), { waitFor: 'never' })
+  await say('Tell me a long story')
+  await chat().getByText('Once upon a time').waitFor()
+  await chat().getByRole('button', { name: 'Stop' }).click()
+  await chat().getByText('You stopped it.').waitFor()
+  expect(isRunning((await claude.starts()).at(-1)!.pid)).toBe(false)
+  await claude.plays(...recorded('answer'))
+  await say('A short one')
+  await chat().locator('.message').last().getByText('A fox').waitFor()
+  await isWorking().waitFor({ state: 'detached' })
+  await shot('4-stopped')
+})
+
+it('says what to do when it fails, and sends the message again', async () => {
+  const last = () => chat().locator('.message').last()
+  await claude.plays(...recorded('signed-out'), { exit: 1 })
+  await say('Another one')
+  await last().getByRole('alert').filter({ hasText: 'Claude Code is not signed in. Open Terminal, enter “claude auth login” and sign in there.' }).waitFor()
+  await shot('5-signed-out')
+
+  const ends = new Date()
+  ends.setHours(23, 59, 0, 0)
+  const LIMIT = "You've hit your session limit · resets 11:59pm"
+  await claude.plays(
+    BEGINS, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: ends.getTime() / 1000 } },
+    { type: 'assistant', error: 'rate_limit', message: { content: [{ type: 'text', text: LIMIT }] } }, { ...ENDS, is_error: true, result: LIMIT }, { exit: 1 },
+  )
+  await last().getByRole('button', { name: 'Send again' }).click()
+  await last().getByRole('alert').filter({ hasText: 'Your Claude plan has reached its limit. You can send your message again when it ends. That is at 23:59.' }).waitFor()
+  await shot('6-limit')
+
+  await claude.plays(...recorded('answer'))
+  await last().getByRole('button', { name: 'Send again' }).click()
+  await last().getByText('A fox').waitFor()
+  expect(await last().locator('.mine').innerText()).toBe('Another one')
+  expect(await chat().getByRole('button', { name: 'Send again' }).count()).toBe(0)
+})
+
+it('stays usable beside a Result shown large', async () => {
+  await page.locator('.react-flow__node .result .open').first().click()
+  const viewer = page.locator('.viewer')
+  await viewer.waitFor()
+  await field().click()
+  // Alone, these would keep or trash the Result and close it.
+  await page.keyboard.type('kx')
+  expect(await field().inputValue()).toBe('kx')
+  await shot('7-beside-a-result')
+  await page.keyboard.press('Escape')
+  expect(await viewer.count()).toBe(1)
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+  await field().fill('')
+})
+
+it('tells how to install Claude Code when it is not there, and notices when it is', async () => {
+  await field().fill('Kept while it is away')
+  const appears = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await rename(claude.file, `${claude.file} away`)
+  await page.keyboard.press('Enter')
+  await chat().getByRole('alert').filter({ hasText: 'Claude Code was not found on this Mac.' }).waitFor()
+  await chat().getByTitle('Close').click()
+  await page.getByRole('button', { name: 'Chat' }).click()
+  await chat().getByText('curl -fsSL https://claude.ai/install.sh | bash').waitFor()
+  expect(await chat().getByRole('button', { name: 'Send again' }).evaluate((element) => {
+    const { bottom } = element.closest('.scroll')!.getBoundingClientRect()
+    return element.getBoundingClientRect().bottom <= bottom
+  })).toBe(true)
+  await shot('8-not-installed')
+  expect(await field().count()).toBe(0)
+  await rename(`${claude.file} away`, claude.file)
+  await appears()
+  await field().waitFor()
+  await chat().getByRole('button', { name: 'Send again' }).click()
+  await chat().locator('.message').last().getByText('A fox').waitFor()
+})
+
+it('ends the Agent when the app quits, and does not go on by itself afterwards', async () => {
+  await claude.plays(BEGINS, writes('Never to be fini'), { waitFor: 'never' })
+  await say('Take your time')
+  await chat().getByText('Never to be fini').waitFor()
+  const starts = await claude.starts()
+  await app.close()
+  expect(isRunning(starts.at(-1)!.pid)).toBe(false)
+  expect(await readdir(join(profile, 'chat'))).toEqual([])
+  await launch()
+  await page.getByRole('button', { name: 'Chat' }).click()
+  await field().waitFor()
+  await page.waitForTimeout(500)
+  expect(await isWorking().count()).toBe(0)
+  expect(await claude.starts()).toHaveLength(starts.length)
+}, 60_000)
+
+it('logged no errors', () => expect(errors).toEqual([]))
