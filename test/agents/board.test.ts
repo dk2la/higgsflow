@@ -78,7 +78,7 @@ it('says how a Node stands: generating, not all arrived, and what it needs', asy
   expect(second!.problems).toEqual([(refusal as { reason: string }).reason])
 })
 
-it('names each missing file of a Result of several files, as Generate does', async () => {
+it('says of a Result of several files what it is, and names each missing one, as Generate does', async () => {
   const rig = { id: 'rig', name: 'Rig', kind: '3d' as const, params: [{ name: 'model_url', type: 'string', default: null, required: true }], rules: [] }
   const { core, film, agent } = await startIn(await openTestCore(undefined, { generator, models: { list: async () => [rig], get: async () => rig } }), 'Robots')
   await core.refreshModels()
@@ -90,10 +90,13 @@ it('names each missing file of a Result of several files, as Generate does', asy
   await film.act('keep_result', { id })
   const rigged = await film.add('3d', 'Rigged', '', 'rig')
   await film.act('put_in_port', { nodeId: rigged, resultId: id, port: 'model_url' })
-  for (const name of ['scene.bin', 'wood.png']) await rm((await core.fileOf(id, name))!)
+  const results = async () => (await agent.read<{ results: unknown[] }>('read_node', { id: robot })).results
+  expect(await results()).toEqual([expect.not.objectContaining({ fileMissing: true })])
+  expect(await agent.read('wait_for_run', { id: (await core.snapshot()).rows.runs[0]!.id })).toMatchObject({ state: 'done', results: [{ id, name: 'Robot' }] })
+  expect(await agent.refused('look_at_result', { id })).toBe('This Result is a 3D model, and HiggsFlow can show Agents only pictures so far.')
 
-  const { results } = await agent.read<{ results: unknown[] }>('read_node', { id: robot })
-  expect(results).toEqual([expect.objectContaining({ id, fileMissing: true })])
+  for (const name of ['scene.bin', 'wood.png']) await rm((await core.fileOf(id, name))!)
+  expect(await results()).toEqual([expect.objectContaining({ id, fileMissing: true })])
   const { problems } = await agent.read<{ problems: string[] }>('read_node', { id: rigged })
   expect(problems).toEqual(['Robot/scene.bin', 'Robot/wood.png'].map((file) => expect.stringContaining(`The file "${file}" is missing`)))
   expect(await core.run({ kind: 'user' }, 'generate', { id: rigged, credits: ENOUGH })).toMatchObject({ ok: false, reasons: problems })
