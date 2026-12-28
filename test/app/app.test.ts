@@ -257,6 +257,34 @@ it('links two existing nodes by dragging between their dots, and unlinks with Ba
   await page.locator('.react-flow__edge').waitFor({ state: 'attached' })
 })
 
+it('shows what a Model needs on the Node, and at once what it does not take together', async () => {
+  const projectId = await page.evaluate(async () => (await (window as unknown as { higgsflow: HiggsflowApi }).higgsflow.snapshot()).rows.projects.at(-1)!.id)
+  const [music, talk] = [crypto.randomUUID(), crypto.randomUUID()]
+  await asAgent('add_node', { id: music, projectId, kind: 'audio', name: 'Music', x: 60, y: 420 })
+  await asAgent('choose_model', { id: music, modelId: 'sonilo_music' })
+  // Said quietly, because the user has only just begun.
+  await card('Music').getByText('Set "duration" first.').waitFor()
+  expect(await card('Music').locator('.node.failed').count()).toBe(0)
+  await card('Music').getByLabel('Prompt').fill('Quiet piano')
+  await card('Music').getByRole('button', { name: /Generate/ }).click()
+  await expect.poll(() => card('Music').getByRole('alert').allTextContents()).toEqual(['Set "duration" first.'])
+  await shot('14-needed-setting')
+  await card('Music').getByLabel('duration', { exact: true }).fill('10')
+  await card('Music').getByRole('button', { name: /Generate/ }).click()
+  await card('Music').locator('.result').hover()
+  await card('Music').getByTitle('Keep').click()
+
+  await asAgent('add_node', { id: talk, projectId, kind: 'video', name: 'Talk', x: 460, y: 420 })
+  await asAgent('choose_model', { id: talk, modelId: 'seedance_2_0' })
+  await card('Talk').getByText('audio references').waitFor()
+  expect(await card('Talk').getByRole('alert').count()).toBe(0)
+  await asAgent('link', { from: music, to: talk })
+  await card('Talk').getByText('Add a picture to "image references", add a picture to "first frame" or empty "audio references".').waitFor()
+  await card('Talk').locator('.node.failed').waitFor()
+  await shot('15-not-together')
+  await asAgent('delete_nodes', { ids: [music, talk] })
+})
+
 it('works from the keyboard', async () => {
   await page.getByTitle('New project').click()
   await page.locator('.react-flow__pane').click({ position: { x: 200, y: 200 } })

@@ -27,7 +27,8 @@ import type { RowStore } from './rows'
  * uncompressed and starts with the same two fields, so that an app that is too old can say so.
  */
 const FORMAT = 'higgsflow-project'
-const VERSION = 1
+/** 2: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and `location_image`. */
+const VERSION = 2
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -77,7 +78,7 @@ const result = z.strictObject({
 
 const projectData = z.strictObject({
   format: z.literal(FORMAT),
-  version: z.literal(VERSION),
+  version: z.int().min(1).max(VERSION),
   name: z.string(),
   nodes: z.array(node),
   links: z.array(link),
@@ -155,11 +156,12 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
 
 /**
  * The same for the same content of a Project. The end of a Run does not count: importing one that was running finds out by
- * itself how it ended. That some Results will never arrive does.
+ * itself how it ended. That some Results will never arrive does. The version of the file does not count either: a newer app may
+ * have to recognise what an older one exported.
  */
 export const fingerprintOf = (data: ProjectData): string =>
   createHash('sha256').update(JSON.stringify({
-    ...data, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
+    ...data, version: 1, runs: data.runs.map((run) => (run.state === 'failed' ? run : { ...run, state: 'done' })),
   })).digest('hex')
 
 interface Media { name: string; source: string; size: number }

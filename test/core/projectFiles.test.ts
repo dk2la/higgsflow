@@ -5,6 +5,7 @@ import { buffer } from 'node:stream/consumers'
 import { expect, it, vi } from 'vitest'
 import * as yazl from 'yazl'
 import type { Core } from '../../src/core'
+import { fingerprintOf } from '../../src/core/projectFile'
 import { boardOf } from '../../src/shared/boardOf'
 import { isOutdated } from '../../src/shared/board'
 import { creditsUsed } from '../../src/shared/runs'
@@ -166,6 +167,17 @@ it('exports and imports a Project that never had a file, and the example', async
   expect(await visible(files)).toHaveLength(before.length + 1)
 })
 
+it('reads files of the first version, which had fewer Ports, and says the same of the same Project', async () => {
+  const { core, film, path } = await exportedFilm()
+  const old = await rebuilt(path, (data) => { data.version = 1 })
+  const { core: other } = await anotherMac()
+  const [first, now] = [await contentOf(other, await importFrom(other, old)), await contentOf(core, film.id)]
+  expect({ ...first, runs: [] }).toEqual({ ...now, runs: [] })
+  // As version 0.2.0 wrote it down before deleting a Project. A newer one may have to finish that.
+  const empty = { format: 'higgsflow-project' as const, version: 2, name: 'Film', nodes: [], links: [], attachedAssets: [], runs: [], results: [] }
+  expect(fingerprintOf(empty)).toBe('fdfc05e753637ae7a12f310f6a1ff120ebca1c3ccf728de9ad13f8cddf5aeefc')
+})
+
 it('puts nothing about the user, their Mac or the Activity into the file', async () => {
   const { core, path, files } = await exportedFilm()
   const bytes = (await readFile(path)).toString('latin1')
@@ -173,7 +185,7 @@ it('puts nothing about the user, their Mac or the Activity into the file', async
     expect(bytes, secret).not.toContain(secret)
   }
   expect((await core.activity()).some(({ actions }) => actions.includes('export_project'))).toBe(false)
-  expect(bytes).toContain('"format":"higgsflow-project","version":1')
+  expect(bytes).toContain('"format":"higgsflow-project","version":2')
 })
 
 it('records an import with who did it, and tells listeners once', async () => {
@@ -246,7 +258,7 @@ it('refuses files that are damaged, made by hand or from a newer version, and le
   const data = (change: (data: Data) => void) => rebuilt(path, change)
   const withPart = (part: Part) => archiveOf([...parts, part])
 
-  await check('newer', await data((all) => { all.version = 2; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
+  await check('newer', await data((all) => { all.version = 99; all.boards = [] }), '"Bad.higgsflow" was saved by a newer version of HiggsFlow. Update HiggsFlow to import it.')
   await check('missing', join(files, 'none.higgsflow'), '"none.higgsflow" could not be read.')
   await check('a folder', files, '"files" could not be read.')
   await check('empty', await written(Buffer.alloc(0)))
