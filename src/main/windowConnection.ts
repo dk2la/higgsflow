@@ -7,6 +7,7 @@ import {
   CORE_USE_PROJECT, FILES_CHOSEN,
   type SnapshotAnswer,
 } from '../shared/connection'
+import { noteError } from '../shared/errorNotes'
 
 const failure = (error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : String(error) })
 
@@ -37,20 +38,26 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
       return failure(error)
     }
   })
-  ipcMain.handle(CORE_ACTIVITY, async (_event, projectId: string | null, before?: number): Promise<ShownEntry[]> =>
-    (await (await opening).activityOf(projectId, ACTIVITY_PAGE, before)).map(shownEntry))
+  ipcMain.handle(CORE_ACTIVITY, async (_event, projectId: string | null, before?: number): Promise<ShownEntry[]> => {
+    try {
+      return (await (await opening).activityOf(projectId, ACTIVITY_PAGE, before)).map(shownEntry)
+    } catch (error) {
+      noteError('The Activity could not be read', error)
+      throw error
+    }
+  })
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
   ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
   // If the data cannot be opened, the window hears so when it asks for a snapshot.
   ipcMain.handle(CORE_IMPORT_PROTOTYPE, (_event, stored: unknown) => opening.then((core) => core.importPrototype(String(stored)), () => null))
   // Not worth a message if it fails: the next start then opens another Project.
   ipcMain.on(CORE_USE_PROJECT, (_event, id: unknown) => {
-    opening.then((core) => core.useProject(String(id))).catch((error: unknown) => console.error('The open Project was not remembered', error))
+    opening.then((core) => core.useProject(String(id))).catch((error: unknown) => noteError('The open Project was not remembered', error))
   })
   opening.then(
     (core) => core.onChange((change) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CORE_CHANGE, change)
     }),
-    (error: unknown) => console.error('The data could not be opened', error),
+    (error: unknown) => noteError('The data could not be opened', error),
   )
 }

@@ -3,8 +3,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import type { Core } from '../core'
 import type { AgentAccess, ConnectedAgent } from '../shared/agents'
+import { noteError } from '../shared/errorNotes'
 import { ConnectedAgents } from './connected'
 import { refusal, send, toRequest } from './http'
+import type { DrawPicture } from './pictures'
 import { speakProtocol } from './protocol'
 
 const HOST = '127.0.0.1'
@@ -20,6 +22,8 @@ export interface AgentServerOptions {
   folder: string
   port: number
   now?: () => number
+  /** What shows pictures to Agents. The server cannot do it by itself, because it knows only files. */
+  drawPicture: DrawPicture
   /** Of the app. Agents may show it. */
   version?: string
   /** Hears the name of an Agent when it uses a tool, and again when that has answered, which may take a while. */
@@ -43,7 +47,7 @@ export interface AgentServer {
 export async function openAgentServer(core: Core, options: AgentServerOptions): Promise<AgentServer> {
   const { now = Date.now, version = '0', onWork = () => {} } = options
   const connected = await ConnectedAgents.open(options.folder, now)
-  const protocol = speakProtocol(core, version, onWork)
+  const protocol = speakProtocol(core, version, options.drawPicture, onWork)
 
   let port = connected.port ?? options.port
   let problem: string | null = null
@@ -64,14 +68,14 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
   const server = createServer({ keepAliveTimeout: 0 }, (incoming, outgoing) => {
     void answer(incoming, outgoing)
       .catch((error: unknown) => {
-        console.error('An Agent got no answer', error)
+        noteError('An Agent got no answer', error)
         return refusal(500, 'HiggsFlow could not answer because something went wrong.')
       })
       .then((response) => send(response, outgoing))
   })
 
   // Without it, one that comes while the app runs would end the app.
-  server.on('error', (error) => console.error('The Agent server had a problem', error))
+  server.on('error', (error) => noteError('The Agent server had a problem', error))
 
   /** Tries to listen at this port. Says whether that worked, and remembers why not. */
   async function listenAt(wanted: number): Promise<boolean> {
@@ -84,7 +88,7 @@ export async function openAgentServer(core: Core, options: AgentServerOptions): 
     } catch (error) {
       port = wanted
       const isTaken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
-      if (!isTaken) console.error('Agents cannot connect', error)
+      if (!isTaken) noteError('Agents cannot connect', error)
       const why = isTaken
         ? `Port ${port} is used by another program, so no Agent can reach HiggsFlow. Quit that program and try again.`
         : `HiggsFlow could not use port ${port}, so no Agent can reach it. Try again.`

@@ -83,6 +83,9 @@ data folder it kept.
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
+  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
+  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
@@ -94,6 +97,9 @@ data folder it kept.
   anywhere; the tools that read are listed in `tools.ts`. An answer stays below `MOST_BYTES`, and whatever may be longer comes in
   parts. Texts and names on the Board go to Agents only as JSON, never between sentences of the app. Only a refusal, which is the
   sentence the user would see, may quote a name.
+- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
+  is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
+  does not turn a photo the way the camera held it.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -101,6 +107,9 @@ data folder it kept.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
   what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
+- `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
+- `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
+  the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
@@ -123,9 +132,12 @@ data folder it kept.
   keeps the walk short.
 - `HIGGSFLOW_PROGRAMS` names the only folder in which the app then looks for programs, and it asks no shell. Other stand-ins go
   there too: `claude`, `codex`, `Blender.app/Contents/MacOS/Blender`.
-- `test/media` has small videos made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
+- `test/media` has small videos and sounds made for the tests. In `clip.mp4` (160 × 90, 25 frames a second, 6 seconds) the upper half is the
   number of the frame in eight fields, the lowest bit on the left and white for 1, and the lower half is red up to frame 74,
   then blue. `unplayable.mov` is ProRes, which the app cannot play.
+  `steps.m4a` (6 seconds, one channel) is a tone that is loud for two seconds, silent for two and half as loud for two. Its list of
+  what is in the file comes first, so it still opens when it is cut short. `unplayable.wav` is ADPCM, which the app cannot play.
+  `streamed.flac` (4 seconds) does not say how long it is.
 - A bug fix comes with a test that fails without it.
 - **Tests never spend credits, and never use the plan of a user.** They never start Higgsfield's real CLI or the real Claude Code,
   only the stand-ins.

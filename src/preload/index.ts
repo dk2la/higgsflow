@@ -4,13 +4,14 @@ import type { AgentAccess } from '../shared/agents'
 import type { Change, Outcome, ShownEntry, Snapshot } from '../shared/changes'
 import type { ChatMessage } from '../shared/chat'
 import {
-  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN, CHAT_CHANGE,
-  CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES, CORE_REDO, CORE_REFRESH_MODELS,
-  CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW,
-  LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND, PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN,
-  TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
+  AGENTS_ACCESS, AGENTS_AT_WORK, AGENTS_CONNECT, AGENTS_LISTEN, AGENTS_REMOVE, AGENTS_USE_ANOTHER_PORT, APP_QUIT, CHAT_AGAIN,
+  CHAT_CHANGE, CHAT_MESSAGES, CHAT_SEND, CHAT_STOP, CORE_ACTIVITY, CORE_CHANGE, CORE_IMPORT_PROTOTYPE, CORE_MISSING_FILES,
+  CORE_REDO, CORE_REFRESH_MODELS, CORE_RUN, CORE_SNAPSHOT, CORE_UNDO, CORE_USE_PROJECT, DATA_PROBLEM, DATA_RESTORE, ERRORS_KEEP,
+  ERRORS_SHOW, FILES_CHOOSE, FILES_CHOSEN, FILES_SHOW, LINK_OPEN, PREVIEW_KEEP, PREVIEW_READ, PROGRAMS_CHOOSE, PROGRAMS_FIND,
+  PROGRAMS_FORGET, PROGRAMS_GONE, PROGRAMS_LOOK_AGAIN, TEXT_COPY, WINDOW_CLOSING, WINDOW_READY_TO_CLOSE,
   type AgentsAnswer, type ConnectAnswer, type DataProblem, type FileToChoose, type FileToShow, type SnapshotAnswer,
 } from '../shared/connection'
+import type { ErrorNote } from '../shared/errorNotes'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
 
 const api = {
@@ -63,6 +64,10 @@ const api = {
   forgetProgram: (id: ProgramId): Promise<string | null> => ipcRenderer.invoke(PROGRAMS_FORGET, id),
   /** A sentence for each program that is not where the user chose it any more. */
   gonePrograms: (): Promise<string[]> => ipcRenderer.invoke(PROGRAMS_GONE),
+  /** Only for `noteError`, which makes such notes. */
+  keepErrorNote: (note: ErrorNote): void => ipcRenderer.send(ERRORS_KEEP, note),
+  /** Shows the file with the notes about errors in Finder. */
+  showErrorNotes: (): Promise<void> => ipcRenderer.invoke(ERRORS_SHOW),
   /** What the user and an Agent said in this Project since the app was opened, oldest first. */
   chatMessages: (projectId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, projectId),
   /** False if the Agent is still working on the message before. */
