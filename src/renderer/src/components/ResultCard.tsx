@@ -1,8 +1,9 @@
-import { Check, FolderOpen, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Check, FolderOpen, Maximize2, RotateCcw, SquareArrowOutUpRight, Trash2, Undo2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
-import { isPlaceholder } from '../../../shared/media'
+import { isPlaceholder, opensInBlender } from '../../../shared/media'
 import { setStatus } from '../actions/results'
+import { openInBlender } from '../blender'
 import { showInFinder, useIsMissing } from '../files'
 import { usePlayer, viewLarge } from '../player'
 import { useCanPlay, usePreview } from '../previews'
@@ -46,6 +47,9 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
         {!opens && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
         {result.file && (
           <button className="icon" title="Show in Finder" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen /></button>
+        )}
+        {opensInBlender(result) && (
+          <button className="icon" title="Open in Blender" onClick={() => void openInBlender(result.id)}><SquareArrowOutUpRight /></button>
         )}
         {result.status === 'trashed' ? (
           <button className="icon" title="Restore" onClick={() => void setStatus(result.id, 'new')}><RotateCcw /></button>

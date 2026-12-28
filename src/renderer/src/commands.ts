@@ -1,4 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
+import { opensInBlender } from '../../shared/media'
 import { KINDS, type BoardNode, type Kind } from '../../shared/types'
 import { generate } from './actions/generate'
 import { addLinkedNode } from './actions/links'
@@ -8,6 +9,7 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
+import { openInBlender } from './blender'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject } from './copy'
 import { showInFinder } from './files'
@@ -124,6 +126,10 @@ export function commands(flow: ReactFlowInstance): Command[] {
     {
       name: 'Show the outlined result in Finder', group: 'Selected node',
       ...(undecided?.file && { run: () => void showInFinder({ resultId: undecided.id }) }),
+    },
+    {
+      name: 'Open the outlined result in Blender', group: 'Selected node',
+      ...(undecided && opensInBlender(undecided) && { run: () => void openInBlender(undecided.id) }),
     },
     { name: 'Duplicate', group: 'Selected node', keys: 'mod+d', ...(node && { run: () => void duplicateNode(node.id) }) },
     {

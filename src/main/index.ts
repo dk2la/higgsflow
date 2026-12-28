@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
+import { connectBlender } from './blenderConnection'
 import { openChat } from './chat'
 import { connectChat, showInWindow } from './chatConnection'
 import { openData } from './data'
@@ -83,15 +84,16 @@ if (unseen && isIn(usersFiles, filesFolder)) {
 
 /** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
 const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
-/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
+/** The one for Higgsfield's CLI has to be there. The app can do without the others, but none may be real. */
 function holdsStandIns(folder: string): boolean {
-  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
-  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
+  const others = ['claude', 'Blender.app/Contents/MacOS/Blender'].map((program) => join(folder, program))
+  const higgsfield = join(folder, 'higgsfield')
+  return existsSync(higgsfield) && [higgsfield, ...others.filter((program) => existsSync(program))].every(isStandIn)
 }
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
 if (unseen && !(standIns && holdsStandIns(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code or Blender, so that a test never spends the Credits of the user, uses their plan or opens a window")
 }
 
 allowMediaProtocol()
@@ -144,6 +146,7 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectBlender(data.opened, programs)
   connectHiggsfield(higgsfield)
   serveMedia(data.opened)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })

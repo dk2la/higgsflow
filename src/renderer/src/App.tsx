@@ -1,10 +1,12 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import {
-  Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus, Trash2, X,
+  Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plug, Plus, SquareArrowOutUpRight,
+  Trash2, X,
 } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { inCredits } from '../../shared/credits'
+import { opensInBlender } from '../../shared/media'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
 import { Keys, OpenDialog } from './components/Dialogs'
@@ -21,6 +23,7 @@ import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { ViewerControls } from './components/Viewer3d'
+import { openInBlender } from './blender'
 import { toggleChat } from './chat'
 import { useCopy, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
@@ -113,6 +116,8 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
     const onKey = (event: KeyboardEvent) => {
       const key = pressed(event)
       const target = event.target as HTMLElement
+      // A dialog over it has the keys.
+      if (event.defaultPrevented || useView.getState().dialog) return
       // The chat stays beside it, and the user can write there.
       if (target.matches('textarea')) return key === 'escape' ? target.blur() : undefined
       if (key === 'space' && target.matches('button')) return // presses that button
@@ -139,6 +144,7 @@ function Large({ result, variants }: { result: Rows['results']; variants: Rows['
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
           <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
           {result.file && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen />Show in Finder</button>}
+          {opensInBlender(result) && <button className="secondary" onClick={() => void openInBlender(result.id)}><SquareArrowOutUpRight />Open in Blender</button>}
           <span className="variants">
             {variants.length > 1 && (
               <>

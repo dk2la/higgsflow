@@ -15,6 +15,8 @@ export const CORE_IMPORT_PROTOTYPE = 'core:import-prototype'
 /** Tells main which file of their own the user gave to the window. Only such a file may be added. */
 export const FILES_CHOSEN = 'files:chosen'
 export const FILES_SHOW = 'files:show'
+/** Imports the file of a Result into Blender. The answer comes once Blender is closed. */
+export const BLENDER_OPEN = 'blender:open'
 /** Asks the user for a Project file, in a dialog of the Mac. */
 export const FILES_CHOOSE = 'files:choose'
 /** Tells the window that the user opened Project files in Finder. It then takes them, which it also tries by itself at its start. */

@@ -15,6 +15,7 @@ import { ConnectAgent } from './ConnectAgent'
 import { HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
+import { NoBlender } from './NoBlender'
 import { SearchList, type Section } from './SearchList'
 
 export const Keys = ({ keys }: { keys: string }) => (
@@ -193,6 +194,7 @@ export function OpenDialog() {
   if (dialog?.type === 'agents') return <ConnectAgent />
   if (dialog?.type === 'higgsfield') return <Higgsfield />
   if (dialog?.type === 'programs') return <InstalledPrograms />
+  if (dialog?.type === 'blender') return <NoBlender resultId={dialog.resultId} />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)
   return group ? <ModelBrowser group={group} /> : null
