@@ -344,7 +344,7 @@ it('sends nothing after the restart that waited before it, as after quitting, sa
   const { rows: { runs, jobs, results } } = await again.snapshot()
   expect(runs).toMatchObject([{ name: 'Anna', state: 'running' }, { name: 'Max', state: 'interrupted' }])
   const max = runs[1]!.nodeId
-  expect(unfinished(runs, jobs, results, max)).toBe('2 results were not sent: HiggsFlow was closed before that. You can generate again.')
+  expect(unfinished(runs, jobs, results, max)).toBe('2 of 2 results were not sent: HiggsFlow was closed before that. You can generate again.')
   expect(creditsUsed(runs, jobs)).toBe(8)
   for (let result = 0; result < 4; result++) await next.finish('Anna')
   await expect.poll(async () => (await again.snapshot()).rows.runs[0]!.state).toBe('done')
