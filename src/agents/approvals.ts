@@ -33,7 +33,13 @@ function describe({ approval, end }: ApprovalState) {
     }
   }
   if (end.state === 'done') {
-    return { id, state: end.state, results: end.results, ...(end.step && { step: { id: end.step.id, summary: shorten(end.step.summary, 400) } }) }
+    return {
+      id, state: end.state, results: end.results, ...(end.step && { step: { id: end.step.id, summary: shorten(end.step.summary, 400) } }),
+      ...(end.withinBudget && {
+        withinBudget: true,
+        next: 'Nobody was asked any more, because you generated on the same Node within the Budget meanwhile. Only what the results name was done.',
+      }),
+    }
   }
   if (end.state === 'refused') {
     return { id, state: end.state, reason: shorten(end.reason, 4000), next: 'The user approved it, but it could not be done. Nothing was changed.' }

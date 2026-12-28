@@ -1,7 +1,7 @@
 import { copyFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { inject, onTestFinished, vi } from 'vitest'
+import { afterAll, beforeAll, inject, onTestFinished, vi } from 'vitest'
 import { openCore, type Core, type CoreOptions, type Generator, type Made, type NamedFile, type Order, type Pictures, type RecentJobs } from '../../src/core'
 import { boardOf } from '../../src/shared/boardOf'
 import type { ActionInputs } from '../../src/core/actions'
@@ -79,6 +79,22 @@ export async function openTestCore(folder?: string, options: CoreOptions = {}): 
   const core = await openCore(folder ?? (await newDataFolder()), { now: () => NOON, ...options })
   onTestFinished(() => core.close())
   return core
+}
+
+/** One core for all tests of a file, because opening one is slow. For tests that change nothing in it, or only Projects of their own. */
+export function sharedCore(options: CoreOptions = {}): () => Core {
+  let core: Core
+  let folder: string
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'higgsflow-core-'))
+    await cp(inject('template'), folder, { recursive: true })
+    core = await openCore(folder, options)
+  })
+  afterAll(async () => {
+    await core?.close()
+    await rm(folder, { recursive: true, force: true })
+  })
+  return () => core
 }
 
 /** Runs an Action that must be accepted, and gives what it returned. */

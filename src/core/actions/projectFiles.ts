@@ -53,11 +53,11 @@ export const importProject = defineAction({
   async run({ input, rows, models, staged, found, placeFolder }) {
     const projectId = await idFor(rows, 'projects', input.id)
     const { name, nodes, links, attachedAssets, runs, jobs, results } = withNewIds(settled(found))
-    await rows.insert('projects', { id: projectId, name, position: await rows.nextPosition() })
+    await rows.insert('projects', { id: projectId, name, budget: null, position: await rows.nextPosition() })
     const added = async () => ({ projectId, position: await rows.nextPosition() })
     for (const node of nodes) await rows.insert('nodes', { ...node, ...(await added()) })
     for (const link of links) await rows.insert('links', { ...link, ...(await added()) })
-    for (const run of runs) await rows.insert('runs', { ...run, ...(await added()) })
+    for (const run of runs) await rows.insert('runs', { ...run, budgetId: null, ...(await added()) })
     for (const job of jobs) await rows.insert('jobs', { ...job, higgsfieldId: null, reason: null, ...(await added()) })
     for (const result of results) await rows.insert('results', { ...result, ...(await added()) })
     for (const attached of attachedAssets) await rows.insert('attachedAssets', { ...attached, ...(await added()) })

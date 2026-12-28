@@ -2,12 +2,14 @@ import { create } from 'zustand'
 import type { Rows, ShownEntry } from '../../shared/changes'
 
 /**
- * `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about, `resultId` what to open
- * in Blender once it is found, `entry` what was done that the user wants undone, `runId` the Run with unclear Jobs.
+ * `group` is the Model group whose Models are being chosen, `projectId` the Project the user is asked about or whose Budget is shown,
+ * `resultId` what to open in Blender once it is found, `entry` what was done that the user wants undone, `runId` the Run with unclear
+ * Jobs.
  */
 export type Dialog =
   | { type: 'commands' } | { type: 'shortcuts' } | { type: 'agents' } | { type: 'higgsfield' } | { type: 'programs' } | { type: 'updates' }
-  | { type: 'blender'; resultId: string } | { type: 'undo'; entry: ShownEntry } | { type: 'unclear'; runId: string }
+  | { type: 'blender'; resultId: string } | { type: 'undo'; entry: ShownEntry } | { type: 'budget'; projectId: string }
+  | { type: 'unclear'; runId: string }
   | { type: 'models'; group: string } | { type: 'delete'; projectId: string } | null
 export type Panel = 'assets' | 'trash' | 'models' | 'activity' | 'chat' | null
 

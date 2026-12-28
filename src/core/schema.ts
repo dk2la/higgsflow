@@ -11,6 +11,7 @@ import { parts } from './migrations/9-parts'
 import { conversations } from './migrations/10-conversations'
 import { voices } from './migrations/11-voices'
 import { cameFrom } from './migrations/12-came-from'
+import { budgets } from './migrations/13-budgets'
 import { knownFiles } from './migrations/14-known-files'
 import { Refusal } from './refusal'
 
@@ -19,7 +20,7 @@ import { Refusal } from './refusal'
  * so a step that has reached a user is never changed: add another one at the end.
  */
 const MIGRATIONS = [
-  modelGroups, board, files, prototype, undo, deletions, turns, jobs, parts, conversations, voices, cameFrom, knownFiles,
+  modelGroups, board, files, prototype, undo, deletions, turns, jobs, parts, conversations, voices, cameFrom, budgets, knownFiles,
 ]
 export const LATEST_VERSION = MIGRATIONS.length
 

@@ -292,8 +292,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   the ids they may have been sent under (`sentAs` in `src/core/knownFiles.ts`), so an id is never deleted there, only forgotten.
 - What cannot be generated yet is in `src/shared/notYet.ts`. Whoever builds it takes it out there.
 - A new Action needs a case in `test/core/everyAction.ts`, with which the tests of undo go through all of them. Undo works from the
-  rows it writes; only one that creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits,
-  or says what became of them, `undoable: 'stays'`.
+  rows it writes; only one that creates, imports, exports or deletes a Project or sets its Budget says `undoable: false`, and one that
+  spends Credits, or says what became of them, `undoable: 'stays'`.
 - Undoing a part needs nothing in an Action either. `src/core/builtOn.ts` finds in the rows what was built on an entry, and
   `test/core/undoPartEveryAction.test.ts` tries every Action after every other. A new field of a row says in `src/core/fields.ts` what
   somebody did who changed it and which other rows it names, or it does not compile. The migration for it adds the field to the rows
@@ -305,6 +305,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
   ones again. The Action still says `needsApproval`, and `test/core/undoEveryAction.test.ts` fails if that is not what happens.
+- Nothing keeps count of a Budget. `leftOf` in `src/shared/budget.ts` works out what is left from the Runs marked with its id and
+  their Jobs, for the core, the window and Agents alike. Only `takeFromBudget` marks a Run, in the transaction that starts it, so an
+  Action inserts its Runs with `budgetId: null`. A new state of a Job needs an answer in `COUNTS_WITHOUT_ID` there: every state
+  before sending counts, or an Agent could spend the same Credits twice.
 - macOS does not slow the app down while its window is hidden: Chromium, which Electron is built on, keeps the main process out of
   App Nap, and all work is done there. Only the page is slowed, so nothing that has to go on may depend on a timer in the window.
 - Core tests (`test/core`) run Actions on a real database in a temporary folder and check what can be read back. Opening

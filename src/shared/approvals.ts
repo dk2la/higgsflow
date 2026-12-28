@@ -39,10 +39,11 @@ export interface Approval {
 
 /**
  * What became of it. `done`: with what each Action returned, and the step that undoes them if there is one. `declined`: `why` in the
- * words of the user, if they gave any. `refused`: the user approved, but it could not be done, and why.
+ * words of the user, if they gave any. `refused`: the user approved, but it could not be done, and why. `withinBudget` when nobody
+ * had to decide any more, because the Agent started another Run on one of the Nodes within the Budget.
  */
 export type ApprovalEnd =
-  | { state: 'done'; results: unknown[]; step: Step | null }
+  | { state: 'done'; results: unknown[]; step: Step | null; withinBudget?: true }
   | { state: 'declined'; why: string | null }
   | { state: 'refused'; reason: string }
 
