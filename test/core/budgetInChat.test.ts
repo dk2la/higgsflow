@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest'
+import { nameInChat, type ChatProgram } from '../../src/shared/chat'
 import { left, waits } from './asking'
 import { AGENT, newDataFolder, newProject, openTestCore, testGenerator } from './helper'
 
-/** The Agent of the chat, at work for one message. Each conversation has other messages, and all have this name. */
-const chat = (message: string) => ({ kind: 'agent' as const, name: 'Claude Code (chat)', message })
+/** The Agent of the chat, at work for one message. Each conversation has other messages, and all with the same program have its name. */
+const chat = (message: string, program: ChatProgram = 'claude') => ({ kind: 'agent' as const, name: nameInChat(program), message })
 
 /** A Project with a Budget and one Node for each name. */
 async function filmWithBudget(credits: number, names: string[], folder?: string) {
@@ -32,7 +33,8 @@ it('gives the chat the Budget of the Project, for every message and conversation
 
   const again = await openTestCore(folder, { generator: testGenerator().generator })
   expect(await left(again, film.id)).toBe(3)
-  expect(await again.run(chat('message-3'), 'generate', { id: nodes.Fox, credits: 2 })).toMatchObject({ ok: true })
+  // It makes no difference which program answers in the chat.
+  expect(await again.run(chat('message-3', 'codex'), 'generate', { id: nodes.Fox, credits: 2 })).toMatchObject({ ok: true })
   expect(waits(await again.run(chat('message-3'), 'generate', { id: nodes.Rain, credits: 2 }))).toMatchObject({ credits: 2, message: 'message-3' })
   expect(await left(again, film.id)).toBe(1)
 })

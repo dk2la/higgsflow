@@ -23,7 +23,7 @@ export interface Conversations {
 }
 
 const LISTED = `
-  SELECT conversations.id, left(split_part(btrim(first.text, E' \\n\\r\\t'), E'\\n', 1), 200) AS title, last.sent_at AS "sentAt", last.state
+  SELECT conversations.id, conversations.program, left(split_part(btrim(first.text, E' \\n\\r\\t'), E'\\n', 1), 200) AS title, last.sent_at AS "sentAt", last.state
   FROM conversations
     CROSS JOIN LATERAL (SELECT text FROM messages WHERE conversation_id = conversations.id ORDER BY position LIMIT 1) AS first
     CROSS JOIN LATERAL (SELECT * FROM messages WHERE conversation_id = conversations.id ORDER BY position DESC LIMIT 1) AS last

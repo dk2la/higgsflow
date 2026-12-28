@@ -1,7 +1,11 @@
-import { PROGRAM_NAMES, type ProgramId } from './programs'
+import { PROGRAM_NAMES } from './programs'
+
+/** The programs that can answer in the chat, the one that is used first unless the user chooses. */
+export const CHAT_PROGRAMS = ['claude', 'codex'] as const
+export type ChatProgram = (typeof CHAT_PROGRAMS)[number]
 
 /** What the Agent in the chat is called on the Board and in the Activity, apart from the same program in a terminal. */
-export const nameInChat = (program: ProgramId): string => `${PROGRAM_NAMES[program]} (chat)`
+export const nameInChat = (program: ChatProgram): string => `${PROGRAM_NAMES[program]} (chat)`
 
 /** What an Agent said and did, in the order it came. The text is Markdown. A program wrote it, so nothing in it is trusted. */
 export type AnswerPart =
@@ -38,6 +42,8 @@ export interface ChatMessage {
   until: number | null
   /** What the user should know about the program that answers. */
   notes: string[]
+  /** The version of the program, if it was not started because HiggsFlow does not know what that one can do. The user may allow it. */
+  unknownVersion?: string | undefined
   /** Whether the program no longer knew what was said before this message, so that its answer does not build on that. */
   startsAnew: boolean
 }
@@ -46,20 +52,20 @@ export interface ChatMessage {
 export interface Conversation {
   id: string
   projectId: string
-  /** The one that answers. */
-  program: ProgramId
+  /** The one that answers, from the first message on. No other one knows what was said. */
+  program: ChatProgram
   /** The program's own name for it, once something was said in it that is worth going on from. */
   session: string | null
 }
 
 /** What the user finds a conversation by. */
-export interface ListedConversation extends Pick<ChatMessage, 'sentAt' | 'state'>, Pick<Conversation, 'id'> {
+export interface ListedConversation extends Pick<ChatMessage, 'sentAt' | 'state'>, Pick<Conversation, 'id' | 'program'> {
   /** How its first message begins. The other fields are those of its last one. */
   title: string
 }
 
 /** Ends an answer. Nobody knows what became of an Action that was not over by then. */
-export function endAnswer(message: ChatMessage, ending: Pick<ChatMessage, 'state'> & Partial<Pick<ChatMessage, 'problem' | 'until'>>): void {
+export function endAnswer(message: ChatMessage, ending: Pick<ChatMessage, 'state'> & Partial<Pick<ChatMessage, 'problem' | 'until' | 'unknownVersion'>>): void {
   for (const part of message.answer) if (part.kind === 'action' && part.state === 'running') part.state = 'failed'
   Object.assign(message, ending)
 }

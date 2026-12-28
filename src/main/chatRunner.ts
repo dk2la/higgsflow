@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { stripVTControlCharacters } from 'node:util'
+import { z } from 'zod'
+import type { ChatProgram } from '../shared/chat'
 import { noteError } from '../shared/errorNotes'
-import { PROGRAM_NAMES, type ProgramId } from '../shared/programs'
+import { PROGRAM_NAMES } from '../shared/programs'
 import type { Programs } from './programs'
 
 /** What is handed to an Agent's program. */
@@ -12,6 +14,8 @@ export interface Question {
   session: string | null
   /** Where it reaches HiggsFlow, and with which secret. */
   access: { address: string; secret: string }
+  /** The versions of the program that the user allows, although HiggsFlow does not know them. */
+  allowed: ReadonlySet<string>
 }
 
 /**
@@ -28,8 +32,9 @@ export type AgentEvent =
   /** With what HiggsFlow answered, as far as the program says. */
   | { type: 'action ended'; id: string; failed: boolean; answer: string | null }
 
+interface Failed { state: 'failed'; problem: string; until: number | null; unknownVersion?: string }
 /** How an answer ends. `forgotten` when the program no longer knows the session it should go on with, so that nothing was asked. */
-export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'forgotten' } | { state: 'failed'; problem: string; until: number | null }
+export type Ending = { state: 'done' } | { state: 'stopped' } | { state: 'forgotten' } | Failed
 
 /** One start of an Agent's program, which answers one message. */
 export interface Start {
@@ -47,9 +52,11 @@ export interface Start {
 
 /** There is one for each program. Only it knows the program's options and what the program prints. */
 export interface AgentProgram {
-  id: ProgramId
-  /** `settings` is the path of a file it may use. */
-  start(question: Question, env: NodeJS.ProcessEnv, settings: string): Start
+  id: ChatProgram
+  /** With what it prints its version and does nothing else. Only for one that does not say it later, when it answers. */
+  saysVersion?: string[]
+  /** `settings` is the path of a file it may use, and `version` what it printed as that. An ending if it must not be started. */
+  start(question: Question, env: NodeJS.ProcessEnv, settings: string, version: string): Start | Ending
 }
 
 /** In milliseconds. */
@@ -75,7 +82,7 @@ export interface Running {
  * make this fail: a line nobody knows is passed over, because every version of these programs adds some.
  */
 export function ask(
-  { id, start }: AgentProgram, programs: Pick<Programs, 'toStart'>, folder: string, question: Question,
+  { id, saysVersion, start }: AgentProgram, programs: Pick<Programs, 'toStart'>, folder: string, question: Question,
   hear: (event: AgentEvent) => void, { begin, end, stop }: Limits = LIMITS,
 ): Running {
   const name = PROGRAM_NAMES[id]
@@ -98,23 +105,20 @@ export function ask(
     found = true
     await mkdir(folder, { recursive: true })
     if (stopped) return { state: 'stopped' }
+    const version = saysVersion ? await versionOf(program, saysVersion, env) : ''
+    if (stopped) return { state: 'stopped' }
+    if (typeof version !== 'string') return version
     // Beside the folder, which stays empty.
     const file = `${folder}.json`
-    const { args, input, env: own, settings, read, readErrors } = start(question, env, file)
+    const started = start(question, env, file, version)
+    if ('state' in started) return started
+    const { args, input, env: own, settings, read, readErrors } = started
     if (settings !== undefined) await writeWhole(file, settings)
     if (stopped) return { state: 'stopped' }
-    // In a group of its own it can be ended with everything it started.
-    let running: ChildProcessWithoutNullStreams
-    try {
-      running = child = spawn(program, args, { cwd: folder, env: own, detached: true })
-    } catch (problem) {
-      // Most reasons come as an event, further down.
-      return couldNotStart(problem)
-    }
+
     let ending: Ending | undefined
     let silent = true
-    const giveUp = setTimeout(() => endGroup(running, 0), begin)
-
+    const giveUp = setTimeout(kill, begin)
     const take = (line: string) => {
       const said = parsed(line)
       if (said === undefined || ending) return
@@ -125,35 +129,64 @@ export function ask(
           if (!stopped) hear(event)
         } else {
           ending = event
-          if (event.state === 'done') setTimeout(() => endGroup(running, 0), end).unref()
-          else endGroup(running, stop)
+          if (event.state === 'done') setTimeout(kill, end).unref()
+          else endGroup(child!, stop)
         }
       }
     }
     let rest = ''
     let errors = ''
-    running.stdout.setEncoding('utf8').on('data', (text: string) => {
+    const problem = await launch(program, args, own, input, (text) => {
       const lines = (rest + text).split('\n')
       rest = lines.pop()!
       lines.forEach(take)
-    })
-    running.stderr.setEncoding('utf8').on('data', (text: string) => { errors = (errors + text).slice(-2000) })
+    }, (text) => { errors = (errors + text).slice(-2000) })
+    clearTimeout(giveUp)
+    if (problem) return couldNotStart(problem)
+    take(rest)
+    if (ending?.state !== 'done') ending = readErrors(errors) ?? ending
+    return ending ?? noAnswer(errors, silent)
+  }
+
+  /** Starts the program, and is done when it is gone. Gives why it could not be started, if that is so. */
+  async function launch(
+    program: string, args: string[], env: NodeJS.ProcessEnv, input: string, print: (text: string) => void, printError: (text: string) => void,
+  ): Promise<unknown> {
+    // In a group of its own it can be ended with everything it started.
+    let running: ChildProcessWithoutNullStreams
+    try {
+      running = child = spawn(program, args, { cwd: folder, env, detached: true })
+    } catch (problem) {
+      // Most reasons come as an event, further down.
+      return problem
+    }
+    running.stdout.setEncoding('utf8').on('data', print)
+    running.stderr.setEncoding('utf8').on('data', printError)
     // It may be gone before it has read anything.
     running.stdin.on('error', () => {}).end(input)
-
-    const problem = await new Promise<Error | null>((resolve) => {
+    return new Promise((resolve) => {
       running.on('error', resolve)
       // What it leaves running would keep the output open.
       running.on('exit', () => signal(running, 'SIGKILL'))
       running.on('close', () => resolve(null))
     })
+  }
+
+  const kill = () => { if (child) endGroup(child, 0) }
+
+  /** What the program prints as its version, or how the answer ends because it does not. */
+  async function versionOf(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<string | Ending> {
+    let [version, errors] = ['', '']
+    const giveUp = setTimeout(kill, begin)
+    const problem = await launch(program, args, env, '', (text) => { version += text }, (text) => { errors += text })
     clearTimeout(giveUp)
     if (problem) return couldNotStart(problem)
-    take(rest)
-    if (ending?.state !== 'done') ending = readErrors(errors) ?? ending
-    if (ending) return ending
+    return version || noAnswer(errors, true)
+  }
+
+  function noAnswer(errors: string, silent: boolean): Ending {
     // What it printed is not noted, not even its errors: they can repeat the message.
-    if (!stopped) noteError("An Agent's program ended without an answer", null, { program: id, silent, exit: running.exitCode, signal: running.signalCode })
+    if (!stopped) noteError("An Agent's program ended without an answer", null, { program: id, silent, exit: child?.exitCode, signal: child?.signalCode })
     if (silent && !errors) return failed(`${name} did not answer. Send your message again.`)
     return failed(`${name} stopped before it had answered.${quoted(errors)} Send your message again. If that does not help, update ${name}.`)
   }
@@ -181,7 +214,17 @@ async function writeWhole(path: string, content: string): Promise<void> {
   await rename(part, path)
 }
 
-export const failed = (problem: string, until: number | null = null): Extract<Ending, { state: 'failed' }> => ({ state: 'failed', problem, until })
+export const failed = (problem: string, until: number | null = null): Failed => ({ state: 'failed', problem, until })
+
+const textPart = z.object({ type: z.literal('text'), text: z.string() })
+/** What HiggsFlow answered to a program, in the parts that every one of them hands on as they are. */
+export const firstText = (parts: unknown[]): string | null => {
+  for (const part of parts) {
+    const read = textPart.safeParse(part)
+    if (read.success) return read.data.text
+  }
+  return null
+}
 
 /**
  * What a program said, for a sentence to the user. It can be anything, so only the first line is repeated, without colours and
