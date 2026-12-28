@@ -1,0 +1,65 @@
+import type { Step } from './changes'
+import { inCredits } from './credits'
+
+/** A Run an Agent wants to start. */
+export interface AskedRun {
+  /** Not on the Board yet if the Node is only made together with the Run. */
+  nodeId: string
+  name: string
+  /** How many Results. */
+  count: number
+  /** For all of them together. */
+  credits: number
+}
+
+/** What an Agent wants to do and only the user can decide. Nothing of it is done before, and nothing about it is saved. */
+export interface Approval {
+  id: string
+  /** The name of the Agent that asks. */
+  agent: string
+  /** What the user decides about: spending Credits, or deleting the Project. */
+  about: 'credits' | 'deletion'
+  /** May not be there yet if it is only made together with the Runs. */
+  project: { id: string; name: string }
+  /** All Runs it is about, in the order in which they start. None for a deletion. */
+  runs: AskedRun[]
+  /** Of all Runs together. */
+  results: number
+  credits: number
+  /** How many other Actions wait together with them. */
+  others: number
+  /** Why the user is asked once more after they had approved, as a sentence. */
+  again: string | null
+  askedAt: number
+  /** `approved` while it is being done. */
+  state: 'waiting' | 'approved'
+}
+
+/**
+ * What became of it. `done`: with what each Action returned, and the step that undoes them if there is one. `declined`: `why` in the
+ * words of the user, if they gave any. `refused`: the user approved, but it could not be done, and why.
+ */
+export type ApprovalEnd =
+  | { state: 'done'; results: unknown[]; step: Step | null }
+  | { state: 'declined'; why: string | null }
+  | { state: 'refused'; reason: string }
+
+/** How it stands with something an Agent asked for. */
+export interface ApprovalState {
+  approval: Approval
+  /** `null` while it waits or is being done. */
+  end: ApprovalEnd | null
+}
+
+/** Whether the answer of the user was carried out. `approval` is there if they are asked once more. */
+export type Answered = { ok: true } | { ok: false; reason: string; approval?: Approval }
+
+export const inResults = (count: number): string => `${count} ${count === 1 ? 'result' : 'results'}`
+
+/** What is asked, for the user: "Claude Code wants to generate 4 results". */
+export const questionOf = ({ agent, about, project, results }: Approval): string =>
+  about === 'deletion' ? `${agent} wants to delete “${project.name}”` : `${agent} wants to generate ${inResults(results)}`
+
+/** What it takes, in a few words. */
+export const pricesOf = ({ runs, credits }: Approval): string =>
+  `${inCredits(credits)} for ${runs.map(({ name, count }) => (count > 1 ? `${name} (${count})` : name)).join(', ')}`

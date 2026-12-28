@@ -13,7 +13,7 @@ import type { Kind } from '../../src/shared/types'
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 export const USER: Actor = { kind: 'user' }
-export const AGENT: Actor = { kind: 'agent', name: 'Claude Code' }
+export const AGENT = { kind: 'agent', name: 'Claude Code' } satisfies Actor
 export const NOON = Date.UTC(2026, 11, 26, 12)
 
 /** It is removed when the test ends. */

@@ -42,7 +42,7 @@ export const generate = defineAction({
     const { plan, price } = await runs.priced(node.id, () => planRun(rows, models, isMissing, node.id))
     if ('unknown' in price) throw new Refusal(`It is not known how many credits "${nameOf(node)}" takes, so nothing was sent. ${price.unknown}`)
     const total = creditsFor(price.credits, plan.count)
-    if (total > creditsFor(input.credits, 1)) {
+    if (!runs.approved && total > creditsFor(input.credits, 1)) {
       throw new Refusal(`"${nameOf(node)}" takes ${inCredits(total)} now, not ${input.credits}. Nothing was sent.`)
     }
     const id = crypto.randomUUID()

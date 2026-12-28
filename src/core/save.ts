@@ -98,8 +98,8 @@ export async function transact<Result>(
   })
 }
 
-/** The one Project the changes belong to, or `null` for Model groups. Undo goes through one Project at a time. */
-function projectOf(changes: RowChange[]): string | null {
+/** The one Project the changes belong to, or `null` for Model groups. Refuses more than one, because undo goes through one at a time. */
+export function projectOf(changes: RowChange[]): string | null {
   const projects = new Set(changes.map(({ table, id, before, after }) => {
     if (table === 'projects') return id
     const row = (after ?? before) as Rows[Table]
