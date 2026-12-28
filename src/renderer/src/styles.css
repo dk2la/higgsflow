@@ -181,6 +181,7 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .problems { margin: 0; padding: 0; list-style: none; color: oklch(77% 0.12 23); font-size: 12px; }
 .note { color: var(--warning); font-size: 12px; }
 .body .hint { color: var(--muted); font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.unsettled { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .body button.hint:hover { color: var(--text); }
 
 /* Results */
@@ -324,6 +325,13 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .dialog .note { color: var(--warning); }
 .answer { display: flex; justify-content: flex-end; gap: 6px; padding: 8px; }
 .dialog > .answer .primary { flex: none; }
+.unclear { overflow-y: auto; }
+.unclear .hint + .hint { padding-top: 0; }
+.found { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0 8px 12px; list-style: none; }
+.found li { display: flex; flex-direction: column; gap: 6px; }
+.found img, .found .missing { width: 100%; max-height: none; aspect-ratio: 1; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); object-fit: contain; }
+.found .missing { padding: 8px; font-size: 12px; text-align: center; }
+.found .hint { padding: 0; }
 .secondary.danger { border-color: var(--danger); color: oklch(77% 0.12 23); }
 .tabs { display: flex; gap: 2px; padding-bottom: 8px; }
 .tabs button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; color: var(--muted); }

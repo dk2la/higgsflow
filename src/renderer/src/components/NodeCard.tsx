@@ -26,6 +26,7 @@ import { ModelPicker } from './ModelPicker'
 import { PortRow } from './PortRow'
 import { ResultCard } from './ResultCard'
 import { NodeName, NodeText, TypedSetting } from './TextFields'
+import { Unsettled } from './UnclearJobs'
 import { VoiceField } from './VoicePicker'
 
 /** Shown on the Node itself, in this order, and after them what its Model needs. The rest waits under "More settings". */
@@ -145,6 +146,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
       <Problems reasons={errors} />
       {toSet && !errors.includes(toSet) && <div className="note">{toSet}</div>}
       {later && !errors.includes(later) && <div className="hint">{later}</div>}
+      <Unsettled nodeId={node.id} />
       {held && <div className="note">{held}</div>}
       {ended && <div className="note">{ended}</div>}
       {outdated && !running && <div className="note">Outdated: something it was made from has changed.</div>}
@@ -250,7 +252,7 @@ export function NodeCard({ id }: NodeProps) {
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}
         {!model && <Problems reasons={problems} />}
-        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <div className="note">Reading this model’s settings…</div>)}
+        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <><div className="note">Reading this model’s settings…</div><Unsettled nodeId={id} /></>)}
       </div>
     </div>
   )

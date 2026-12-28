@@ -1,14 +1,15 @@
 import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { CoreOptions } from '../../src/core'
+import type { Core, CoreOptions } from '../../src/core'
 import type { ActionInputs } from '../../src/core/actions'
 import { recordedModel } from '../standIn'
 import { emptyFolder, GLB, pictureFile, testGenerator, testPictures, videoFile } from './helper'
-import type { fullProject } from './undoing'
+import { generateUnclear } from './unclearNode'
+import { rowsOf, type fullProject } from './undoing'
 
 /** What the tests share that go through every Action. */
 
-export type Full = Awaited<ReturnType<typeof fullProject>>
+export type Full = Awaited<ReturnType<typeof fullProject>> & { core: Core; fake: ReturnType<typeof testGenerator> }
 
 /** For every Action, what to do with it. A new Action needs a case here. */
 export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs[Name] | Promise<ActionInputs[Name]> } = {
@@ -55,6 +56,10 @@ export const CASES: { [Name in keyof ActionInputs]: (full: Full) => ActionInputs
     return { resultId: id, view: { turn: 90 } }
   },
   generate: ({ anna }) => ({ id: anna, credits: 2 }),
+  answer_unclear_job: async ({ core, fake, film, anna }) => {
+    await generateUnclear(core, fake, film, anna)
+    return { id: (await rowsOf(core)).jobs[0]!.id, higgsfieldId: null }
+  },
   create_model_group: () => ({ name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   change_model_group: () => ({ id: 'videos', name: 'Clips', modelIds: ['kling3_0'], aspectRatio: '9:16' }),
   delete_model_group: () => ({ id: 'videos' }),

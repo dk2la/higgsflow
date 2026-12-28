@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { RecentJob } from '../core'
+import type { MediaKind } from '../shared/types'
 import type { CliFailure } from './higgsfield'
 
 /** Reads what Higgsfield's CLI says about Jobs. Here is decided whether one was certainly not sent, which is about the user's money. */
@@ -99,3 +101,30 @@ export const ENDS = new Map([
   ['ip_detected', REFUSED_CONTENT],
   ...['canceled', 'cancelled', 'rejected'].map((status) => [status, 'Higgsfield stopped it before it was finished.'] as const),
 ])
+
+/** What `generate list` says about a Job. Without its id, Model and time it is of no use, and everything else may be missing. */
+export const cliListedJob = cliJob.extend({
+  id: z.string().regex(ID),
+  job_type: z.string(),
+  display_name: z.string().catch(''),
+  // It counts in millionths of a second.
+  created_at: z.string().transform((time) => Date.parse(time)).pipe(z.number()),
+  params: z.record(z.string(), z.unknown()).catch({}),
+  min_result_url: z.string().nullish(),
+  thumbnail_url: z.string().nullish(),
+})
+
+/** Where Higgsfield keeps the files a Job was made from, whatever Ports they came through. */
+const usedFiles = z.array(z.object({ data: z.object({ id: z.string() }) })).catch([])
+
+export function recentJob(
+  { id, job_type: modelId, display_name: modelName, created_at: madeAt, status, params: values, result_url: result, min_result_url: small, thumbnail_url: still }: z.infer<typeof cliListedJob>,
+  kind: MediaKind,
+): RecentJob {
+  const picture = small ?? still ?? (kind === 'image' ? result : null)
+  return {
+    id, modelId, modelName, madeAt, values, files: usedFiles.parse(values.medias).map(({ data }) => data.id),
+    state: ENDS.has(status) ? 'ended' : status === 'completed' ? 'finished' : 'goes on',
+    picture: picture?.startsWith('https://') ? picture : null,
+  }
+}

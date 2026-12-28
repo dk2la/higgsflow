@@ -16,8 +16,9 @@ export const goesOn = ({ state }: Pick<Job, 'state'>): boolean => ['waiting', 'u
 
 /** The Jobs whose Results a Node is still waiting for, those first that were sent first. `null` when it is not generating. */
 export function jobsGoingOn(runs: Run[], jobs: Job[], nodeId: string): Job[] | null {
-  const run = runs.find((each) => each.nodeId === nodeId && each.state === 'running')
-  return run ? jobs.filter((job) => job.runId === run.id && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
+  // There are two when the user recognised an unclear Job of an earlier one.
+  const running = new Set(runs.filter((each) => each.nodeId === nodeId && each.state === 'running').map(({ id }) => id))
+  return running.size ? jobs.filter((job) => running.has(job.runId) && goesOn(job)).toSorted((a, b) => Number(a.sentAt === null) - Number(b.sentAt === null)) : null
 }
 
 /** How many Results a Node is still waiting for, without those that will not come. `null` when it is not generating. */
@@ -38,37 +39,55 @@ export function creditsUsed(runs: Run[], jobs: Job[]): number {
   return sumOfCredits(jobs.map(({ runId, sentAt }) => (sentAt === null ? 0 : real.get(runId) ?? 0)))
 }
 
+/** Why, behind a sentence that has no full stop yet. */
+const because = (reason: string | null) => (reason ? `: ${reason}` : '.')
+
+/** One sentence about all Jobs with which the same happened. */
+const aboutAlike = (jobs: Job[], say: (one: Job, count: number) => string): string[] =>
+  [...Map.groupBy(jobs, ({ state, sentAt, reason }) => JSON.stringify([state, sentAt === null, reason])).values()].map((some) => say(some[0]!, some.length))
+
+/** A Job of a Run that spent Credits, of which only the user can say what became. */
+const isUnsettled = (run: Run, job: Job): boolean => job.runId === run.id && job.state === 'unclear' && !run.practice
+
+/**
+ * The Runs of a Node with unclear Jobs, oldest first, and what to say about each. The question stays until the user has answered it,
+ * because they may have paid for something they do not have.
+ */
+export function unsettled(runs: Run[], jobs: Job[], nodeId: string): { run: Run; jobs: Job[]; says: string }[] {
+  return runs.filter((run) => run.nodeId === nodeId).flatMap((run) => {
+    const unclear = jobs.filter((job) => isUnsettled(run, job))
+    if (!unclear.length) return []
+    const said = aboutAlike(unclear, ({ reason }, count) =>
+      `It is not known whether Higgsfield made ${run.count === 1 ? 'the result' : `${count} of ${run.count} results`}${because(reason)}`)
+    return [{ run, jobs: unclear, says: [...said, 'HiggsFlow does not send it again, because it may have cost credits.'].join(' ') }]
+  })
+}
+
+/** What an Agent is told beside it. */
+export const ONLY_USER_SETTLES = 'Only the user can settle this: HiggsFlow shows them on the Node what Higgsfield has. Its result may still come then.'
+
 /** What became of Jobs without a Result. `which` is "The result" or "2 of 4 results". */
-function whatBecame({ state, sentAt, reason }: Job, which: string, isOne: boolean): string {
-  const because = reason ? `: ${reason}` : '.'
-  if (state === 'unclear') {
-    const made = `It is not known whether Higgsfield made ${which.replace(/^The/, 'the')}${because}`
-    return `${made} It may have cost credits, so HiggsFlow does not send it again. Look on Higgsfield’s site first.`
-  }
-  return sentAt === null ? `${which} ${isOne ? 'was' : 'were'} not sent${because}` : `${which} did not arrive${because}`
+function whatBecame({ sentAt, reason }: Job, which: string, isOne: boolean): string {
+  return sentAt === null ? `${which} ${isOne ? 'was' : 'were'} not sent${because(reason)}` : `${which} did not arrive${because(reason)}`
 }
 
 /**
  * What to say on a Node when Results of its newest Run did not arrive, also while it waits for others. `null` when there is nothing
- * to say.
+ * to say. What is unclear is not in it: see `unsettled`.
  */
 export function unfinished(runs: Run[], jobs: Job[], results: Pick<Result, 'runId'>[], nodeId: string): string | null {
   const run = runs.findLast((each) => each.nodeId === nodeId)
   if (!run || run.state === 'done') return null
   const isOver = run.state !== 'running'
   const again = isOver ? ['You can generate again.'] : []
-  const alike = Map.groupBy(
-    // Nobody goes on with those of an imported Run, whatever they are.
-    jobs.filter((job) => job.runId === run.id && job.state !== 'arrived' && (isOver || !goesOn(job))),
-    ({ state, sentAt, reason }) => JSON.stringify([state, sentAt === null, reason]),
-  )
-  if (alike.size) {
-    const became = [...alike.values()].map((some) =>
-      whatBecame(some[0]!, run.count === 1 ? 'The result' : `${some.length} of ${run.count} results`, some.length === 1))
-    return [...became, ...again].join(' ')
+  const ofRun = jobs.filter((job) => job.runId === run.id)
+  // Nobody goes on with those of an imported Run, whatever they are.
+  const lost = ofRun.filter((job) => job.state !== 'arrived' && !isUnsettled(run, job) && (isOver || !goesOn(job)))
+  if (lost.length) {
+    return [...aboutAlike(lost, (one, count) => whatBecame(one, run.count === 1 ? 'The result' : `${count} of ${run.count} results`, count === 1)), ...again].join(' ')
   }
   // A Run from before there were Jobs.
-  if (!isOver) return null
+  if (!isOver || ofRun.length) return null
   const which = run.count === 1 ? 'the result' : `${missingResults(run, results)} of ${run.count} results`
   return [`Interrupted: HiggsFlow closed before ${which} arrived.`, ...again].join(' ')
 }

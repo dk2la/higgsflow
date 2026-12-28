@@ -10,7 +10,7 @@ import * as yauzl from 'yauzl'
 import * as yazl from 'yazl'
 import { z } from 'zod'
 import { LONGEST_TEXT, tooLong } from '../shared/board'
-import type { Rows } from '../shared/changes'
+import type { JobState, Rows } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
 import { alike } from '../shared/parts'
 import { isPortName } from '../shared/ports'
@@ -186,6 +186,9 @@ function withoutBudget(all: Packed<'runs'>): PackedRun {
   return run
 }
 
+/** Elsewhere nobody goes on with one whose files are being uploaded, which was not sent, and nothing comes of one that was not recognised. */
+const stateInFile = (state: JobState) => (state === 'uploading' ? 'waiting' : state === 'unrecognised' ? 'failed' : state)
+
 export async function packProject(rows: RowStore, { id: projectId, name }: Rows['projects']): Promise<ProjectData> {
   const all = async <T extends PackedTable>(table: T) =>
     (await rows.all(table, { projectId } as Partial<Rows[T]>)).map((each) => {
@@ -196,8 +199,7 @@ export async function packProject(rows: RowStore, { id: projectId, name }: Rows[
     format: FORMAT, version: VERSION, name,
     nodes: await all('nodes'), links: await all('links'), attachedAssets: await all('attachedAssets'),
     runs: (await all('runs')).map(withoutBudget),
-    // One whose files are being uploaded was not sent either, and there is nobody who goes on with that elsewhere.
-    jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state: state === 'uploading' ? 'waiting' : state, sentAt })),
+    jobs: (await all('jobs')).map(({ id, runId, state, sentAt }) => ({ id, runId, state: stateInFile(state), sentAt })),
     results: await all('results'),
   }
 }

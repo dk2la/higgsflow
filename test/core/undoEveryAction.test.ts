@@ -11,7 +11,7 @@ it.each(listActions())('asks before an Agent does $name if that spends Credits o
   const { fake, options } = forEveryAction()
   let core = await openTestCore(folder, options)
   await core.refreshVoices()
-  const full = await fullProject(core)
+  const full = { ...(await fullProject(core)), core, fake }
   const input = await prepare(full)
   const [before, waiting] = [await rowsOf(core), await next(core, full.film.id)]
   const outcome = await core.run(userOnly ? USER : AGENT, name, input)

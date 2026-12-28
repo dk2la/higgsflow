@@ -82,7 +82,7 @@ it.each(UNDOABLE)('undoes $name after any other Action, or says what was built o
   const { fake, options } = forEveryAction()
   const core = await openTestCore(undefined, options)
   await core.refreshVoices()
-  const full = await fullProject(core)
+  const full = { ...(await fullProject(core)), core, fake }
   const input = await CASES[name as keyof typeof CASES](full)
   const before = await rowsOf(core)
   expect(await core.run(AGENT, name, input)).toMatchObject({ ok: true })
