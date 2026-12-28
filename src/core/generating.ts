@@ -242,13 +242,17 @@ async function receive(
       // The try before may have failed after the file was placed.
       await files.takeBack(all)
       if (await isWanted(rows, job)) {
+        // What is made of a Result comes from the same inputs, so it is Outdated when that one is.
+        const original = run.resultId === null ? null : await rows.get('results', run.resultId)
         await rows.insert('results', {
           id: crypto.randomUUID(), projectId: run.projectId, nodeId: run.nodeId, runId: run.id, jobId: job.id, kind: run.kind,
           // The Node may have been deleted meanwhile. Its undecided Results are in the Trash, and so is this one.
-          status: (await rows.get('nodes', run.nodeId)) ? 'new' : 'trashed',
+          // Where there never was one, nobody would see that it is undecided, so it is kept, like a picture put straight into a Port.
+          status: run.nodeId === '' ? 'kept' : (await rows.get('nodes', run.nodeId)) ? 'new' : 'trashed',
           origin: 'generated', name: run.name, ...(staged ? await files.place(sql, staged, run.projectId, run) : { file: null, parts: [] }),
           seed, prompt: run.prompt, modelId: run.modelId, modelName: run.modelName, settings: run.settings, credits: run.credits,
-          madeFrom: run.madeFrom, createdAt: now(), practice: run.practice, cameFrom: null, position: await rows.nextPosition(),
+          madeFrom: run.resultId === null ? run.madeFrom : original?.madeFrom ?? null, createdAt: now(), practice: run.practice,
+          cameFrom: run.resultId === null ? null : { resultId: run.resultId }, position: await rows.nextPosition(),
         })
         if (known && content !== null) await knownFiles.remember(sql, known.workspace, content, { id: known.id, uploaded: false })
         await endJob(rows, job, { state: 'arrived', reason: null })

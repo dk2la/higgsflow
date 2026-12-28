@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState, Rows } from '../../src/shared/changes'
-import { creditsUsed, generatingSince, jobsGoingOn, shownSettings, unfinished, unsettled } from '../../src/shared/runs'
+import { creditsUsed, generatingSince, heldUp, jobsGoingOn, shownSettings, unfinished, unfinishedWork, unsettled, workOnResults } from '../../src/shared/runs'
 
 const run = (id: string, more: Partial<Rows['runs']> = {}): Rows['runs'] => ({
   id, projectId: 'film', nodeId: 'anna', state: 'done', kind: 'image', name: 'Anna', prompt: '', modelId: 'm', modelName: 'M',
-  settings: {}, credits: 2, madeFrom: '', count: 1, startedAt: 0, practice: false, budgetId: null, position: 0, ...more,
+  settings: {}, credits: 2, madeFrom: '', count: 1, startedAt: 0, practice: false, budgetId: null, resultId: null, position: 0, ...more,
 })
 const result = (id: string, runId: string | null, credits: number): Rows['results'] => ({
   id, projectId: 'film', nodeId: 'anna', runId, jobId: null, practice: false, kind: 'image', status: 'trashed', origin: 'generated', name: id, file: null, parts: [], seed: 1,
@@ -119,4 +119,42 @@ it('shows only the settings that are single values, not what came through Ports'
     prompt: 'red coat', image_references: ['a'], start_image: 'b', aspect_ratio: '16:9', seed: null, duration: 5, sound: false, folder_id: 'x', extra: {},
   }, () => undefined)).toEqual([['aspect ratio', '16:9'], ['duration', '5'], ['sound', 'off']])
   expect(shownSettings(null, () => undefined)).toEqual([])
+})
+
+describe('a Run that upscales a Result or removes its background', () => {
+  const upscaling = (id: string, more: Partial<Rows['runs']> = {}) => run(id, { resultId: 'portrait', modelId: 'topaz_image', ...more })
+  const portrait = (more: Partial<Rows['results']> = {}): Rows['results'] => ({ ...result('portrait', 'a', 2), status: 'new', ...more })
+  const said = (runs: Rows['runs'][], jobs: Rows['jobs'][], results = [portrait()]) =>
+    unfinishedWork(runs, jobs, results).map(({ says }) => says)
+
+  it('does not make its Node generate, nor count as its newest Run', () => {
+    const runs = [run('a', { state: 'failed' }), upscaling('b', { state: 'running' })]
+    const jobs = [job('a', 'failed'), job('b', 'accepted')]
+    expect(jobsGoingOn(runs, jobs, 'anna')).toBeNull()
+    expect(generatingSince(runs, 'anna')).toBeNull()
+    expect(unfinished(runs, jobs, [], 'anna')).toBe('The result did not arrive. You can generate again.')
+    expect(workOnResults(runs, jobs, ({ nodeId }) => nodeId === 'anna').map(({ job: { id }, task }) => [id, task])).toEqual([['b accepted', 'upscale_result']])
+    // Whatever holds up a Result that is paid for is said on the Node.
+    expect(heldUp(runs, [job('b', 'accepted', 5, 'No connection.')], 'anna')).toBe('No connection. Nothing is lost: HiggsFlow keeps trying.')
+  })
+
+  it('says what became of it, and of which Result', () => {
+    expect(said([upscaling('a', { state: 'failed' })], [job('a', 'failed', 5, 'Too large')]))
+      .toEqual(['Upscaling "Anna": The result did not arrive: Too large. You can try again.'])
+    expect(said([upscaling('a', { state: 'failed', modelId: 'image_background_remover' })], [job('a', 'failed', null, 'Closed.')]))
+      .toEqual(['Removing the background of "Anna": The result was not sent: Closed. You can try again.'])
+    expect(unsettled([upscaling('a', { state: 'failed' })], [job('a', 'unclear')], 'anna')[0]!.says)
+      .toBe('Upscaling "Anna": It is not known whether Higgsfield made the result. HiggsFlow does not send it again, because it may have cost credits.')
+  })
+
+  it('says it until the same is tried again, the Node generates again or the Result is in the Trash', () => {
+    const failed = [upscaling('a', { state: 'failed' })]
+    const jobs = [job('a', 'failed')]
+    expect(said(failed, jobs)).toHaveLength(1)
+    // Something else about it, and another Result.
+    expect(said([...failed, upscaling('b', { modelId: 'image_background_remover' }), upscaling('c', { resultId: 'other' })], jobs)).toHaveLength(1)
+    expect(said([...failed, upscaling('b', { state: 'running' })], jobs)).toEqual([])
+    expect(said([...failed, run('b', { state: 'running' })], jobs)).toEqual([])
+    expect(said(failed, jobs, [portrait({ status: 'trashed' })])).toEqual([])
+  })
 })

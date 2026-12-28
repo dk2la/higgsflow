@@ -94,6 +94,7 @@ function withNewIds({ nodes, links, attachedAssets, runs, jobs, results, ...proj
     })),
     runs: runs.map((run) => ({
       ...run, id: idOf('run', run.id), nodeId: nodeOf(run.nodeId), settings: sent(run.settings), madeFrom: inputs(run.madeFrom),
+      resultId: run.resultId === null ? null : resultOf(run.resultId),
     })),
     jobs: jobs.map((job) => ({ ...job, id: idOf('job', job.id), runId: idOf('run', job.runId) })),
     results: results.map((result) => ({

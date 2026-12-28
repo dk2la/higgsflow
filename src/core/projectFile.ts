@@ -36,8 +36,9 @@ const FORMAT = 'higgsflow-project'
 /**
  * 2: Jobs, and what is practice. 3: Links and Assets can be in the Ports `video`, `input_video`, `character_images` and
  * `location_image`. 4: a Result can have several files. 5: a Node has a voice. 6: which Result another one was made out of.
+ * 7: which Result a Run belongs to.
  */
-const VERSION = 6
+const VERSION = 7
 const DATA = 'project.json'
 const MEDIA = 'media/'
 export const PROJECT_FILE_EXTENSION = '.higgsflow'
@@ -82,7 +83,7 @@ const attachedAsset = z.strictObject({
 const run = z.strictObject({
   id: z.string(), nodeId: z.string(), state: z.enum(['running', 'done', 'failed', 'interrupted']), kind: mediaKind, name: z.string(),
   prompt: z.string(), modelId: z.string(), modelName: z.string(), settings: sent, credits: amount, madeFrom: howMade, count,
-  startedAt: z.int(), practice: z.boolean(),
+  startedAt: z.int(), practice: z.boolean(), resultId: z.string().nullable(),
 }) satisfies z.ZodType<PackedRun>
 const job = z.strictObject({
   id: z.string(), runId: z.string(), state: z.enum(['waiting', 'sending', 'accepted', 'arrived', 'failed', 'unclear']),
@@ -111,8 +112,10 @@ const projectData = z.strictObject({
   jobs: z.array(job),
   results: z.array(result),
 })
+/** From before a Run could belong to a Result. */
+const dataOfVersion6 = projectData.extend({ version: z.literal(6), runs: z.array(run.omit({ resultId: true })) })
 /** From before a Result could be made out of another one. */
-const dataOfVersion5 = projectData.extend({ version: z.literal(5), results: z.array(result.omit({ cameFrom: true })) })
+const dataOfVersion5 = dataOfVersion6.extend({ version: z.literal(5), results: z.array(result.omit({ cameFrom: true })) })
 /** From before a Node could have a voice. */
 const dataOfVersion4 = dataOfVersion5.extend({ version: z.literal(4), nodes: z.array(node.omit({ voice: true })) })
 /** From before a Result could have several files. Version 2 looks the same as 3, only with fewer Ports. */
@@ -120,7 +123,7 @@ const dataOfVersion3 = dataOfVersion4.extend({ version: z.int().min(2).max(3), r
 /** From before there were Jobs. Everything generated then was practice. */
 const dataOfVersion1 = dataOfVersion3.omit({ jobs: true }).extend({
   version: z.literal(1),
-  runs: z.array(run.omit({ practice: true })),
+  runs: z.array(run.omit({ practice: true, resultId: true })),
   results: z.array(result.omit({ parts: true, cameFrom: true, jobId: true, practice: true })),
 })
 /** What a Project file says about its Project. The ids are those of the Project it was made from. */
@@ -370,7 +373,7 @@ async function contentOf(archive: yauzl.ZipFile, entry: yauzl.Entry, path: strin
 /** Throws if the data is not that of a whole Project in which everything belongs together. */
 function checkData(json: unknown, version: number): ProjectData {
   checkTexts(json)
-  const data = version === VERSION ? projectData.parse(json) : fromVersion5(json, version)
+  const data = version === VERSION ? projectData.parse(json) : fromVersion6(json, version)
   const { nodes, links, attachedAssets, runs, jobs, results } = data
   const lists = [nodes, links, attachedAssets, runs, jobs, results]
   if ([...lists, ...results.map(({ parts }) => parts)].reduce((sum, { length }) => sum + length, 0) > MOST_ROWS) throw new Error('Too much is in it')
@@ -400,9 +403,14 @@ function isTogether({ file, parts }: ProjectData['results'][number]): boolean {
 }
 
 /** Reads this version, or one before it with the functions below. */
-function fromVersion5(json: unknown, version: number): ProjectData {
+function fromVersion6(json: unknown, version: number): ProjectData {
+  const data = version === 6 ? dataOfVersion6.parse(json) : fromVersion5(json, version)
+  return { ...data, version: VERSION, runs: data.runs.map((run) => ({ ...run, resultId: null })) }
+}
+
+function fromVersion5(json: unknown, version: number): z.infer<typeof dataOfVersion6> {
   const data = version === 5 ? dataOfVersion5.parse(json) : fromVersion4(json, version)
-  return { ...data, version: VERSION, results: data.results.map((result) => ({ ...result, cameFrom: null })) }
+  return { ...data, version: 6, results: data.results.map((result) => ({ ...result, cameFrom: null })) }
 }
 
 function fromVersion4(json: unknown, version: number): z.infer<typeof dataOfVersion5> {

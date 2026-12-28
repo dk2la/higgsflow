@@ -206,10 +206,28 @@ function isMadeFrom(madeFrom: string, model: Model, values: Record<string, unkno
     && Object.keys({ ...then, ...values }).every((name) => same(then[name], values[name]) || (!(name in then) && isUntouched(name)))
 }
 
-/** Outdated: the inputs have changed since the newest generated Result that is not in the Trash. */
+type MaybeMadeFromAnother = Result & { cameFrom?: { resultId: string } | null }
+
+/** What a Result was upscaled or cut out from in the end, perhaps in several steps. Itself, if it was not. */
+function originalOf(results: MaybeMadeFromAnother[], result: MaybeMadeFromAnother): Result {
+  const seen = new Set<MaybeMadeFromAnother>()
+  for (let at: MaybeMadeFromAnother = result; ;) {
+    seen.add(at)
+    const { origin, cameFrom } = at
+    const from = origin === 'generated' && cameFrom ? results.find(({ id }) => id === cameFrom.resultId) : undefined
+    if (!from || seen.has(from)) return at
+    at = from
+  }
+}
+
+/**
+ * Outdated: the inputs have changed since the newest generated Result that is not in the Trash. One that was upscaled or cut out stands
+ * for its original, whenever that was done: it was made from the same inputs.
+ */
 export function isOutdated(board: Board, node: BoardNode, model: Model): boolean {
-  const newest = board.results.findLast(
-    (result) => result.nodeId === node.id && result.origin === 'generated' && result.status !== 'trashed',
-  )
+  const originals = new Set(board.results.flatMap((result) => (
+    result.nodeId === node.id && result.origin === 'generated' && result.status !== 'trashed' ? [originalOf(board.results, result)] : []
+  )))
+  const newest = board.results.findLast((result) => result.origin === 'generated' && originals.has(result))
   return newest !== undefined && (newest.madeFrom === null || !isMadeFrom(newest.madeFrom, model, runParams(board, node, model)))
 }

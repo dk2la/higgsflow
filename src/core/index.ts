@@ -8,9 +8,11 @@ import {
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
 import type { FoundJobs } from '../shared/foundJobs'
+import type { Offer, OfferAsked } from '../shared/resultRuns'
 import type { Model } from '../shared/types'
 import { ONLY_THE_USER, StageAgain, type Staging } from './actions/action'
 import { draftRun } from './actions/generate'
+import { toTry, waysFor } from './actions/resultRuns'
 import { readActivity, readActivityOf, type ActivityEntry } from './activity'
 import { acceptedJobs } from './afterOpening'
 import { ApprovalNeeded, Approvals } from './approvals'
@@ -20,7 +22,7 @@ import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } fr
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import type { Fetch } from './download'
-import { fileCalled, Files, folderOf, missingIn } from './files'
+import { fileCalled, Files, folderOf, measureIn, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator, type Order } from './generator'
 import { KnownFiles } from './knownFiles'
@@ -28,7 +30,7 @@ import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, remembe
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
 import { Places } from './places'
-import { PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
+import { keyOfRun, PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, Refusal } from './refusal'
 import { readSnapshot, RowStore } from './rows'
@@ -182,6 +184,11 @@ export interface Core {
    * uploads nothing. The Action asks again before it sends anything.
    */
   price(nodeId: string, how?: { unfinished?: boolean }): Promise<Price>
+  /**
+   * With which Models a Result can be upscaled or cut out, how large each makes it, and the Credits that takes, or why it cannot be
+   * done. Otherwise like `price`.
+   */
+  offer(asked: OfferAsked): Promise<Offer>
   /**
    * Looks among the newest Jobs the user has on Higgsfield for those that may be the unclear ones of this Run, and gives those closest
    * in time first. Which one it is, only the user can say, with the Action `answer_unclear_job`. Not for Agents: it can show what the
@@ -471,7 +478,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     if (actor.kind === 'user') return finishing(runUntilDone(actor, kept, null, stop))
     try {
       const outcome = await finishing(runUntilDone(actor, kept, { approved: null }, stop))
-      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(({ nodeId }) => nodeId), { ...doneBy(outcome), withinBudget: true })
+      if (outcome.ok) approvals.settle(actor, runsBegunBy(outcome.change).map(keyOfRun), { ...doneBy(outcome), withinBudget: true })
       return outcome
     } catch (error) {
       if (!(error instanceof ApprovalNeeded)) throw error
@@ -671,6 +678,27 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return hindrances.length && !each.problem ? { unknown: hindrances.join(' ') } : each
       } catch (error) {
         if (error instanceof Refusal) return { unknown: error.message }
+        throw error
+      }
+    },
+    async offer({ resultId, task, times = 2, modelId }) {
+      const nothing: Offer = { models: [], modelId: null, sizes: [], price: { unknown: '' } }
+      try {
+        const unavailable = new Set<string>()
+        const { ways, tries } = await withDescriptions(() => inTurn(() => database.transaction(async (sql) => {
+          const rows = new RowStore(sql)
+          const ways = await waysFor({
+            rows, models: new KnownModels(rows, unavailable), missing: missingIn(files, sql), measure: measureIn(files, sql),
+            notYet: (order) => generator.notYet?.(order) ?? null,
+          }, resultId, task, task === 'upscale_result' ? times : undefined)
+          return { ways, tries: await toTry(rows, ways, modelId) }
+        })), unavailable)
+        const asked = await Promise.all(tries.map(async ({ plan, why }) => (plan ? untilClosed(prices.lately(orderOf(plan))) : { unknown: why })))
+        const known = asked.findIndex((price) => 'credits' in price)
+        const { model, sizes } = tries.at(known)!
+        return { models: ways.map(({ model: { id, name } }) => ({ id, name })), modelId: model.id, sizes, price: asked.at(known)! }
+      } catch (error) {
+        if (error instanceof Refusal) return { ...nothing, price: { unknown: error.message } }
         throw error
       }
     },

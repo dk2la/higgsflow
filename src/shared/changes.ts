@@ -80,6 +80,8 @@ export interface Rows {
     startedAt: number
     /** The Budget it was taken from. `null` for one the user started or approved. */
     budgetId: string | null
+    /** The Result it upscales or removes the background of. `null` for a Run of its Node, which makes what the Node asks for. */
+    resultId: string | null
   }
   /** One for each Result a Run asked for. Runs from before there were Jobs have none. */
   jobs: InProject & {

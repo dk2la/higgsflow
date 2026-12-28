@@ -7,10 +7,12 @@ import type { Transaction } from '@electric-sql/pglite'
 import type { Rows } from '../shared/changes'
 import { MEDIA_TYPES } from '../shared/media'
 import { alike, nameAmongParts } from '../shared/parts'
+import type { Measured } from '../shared/resultRuns'
 import type { MediaKind } from '../shared/types'
 import { needRoom } from './diskSpace'
 import { download, WrongFile, type Fetch } from './download'
 import type { NamedFile } from './generator'
+import { measure } from './mediaSize'
 import { partsOf } from './parts3d'
 import { diskIsFull, Refusal } from './refusal'
 import { isWholeVideo } from './wholeVideo'
@@ -548,3 +550,9 @@ export async function folderOf(sql: Transaction, projectId: string): Promise<str
 /** Tells which files of a Result are no longer where they should be. */
 export const missingIn = (files: Files, sql: Transaction) => async (result: Rows['results']): Promise<string[]> =>
   files.missing(await folderOf(sql, result.projectId), result)
+
+/** How large a Result is, as its file says. */
+export const measureIn = (files: Files, sql: Transaction) => async ({ projectId, file }: Pick<Rows['results'], 'projectId' | 'file'>): Promise<Measured | null> => {
+  const path = await files.find(await folderOf(sql, projectId), file)
+  return path === null ? null : measure(path)
+}

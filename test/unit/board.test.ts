@@ -174,4 +174,28 @@ describe('outdated', () => {
     const comedy = { ...scene, settings: { genre: 'comedy' } }
     expect(isOutdated(board({ nodes: [style, comedy], links, results }), comedy, listedAnew)).toBe(true)
   })
+
+  it('goes by what a Result was upscaled from, however late that was', () => {
+    const later = { ...scene, text: 'She runs in' }
+    const newer = result('run', 'scene', { kind: 'video', madeFrom: fingerprint(board({ nodes: [style, later], links }), later, kling) })
+    const large = { ...result('large', 'scene', { kind: 'video', madeFrom: made.madeFrom }), cameFrom: { resultId: 'clip' } }
+    const cut = { ...result('cut', 'scene', { kind: 'video', madeFrom: made.madeFrom }), cameFrom: { resultId: 'large' } }
+    const outdated = (results: Result[], now = scene) => isOutdated(board({ nodes: [style, now], links, results }), now, kling)
+    // An older variant that is upscaled is not newer than the one that fits what the Node says now.
+    expect(outdated([made, newer, large, cut], later)).toBe(false)
+    expect(outdated([made, newer, large, cut])).toBe(true)
+    // It stands for its original, also when that is in the Trash.
+    expect(outdated([{ ...made, status: 'trashed' }, large])).toBe(false)
+    expect(outdated([{ ...made, status: 'trashed' }, large], later)).toBe(true)
+  })
+
+  it('has nothing to do with a file of the user that was upscaled', () => {
+    const own = result('own', 'scene', { kind: 'video', origin: 'file' })
+    const large = { ...result('large', 'scene', { kind: 'video', madeFrom: null }), cameFrom: { resultId: 'own' } }
+    expect(isOutdated({ ...before, results: [own, large] }, scene, kling)).toBe(false)
+    expect(isOutdated({ ...before, results: [made, own, large] }, scene, kling)).toBe(false)
+    // As a Project file that somebody made by hand could say it.
+    const loop = [{ ...large, id: 'a', cameFrom: { resultId: 'b' } }, { ...large, id: 'b', cameFrom: { resultId: 'a' } }]
+    expect(isOutdated({ ...before, results: loop }, scene, kling)).toBe(true)
+  })
 })

@@ -1,11 +1,14 @@
 import type { Step } from './changes'
 import { inCreditsOrFree } from './credits'
+import type { Task } from './resultRuns'
 
 /** A Run an Agent wants to start. */
 export interface AskedRun {
-  /** Not on the Board yet if the Node is only made together with the Run. */
+  /** Not on the Board yet if the Node is only made together with the Run. Empty for a Result that belongs to none. */
   nodeId: string
   name: string
+  /** What it does: generate on the Node, or something with one Result of it. */
+  does: 'generate' | Task
   /** How many Results. */
   count: number
   /** For all of them together. */

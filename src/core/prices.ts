@@ -2,14 +2,19 @@ import { createHash } from 'node:crypto'
 import type { Rows } from '../shared/changes'
 import { creditsFor, sumOfCredits, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
+import { taskOf } from '../shared/resultRuns'
 import { FewAtOnce } from './fewAtOnce'
 import { orderOf, type FilesOfOrder, type Generator, type Order } from './generator'
 import { Refusal } from './refusal'
 
 /** What a Run is for. All of it is fixed when Generate is pressed. */
 export type Plan = Pick<
-  Rows['runs'], 'projectId' | 'nodeId' | 'kind' | 'name' | 'prompt' | 'modelId' | 'modelName' | 'settings' | 'madeFrom' | 'count'
+  Rows['runs'], 'projectId' | 'nodeId' | 'kind' | 'name' | 'prompt' | 'modelId' | 'modelName' | 'settings' | 'madeFrom' | 'count' | 'resultId'
 >
+
+/** The same for Runs that would take each other's place: those of one Node, and those that do the same with one Result. */
+export const keyOfRun = ({ nodeId, resultId, modelId }: Pick<Plan, 'nodeId' | 'resultId' | 'modelId'>): string =>
+  (resultId === null ? nodeId : `${resultId} ${taskOf(modelId)}`)
 
 /** The Credits one Job for this Order takes. Never rejects. */
 async function askPrice(generator: Generator, order: Order, known: () => Promise<FilesOfOrder | null>): Promise<Price> {
@@ -100,7 +105,7 @@ export interface Questions {
   creditsLeft(): Promise<number | null>
 }
 
-interface Planned {
+export interface Planned {
   plan: Plan
   price: Price
   /** The Credits that are left for it, after the Runs planned before it. `null` if that is not known. */
@@ -129,10 +134,10 @@ export class PlannedRuns {
     return [...this.#runs.values()].flatMap(({ plan, price }) => (price && 'credits' in price ? [{ plan, each: price.credits }] : []))
   }
 
-  /** What the Run of this Node is for and takes. `make` plans it, which is done once. */
-  async priced(nodeId: string, make: () => Promise<Plan>): Promise<Planned> {
-    let run = this.#runs.get(nodeId)
-    if (!run) this.#runs.set(nodeId, (run = { plan: await make() }))
+  /** What a Run is for and takes. `make` plans it, which is done once for each `key`. */
+  async priced(key: string, make: () => Promise<Plan>): Promise<Planned> {
+    let run = this.#runs.get(key)
+    if (!run) this.#runs.set(key, (run = { plan: await make() }))
     if (!run.price) throw new PriceNeeded()
     const all = [...this.#runs.values()]
     const before = all.slice(0, all.indexOf(run)).map(({ plan, price }) => (price && 'credits' in price ? creditsFor(price.credits, plan.count) : 0))

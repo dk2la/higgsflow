@@ -10,7 +10,7 @@ it('gives every Action with its input as JSON Schema', () => {
     'change_variants',
     'link', 'unlink', 'put_in_port', 'take_out_of_port',
     'add_file', 'keep_result', 'trash_result', 'restore_result', 'put_result_on_board', 'save_frame', 'save_view', 'generate',
-    'answer_unclear_job',
+    'upscale_result', 'remove_background', 'answer_unclear_job',
     'create_model_group', 'change_model_group', 'delete_model_group',
   ])
   for (const { name, description, input } of actions) {
