@@ -83,8 +83,9 @@ data folder it kept.
 - Code, messages and documents use the terms of `GLOSSARY.md`.
 - `src/shared` holds the logic of the Board and knows nothing of Electron or React. Only
   `src/main/higgsfield.ts` talks to Higgsfield.
-- Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, and reads a value that begins with
-  `@` as a file. So the values of a Job become arguments only in `argumentsOf` in `src/main/higgsfield.ts`.
+- Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
+  `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
+  `src/main/higgsfield.ts`.
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from

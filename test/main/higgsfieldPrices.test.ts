@@ -58,6 +58,19 @@ it('never names a file of the user, which the CLI would send to Higgsfield', asy
   expect(await cli.calls()).toHaveLength(asked.length + 1)
 })
 
+it('keeps a text a text, where the CLI would read a number, a yes or a list', async () => {
+  const { cli, higgsfield } = await connected()
+  const sent = async (prompt: string) => {
+    expect(await higgsfield.price(order({ prompt }))).toEqual({ credits: 0.15 })
+    return (await cli.calls()).at(-1)![4]
+  }
+  // All of these the real CLI refuses, or takes for no text at all.
+  for (const word of ['42', '-5', '+5', '.5', '1e3', '1_000', 'NaN', 'inf', 'true', 'null']) expect(await sent(word)).toBe(` ${word}`)
+  // Here a space does not help. This sign is not shown.
+  for (const json of ['{"scene": "fox"}', ' [1, 2]\n']) expect(await sent(json)).toBe(`\u200b${json}`)
+  for (const text of ['fox', '42 foxes', '{fox} runs', '"fox"', 'nanny']) expect(await sent(text)).toBe(text)
+})
+
 it('says why there is no price: what is wrong with Higgsfield in the words of the app, else in those of Higgsfield', async () => {
   const { cli, higgsfield } = await connected(2000)
   const reason = async (answer: Answer, settings: Record<string, unknown> = { prompt: 'fox' }) => {

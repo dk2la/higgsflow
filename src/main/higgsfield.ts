@@ -104,8 +104,23 @@ const cliCost = z.object({ credits: z.number().nonnegative() })
 /** The id of no file. Higgsfield names a price for it as for any other, without looking for the file. */
 const NO_FILE = '00000000-0000-4000-8000-000000000000'
 
-/** A text the CLI takes as it is. One that begins with `@` it would read as the name of a file, and send what is in it. */
-const asText = (value: string): string => (value.startsWith('@') ? ` ${value}` : value)
+/** One that begins with `@` the CLI would read as the name of a file, and send what is in it. */
+const notAFile = (value: string): string => (value.startsWith('@') ? ` ${value}` : value)
+
+/**
+ * A prompt the CLI takes as it is. One that is a number, `true` or JSON it would read as that, and Higgsfield refuses anything but
+ * a text. A space in front is enough, except before JSON, where a space of no width does it.
+ */
+function asPrompt(value: string): string {
+  if (/^([-+.\d]\S*|true|false|null|nan|inf|infinity)$/i.test(value)) return ` ${value}`
+  if (/^\s*[[{]/.test(value)) {
+    try {
+      JSON.parse(value)
+      return `\u200b${value}`
+    } catch { /* Only a text that begins like JSON. */ }
+  }
+  return notAFile(value)
+}
 
 /** Whether the CLI could take this for the place of a file. */
 const namesFile = (value: string): boolean => /^(~\/|file:)/.test(value) || Boolean(statSync(value, { throwIfNoEntry: false })?.isFile())
@@ -122,7 +137,8 @@ function argumentsOf(settings: Order['settings'], idOf: (resultId: string) => st
     if (typeof value === 'string' && name !== 'prompt' && namesFile(value)) {
       throw new Refusal(`"${label(name)}" names a file on this Mac, which ${CLI} would send to Higgsfield. Change it.`)
     }
-    if (typeof value !== 'object') return [flag, asText(String(value))]
+    if (name === 'prompt') return [flag, asPrompt(String(value))]
+    if (typeof value !== 'object') return [flag, notAFile(String(value))]
     return Array.isArray(value) && !value.length ? [] : [flag, JSON.stringify(value)]
   })
 }
