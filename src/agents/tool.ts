@@ -2,12 +2,19 @@ import type { ContentBlock } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { checkInput, type Core } from '../core'
 import type { Actor } from '../shared/changes'
+import type { DrawPicture } from './pictures'
 
 /** Who calls a tool, and what it works on. */
 export interface Call {
   core: Core
   /** Named by the secret, not by what the program says about itself. */
   actor: Actor
+  /**
+   * Aborted when the Agent does not wait for the answer any more. One that speaks an older form of the protocol and only calls a
+   * call off is not noticed, because no request knows of another. So nothing may wait for long.
+   */
+  signal: AbortSignal
+  drawPicture: DrawPicture
 }
 
 export interface Tool {
@@ -28,14 +35,14 @@ interface Reading<Input extends z.ZodType> {
   description: string
   /** An object that refuses unknown fields. Its messages are sentences, its descriptions are for Agents. */
   input: Input
-  read(input: z.output<Input>, core: Core): Promise<unknown>
+  read(input: z.output<Input>, core: Core, call: Call): Promise<unknown>
 }
 
 /** A tool that only reads. It answers in JSON, so that a text on the Board cannot be taken for something the app says. */
 export const defineReading = <Input extends z.ZodType>({ name, description, input, read }: Reading<Input>): Tool => ({
   name, description, readOnly: true,
   input: z.toJSONSchema(input, { io: 'input' }),
-  run: async (given, { core }) => [{ type: 'text', text: JSON.stringify(await read(checkInput({ input }, given), core)) }],
+  run: async (given, call) => [{ type: 'text', text: JSON.stringify(await read(checkInput({ input }, given), call.core, call)) }],
 })
 
 /** An input for lists that come in parts. */

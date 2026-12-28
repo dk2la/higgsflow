@@ -60,6 +60,10 @@ export async function writeActivity(sql: Transaction, entry: Omit<ActivityEntry,
 /** Newest first. */
 export const readActivity = (sql: Transaction, limit: number): Promise<ActivityEntry[]> => find(sql, 'ORDER BY id DESC LIMIT $1', [limit])
 
+/** The entries of one Project, or with `null` of the Model groups, newest first. With `before`, only those older than that entry. */
+export const readActivityOf = (sql: Transaction, projectId: string | null, limit: number, before?: number): Promise<ActivityEntry[]> =>
+  find(sql, `WHERE ${within(projectId)} AND ($3::bigint IS NULL OR id < $3) ORDER BY id DESC LIMIT $2`, [projectId, limit, before ?? null])
+
 /** The newest entry somebody made on purpose: a Result that arrives does not interrupt typing. */
 export async function newestEntry(sql: Transaction, projectId: string | null): Promise<ActivityEntry | null> {
   const [entry] = await find(sql, `WHERE ${within(projectId)} AND actions <> $2 ORDER BY id DESC LIMIT 1`, [projectId, [RECEIVE_RESULT]])

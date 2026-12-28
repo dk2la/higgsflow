@@ -90,6 +90,9 @@ data folder it kept.
 - `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. A tool is an entry of the list in `tools.ts`; its
   answer stays below `MOST_BYTES`, and whatever may be longer comes in parts. Texts and names on the Board go to Agents only as
   JSON, never between sentences of the app.
+- A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
+  is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
+  does not turn a photo the way the camera held it.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
