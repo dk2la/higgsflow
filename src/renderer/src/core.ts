@@ -57,6 +57,8 @@ export async function answered(asking: Promise<Outcome>, at?: string): Promise<O
   const outcome: Outcome = await answerTo(asking)
   if (outcome.ok) takeOver(outcome.change)
   tell(outcome.ok ? null : (outcome.reasons ?? [outcome.reason]), at)
+  // Where the user can put it right. It may be what they skipped at the first start.
+  if (!outcome.ok && outcome.problem) useView.setState({ dialog: { type: 'higgsfield' } })
   return outcome
 }
 
