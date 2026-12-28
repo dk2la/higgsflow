@@ -2,7 +2,7 @@ import { open } from 'node:fs/promises'
 import { join, parse } from 'node:path'
 import * as yauzl from 'yauzl'
 import { compressionOf } from '../shared/gltf'
-import { endingOf, placeOfModel } from '../shared/media'
+import { endingOf, firstModel, placeOfModel } from '../shared/media'
 import { contentOfEntry, isNormalFile } from './archive'
 import { WrongFile } from './download'
 import { beginningOf, isPartName, namesInside, startOf, type Beginning, type Files, type Piece, type Staged } from './files'
@@ -62,8 +62,7 @@ export async function stageModel(files: Files, list: NamedFile[], fetched: Fetch
     const right = rightName(name, what, pieces.length === 1)
     return { path, name: right, place: (await isModel(path, right, what)) ? placeOfModel(right, await isCompressed(path, right)) : Infinity }
   }))
-  // The first of those that are as good: sorting keeps their order.
-  const [best] = model.toSorted((one, other) => (one.place === other.place ? 0 : one.place - other.place))
+  const best = firstModel(model, ({ place }) => place)
   if (!best || best.place === Infinity) throw new WrongFile('What Higgsfield handed out is no 3D model this app knows.')
 
   const sorted = [best, ...model.filter((each) => each !== best)]

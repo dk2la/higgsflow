@@ -33,7 +33,7 @@ const run = (action: string, input: unknown) => app.evaluate(async (_, [action, 
 }, [action, input] as const)
 
 it('gives the window every file of a 3D model, and says which one is missing until it is back', async () => {
-  // Nothing in the app delivers such a Result yet, so the example is exported and made into one.
+  // One that Higgsfield generated has other files, so the example is exported and made into this one.
   const path = join(await emptyFolder(), 'Example.higgsflow')
   await run('export_project', { id: 'example', path })
   const id = await run('import_project', { path: await rebuilt(path, (all) => {

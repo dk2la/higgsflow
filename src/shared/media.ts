@@ -47,6 +47,10 @@ export function placeOfModel(file: string, isCompressed: boolean): number {
   return isCompressed ? FORMATS_3D.length - 0.5 : place
 }
 
+/** The one of these files that is shown, by their `placeOfModel`. The first if none is a model, and none if there are none. */
+export const firstModel = <File>(files: File[], placeOf: (file: File) => number): File | undefined =>
+  files.reduce<File | undefined>((best, each) => (best === undefined || placeOf(each) < placeOf(best) ? each : best), undefined)
+
 /** `null` for a Result that is no 3D model, or one the window cannot show. */
 export const format3d = ({ kind, file }: Pick<Result, 'kind' | 'file'>): Format3d | null =>
   (kind === '3d' && FORMATS_3D.find((format) => file?.toLowerCase().endsWith(`.${format}`))) || null
