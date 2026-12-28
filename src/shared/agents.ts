@@ -6,6 +6,8 @@ export interface ConnectedAgent {
   connectedAt: number
   /** When it last asked for anything. `null` if it never did. */
   lastActive: number | null
+  /** Whether the user stopped it. It is then refused everything until they let it continue. */
+  stopped: boolean
 }
 
 /** What the user sees of the Agent server. */
@@ -25,12 +27,15 @@ export type Program = (typeof PROGRAMS)[number]
 /** How long a program waits for one answer, because the user may have to decide something meanwhile. */
 const WAIT_SECONDS = 120
 
+/** The HiggsFlow server, as Claude Code has it in its settings. */
+export const serverForClaudeCode = (address: string, authorization: string) =>
+  ({ type: 'http', url: address, headers: { Authorization: authorization }, timeout: WAIT_SECONDS * 1000 })
+
 /** What the user copies into the program, each piece with its name. The secret is in it, so it can be shown only once. */
 export function toPaste(program: Program, address: string, secret: string): { label: string; text: string }[] {
   const authorization = `Bearer ${secret}`
   if (program === 'Claude Code') {
-    const server = { type: 'http', url: address, headers: { Authorization: authorization }, timeout: WAIT_SECONDS * 1000 }
-    return [{ label: 'Command', text: `claude mcp add-json --scope user higgsflow '${JSON.stringify(server)}'` }]
+    return [{ label: 'Command', text: `claude mcp add-json --scope user higgsflow '${JSON.stringify(serverForClaudeCode(address, authorization))}'` }]
   }
   if (program === 'Codex') {
     return [{

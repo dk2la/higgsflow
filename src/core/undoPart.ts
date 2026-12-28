@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Transaction } from '@electric-sql/pglite'
-import type { Actor, Change, Part, PartEntry, PartToUndo, Rows } from '../shared/changes'
+import { isSameActor, type Actor, type Change, type Part, type PartEntry, type PartToUndo, type Rows } from '../shared/changes'
 import { modelPorts } from '../shared/ports'
 import { ONLY_THE_USER } from './actions/action'
 import { existing } from './actions/board'
@@ -73,7 +73,7 @@ const changedFields = (before: object, after: object) =>
 /** Completes "Undo: ", like every summary. */
 function summaryOf([first, ...others]: ActivityEntry[]): string {
   if (others.length) {
-    const byOne = others.every(({ actor }) => isDeepStrictEqual(actor, first!.actor)) && first!.actor.kind === 'agent' ? ` by ${first!.actor.name}` : ''
+    const byOne = others.every(({ actor }) => isSameActor(actor, first!.actor)) && first!.actor.kind === 'agent' ? ` by ${first!.actor.name}` : ''
     return `take back ${others.length + 1} changes${byOne}`
   }
   if (!undidPart(first!)) return `take back "${first!.summary}"`
@@ -99,7 +99,7 @@ async function plan(rows: RowStore, sql: Transaction, part: Part): Promise<{ pro
   if (projectId !== null) await existing(rows, 'projects', projectId)
 
   const entries = await readSince(sql, projectId, Math.min(...ids))
-  const isMeant = 'from' in part ? (entry: ActivityEntry) => isDeepStrictEqual(entry.actor, actor) : ({ id }: ActivityEntry) => ids.includes(id)
+  const isMeant = 'from' in part ? (entry: ActivityEntry) => isSameActor(entry.actor, actor) : ({ id }: ActivityEntry) => ids.includes(id)
   // Nobody did it by hand that a Result arrived, so that is not named among what stays.
   const chosen = entries.filter((entry) => isMeant(entry) && !entry.actions.includes(RECEIVE_RESULT))
   if (!chosen.length) {

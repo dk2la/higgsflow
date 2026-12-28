@@ -9,9 +9,11 @@ import { exportProject, importProject } from './actions/projectFiles'
 import { addProject } from './actions/projects'
 import { setStatus } from './actions/results'
 import { nextSteps, takeStep } from './actions/undo'
+import { letAgentContinue, stopAgent, useAgents } from './agents'
 import { newConversation, showConversations, toggleChat } from './chat'
 import { currentProject, findModel } from './copy'
 import { showInFinder } from './files'
+import { showUpdates } from './updates'
 import { useView, type Panel } from './view'
 import { stopFollowing } from './watching'
 
@@ -155,6 +157,9 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Chat', group: 'Go to', keys: 'g c', run: toggleChat },
     { name: 'New conversation', group: 'Go to', keys: 'g n', run: () => newConversation(currentProject().id) },
     { name: 'Earlier conversations', group: 'Go to', run: showConversations },
+    ...(useAgents.getState().access?.agents ?? []).map(({ name, stopped }): Command => (stopped
+      ? { name: `Let ${name} continue`, group: 'Go to', run: () => void letAgentContinue(name) }
+      : { name: `Stop ${name}`, group: 'Go to', run: () => void stopAgent(name) })),
     { name: 'Connect an agent', group: 'Go to', run: () => useView.setState({ dialog: { type: 'agents' } }) },
     { name: 'New project', group: 'Go to', run: () => void addProject() },
     { name: 'Export project', group: 'Go to', run: () => void exportProject() },
@@ -163,6 +168,7 @@ export function commands(flow: ReactFlowInstance): Command[] {
     { name: 'Show project in Finder', group: 'Go to', run: () => void showInFinder({ projectId: currentProject().id }) },
     { name: 'Higgsfield: signing in and workspace', group: 'Go to', run: () => useView.setState({ dialog: { type: 'higgsfield' } }) },
     { name: 'Installed programs', group: 'Go to', run: () => useView.setState({ dialog: { type: 'programs' } }) },
+    { name: 'Version and updates of HiggsFlow', group: 'Go to', run: showUpdates },
     { name: 'Show error notes in Finder', group: 'Go to', run: () => void window.higgsflow.showErrorNotes() },
     { name: 'Keyboard shortcuts', group: 'Go to', keys: '?', run: () => useView.setState({ dialog: { type: 'shortcuts' } }) },
   ]

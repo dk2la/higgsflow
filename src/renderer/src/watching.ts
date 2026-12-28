@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { changedProject, type Change } from '../../shared/changes'
+import { openProject } from './actions/projects'
 import { useApprovals } from './approvals'
 import { findProject, useCopy } from './copy'
 import { useView } from './view'
@@ -43,6 +44,14 @@ function isAtWork(name: string): void {
     useWatching.setState(({ atWork }) => ({ atWork: atWork.filter((agent) => agent.name !== name) }))
   }, AT_WORK_MS))
   useWatching.setState(({ atWork }) => (atWork.some((agent) => agent.name === name) ? {} : { atWork: [...atWork, { name, projectId: null }] }))
+}
+
+/** Takes an Agent away from those at work, because the user stopped it or removed its access. */
+export function endWork(name: string): void {
+  clearTimeout(leaving.get(name))
+  leaving.delete(name)
+  useWatching.setState(({ atWork }) => ({ atWork: atWork.filter((agent) => agent.name !== name) }))
+  if (useWatching.getState().following === name) stopFollowing()
 }
 
 /** Whether a Result arrived, or will not. The Agent that asked for it may be somewhere else by now. */
@@ -106,3 +115,13 @@ export function stopFollowing(): void {
 
 /** Selects Nodes and brings them into view, because the user wants to see them. */
 export const showNodes = (ids: string[]): void => useView.setState({ changed: ids })
+
+/** Shows these Nodes in their Project, wherever the user is. Those that are not there are left out. */
+export function leadToNodes(projectId: string, ids: string[]): void {
+  if (!useCopy.getState().rows?.projects.some(({ id }) => id === projectId)) return
+  if (findProject()?.id !== projectId) openProject(projectId)
+  useView.setState({ viewing: null, dialog: null })
+  const there = findProject()!.nodes.map(({ id }) => id)
+  const shown = ids.filter((id) => there.includes(id))
+  if (shown.length) showNodes(shown)
+}

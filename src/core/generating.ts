@@ -18,6 +18,8 @@ export interface Surroundings {
   now(): number
   /** Aborted when the app quits. */
   signal: AbortSignal
+  /** Called when Higgsfield has taken the Job and that is saved. */
+  sent(): void
   /** Saves what no Action asked for. Without an actor it is not in the Activity. */
   save<Result>(actor: Actor | null, work: (rows: RowStore, sql: Transaction) => Promise<Entry & { result: Result }>): Promise<Result>
   /** The same, again and again until it works or the app quits. */
@@ -68,6 +70,7 @@ export async function carryOut(surroundings: Surroundings, actor: Actor, run: Ru
     if (await isWanted(rows, job)) await rows.update('jobs', job.id, { state: 'accepted', higgsfieldId: id })
     return { ...NOT_IN_ACTIVITY, result: null }
   })
+  surroundings.sent()
   if (signal.aborted) return
   try {
     await receive(surroundings, actor, run, job, await generator.follow(id, order))

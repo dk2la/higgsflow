@@ -18,6 +18,7 @@ it('has its name, its icon and the ending of Project files', async () => {
     UTExportedTypeDeclarations: [{
       UTTypeIdentifier: 'io.github.dk2la.higgsflow.project', UTTypeTagSpecification: { 'public.filename-extension': ['higgsflow'] },
     }],
+    ElectronSquirrelPreventDowngrades: true,
     // What the text of a release promises: build/draft.mjs.
     LSMinimumSystemVersion: '13.0',
   })

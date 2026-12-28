@@ -11,7 +11,10 @@ type AllRows = Snapshot['rows']
 type Changes = Awaited<ReturnType<Core['activity']>>[number]['changes']
 
 /** Undo leaves alone what is remembered of Models and voices. */
-const own = ({ models: _, voices: __, ...rows }: AllRows) => rows
+function own(all: AllRows): Omit<AllRows, 'models' | 'voices'> {
+  const { models: _models, voices: _voices, ...rows } = all
+  return rows
+}
 const find = (rows: AllRows, table: Table, id: string) => (rows[table] as Rows[Table][]).find((row) => row.id === id)
 
 /** All texts in a row, however deep, which can name other rows. */

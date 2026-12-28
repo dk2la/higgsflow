@@ -3,14 +3,16 @@ import type { AskedAction } from '../core/actions'
 import type { AgentAccess } from '../shared/agents'
 import type { Answered, Approval } from '../shared/approvals'
 import type { Change, MissingFiles, Outcome, ShownEntry, Snapshot } from '../shared/changes'
-import type { ChatMessage, ListedConversation } from '../shared/chat'
+import type { ChatMessage, ListedConversation, SentNode } from '../shared/chat'
 import type { Price } from '../shared/credits'
 import {
   AGENTS_ACCESS,
   AGENTS_AT_WORK,
   AGENTS_CONNECT,
+  AGENTS_LET_CONTINUE,
   AGENTS_LISTEN,
   AGENTS_REMOVE,
+  AGENTS_STOP,
   AGENTS_USE_ANOTHER_PORT,
   APP_QUIT,
   APPROVALS_APPROVE,
@@ -59,6 +61,14 @@ import {
   PROGRAMS_GONE,
   PROGRAMS_LOOK_AGAIN,
   TEXT_COPY,
+  UPDATES_CHANGE,
+  UPDATES_INSTALL,
+  UPDATES_LOOK,
+  UPDATES_LOOK_BY_ITSELF,
+  UPDATES_RESTART,
+  UPDATES_SHOW,
+  UPDATES_STATE,
+  UPDATES_STOP,
   WINDOW_CLOSING,
   WINDOW_READY_TO_CLOSE,
   type AgentsAnswer,
@@ -73,6 +83,7 @@ import {
 import type { ErrorNote } from '../shared/errorNotes'
 import type { HiggsfieldState } from '../shared/higgsfield'
 import type { ProgramId, ProgramPlace } from '../shared/programs'
+import type { UpdateState } from '../shared/updates'
 
 const api = {
   /** Answers when it is clear whether the data opens. `null` if it does. */
@@ -148,9 +159,9 @@ const api = {
   conversations: (projectId: string): Promise<ListedConversation[]> => ipcRenderer.invoke(CHAT_CONVERSATIONS, projectId),
   /** What was said in a conversation, oldest first. */
   chatMessages: (conversationId: string): Promise<ChatMessage[]> => ipcRenderer.invoke(CHAT_MESSAGES, conversationId),
-  /** With a new id for the conversation, the message begins one. Returns why it was not sent, or `null`. */
-  sendMessage: (projectId: string, conversationId: string, text: string): Promise<string | null> =>
-    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text),
+  /** With a new id for the conversation, the message begins one. The Nodes go along. Returns why it was not sent, or `null`. */
+  sendMessage: (projectId: string, conversationId: string, text: string, nodes: SentNode[]): Promise<string | null> =>
+    ipcRenderer.invoke(CHAT_SEND, projectId, conversationId, text, nodes),
   /** Sends the newest message once more, if it got no whole answer. Returns why it was not sent, or `null`. */
   sendAgain: (conversationId: string): Promise<string | null> => ipcRenderer.invoke(CHAT_AGAIN, conversationId),
   /** Answers when the Agent's program is gone. */
@@ -181,6 +192,9 @@ const api = {
   agentAccess: (): Promise<AgentAccess> => ipcRenderer.invoke(AGENTS_ACCESS),
   connectAgent: (name: string): Promise<ConnectAnswer> => ipcRenderer.invoke(AGENTS_CONNECT, name),
   removeAgent: (id: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_REMOVE, id),
+  /** Answers when nothing of what this Agent asked for is being saved any more. It stays stopped, also after a restart. */
+  stopConnectedAgent: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_STOP, name),
+  letAgentContinue: (name: string): Promise<AgentsAnswer> => ipcRenderer.invoke(AGENTS_LET_CONTINUE, name),
   /** Hears the name of an Agent whenever it uses the app. Returns a function that stops listening. */
   onAgentAtWork: (listener: (name: string) => void): (() => void) => {
     const hear = (_event: unknown, name: string) => listener(name)
@@ -207,6 +221,20 @@ const api = {
     return () => ipcRenderer.removeListener(APPROVALS_SHOW, hear)
   },
   copyText: (text: string): Promise<void> => ipcRenderer.invoke(TEXT_COPY, text),
+  /** Which version runs, and what is known about newer ones. */
+  updates: (): Promise<UpdateState> => ipcRenderer.invoke(UPDATES_STATE),
+  onUpdates: (listener: (state: UpdateState) => void): void => { ipcRenderer.on(UPDATES_CHANGE, (_event, state: UpdateState) => listener(state)) },
+  /** The user wants to see that, from the menu of the Mac. */
+  onShowUpdates: (listener: () => void): void => { ipcRenderer.on(UPDATES_SHOW, listener) },
+  /** Looks for a newer version now. What comes of it, here and with the others, is told to `onUpdates`. */
+  lookForUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK),
+  lookForUpdatesByItself: (on: boolean): Promise<void> => ipcRenderer.invoke(UPDATES_LOOK_BY_ITSELF, on),
+  /** Downloads the newer version, which is installed when the app ends. */
+  installUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_INSTALL),
+  /** Ends the app as soon as nothing would be broken off, and starts the new version. */
+  restartToUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_RESTART),
+  /** Gives up the download, or the wait for the restart. */
+  stopUpdate: (): Promise<void> => ipcRenderer.invoke(UPDATES_STOP),
   /** The window closes only when what `save` returns is done. */
   onClosing: (save: () => Promise<unknown>): void => {
     ipcRenderer.on(WINDOW_CLOSING, () => void save().catch(() => {}).then(() => ipcRenderer.send(WINDOW_READY_TO_CLOSE)))

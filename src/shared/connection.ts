@@ -53,6 +53,16 @@ export const CHAT_STOP = 'chat:stop'
 export const CHAT_CHANGE = 'chat:change'
 /** Opens a page in the user's browser. */
 export const LINK_OPEN = 'link:open'
+export const UPDATES_STATE = 'updates:state'
+/** Tells the window what is different now. */
+export const UPDATES_CHANGE = 'updates:change'
+/** Asks the window to show the version and what is known about newer ones. */
+export const UPDATES_SHOW = 'updates:show'
+export const UPDATES_LOOK = 'updates:look'
+export const UPDATES_LOOK_BY_ITSELF = 'updates:look-by-itself'
+export const UPDATES_INSTALL = 'updates:install'
+export const UPDATES_RESTART = 'updates:restart'
+export const UPDATES_STOP = 'updates:stop'
 /** Asks the window to send what was typed before it closes, and its answer. */
 export const WINDOW_CLOSING = 'window:closing'
 export const WINDOW_READY_TO_CLOSE = 'window:ready-to-close'
@@ -103,6 +113,8 @@ export type SnapshotAnswer = { ok: true; snapshot: Snapshot } | { ok: false; rea
 export const AGENTS_ACCESS = 'agents:access'
 export const AGENTS_CONNECT = 'agents:connect'
 export const AGENTS_REMOVE = 'agents:remove'
+export const AGENTS_STOP = 'agents:stop'
+export const AGENTS_LET_CONTINUE = 'agents:let-continue'
 export const AGENTS_LISTEN = 'agents:listen'
 export const AGENTS_USE_ANOTHER_PORT = 'agents:use-another-port'
 /** Tells the window that an Agent asks for something, or has its answer. */

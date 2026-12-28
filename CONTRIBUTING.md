@@ -45,11 +45,13 @@ new features (while the major version is 0, a minor bump may also break things).
    `package.json` or is not on `master`. Then it packs the app, signs it, has Apple notarise it, asks the Mac's own programs
    whether they accept it, takes the walk through the signed app, and attaches the files to a **draft** of the GitHub Release.
    Only those who may write to the repository see the draft.
-4. Edit the text of the draft. It begins with the Macs it is for, which stays, followed by the release pull request's
-   description. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
+4. Edit the text of the draft. It begins with the Macs it is for, which stays. After the heading "What is new", which stays too,
+   comes the release pull request's description. Installed apps show what is after that heading, so write it for users. Take out its after-merge to-do list, and add any pull request merged into `develop` after it was written.
 5. Download the disk image from the draft with a browser, move the app to Applications and open it. The Mac may ask whether to open
    an app from the internet, but must not warn of an unknown developer or a damaged app.
-6. The maintainer publishes the draft, because from then on it is offered to everybody. Agents do not.
+6. [Try the update](#trying-an-update-before-it-is-published) from the previous release to this one. Publish nothing that does not
+   pass.
+7. The maintainer publishes the draft, because from then on every installed app offers it to its user. Agents do not.
 
    ```sh
    gh release edit vX.Y.Z --draft=false --latest
@@ -64,7 +66,36 @@ version. The tag without a release stays; delete its draft if there is one.
 |---|---|
 | `HiggsFlow-X.Y.Z-apple-silicon.dmg` | People |
 | `HiggsFlow-X.Y.Z-apple-silicon.zip` | Updates: the same app |
-| `update.json` | Electron's updater (`serverType: 'json'`), which finds the archive with it and compares its size and `sha256` |
+| `update.json` | Installed apps, which find the archive with it and compare its size and `sha256` |
+
+### Trying an update before it is published
+
+Tests replace the app only with certificates of nobody. That the real one is accepted, that Apple's check lets the new version start,
+and that it finds the data of the old one shows only here. The previous release has to be one that has updates, so the first that has
+them cannot be tried this way.
+
+1. Offer the files of the draft on this Mac only. The script prints an address, and goes on until you stop it:
+
+   ```sh
+   gh release download vX.Y.Z --dir try/new
+   gh release view vX.Y.Z --json body --jq .body > try/new/notes.md
+   node build/offer.mjs try/new
+   ```
+
+2. Copy the app of the **previous** release from its disk image into the folder `try`, not over the one you use. Start it from
+   another terminal, with data of its own and the address from the script:
+
+   ```sh
+   HIGGSFLOW_UPDATES=<address> HIGGSFLOW_USER_DATA=$PWD/try/data HIGGSFLOW_FILES=$PWD/try/files try/HiggsFlow.app/Contents/MacOS/HiggsFlow
+   ```
+
+3. Change something on the Board. Press "Version X.Y.Z is available", read what is new as users will, and press "Download and
+   install".
+4. **Quit** when it is ready, wait a few seconds, and start it with the same line. "Version and updates" shows the new version, and the
+   Board is as you left it. If the form of the data changed, `try/data/data/backups` has one "before an upgrade".
+5. "Restart now" has the Mac start the new version, without the variables: it opens the data of whoever is signed in to the Mac. So
+   try that in another user account of the Mac, with a fresh copy of the previous release and only `HIGGSFLOW_UPDATES`.
+6. Delete `try`, after the Mac has forgotten the copy in it: `lsregister -u`, as `test/packed/finder.ts` does.
 
 ### Trying the workflow without a release
 
@@ -166,8 +197,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 
 - A release is made with scripts that `test/packed` also runs, without a certificate or with one that is thrown away.
   `build/sign.mjs` signs. `build/certificate.mjs` puts the certificate into a keychain that is deleted afterwards, and is the only one
-  that reads the secrets. `build/downloads.mjs <app> <folder>` makes the files of a release, and `build/check.mjs <folder>` asks the
-  Mac whether it accepts them, which it never does without a certificate.
+  that reads the secrets. It has to put that keychain on the Mac's list, which belongs to the home folder in `HOME`. So it runs only at
+  GitHub and in the made-up home folder of a test, and refuses yours. `build/downloads.mjs <app> <folder>` makes the files of a
+  release, and `build/check.mjs <folder>` asks the Mac whether it accepts them, which it never does without a certificate.
 - The app runs with the Mac's hardened runtime. `build/entitlements.plist` has the exceptions from it. Add one only when something
   fails without it. Without a certificate the app needs one more, in `entitlements.adhoc.plist`.
 - `build/pack.mjs` says what gets into the app: `out`, and the `dependencies` of `package.json`. Vite puts what the window needs
@@ -177,6 +209,13 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `build/icon.svg` is the icon. After a change, `node build/icon.mjs` makes `icon.icns` from it.
 - `HIGGSFLOW_APP=<path of an app>` has the tests in `test/app` start that app instead of what was built, and those in `test/packed`
   need it. It has to be packed again after every change.
+- `src/main/updates.ts` finds a new version, downloads it and compares it with what the release says. It knows nothing of Electron.
+  `src/main/installer.ts` gives the file to Electron's updater, which compares the signature and replaces the app. The updater never
+  asks a server itself, because its requests name the version of macOS and keep cookies.
+- `HIGGSFLOW_UPDATES=<address>` has the app look there instead of at GitHub. **No test asks GitHub:** an unseen app without it never
+  looks. `test/standIn/releases.ts` stands in for GitHub at this computer.
+- `test/packed/updates.test.ts` replaces copies of the app. The new versions there are programs that do nothing: the Mac starts them
+  without the variables of the test, and a real one would open your data.
 - A test that opens a file as Finder does gives the app a copy of its own, or the Mac may hand the file to the copy of another test.
 
 ## Rules for a change
@@ -198,6 +237,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- The program of the chat gets nothing but our server, with a secret from `letIn` that ends with the process. The secret is only in
+  its environment: every program on the Mac can see arguments, and a file may stay behind, so the file with the server
+  (`chat.json`) names the variable instead. `src/main/chat.ts` ends the process first, then the secret, then what the Agent had asked
+  for. What the app tells the Agent about the Board goes through `asData` there, never between the words of the user.
 - `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
   written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
   of the core has no conversations, so a tool that reads them does not compile.
@@ -210,6 +253,10 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A tool that waits for something uses `waitFor` in `src/agents/waiting.ts`, which answers within 45 seconds. A picture for an Agent
   is drawn by `src/main/drawPicture.ts`, in a page without a window, because Electron's `nativeImage` reads only PNG and JPEG and
   does not turn a photo the way the camera held it.
+- The user can stop an Agent at any moment, and no tool has to know that: `use` in `src/agents/protocol.ts` calls every one of them,
+  refuses a stopped Agent and ends what it waits for. What changes something goes through the core, which looks once more right
+  before it saves (`src/core/stopping.ts`). Only if the `stage` of an Action already does what counts, as an export does when it
+  writes the file, it has to say `isDone`.
 - A Project file may come from anybody: `src/core/projectFile.ts` checks all of it, and nothing in it is used as a path. Whoever
   changes what is in it raises its version and goes on reading the older ones.
 - `src/renderer/src/player.ts` plays everything that can be played, so that only one thing plays at a time. What stands for a file
@@ -231,7 +278,8 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that
   creates, imports, exports or deletes a Project says `undoable: false`, and one that spends Credits `undoable: 'stays'`.
 - An Action is described for Agents: what it does and returns, and what each field of its input is. `test/agents/toolForm.test.ts`
-  says what is missing. One that only the user may do says `userOnly`.
+  says what is missing. One that only the user may do says `userOnly`. One that takes a path on the Mac says `usesFiles`, and then
+  the Agent in the chat does not get it.
 - An Action that spends Credits or deletes a Project waits for the user's Approval when an Agent does it. That needs nothing in the
   Action: the core sees that a Run would begin, takes everything back and asks (`Gate` in `src/core/run.ts`). Once the user approves,
   the Action is done from the start. So whatever a Run may be made from gets its id from `newId` in the context, which gives the same
@@ -307,9 +355,13 @@ const claude = await claudeStandIn(folder)                 // beside the one for
 await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
 await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
 await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+await claude.plays(BEGINS, { uses: 'rename_node', input: { id, name: 'Fox' } }, ENDS) // really does it, over MCP
 await claude.forgets(session, 'with the result')           // it no longer knows this session; or: 'as an error'
 expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
 ```
+
+With `uses` it connects as the real one would, with nothing but what the app gave it. `'$approval.id'` in an input stands for what the
+tool before answered there.
 
 The recordings in `test/standIn/claude-streams` are from the real one, with everything about the account and the Mac replaced. A new
 one takes a start of the real one by hand, which uses the plan of whoever does it. Replace every id, path and address in it before

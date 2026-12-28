@@ -84,7 +84,7 @@ it('goes through a part like any other step, and undoes nothing twice', async ()
   const [entry] = (await core.activityOf(film.id, 50)).filter(({ id }) => id === text)
   expect(entry!.turns.map(({ what, actor }) => [what, actor.kind])).toEqual([
     // Both walks went back over the part and then over the entry itself, and forward again.
-    'undone', ...['redone', 'undone', 'redone', 'undone'], ...['redone', 'undone', 'redone', 'undone'],
+    'undone', 'redone', 'undone', 'redone', 'undone', 'redone', 'undone', 'redone', 'undone',
   ].map((what) => [what, 'user']))
 
   // What was undone by a part is undone, whoever asks and however.

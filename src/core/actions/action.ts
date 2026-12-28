@@ -53,7 +53,7 @@ export interface Staging {
   freeSpaceAt(folder: string): Promise<number>
   /** The Projects that are deleted except for the last step, each with why nothing in it can be changed. */
   halfDeleted: Map<string, string>
-  /** Tells what takes long to stop, because the app quits. */
+  /** Tells what takes long to stop, because the app quits or the user stops the Agent. */
   signal: AbortSignal
 }
 
@@ -63,6 +63,8 @@ export interface Ready<Found = unknown> {
   found?: Found
   /** Takes back what `stage` did if the Action is not done after all. May give a sentence to say instead of the usual one. */
   cancel?(): Promise<string | undefined>
+  /** Whether `stage` did already what counts, and it stays. Then it is too late to stop the Agent before it. */
+  isDone?: true
 }
 
 /** Thrown in `run` when what `stage` got ready is out of date. Both are then tried again; the message is for giving up. */
@@ -104,6 +106,11 @@ export interface Action<Name extends string = string, Input extends z.ZodType = 
    */
   needsApproval?: 'credits' | 'deletion'
   /**
+   * Whether it reads or writes a file that its input names by a path. The Agent in the chat is refused it: that one can use HiggsFlow
+   * and nothing else on the Mac, and what it reads goes to those who run its Model.
+   */
+  usesFiles?: true
+  /**
    * Gets files ready that the Action adds. This may take long: it happens before the transaction, and other Actions go first.
    * What is not placed is removed.
    */
@@ -120,9 +127,13 @@ export const defineAction = <const Name extends string, Input extends z.ZodType,
 /** Said to an Agent. */
 export const ONLY_THE_USER = 'Only the user can do this. Ask them to do it in HiggsFlow.'
 
-/** Refuses an Agent what only the user may do. */
-export function needAllowed(actor: Actor, { userOnly }: Pick<Action, 'userOnly'>): void {
-  if (userOnly && actor.kind !== 'user') throw new Refusal(ONLY_THE_USER)
+/** Refuses an Agent what only the user may do, and that of the chat what it would reach files with. */
+export function needAllowed(actor: Actor, { userOnly, usesFiles }: Pick<Action, 'userOnly' | 'usesFiles'>): void {
+  if (actor.kind === 'user') return
+  if (userOnly) throw new Refusal(ONLY_THE_USER)
+  if (usesFiles && actor.message !== undefined) {
+    throw new Refusal('The Agent in the chat cannot reach files on this Mac. Ask the user to do it in HiggsFlow. They can drop a file onto the Board.')
+  }
 }
 
 const TYPES: Record<string, string> = {

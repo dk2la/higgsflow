@@ -43,71 +43,71 @@ type Asked = [action: string, input: unknown, actor?: Actor]
 const addEva = ({ film }: Full): Asked => ['add_node', { projectId: film.id, kind: 'image', name: 'Eva', x: 0, y: 0 }]
 
 /** What the Agent does first, what is done then, and why the first cannot be undone. The `made` one is what the first created. */
-const BUILT_ON: Record<string, { first(full: Full): Asked | Promise<Asked>; then(full: Full, made: string): Asked[] | Promise<Asked[]>; why: string[] }> = {
+const BUILT_ON: Record<string, { first(full: Full): Asked | Promise<Asked>; later(full: Full, made: string): Asked[] | Promise<Asked[]>; why: string[] }> = {
   'a new name': {
-    first: ({ anna }) => ['rename_node', { id: anna, name: 'Hanna' }], then: ({ anna }) => [['rename_node', { id: anna, name: 'Joanna' }]],
+    first: ({ anna }) => ['rename_node', { id: anna, name: 'Hanna' }], later: ({ anna }) => [['rename_node', { id: anna, name: 'Joanna' }]],
     why: ['Later, you renamed "Joanna".'],
   },
   'the same name once more': {
     first: ({ anna }) => ['rename_node', { id: anna, name: 'Hanna' }],
-    then: ({ anna }) => [['rename_node', { id: anna, name: 'Eva' }, CODEX], ['rename_node', { id: anna, name: 'Hanna' }]],
+    later: ({ anna }) => [['rename_node', { id: anna, name: 'Eva' }, CODEX], ['rename_node', { id: anna, name: 'Hanna' }]],
     why: ['Later, you renamed "Hanna".'],
   },
   'a Node that others changed': {
-    first: addEva, then: (_, eva) => [['write_text', { id: eva, text: 'green coat' }, CODEX], ['move_nodes', { nodes: [{ id: eva, x: 9, y: 9 }] }]],
+    first: addEva, later: (_, eva) => [['write_text', { id: eva, text: 'green coat' }, CODEX], ['move_nodes', { nodes: [{ id: eva, x: 9, y: 9 }] }]],
     why: ['Later, you moved "Eva".', 'Later, Codex changed the text of "Eva".'],
   },
   'a Node with Links': {
-    first: addEva, then: ({ text, scene }, eva) => [['link', { from: text, to: eva }, CODEX], ['link', { from: eva, to: scene, port: 'end_image' }]],
+    first: addEva, later: ({ text, scene }, eva) => [['link', { from: text, to: eva }, CODEX], ['link', { from: eva, to: scene, port: 'end_image' }]],
     why: ['Later, Codex linked "Style" to "Eva".', 'Later, you linked "Eva" to "Scene".'],
   },
   'a Node with an Asset in a Port': {
-    first: addEva, then: ({ portrait }, eva) => [['put_in_port', { nodeId: eva, resultId: portrait }]], why: ['Later, you put "portrait.png" into "Eva".'],
+    first: addEva, later: ({ portrait }, eva) => [['put_in_port', { nodeId: eva, resultId: portrait }]], why: ['Later, you put "portrait.png" into "Eva".'],
   },
-  'a Node that is gone': { first: addEva, then: (_, eva) => [['delete_nodes', { ids: [eva] }]], why: ['Later, you deleted "Eva".'] },
+  'a Node that is gone': { first: addEva, later: (_, eva) => [['delete_nodes', { ids: [eva] }]], why: ['Later, you deleted "Eva".'] },
   'a Link whose Node is gone': {
-    first: ({ link }) => ['unlink', { ids: [link] }], then: ({ anna }) => [['delete_nodes', { ids: [anna] }]], why: ['Later, you deleted "Anna".'],
+    first: ({ link }) => ['unlink', { ids: [link] }], later: ({ anna }) => [['delete_nodes', { ids: [anna] }]], why: ['Later, you deleted "Anna".'],
   },
   'a Link whose Port is full': {
-    first: ({ link }) => ['unlink', { ids: [link] }], then: ({ max, scene }) => [['link', { from: max, to: scene, port: 'start_image' }]],
+    first: ({ link }) => ['unlink', { ids: [link] }], later: ({ max, scene }) => [['link', { from: max, to: scene, port: 'start_image' }]],
     why: ['Later, you linked "Max" to "Scene".'],
   },
   'a Link that is there again': {
     first: async ({ film, text }) => ['unlink', { ids: [(await film.board()).links.find(({ from }) => from === text)!.id] }],
-    then: ({ text, anna }) => [['link', { from: text, to: anna }]], why: ['Later, you linked "Style" to "Anna".'],
+    later: ({ text, anna }) => [['link', { from: text, to: anna }]], why: ['Later, you linked "Style" to "Anna".'],
   },
   'a Link that would make a loop': {
     first: async ({ film, text }) => ['unlink', { ids: [(await film.act('link', { from: text, to: await film.add('text', 'Look') })).id] }],
-    then: async ({ film, text }) => [['link', { from: (await film.board()).nodes.at(-1)!.id, to: text }]],
+    later: async ({ film, text }) => [['link', { from: (await film.board()).nodes.at(-1)!.id, to: text }]],
     why: ['"Style" now gets something from "Look", so a Link between them would make a loop.'],
   },
   'an Asset whose Port is full': {
     first: ({ scene, portrait }) => ['take_out_of_port', { nodeId: scene, resultId: portrait, port: 'end_image' }],
-    then: ({ scene, second }) => [['put_in_port', { nodeId: scene, resultId: second, port: 'end_image' }]], why: ['Later, you put "second.png" into "Scene".'],
+    later: ({ scene, second }) => [['put_in_port', { nodeId: scene, resultId: second, port: 'end_image' }]], why: ['Later, you put "second.png" into "Scene".'],
   },
   'a setting for another Model': {
     first: ({ anna }) => ['change_setting', { id: anna, name: 'resolution', value: '2k' }],
-    then: ({ anna }) => [['choose_model', { id: anna, modelId: 'z_image' }]], why: ['Later, you changed the Model of "Anna".'],
+    later: ({ anna }) => [['choose_model', { id: anna, modelId: 'z_image' }]], why: ['Later, you changed the Model of "Anna".'],
   },
   'a Model that got settings': {
     first: ({ anna }) => ['choose_model', { id: anna, modelId: 'z_image' }],
-    then: ({ anna }) => [['change_setting', { id: anna, name: 'aspect_ratio', value: '16:9' }]], why: ['Later, you changed the settings of "Anna".'],
+    later: ({ anna }) => [['change_setting', { id: anna, name: 'aspect_ratio', value: '16:9' }]], why: ['Later, you changed the settings of "Anna".'],
   },
   'a Model whose Port is in use': {
     first: ({ scene }) => ['choose_model', { id: scene, modelId: 'seedance_2_0' }],
-    then: ({ max, scene }) => [['link', { from: max, to: scene, port: 'image_references' }]],
+    later: ({ max, scene }) => [['link', { from: max, to: scene, port: 'image_references' }]],
     why: ['Later, you linked "Max" to "Scene", and the Model it had before has no "image references" input.'],
   },
   'an Asset that is in a Port': {
     first: async ({ film, portrait }) => { await film.act('restore_result', { id: portrait }); return ['keep_result', { id: portrait }] },
-    then: ({ portrait, max }) => [['put_in_port', { nodeId: max, resultId: portrait }]], why: ['Later, you put "portrait.png" into "Max".'],
+    later: ({ portrait, max }) => [['put_in_port', { nodeId: max, resultId: portrait }]], why: ['Later, you put "portrait.png" into "Max".'],
   },
   'what became of a Result': {
-    first: ({ portrait }) => ['trash_result', { id: portrait }], then: ({ portrait }) => [['keep_result', { id: portrait }]], why: ['Later, you kept "portrait.png".'],
+    first: ({ portrait }) => ['trash_result', { id: portrait }], later: ({ portrait }) => [['keep_result', { id: portrait }]], why: ['Later, you kept "portrait.png".'],
   },
   'a picture in a Port': {
     first: async ({ anna }) => ['add_file', { nodeId: anna, path: await pictureFile('own.png') }],
-    then: ({ max }, own) => [['put_in_port', { nodeId: max, resultId: own }]], why: ['Later, you put "own.png" into "Max".'],
+    later: ({ max }, own) => [['put_in_port', { nodeId: max, resultId: own }]], why: ['Later, you put "own.png" into "Max".'],
   },
 }
 
@@ -115,11 +115,11 @@ it('names what was built on an entry, by the titles of the Nodes, and then chang
   const core = await openTestCore()
   const full = await fullProject(core)
   const [start] = await core.activity(1)
-  for (const [name, { first, then, why }] of Object.entries(BUILT_ON)) {
+  for (const [name, { first, later, why }] of Object.entries(BUILT_ON)) {
     const [action, input] = await first(full)
     const outcome = await core.run(AGENT, action, input)
     if (!outcome.ok) throw new Error(`${name}: ${outcome.reason}`)
-    for (const [next, given, actor = USER] of await then(full, (outcome.result as { id: string } | undefined)?.id ?? '')) await entryOf(core, next, given, actor)
+    for (const [next, given, actor = USER] of await later(full, (outcome.result as { id: string } | undefined)?.id ?? '')) await entryOf(core, next, given, actor)
     const before = await rowsOf(core)
     const part = { entries: [outcome.entry!] }
     const { undone, stays, seen } = await look(core, part)
