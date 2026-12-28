@@ -23,6 +23,7 @@ import {
   CORE_PRICE,
   CORE_REDO,
   CORE_REFRESH_MODELS,
+  CORE_REFRESH_VOICES,
   CORE_RUN,
   CORE_SNAPSHOT,
   CORE_UNDO,
@@ -156,6 +157,8 @@ const api = {
   useProject: (id: string): void => ipcRenderer.send(CORE_USE_PROJECT, id),
   /** Reads the Models from Higgsfield again. False if it did not answer. */
   refreshModels: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_MODELS),
+  /** Reads the voices from Higgsfield again. False if it did not answer. */
+  refreshVoices: (): Promise<boolean> => ipcRenderer.invoke(CORE_REFRESH_VOICES),
   /** Hands over what the prototype left in this window's storage. Gives a sentence for the user if that did not work, else `null`. */
   importPrototype: (stored: string): Promise<string | null> => ipcRenderer.invoke(CORE_IMPORT_PROTOTYPE, stored),
   /** Draws pictures when the core needs some that only the window can make. */

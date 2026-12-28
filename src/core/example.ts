@@ -13,7 +13,7 @@ export async function addExample(rows: RowStore, sql: Transaction): Promise<void
   const projectId = EXAMPLE_ID
   const node = async (id: string, kind: Kind, name: string, x: number, y: number, text: string, more: Partial<Rows['nodes']> = {}) =>
     rows.insert('nodes', {
-      id, projectId, kind, name, text, x, y, modelId: null, settings: {}, variants: 1, ...more, position: await rows.nextPosition(),
+      id, projectId, kind, name, text, x, y, modelId: null, settings: {}, voice: null, variants: 1, ...more, position: await rows.nextPosition(),
     })
   const link = async (id: string, from: string, to: string, port: string) =>
     rows.insert('links', { id, projectId, from, to, port, position: await rows.nextPosition() })

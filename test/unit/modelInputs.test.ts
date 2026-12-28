@@ -8,7 +8,7 @@ import { recordedModel } from '../standIn'
 /** A Node of this Model called "scene", with what is in its Ports: that many Assets, or a Node with nothing kept yet. */
 function scene(id: string, inside: Record<string, number | 'nothing kept'> = {}, settings: Record<string, Setting> = {}, text = 'She walks in') {
   const described = recordedModel(id)
-  const node = (name: string, kind: Kind): BoardNode => ({ id: name, kind, name, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0 })
+  const node = (name: string, kind: Kind): BoardNode => ({ id: name, kind, name, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0 })
   const to: BoardNode = { ...node('scene', described.kind), text, modelId: id, settings }
   const nodes = [to]
   const links: Link[] = []
@@ -26,7 +26,7 @@ function scene(id: string, inside: Record<string, number | 'nothing kept'> = {},
     }
   }
   const all = [{ nodes, links, results }, to, described] as const
-  return { ports: inputPorts(to, described, []), sent: () => runParams(...all), problems: () => problems(...all), misfits: () => misfits(...all), planned: () => plannedMode(...all), toSet: () => missingSettings(described, runParams(...all)) }
+  return { ports: inputPorts(to, described, []), sent: () => runParams(...all), problems: () => problems(...all), misfits: () => misfits(...all), planned: () => plannedMode(...all), toSet: () => missingSettings(described, runParams(...all), to.voice) }
 }
 
 describe('Ports', () => {
@@ -46,7 +46,7 @@ describe('Ports', () => {
   it('take what fits, characters before the place', () => {
     const { ports } = scene('intone')
     expect((['image', 'video', 'audio'] as const).map((kind) => defaultPort(ports, kind)?.id)).toEqual(['character_images', 'video', 'audio_references'])
-    const node = (id: string, kind: Kind): BoardNode => ({ id, kind, name: id, text: '', modelId: null, settings: {}, variants: 1, x: 0, y: 0 })
+    const node = (id: string, kind: Kind): BoardNode => ({ id, kind, name: id, text: '', modelId: null, settings: {}, voice: null, variants: 1, x: 0, y: 0 })
     const video = ports.find(({ id }) => id === 'video')
     expect([canLink(node('clip', 'video'), node('it', 'video'), video, []), canLink(node('anna', 'image'), node('it', 'video'), video, [])]).toEqual([true, false])
   })
@@ -176,11 +176,9 @@ describe('a combination the Model does not take', () => {
 describe('what a Model requires', () => {
   it('is named as long as it is not set, unless the app chooses it', () => {
     const voice = scene('qwen_audio_tts')
-    expect(voice.toSet()).toBe('Set "voice id" and "voice type" first.')
-    expect(voice.problems()).toEqual(['Set "voice id" and "voice type" first.'])
+    expect(voice.toSet()).toBe('Set "voice" first.')
+    expect(voice.problems()).toEqual(['Set "voice" first.'])
     expect(voice.misfits()).toEqual([])
-    expect(scene('qwen_audio_tts', {}, { voice_id: 'x' }).problems()).toEqual(['Set "voice type" first.'])
-    expect(scene('qwen_audio_tts', {}, { voice_id: 'x', voice_type: 'preset' }).problems()).toEqual([])
     expect(scene('fps_boost', { video_references: 1 }).toSet()).toBe('Set "fps" and "variant" first.')
     expect(scene('gemini_omni_flash_1_1').toSet()).toBeNull()
     expect(scene('seedance_2_5').toSet()).toBeNull()

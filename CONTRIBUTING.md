@@ -105,10 +105,10 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
 - Higgsfield's CLI uploads every file whose path it is given, also when it is only asked for a price, reads a value that begins with
   `@` as a file, and a text such as `42` or JSON not as a text. So the values of a Job become arguments only in `argumentsOf` in
   `src/main/higgsfield.ts`.
-- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings or
-  not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new Port is one line in
-  `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives, and try by hand
-  with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
+- Nothing is written for a single Model. `ports.ts` has every parameter that is a Port, `params.ts` says which others are settings,
+  belong to the voice or are not supported, and `combinations.ts` works out from the rules of a Model what it takes together. A new
+  Port is one line in `ports.ts` and raises the version of Project files. Test it with a real description, which `recordedModel` gives,
+  and try by hand with `generate cost` whether the CLI takes a plain id for it, or an object (`FILE_OBJECTS` in `higgsfield.ts`).
 - `src/main/programs.ts` finds the programs of others that the app starts. Ask it before each start, and never write down a path or
   rely on `PATH`: an app opened from Finder does not get the one of the shell.
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
@@ -200,7 +200,9 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   installed and signed in.
 - **By hand** for all others: a file with `{ "json": … }` in the form the real one has. Every id, email and address in it is made
   up: `00000000-0000-4000-8000-000000000001`, `anna@example.com`, `https://example.com/fox.png`. A test checks this. Names, prompts,
-  balances and workspaces it cannot check, so take care of them yourself.
+  balances and workspaces it cannot check, so take care of them yourself. Voices are written by hand too, because the real list has
+  those the user cloned. A list that comes page by page is `{ "pages": { "": { "json": … }, "page-2": { "json": … } } }`: what is
+  said to each `--cursor`, and with `""` to a call without one.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
 After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow

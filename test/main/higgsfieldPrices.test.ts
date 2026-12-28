@@ -62,8 +62,13 @@ it('never names a file of the user, which the CLI would send to Higgsfield', asy
       unknown: `"style" names a file on this Mac, which Higgsfield’s CLI would send to Higgsfield. Change it.`,
     })
   }
+  // The voice of a Node is as little to be trusted, also beside each text of a dialogue.
+  const line = { text: 'fox', voice_id: secret, voice_type: 'preset' }
+  expect(await higgsfield.price(order({ dialogue: [line] }))).toMatchObject({ unknown: expect.stringContaining('names a file on this Mac') })
+  expect(await higgsfield.price(order({ prompt: 'fox', voice_id: secret, voice_type: 'preset' }))).toMatchObject({ unknown: expect.stringContaining('names a file on this Mac') })
+  expect(await cli.calls()).toHaveLength(asked.length + 2)
   // A text may name one: it is never opened.
-  expect(await higgsfield.price(order({ prompt: secret }))).toEqual({ credits: 0.15 })
+  expect(await higgsfield.price(order({ prompt: secret, dialogue: [{ ...line, text: secret, voice_id: RESULT }] }))).toEqual({ credits: 0.15 })
   expect(await cli.calls()).toHaveLength(asked.length + 3)
 })
 

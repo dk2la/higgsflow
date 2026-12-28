@@ -133,6 +133,7 @@ function start(showErrorNotes: () => void): void {
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
     models: { list: higgsfield.listModels, get: higgsfield.getModel },
+    voices: higgsfield.listVoices,
     // Prices and what is left are real already. What is made is not, and spends nothing.
     generator: { ...fakeGenerator, price: higgsfield.price, creditsLeft: higgsfield.creditsLeft },
     pictures: windowPictures,

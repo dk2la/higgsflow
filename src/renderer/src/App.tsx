@@ -22,7 +22,7 @@ import { setStatus } from './actions/results'
 import { ProjectName } from './components/TextFields'
 import { ViewerControls } from './components/Viewer3d'
 import { toggleChat } from './chat'
-import { useCopy, useOpenRow, useProject } from './copy'
+import { useCopy, useOpenRow, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { useCanPlay, useCanTurn } from './previews'
@@ -65,9 +65,13 @@ const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void se
 
 /** How a Result was made. Nothing for the user's own pictures; older Results do not know everything. */
 function Details({ result }: { result: Rows['results'] }) {
+  const voices = useVoices()
+  const { nodes } = useProject()
+  // One of another account is known only from the Node it is chosen on.
+  const nameOfVoice = (id: string) => voices.find((voice) => voice.id === id)?.name ?? nodes.find(({ voice }) => voice?.id === id)?.voice?.name
   const facts: [name: string, value: string][] = [
     ...(result.modelName ? [['model', result.modelName] as [string, string]] : []),
-    ...shownSettings(result.settings),
+    ...shownSettings(result.settings, nameOfVoice),
     ...(result.origin === 'generated' ? [['used', result.practice ? 'no credits, only practice' : inCredits(result.credits)] as [string, string]] : []),
   ]
   return (

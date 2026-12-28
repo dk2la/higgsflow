@@ -98,7 +98,7 @@ async function importProject(rows: RowStore, sql: Transaction, project: StoredPr
 
   for (const { attached, ...node } of project.nodes) {
     const nodeId = nodeIds.of(node.id)
-    await rows.insert('nodes', { ...node, id: nodeId, projectId, position: await rows.nextPosition() })
+    await rows.insert('nodes', { ...node, voice: null, id: nodeId, projectId, position: await rows.nextPosition() })
     for (const [port, assets] of Object.entries(attached)) {
       if (!isPortName(port)) continue
       for (const asset of new Set(assets)) {
