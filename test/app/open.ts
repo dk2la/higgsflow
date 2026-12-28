@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import electron from 'electron'
 import { _electron, type ElectronApplication, type Page } from 'playwright'
-import { afterAll, afterEach } from 'vitest'
+import { afterAll, afterEach, vi } from 'vitest'
 import { standIn } from '../standIn'
+
+// A step takes a second or two, but on a busy computer or one of GitHub's Macs it can take many times that.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 90_000 })
 
 export type StandIn = Awaited<ReturnType<typeof standIn>>
 
@@ -49,7 +52,7 @@ export async function openApp(
   const app = await _electron.launch({ executablePath: program.file, args: program.args, env })
   opened = { app }
   const page = opened.page = await app.firstWindow()
-  page.setDefaultTimeout(4000)
+  page.setDefaultTimeout(15_000)
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   return { app, page }
