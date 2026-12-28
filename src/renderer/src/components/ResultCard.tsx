@@ -1,15 +1,25 @@
 import { Check, FolderOpen, Maximize2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
+import { isVideo } from '../../../shared/media'
 import { setStatus } from '../actions/results'
-import { showInFinder } from '../files'
+import { showInFinder, useIsMissing } from '../files'
+import { usePlayer, viewLarge } from '../player'
+import { useCanPlay } from '../previews'
 import { useView } from '../view'
 import { Media } from './Media'
+import { CardControls } from './Player'
 
 /** `next` marks the one the K and X shortcuts decide about. */
 export function ResultCard({ result, next, children }: { result: Rows['results']; next?: boolean; children?: ReactNode }) {
   const kept = result.status === 'kept'
-  const view = () => useView.setState({ viewing: result.id })
+  const view = () => viewLarge(result.id)
+  const card = useId()
+  const playing = usePlayer((player) => player.card === card)
+  const canPlay = useCanPlay(result)
+  const missing = useIsMissing(result.id)
+  // A 3D cube is turned with the mouse, and in place of a video that cannot be played there is a button.
+  const opens = result.kind !== '3d' && (!isVideo(result) || canPlay || missing)
   return (
     <div
       className={`result nodrag ${kept ? 'kept' : ''} ${next ? 'next' : ''}`}
@@ -21,17 +31,18 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       }}
       onDragEnd={() => useView.setState({ dragging: null })}
     >
-      {result.kind !== '3d' ? (
+      {opens ? (
         <button className="open" title="View large" onClick={view}>
-          <Media result={result} />
+          <Media result={result} playing={playing} />
         </button>
       ) : (
         <Media result={result} />
       )}
+      {canPlay && <CardControls card={card} />}
       {kept && <span className="badge" title="Asset"><Check /></span>}
       <div className="tools">
         {children}
-        {result.kind === '3d' && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
+        {!opens && <button className="icon" title="View large" onClick={view}><Maximize2 /></button>}
         {result.file && (
           <button className="icon" title="Show in Finder" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen /></button>
         )}

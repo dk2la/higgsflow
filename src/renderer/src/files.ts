@@ -7,6 +7,7 @@ import { findProject, useProject } from './copy'
 /** The Results of the open Project whose files are not there. */
 const useMissing = create<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set() }))
 export const useIsMissing = (id: string): boolean => useMissing((missing) => missing.ids.has(id))
+export const isMissing = (id: string): boolean => useMissing.getState().ids.has(id)
 
 /** Looks again which files are there. */
 export async function checkFiles(): Promise<void> {

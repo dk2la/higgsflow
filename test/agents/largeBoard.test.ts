@@ -68,7 +68,7 @@ it('stays small whatever is on the Board, and gives a long text and many Results
     ...[first, ...copies].slice(0, 40).map((from) => ({ action: 'link', input: { from, to: hub } })),
   ])
   const path = await pictureFile('p.png')
-  await together(core, Array.from({ length: 80 }, () => ({ action: 'add_picture', input: { nodeId: hub, path } })))
+  await together(core, Array.from({ length: 80 }, () => ({ action: 'add_file', input: { nodeId: hub, path } })))
 
   expect((await readAll(agent, {})).length).toBeGreaterThan(1)
   await readAll(agent, { form: 'full' })

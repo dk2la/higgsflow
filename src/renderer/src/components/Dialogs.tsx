@@ -20,7 +20,7 @@ export const Keys = ({ keys }: { keys: string }) => (
   <span className="keys" aria-hidden="true">{keycaps(keys).map((cap) => <kbd key={cap}>{cap}</kbd>)}</span>
 )
 
-const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Go to']
+const GROUPS: Command['group'][] = ['Selected node', 'Add a node', 'Changes', 'Large view', 'Go to']
 
 function CommandMenu() {
   const flow = useReactFlow()

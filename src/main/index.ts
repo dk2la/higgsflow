@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow } from 'electron'
@@ -5,8 +6,9 @@ import { connectAgents } from './agents'
 import { openData } from './data'
 import { fakeGenerator } from './fakeGenerator'
 import { connectFileDialogs } from './fileDialogs'
-import { higgsfieldModels } from './higgsfield'
+import { higgsfieldCli } from './higgsfield'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
+import { connectPreviews } from './previews'
 import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
@@ -14,7 +16,7 @@ import { connectFinder } from './showInFinder'
 import { moveToFolder, moveToSystemTrash } from './systemTrash'
 import { connectWindow } from './windowConnection'
 
-/** Tests run the app unseen: no window, no Dock icon, and the focus stays where the user is working. */
+/** Tests run the app unseen: no window, no Dock icon, no sound, and the focus stays where the user is working. */
 const unseen = process.env.HIGGSFLOW_UNSEEN === '1'
 if (unseen && process.platform === 'darwin') app.setActivationPolicy('prohibited')
 
@@ -40,6 +42,7 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   saveBeforeClosing(window)
+  window.webContents.setAudioMuted(unseen)
 
   const devServer = process.env.ELECTRON_RENDERER_URL
   if (devServer) void window.loadURL(devServer)
@@ -55,6 +58,17 @@ const usersFiles = join(homedir(), 'HiggsFlow')
 const filesFolder = resolve(process.env.HIGGSFLOW_FILES || usersFiles)
 if (unseen && (filesFolder + sep).toLowerCase().startsWith((usersFiles + sep).toLowerCase())) {
   refuseToStart('HIGGSFLOW_UNSEEN needs HIGGSFLOW_FILES, another folder than ~/HiggsFlow, so that a test never writes to the files of the user')
+}
+
+/** Our stand-in for Higgsfield's CLI says in its first lines what it is. Any other program of that name could be the real one. */
+function holdsStandIn(folder: string): boolean {
+  const program = join(folder, 'higgsfield')
+  return existsSync(program) && readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
+}
+/** The only folder in which a test lets the app look for programs. */
+const standIns = process.env.HIGGSFLOW_PROGRAMS
+if (unseen && !(standIns && holdsStandIn(standIns))) {
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI, so that a test never spends the Credits of the user")
 }
 
 allowMediaProtocol()
@@ -90,11 +104,11 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
 }
 
 function start(): void {
-  const standIns = process.env.HIGGSFLOW_PROGRAMS
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
+  const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
   const data = openData(folder, {
-    models: higgsfieldModels(programs),
+    models: { list: higgsfield.listModels, get: higgsfield.getModel },
     generator: fakeGenerator,
     filesFolder,
     moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
@@ -105,6 +119,7 @@ function start(): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   serveMedia(data.opened)
+  connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
   // No Agent may ask for anything once the data is closed.
   closeBeforeQuitting([agents, data])
