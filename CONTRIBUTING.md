@@ -103,6 +103,9 @@ data folder it kept.
   until it is opened comes from `previews.ts` there, which makes it once and has `src/main/previews.ts` keep it.
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject.
+- `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
+- `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
+  the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.
 - Only `src/core/generating.ts` sends Jobs, each once: it saves a Job as "sending" before it asks the generator. An Action that
   starts a Run gets its price from `runs` in its context, which is the only way to one.
 - A new Action needs a case in `test/core/undoEveryAction.test.ts`. Undo works from the rows it writes; only one that

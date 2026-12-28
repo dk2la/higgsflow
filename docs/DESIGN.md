@@ -295,6 +295,19 @@ same again by asking an Agent, while watching it work.
   goes backwards: if another step came after the one it names, whoever made that, nothing is undone and the Agent is told which
   one it is.
 
+## Error notes
+
+- What goes wrong in the app is written into one file, `HiggsFlow errors.txt`, in the app's own folder. "Show error notes in Finder"
+  shows it, so that the user can send it to somebody. It is in the command menu, and under Help in the menu of the Mac, which is
+  also there when the data does not open. HiggsFlow itself sends it to nobody.
+- A note says when it was and in which version, what the app was doing, and of the error its kind, its code, what caused it and
+  where in the app it happened. The message of an error is left out, because it can hold a prompt, a secret, the name of a Project
+  or the output of a program. The top of the file says so.
+- An Action that is refused because the user or an Agent has to do something else is not an error, and is not noted.
+- The file has at most 256 KB. When it is full, the older half goes. The same error is noted once in ten minutes, with how often it
+  came back.
+- When the disk is full, nothing is noted, and nothing else fails because of that.
+
 ## Look
 
 Comfy's nodes with T3 Code's calm: near-black surfaces, thin borders, system font. Colour is used only
