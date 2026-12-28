@@ -9,7 +9,7 @@ import { next } from './undoing'
 const film = { id: 'talk', projectId: 'example', program: 'claude', session: null } as const
 /** A message with its answer, as the chat hands it over. */
 const message = (id: string, text: string, more: Partial<ChatMessage> = {}): ChatMessage => ({
-  id, text, sentAt: NOON, answer: [{ kind: 'text', text: `About ${text}` }], state: 'done', problem: null, until: null, notes: [], startsAnew: false, ...more,
+  id, text, nodes: [], sentAt: NOON, answer: [{ kind: 'text', text: `About ${text}` }], state: 'done', problem: null, until: null, notes: [], startsAnew: false, ...more,
 })
 
 it('keeps a conversation, with the name its program gave it, also after a restart', async () => {

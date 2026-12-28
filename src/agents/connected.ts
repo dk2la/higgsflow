@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { Refusal } from '../core'
 import type { ConnectedAgent } from '../shared/agents'
+import type { ActingAgent } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
 
 const kept = z.object({
@@ -20,6 +21,14 @@ const FILE = z.object({
   agents: z.array(kept),
 })
 
+/** What the Agent in the chat gets for one start of its program. */
+export interface ChatAccess {
+  secret: string
+  /** Lets nobody in with it any more. */
+  end(): void
+}
+
+const newSecret = (): string => randomBytes(32).toString('base64url')
 /** A secret has 256 random bits, so nobody can find it from its fingerprint by trying. */
 const fingerprintOf = (secret: string): string => createHash('sha256').update(secret).digest('hex')
 
@@ -39,6 +48,8 @@ export class ConnectedAgents {
   /** Whether an Agent was active and the file does not say so yet. */
   #unsaved = false
   #last: Promise<unknown> = Promise.resolve()
+  /** The Agents of the chat, by the fingerprints of their secrets. They are known here only, and gone when the app closes. */
+  readonly #inChat = new Map<string, { actor: ActingAgent; stop: () => Promise<void> }>()
 
   private constructor(folder: string, now: () => number) {
     this.#path = join(folder, 'agents.json')
@@ -71,7 +82,8 @@ export class ConnectedAgents {
   /** Lets an Agent in. Its secret is given here and never again. */
   async add(name: string, port: number): Promise<{ agent: ConnectedAgent; secret: string }> {
     if (!name.trim()) throw new Refusal('Give the Agent a name.')
-    const secret = randomBytes(32).toString('base64url')
+    if (IN_CHAT.test(name.trim())) throw new Refusal('A name that ends with "(chat)" is for the Agent in the chat. Give it another one.')
+    const secret = newSecret()
     const id = crypto.randomUUID()
     await this.#change((agents) => [...agents, {
       id, name: freeName(name.trim(), agents), connectedAt: this.#now(), lastActive: null, stopped: false, fingerprint: fingerprintOf(secret),
@@ -82,6 +94,19 @@ export class ConnectedAgents {
   usePort = (port: number): Promise<void> => this.#change((agents) => agents, port)
 
   remove = (id: string): Promise<void> => this.#change((agents) => agents.filter((agent) => agent.id !== id))
+
+  /** Lets in the Agent of the chat, for this message. Its secret is written down nowhere. `stop` is what ends it. */
+  letIn(name: string, message: string, stop: () => Promise<void>): ChatAccess {
+    const secret = newSecret()
+    const fingerprint = fingerprintOf(secret)
+    this.#inChat.set(fingerprint, { actor: { kind: 'agent', name, message }, stop })
+    return { secret, end: () => { this.#inChat.delete(fingerprint) } }
+  }
+
+  /** Ends the work of the Agent with this name in every conversation of the chat. */
+  async stopInChat(name: string): Promise<void> {
+    await Promise.all([...this.#inChat.values()].map(({ actor, stop }) => (actor.name === name ? stop() : undefined)))
+  }
 
   /** Remembers that the user stopped it. If that cannot be saved, it is tried again with whatever is saved next. */
   async stop(name: string): Promise<void> {
@@ -108,15 +133,15 @@ export class ConnectedAgents {
 
   #named = (name: string): Kept | undefined => this.#agents.find((agent) => agent.name === name)
 
-  /** The Agent with this secret, if the user let it in. It is active now. */
-  enter(secret: string): ConnectedAgent | undefined {
+  /** The Agent with this secret, if it was let in. It is active now. */
+  enter(secret: string): ActingAgent | undefined {
     const fingerprint = fingerprintOf(secret)
     const agent = this.#agents.find((each) => each.fingerprint === fingerprint)
-    if (!agent) return undefined
+    if (!agent) return this.#inChat.get(fingerprint)?.actor
     agent.lastActive = this.#now()
     this.#unsaved = true
     if (Math.abs(agent.lastActive - this.#savedAt) >= SAVE_ACTIVE_MS) void this.saveActive()
-    return agent
+    return { kind: 'agent', name: agent.name }
   }
 
   /** Only for the user to look at, so nothing is wrong if it does not work. */
@@ -143,6 +168,9 @@ export class ConnectedAgents {
     return done
   }
 }
+
+/** How the names of the chat's Agents end, so that the Activity tells them apart from the same program in a terminal. */
+const IN_CHAT = /\(chat\)$/i
 
 /** The name, with a number if it is taken: the Activity tells Agents apart by their names. */
 function freeName(name: string, agents: Pick<Kept, 'name'>[]): string {
