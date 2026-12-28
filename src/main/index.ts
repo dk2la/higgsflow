@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
+import { CHAT_PROGRAMS } from '../shared/chat'
 import { UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
 import { connectAgents } from './agents'
@@ -86,15 +87,15 @@ if (unseen && isIn(usersFiles, filesFolder)) {
 
 /** Our stand-ins say in their first lines what they are. Any other program of that name could be the real one. */
 const isStandIn = (program: string) => readFileSync(program, 'latin1').slice(0, 200).includes("HiggsFlow's stand-in")
-/** The one for Higgsfield's CLI has to be there. Without Claude Code there is only no chat. */
+/** The one for Higgsfield's CLI has to be there. Without the others there is only no chat. */
 function holdsStandIns(folder: string): boolean {
-  const [higgsfield, claude] = [join(folder, 'higgsfield'), join(folder, 'claude')]
-  return existsSync(higgsfield) && isStandIn(higgsfield) && (!existsSync(claude) || isStandIn(claude))
+  const [higgsfield, ...others] = ['higgsfield', ...CHAT_PROGRAMS].map((name) => join(folder, name))
+  return existsSync(higgsfield!) && isStandIn(higgsfield!) && others.every((program) => !existsSync(program) || isStandIn(program))
 }
 /** The only folder in which a test lets the app look for programs. */
 const standIns = process.env.HIGGSFLOW_PROGRAMS
 if (unseen && !(standIns && holdsStandIns(standIns))) {
-  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code, so that a test never spends the Credits of the user or uses their plan")
+  refuseToStart("HIGGSFLOW_UNSEEN needs HIGGSFLOW_PROGRAMS, a folder with the stand-in for Higgsfield's CLI and no real Claude Code or Codex, so that a test never spends the Credits of the user or uses their plan")
 }
 
 allowMediaProtocol()

@@ -37,14 +37,14 @@ it('keeps a conversation, with the name its program gave it, also after a restar
 
 it('lists the conversations of a Project by their first message, the one used last first', async () => {
   const core = await openTestCore()
-  const other = { ...film, id: 'other' }
+  const other = { ...film, id: 'other', program: 'codex' } as const
   const { id: song } = await newProject(core, 'Song')
   for (const [conversation, id, text, sentAt] of [
     [film, 'm1', '  \n Two foxes\nin the snow', 1], [other, 'm2', 'A melody', 2], [film, 'm3', 'At night', 2], [{ ...film, id: 'elsewhere', projectId: song }, 'm4', 'Drums', 3],
   ] as const) await core.conversations.keep(conversation, message(id, text, { sentAt }))
   const list = () => core.conversations.list('example')
   expect(await list()).toEqual([
-    { id: 'talk', title: 'Two foxes', sentAt: 2, state: 'done' }, { id: 'other', title: 'A melody', sentAt: 2, state: 'done' },
+    { id: 'talk', program: 'claude', title: 'Two foxes', sentAt: 2, state: 'done' }, { id: 'other', program: 'codex', title: 'A melody', sentAt: 2, state: 'done' },
   ])
   await core.conversations.keep(other, message('m2', 'A melody', { sentAt: 4, state: 'working' }))
   expect((await list()).map(({ id, state }) => [id, state])).toEqual([['other', 'working'], ['talk', 'done']])

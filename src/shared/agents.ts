@@ -25,7 +25,7 @@ export const PROGRAMS = ['Claude Code', 'Codex', 'Another program'] as const
 export type Program = (typeof PROGRAMS)[number]
 
 /** How long a program waits for one answer, because the user may have to decide something meanwhile. */
-const WAIT_SECONDS = 120
+export const WAIT_SECONDS = 120
 
 /** The HiggsFlow server, as Claude Code has it in its settings. */
 export const serverForClaudeCode = (address: string, authorization: string) =>
