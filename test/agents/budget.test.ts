@@ -39,7 +39,7 @@ it('says of a Run that nobody was asked about, and of an old question that this 
   expect(together).toMatchObject({ done: true, step: { summary: 'rename Max and 1 more change' }, withinBudget: true, budgetLeft: 7 })
   expect(await agent.read('wait_for_approval', { id: approval.id })).toMatchObject({
     state: 'done', results: together.results, withinBudget: true,
-    next: 'Nobody was asked any more, because you generated on the same Node within the Budget meanwhile. Only what the results name was done.',
+    next: 'Nobody was asked any more, because you did the same within the Budget meanwhile. Only what the results name was done.',
   })
   // What takes nothing from the Budget says nothing about it, and neither does what the user approves.
   expect(await agent.read('rename_node', { id: max, name: 'Max' })).not.toHaveProperty('withinBudget')

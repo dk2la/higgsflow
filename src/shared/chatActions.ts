@@ -7,7 +7,7 @@ export type DonePart = Extract<AnswerPart, { kind: 'action' }>
 const WORDS: Record<string, string> = {
   list_projects: 'Look at your projects', read_board: 'Look at the board', read_node: 'Read a node', search_models: 'Look for models',
   read_model: 'Read what a model takes', read_model_groups: 'Look at your model groups', search_voices: 'Look for voices',
-  read_price: 'Ask for the price', read_activity: 'Look at what was done', look_at_result: 'Look at a result',
+  read_price: 'Ask for the price', read_result_price: 'Ask for the price', read_activity: 'Look at what was done', look_at_result: 'Look at a result',
   wait_for_run: 'Wait for results', wait_for_approval: 'Wait for your approval', do_together: 'Make several changes',
 }
 /** What the user has decided. Nothing as long as they have not. */

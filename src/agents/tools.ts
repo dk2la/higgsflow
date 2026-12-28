@@ -6,12 +6,12 @@ import { readBoard, readNode } from './board'
 import { lookAtResult } from './looks'
 import { readModel, readModelGroups, searchModels } from './models'
 import { listProjects } from './projects'
-import { readPrice, waitForRun } from './runs'
+import { readPrice, readResultPrice, waitForRun } from './runs'
 import type { Tool } from './tool'
 import { searchVoices } from './voices'
 
 const toolsFor = (actions: ActionDescription[]): Tool[] => [
-  listProjects, readBoard, readNode, searchModels, readModel, readModelGroups, searchVoices, readPrice, waitForRun, readActivity,
+  listProjects, readBoard, readNode, searchModels, readModel, readModelGroups, searchVoices, readPrice, readResultPrice, waitForRun, readActivity,
   lookAtResult,
   ...actionTools(actions), waitForApproval,
 ]

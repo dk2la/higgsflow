@@ -72,7 +72,7 @@ it('tells programs which tools only read, and that none needs a question of thei
     expect(hints(name)).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
   }
   // They say instead that HiggsFlow asks.
-  expect(tools.filter(({ name, description }) => name !== 'wait_for_approval' && description!.includes('wait_for_approval')).map(({ name }) => name)).toEqual(['delete_project', 'generate'])
+  expect(tools.filter(({ name, description }) => name !== 'wait_for_approval' && description!.includes('wait_for_approval')).map(({ name }) => name)).toEqual(['delete_project', 'generate', 'upscale_result', 'remove_background'])
 })
 
 it('does several Actions as one, or none of them', async () => {
