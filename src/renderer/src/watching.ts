@@ -45,6 +45,14 @@ function isAtWork(name: string): void {
   useWatching.setState(({ atWork }) => (atWork.some((agent) => agent.name === name) ? {} : { atWork: [...atWork, { name, projectId: null }] }))
 }
 
+/** Takes an Agent away from those at work, because the user stopped it or removed its access. */
+export function endWork(name: string): void {
+  clearTimeout(leaving.get(name))
+  leaving.delete(name)
+  useWatching.setState(({ atWork }) => ({ atWork: atWork.filter((agent) => agent.name !== name) }))
+  if (useWatching.getState().following === name) stopFollowing()
+}
+
 /** Whether a Result arrived, or will not. The Agent that asked for it may be somewhere else by now. */
 const isArrival = ({ written }: Change) =>
   written.some(({ table, row }) => table === 'jobs' && row?.state !== 'waiting') && !written.some(({ table }) => table === 'projects')

@@ -23,8 +23,8 @@ it('knows its Agents at the same address after a restart, and keeps no secret', 
   const second = await openTestServer(core, { folder })
   expect(second.state()).toEqual(before)
   expect(second.state().agents).toEqual([
-    { id: claude.agent.id, name: 'Claude Code', connectedAt: NOON, lastActive: null },
-    { id: codex.agent.id, name: 'Codex', connectedAt: NOON, lastActive: NOON },
+    { id: claude.agent.id, name: 'Claude Code', connectedAt: NOON, lastActive: null, stopped: false },
+    { id: codex.agent.id, name: 'Codex', connectedAt: NOON, lastActive: NOON, stopped: false },
   ])
   await enter(second, claude.secret)
 })
