@@ -53,6 +53,10 @@ _Avoid_: bot, assistant, AI
 The panel beside the Board in which the user talks to an Agent whose program HiggsFlow starts for them.
 _Avoid_: terminal, prompt, console
 
+**Conversation**:
+What the user and an Agent say to each other in the Chat, from a first message on. A Project can have several.
+_Avoid_: session (an Agent's program uses it for its own record), thread, chat history
+
 **Activity**:
 The list of Actions done in a Project and who did them: the user or a named Agent.
 _Avoid_: log, history

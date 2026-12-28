@@ -12,6 +12,7 @@ import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../
 import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
 import { useView } from '../view'
 import { ConnectAgent } from './ConnectAgent'
+import { HiggsfieldNow } from './Higgsfield'
 import { KIND_LABEL, KindIcon } from './kinds'
 import { close, Modal } from './Modal'
 import { SearchList, type Section } from './SearchList'
@@ -78,6 +79,15 @@ function Shortcuts() {
         ))}
       </div>
       <p className="hint">Esc leaves a text field, so that single letters work again.</p>
+    </Modal>
+  )
+}
+
+function Higgsfield() {
+  return (
+    <Modal label="Higgsfield">
+      <header>Higgsfield<button className="icon" title="Close" autoFocus onClick={close}><X /></button></header>
+      <HiggsfieldNow />
     </Modal>
   )
 }
@@ -161,7 +171,7 @@ export function BeforeDeleting({ id }: { id: string }) {
     <>
       <p className="hint">
         Its folder goes to the Trash of your Mac, with a project file inside. To bring the project back, import that file
-        before you empty the Trash. Undo does not bring it back.
+        before you empty the Trash. Undo does not bring it back. What was said in its chat is not in the file and is deleted for good.
       </p>
       {waiting && <p className="hint note">Something is still being generated in it. Results that have not arrived will be lost, and their credits are used.</p>}
     </>
@@ -190,6 +200,7 @@ export function OpenDialog() {
   if (dialog?.type === 'commands') return <CommandMenu />
   if (dialog?.type === 'shortcuts') return <Shortcuts />
   if (dialog?.type === 'agents') return <ConnectAgent />
+  if (dialog?.type === 'higgsfield') return <Higgsfield />
   if (dialog?.type === 'programs') return <InstalledPrograms />
   if (dialog?.type === 'delete') return <DeleteProject id={dialog.projectId} />
   const group = dialog?.type === 'models' && groups.find((each) => each.id === dialog.group)

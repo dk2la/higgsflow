@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { checkInput, Refusal, type ActionDescription, type Core } from '../core'
+import { checkInput, Refusal, type ActionDescription } from '../core'
 import { madeStep, type Actor, type Outcome } from '../shared/changes'
 import { askedUser } from './approvals'
 import { listed, shorten } from './size'
-import { inJson, type Tool } from './tool'
+import { inJson, type CoreForAgents, type Tool } from './tool'
 
 type Accepted = Extract<Outcome, { ok: true }>
 
@@ -70,7 +70,7 @@ function doTogether(names: string[]): Tool {
 }
 
 /** Undo and redo are no Actions, because they make no entry of their own. An Agent has to say which step it means. */
-function turn(name: 'undo' | 'redo', description: string, which: string, go: (core: Core, actor: Actor, step: number) => Promise<Outcome>): Tool {
+function turn(name: 'undo' | 'redo', description: string, which: string, go: (core: CoreForAgents, actor: Actor, step: number) => Promise<Outcome>): Tool {
   const input = z.strictObject({ step: z.int('Say which step you mean: give its number.').describe(which) })
   return {
     name, description, readOnly: false,

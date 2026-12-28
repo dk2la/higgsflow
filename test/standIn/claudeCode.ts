@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -31,7 +31,8 @@ export const [BEGINS, ENDS] = [recorded('answer')[0]!, recorded('answer').at(-1)
 export async function claudeStandIn(folder: string) {
   await mkdir(folder, { recursive: true })
   const file = join(folder, 'claude')
-  await symlink(join(import.meta.dirname, 'claude'), file)
+  // It may be there already, from before a restart of the app.
+  if (!existsSync(file)) await symlink(join(import.meta.dirname, 'claude'), file)
   return {
     file,
     /** What it does from now on, each time it is started. */
@@ -41,6 +42,9 @@ export async function claudeStandIn(folder: string) {
       await writeFile(`${path}.new`, JSON.stringify(steps))
       await rename(`${path}.new`, path)
     },
+    /** It no longer knows this session from now on, as after some weeks. What it is asked to go on with there fails. */
+    forgets: (session: string, saysSo: 'with the result' | 'as an error') =>
+      writeFile(join(folder, 'claude-forgotten.json'), JSON.stringify({ session, saysSo })),
     /** Lets every start go on that waits for this. */
     goOn: (name: string) => writeFile(join(folder, `claude-may-${name}`), ''),
     /** How it was started so far, oldest first. */

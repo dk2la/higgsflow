@@ -68,6 +68,9 @@ When a walk fails in CI, the page of the run has its `screenshots` to download (
 week: those of the steps until then and one of each failure, whose name begins with `failed`. Here, `HIGGSFLOW_SCREENSHOTS=<folder>`
 keeps them too.
 
+CI takes the walk on Linux as well, in two halves at once, because GitHub often has no Mac free for a long time. The required check
+"Tests and typecheck" waits for that one. The Mac shows what is different there: a walk must not depend on how fast the computer is.
+
 After a change to how the database is opened, created or written, and after an update of PGlite, also run the long
 crash test. It makes about 300 kills and takes about ten minutes:
 
@@ -107,6 +110,9 @@ without a warning only on the Mac that packed it. Started by hand, it opens your
 - `src/main/chatRunner.ts` starts the program of an Agent for the chat and ends it with everything it started. What is particular to
   one program, its options and what it prints, is only in its adapter, `src/main/claudeCode.ts`. The options were tried together
   with the version named there, and some keep the user's files from being sent. Change none without trying them by hand again.
+- `src/core/conversations.ts` keeps what is said in the chat. It is the one thing in the core that belongs to a Project and is not
+  written through `RowStore`, because it must not get into the Activity, undo, a snapshot or a Project file. What `src/agents` gets
+  of the core has no conversations, so a tool that reads them does not compile.
 - `src/core` owns the user's data and is the only way to change it. It knows nothing of Electron; what it needs from
   outside is handed to `openCore`. Everything that can be changed is an Action in `src/core/actions`.
 - `src/agents` lets Agents use the core over MCP. It knows nothing of Electron. Each Action is a tool without being added
@@ -169,7 +175,9 @@ const cli = await standIn(folder)                          // for higgsfieldCli(
 await cli.answer('model get', signedOut)                   // from now on, for every call that begins with these words
 await cli.answer('model get', null)                        // what was recorded again
 await cli.answer('generate get', { json: { … } })          // or: stdout, stderr, exit, cutOff: true, hangs: true
+await cli.answer('auth login', { afterwards: { 'workspace list': null } }) // once it was called, others answer differently
 expect(await cli.calls('generate create')).toHaveLength(1) // what was sent, with all arguments
+expect(await cli.running('auth login')).toBe(0)            // none was left behind
 await cli.remove()                                         // no CLI, while the app is open; cli.install() brings it back
 ```
 
@@ -184,7 +192,8 @@ and `generate-cost.json` would answer every `generate cost …` that has no file
   balances and workspaces it cannot check, so take care of them yourself.
 - **A failure** is a constant in `test/standIn/failures.ts`, word for word, for the tests that need it.
 
-After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed.
+After an update of the CLI, `node test/standIn/record.mjs` records all of them again, and `git diff` shows what changed. When HiggsFlow
+works with it, raise `TESTED` in `src/main/higgsfield.ts`: outside that range the app warns the user.
 
 ## The stand-in for Claude Code
 
@@ -195,6 +204,7 @@ const claude = await claudeStandIn(folder)                 // beside the one for
 await claude.plays(...recorded('signed-out'), { exit: 1 }) // from now on, at every start
 await claude.plays(BEGINS, writes('A fox'), { waitFor: 'more' }, writes(' in the snow'), ENDS)
 await claude.goOn('more')                                  // lets it go on; or: print, error, exit, hangs: true
+await claude.forgets(session, 'with the result')           // it no longer knows this session; or: 'as an error'
 expect(await claude.starts()).toHaveLength(1)              // with the arguments, message, process and working folder
 ```
 

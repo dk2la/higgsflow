@@ -12,6 +12,7 @@ import { fakeGenerator } from './fakeGenerator'
 import { connectErrors } from './errorsConnection'
 import { connectFileDialogs } from './fileDialogs'
 import { higgsfieldCli } from './higgsfield'
+import { connectHiggsfield } from './higgsfieldConnection'
 import { allowMediaProtocol, serveMedia } from './mediaProtocol'
 import { setMenu } from './menu'
 import { isOnlyCopy } from './onlyCopy'
@@ -37,7 +38,8 @@ function refuseToStart(reason: string): never {
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    show: !unseen,
+    // Linux does not draw a hidden window all the time. It has only the walk in CI, on a screen that nobody sees.
+    show: !unseen || process.platform === 'linux',
     width: 1440,
     height: 900,
     minWidth: 960,
@@ -141,8 +143,9 @@ function start(showErrorNotes: () => void): void {
   connectOpenedFiles(chosenFiles)
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
+  connectHiggsfield(higgsfield)
   serveMedia(data.opened)
-  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), show: showInWindow })
+  const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, show: showInWindow })
   connectChat(chat, unseen)
   connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const agents = connectAgents(data.opened, folder, unseen)
