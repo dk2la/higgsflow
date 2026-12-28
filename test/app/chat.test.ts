@@ -1,24 +1,20 @@
-import { mkdtemp, readdir, rename, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { _electron, type ElectronApplication, type Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
-import { standIn } from '../standIn'
 import { BEGINS, claudeStandIn, ENDS, recorded, writes } from '../standIn/claudeCode'
+import { boardShown, newProfile, openApp, screenshot } from './open'
 
 /** Talks to a stand-in for Claude Code in the built app. The steps share one window, which is never shown, and depend on each other. */
 let app: ElectronApplication
 let page: Page
 let profile: string
 let claude: Awaited<ReturnType<typeof claudeStandIn>>
-const shots = process.env.HIGGSFLOW_SCREENSHOTS
 const errors: string[] = []
 /** Whatever the page asked for that is not a part of the app. */
 const asked: string[] = []
 
-const shot = async (name: string) => {
-  if (shots) await page.screenshot({ path: join(shots, `chat ${name}.png`) })
-}
+const shot = (name: string) => screenshot(page, `chat ${name}`)
 const chat = () => page.getByRole('complementary', { name: 'Chat' })
 const field = () => chat().getByLabel('Message')
 /** How much is hidden below what the user sees of the chat. */
@@ -40,24 +36,17 @@ const isRunning = (pid: number) => {
 }
 
 async function launch() {
-  const env = {
-    ...process.env, HIGGSFLOW_UNSEEN: '1', HIGGSFLOW_USER_DATA: profile, HIGGSFLOW_FILES: join(profile, 'HiggsFlow'), HIGGSFLOW_PROGRAMS: join(profile, 'programs'),
-  } as Record<string, string>
-  app = await _electron.launch({ args: ['.'], env })
-  page = await app.firstWindow()
-  page.setDefaultTimeout(6000)
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  ;({ app, page } = await openApp(profile, errors))
   page.on('request', (request) => { if (!/^(file|blob|data|higgsflow-media):/.test(request.url())) asked.push(request.url()) })
-  await page.waitForSelector('.react-flow__node', { timeout: 30_000 })
+  await boardShown(page)
 }
 
 beforeAll(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'higgsflow-chat-'))
-  const { folder } = await standIn(join(profile, 'programs'))
-  claude = await claudeStandIn(folder)
+  const made = await newProfile()
+  profile = made.profile
+  claude = await claudeStandIn(made.cli.folder)
   await launch()
-}, 60_000)
+}, 90_000)
 afterEach(async ({ task }) => {
   if (task.result?.state === 'fail') await shot(`failed: ${task.name}`)
 })
@@ -213,9 +202,12 @@ it('stays usable beside a Result shown large', async () => {
   const viewer = page.locator('.viewer')
   await viewer.waitFor()
   await field().click()
-  // Alone, these would keep or trash the Result and close it.
-  await page.keyboard.type('kx')
-  expect(await field().inputValue()).toBe('kx')
+  // Alone, these would play it, keep or trash it, and show another variant.
+  await page.keyboard.type('k x,l')
+  await page.keyboard.press('ArrowUp')
+  expect(await field().inputValue()).toBe('k x,l')
+  expect(await viewer.count()).toBe(1)
+  expect(await viewer.locator('.variants').innerText()).toContain('1 of 2')
   await shot('7-beside-a-result')
   await page.keyboard.press('Escape')
   expect(await viewer.count()).toBe(1)

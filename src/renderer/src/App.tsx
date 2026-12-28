@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { Check, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plus, Trash2, X } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { Check, ChevronLeft, ChevronRight, Command, FileInput, FileOutput, FolderOpen, Images, Keyboard, Layers, MessageCircle, Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { Rows } from '../../shared/changes'
 import { creditsUsed, shownSettings } from '../../shared/runs'
 import { Board } from './components/Board'
@@ -9,6 +9,7 @@ import { OpenPanel } from './components/Panels'
 import { Notice, ProjectList, Working } from './components/Frame'
 import { Media } from './components/Media'
 import { DrawnOrNot } from './components/NotDrawn'
+import { PlayerControls } from './components/Player'
 import { pressed } from './keys'
 import { askToDelete } from './actions/deleteProject'
 import { exportProject, importProject } from './actions/projectFiles'
@@ -18,6 +19,8 @@ import { ProjectName } from './components/TextFields'
 import { toggleChat } from './chat'
 import { useCopy, useModels, useOpenRow, useProject } from './copy'
 import { showInFinder, useFileChecks } from './files'
+import { pressForPlayer, viewLarge } from './player'
+import { useCanPlay } from './previews'
 import { useShortcuts } from './useShortcuts'
 import { useView, type Panel } from './view'
 
@@ -50,6 +53,7 @@ function Sidebar() {
 }
 
 const close = () => useView.setState({ viewing: null })
+const go = (variant: { id: string } | undefined) => { if (variant) viewLarge(variant.id) }
 const decide = ({ id }: { id: string }, status: 'kept' | 'trashed') => { void setStatus(id, status); close() }
 
 const credits = (amount: number) => `${amount} ${amount === 1 ? 'credit' : 'credits'}`
@@ -69,34 +73,75 @@ function Details({ result }: { result: Rows['results'] }) {
   )
 }
 
+/** A Result with the others of its Node, in the order in which the Node shows them. Those in the Trash are among themselves. */
+function variantsOf(result: Rows['results'], results: Rows['results'][]): Rows['results'][] {
+  if (!result.nodeId) return [result]
+  const isTrashed = result.status === 'trashed'
+  return results.filter((each) => each.nodeId === result.nodeId && (each.status === 'trashed') === isTrashed).toReversed()
+}
+
 function Viewer() {
   const id = useView((state) => state.viewing)
-  const result = useProject().results.find((each) => each.id === id)
+  const { results } = useProject()
+  const result = results.find((each) => each.id === id)
+  return result ? <Large result={result} variants={variantsOf(result, results)} /> : null
+}
+
+function Large({ result, variants }: { result: Rows['results']; variants: Rows['results'][] }) {
+  const card = useRef<HTMLDivElement>(null)
+  const canPlay = useCanPlay(result)
+  const at = variants.indexOf(result)
+  const [previous, next] = [variants[at - 1], variants[at + 1]]
+  useEffect(() => card.current!.focus(), [])
   useEffect(() => {
-    if (!result) return
+    const does = (key: string, held: boolean): boolean => {
+      if (pressForPlayer(key, held)) return true
+      if (key === 'escape') close()
+      else if (key === 'k') decide(result, 'kept')
+      else if (key === 'x') decide(result, 'trashed')
+      else if (key === 'arrowup') go(previous)
+      else if (key === 'arrowdown') go(next)
+      else return false
+      return true
+    }
     const onKey = (event: KeyboardEvent) => {
       const key = pressed(event)
-      // The chat stays beside it, and the user can write there.
       const target = event.target as HTMLElement
-      if (target.matches('input, textarea')) return key === 'escape' ? target.blur() : undefined
-      if (key === 'escape') close()
-      if (key === 'k') decide(result, 'kept')
-      if (key === 'x') decide(result, 'trashed')
+      // The chat stays beside it, and the user can write there.
+      if (target.matches('textarea')) return key === 'escape' ? target.blur() : undefined
+      if (key === 'space' && target.matches('button')) return // presses that button
+      if (!does(key, event.repeat)) return
+      event.preventDefault()
+      event.stopPropagation()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [result])
-  if (!result) return null
+    // Before anything on the page hears of it, such as the Board or the control that has the focus.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [result, previous, next])
   return (
     <div className="viewer" role="dialog" aria-label={result.name} onClick={(event) => event.target === event.currentTarget && close()}>
-      <div className="card floating">
-        <Media result={result} />
+      <div
+        className="card floating" tabIndex={-1} ref={card}
+        // A click on a button leaves the keys to the player: Space would press the button again.
+        onMouseDown={(event) => { if ((event.target as Element).closest('button')) event.preventDefault() }}
+      >
+        <Media key={result.id} result={result} playing />
+        {canPlay && <PlayerControls result={result} />}
         <Details result={result} />
         <div className="actions">
           <button className="secondary" onClick={() => decide(result, 'kept')}><Check />Keep<Keys keys="k" /></button>
           <button className="secondary" onClick={() => decide(result, 'trashed')}><Trash2 />Trash<Keys keys="x" /></button>
           {result.file && <button className="secondary" onClick={() => void showInFinder({ resultId: result.id })}><FolderOpen />Show in Finder</button>}
-          <button className="secondary" style={{ marginLeft: 'auto' }} autoFocus onClick={close}><X />Close</button>
+          <span className="variants">
+            {variants.length > 1 && (
+              <>
+                <button className="icon" title="Previous variant (↑)" disabled={!previous} onClick={() => go(previous)}><ChevronLeft /></button>
+                {at + 1} of {variants.length}
+                <button className="icon" title="Next variant (↓)" disabled={!next} onClick={() => go(next)}><ChevronRight /></button>
+              </>
+            )}
+          </span>
+          <button className="secondary" onClick={close}><X />Close</button>
         </div>
       </div>
     </div>

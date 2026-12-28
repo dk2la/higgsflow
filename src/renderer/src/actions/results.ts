@@ -1,7 +1,7 @@
 import type { Rows } from '../../../shared/changes'
 import type { Result } from '../../../shared/types'
 import { currentProject } from '../copy'
-import { isWhole } from '../pictures'
+import { isWhole, kindOf } from '../ownFiles'
 import { act, actTogether, newId } from './act'
 import { showNew } from './nodes'
 
@@ -17,19 +17,19 @@ export async function assetToBoard({ id }: Rows['results'], { x, y }: Place): Pr
   await showNew(nodeId, act('put_result_on_board', { id, nodeId, x, y }))
 }
 
-/** Adds the user's own picture as an Asset of a Node, or of the Project when it is meant for a Port. */
-export async function addPicture(nodeId: string, file: File, port?: string): Promise<void> {
+/** Adds a file of the user's own as an Asset of a Node, or of the Project when it is meant for a Port. */
+export async function addFile(nodeId: string, file: File, port?: string): Promise<void> {
   if (!await isWhole(file, nodeId)) return
-  await act('add_picture', { nodeId, path: window.higgsflow.pathOf(file), port }, nodeId)
+  await act('add_file', { nodeId, path: window.higgsflow.pathOf(file), port }, nodeId)
 }
 
-/** Adds an Image Node with the user's own picture. */
-export async function pictureToBoard(file: File, { x, y }: Place): Promise<void> {
+/** Adds a Node with a file of the user's own. */
+export async function fileToBoard(file: File, { x, y }: Place): Promise<void> {
   const projectId = currentProject().id
   if (!await isWhole(file)) return
   const id = newId()
   await showNew(id, actTogether([
-    { action: 'add_node', input: { id, projectId, kind: 'image', x, y } },
-    { action: 'add_picture', input: { nodeId: id, path: window.higgsflow.pathOf(file) } },
+    { action: 'add_node', input: { id, projectId, kind: kindOf(file), x, y } },
+    { action: 'add_file', input: { nodeId: id, path: window.higgsflow.pathOf(file) } },
   ]))
 }
