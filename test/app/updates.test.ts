@@ -93,7 +93,8 @@ it('downloads a version only when the user agrees, and refuses a damaged one', a
   await status().click()
   let send = (_text: string) => {}
   github.answer(archivePath, (response) => {
-    response.write('HiggsF')
+    // Chromium holds back the first bytes of what does not say what it is.
+    response.setHeader('content-type', 'application/zip').write('HiggsF')
     send = (text) => response.end(text)
   })
   await button('Download and install').click()

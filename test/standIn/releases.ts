@@ -41,7 +41,7 @@ export async function releasesStandIn() {
       }))
       const about = { version, name: `HiggsFlow ${version}`, url: `${own}/${version}/${name}`, sha256: createHash('sha256').update(archive).digest('hex'), size: archive.length }
       answers.set(`/${version}/update.json`, json({ currentRelease: version, releases: [{ version, updateTo: about }] }))
-      answers.set(`/${version}/${name}`, (response) => response.end(archive))
+      answers.set(`/${version}/${name}`, (response) => response.setHeader('content-type', 'application/zip').end(archive))
       return { archivePath: `/${version}/${name}`, feedPath: `/${version}/update.json` }
     },
     async close() {
