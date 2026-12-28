@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it, onTestFinished } from 'vitest'
-import { higgsfieldModels } from '../../src/main/higgsfield'
+import { higgsfieldCli } from '../../src/main/higgsfield'
 import { findPrograms, type PlacesToLook } from '../../src/main/programs'
 
 /** A Mac made for the test: folders for programs, one for apps, and a shell that notes when it is asked. */
@@ -206,7 +206,7 @@ it('puts what the user chose above a search that is still going on, and keeps tw
 it('reads the Models from a CLI that only the shell knows', async () => {
   const mac = await newMac()
   await mac.program(mac.at('versions', 'higgsfield'), `#!/bin/sh\n[ "$*" = "model list --json" ] && echo '[{"job_type":"kling","display_name":"Kling","type":"video","params":[]}]'\n`)
-  const models = higgsfieldModels(mac.start({ shell: await mac.shell([mac.at('versions')]) }))
-  expect(await models.list()).toEqual([{ id: 'kling', name: 'Kling', kind: 'video' }])
-  await expect(higgsfieldModels(mac.start()).list()).rejects.toThrow('Higgsfield’s CLI was not found on this Mac.')
+  const higgsfield = higgsfieldCli(mac.start({ shell: await mac.shell([mac.at('versions')]) }))
+  expect(await higgsfield.listModels()).toEqual([{ id: 'kling', name: 'Kling', kind: 'video' }])
+  await expect(higgsfieldCli(mac.start()).listModels()).rejects.toThrow('Higgsfield’s CLI was not found on this Mac.')
 })
