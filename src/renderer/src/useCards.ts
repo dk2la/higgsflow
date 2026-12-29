@@ -58,11 +58,12 @@ export function useCards(nodes: BoardNode[]) {
 
 function toCards(nodes: BoardNode[], current: Node[], put: ReadonlyMap<string, Place>): Node[] {
   const known = new Map(current.map((card) => [card.id, card]))
-  return nodes.map(({ id, x, y }) => {
+  const cards = nodes.map(({ id, x, y }): Node => {
     const card = known.get(id)
     const position = card?.dragging ? card.position : (put.get(id) ?? { x, y })
     // The same object as before lets React Flow skip it.
     if (card && card.position.x === position.x && card.position.y === position.y) return card
     return { ...card, id, type: 'card', zIndex: 1 /* above the Links */, position, data: {} }
   })
+  return cards.length === current.length && cards.every((card, index) => card === current[index]) ? current : cards
 }

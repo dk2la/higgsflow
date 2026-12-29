@@ -254,13 +254,7 @@ export function usedItsOwn(program: ChatProgram, tool: string): Failed {
 
 const textPart = z.object({ type: z.literal('text'), text: z.string() })
 /** What HiggsFlow answered to a program, in the parts that every one of them hands on as they are. */
-export const firstText = (parts: unknown[]): string | null => {
-  for (const part of parts) {
-    const read = textPart.safeParse(part)
-    if (read.success) return read.data.text
-  }
-  return null
-}
+export const firstText = (parts: unknown[]): string | null => parts.map((part) => textPart.safeParse(part).data?.text).find((text) => text !== undefined) ?? null
 
 /**
  * What a program said, for a sentence to the user. It can be anything, so only the first line is repeated, without colours and

@@ -28,6 +28,8 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: default; }
 button:disabled { opacity: 0.45; }
+/* Its address is not known yet. It would be shown as a broken one. */
+img:not([src]) { visibility: hidden; }
 svg.lucide { width: 15px; height: 15px; stroke-width: 1.75; flex: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 h2, p { margin: 0; }
@@ -110,7 +112,6 @@ body:has(.approval) .at-work { max-width: max(200px, min(420px, calc(50% - 232px
 .approval .inline { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .approval .answer { padding: 0; }
 .approval .field { flex: 1; padding: 5px 9px; }
-.approval .primary { flex: none; }
 .approval button { transition: opacity 0.15s; }
 .approval button[aria-disabled='true'] { opacity: 0.45; }
 
@@ -177,8 +178,9 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .more { align-self: flex-start; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .more:hover { color: var(--text); }
 .actions { display: flex; gap: 6px; }
-.primary { flex: 1; min-height: 30px; padding: 5px 12px; border-radius: 7px; background: var(--accent); color: white; font-weight: 550; }
+.primary { flex: none; min-height: 30px; padding: 5px 12px; border-radius: 7px; background: var(--accent); color: white; font-weight: 550; }
 .primary:hover:not(:disabled) { filter: brightness(1.12); }
+.node .primary { flex: 1; }
 .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; }
 .secondary:hover { background: var(--hover); }
 .problems { margin: 0; padding: 0; list-style: none; color: oklch(77% 0.12 23); font-size: 12px; }
@@ -230,10 +232,12 @@ select.field, input.field { padding: 4px 7px; min-width: 0; }
 .tools:has(> :nth-child(5)) .icon { width: 22px; height: 22px; }
 .tools .icon { background: rgb(10 10 10 / 78%); color: white; }
 .tools .icon:hover { background: #333; }
-.waiting { display: grid; place-items: center; padding: 8px; color: var(--muted); font-size: 12px; text-align: center; aspect-ratio: 16 / 10; border-radius: 7px; background: linear-gradient(100deg, #181818 30%, #2a2a2a 50%, #181818 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+.waiting { display: grid; place-items: center; padding: 8px; color: var(--muted); font-size: 12px; text-align: center; aspect-ratio: 16 / 10; border-radius: 7px; position: relative; isolation: isolate; overflow: hidden; background: #181818; }
+/* Moved and not painted anew: something can be generated for many minutes. */
+.waiting::before { content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 300%; background: linear-gradient(100deg, #181818 30%, #2a2a2a 50%, #181818 70%); animation: shimmer 1.4s linear infinite; }
 /* Nothing happens with it yet. */
-.waiting.waiting-turn { background: #181818; animation: none; }
-@keyframes shimmer { from { background-position: 150% 0; } to { background-position: 0 0; } }
+.waiting.waiting-turn::before { display: none; }
+@keyframes shimmer { from { transform: translateX(-100%); } }
 .cube-stage { display: grid; place-items: center; aspect-ratio: 16 / 10; perspective: 500px; cursor: grab; touch-action: none; }
 .cube { position: relative; width: 70px; height: 70px; transform-style: preserve-3d; }
 .cube i { position: absolute; inset: 0; border: 1px solid rgb(255 255 255 / 40%); }
@@ -318,7 +322,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .composer .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
 .composer .line .secondary { color: var(--text); }
 .composer .install { display: flex; flex-direction: column; gap: 4px; }
-.composer .primary { flex: none; }
 .composer .hint { font-size: 11px; }
 .panel .composer .note { color: var(--warning); }
 
@@ -331,7 +334,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .dialog .hint { padding: 8px; color: var(--muted); font-size: 12px; }
 .dialog .note { color: var(--warning); }
 .answer { display: flex; justify-content: flex-end; gap: 6px; padding: 8px; }
-.dialog > .answer .primary { flex: none; }
 .unclear { overflow-y: auto; }
 .unclear .hint + .hint { padding-top: 0; }
 .found { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0 8px 12px; list-style: none; }
@@ -345,7 +347,7 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .work-on .tabs { flex: none; padding: 0; margin-left: -4px; }
 .work-on .count { white-space: nowrap; }
 .work-on select.field { width: auto; }
-.work-on .primary { flex: none; margin-left: auto; }
+.work-on .primary { margin-left: auto; }
 .work-on .hint { padding: 0; text-align: left; overflow-wrap: anywhere; }
 .work-on button.hint:hover { color: var(--text); }
 .dialog > header .line { display: flex; align-items: center; gap: 8px; }
@@ -366,7 +368,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .agents .line, .piece .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 8px; }
 .agents .line .label, .piece .line .label { padding: 0; }
 .agents .tabs { padding-left: 8px; }
-.agents .primary { flex: none; }
 .piece pre, .agents code { font: 12px/1.5 ui-monospace, Menlo, monospace; user-select: text; }
 .piece pre { margin: 0 8px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents code { color: var(--text); }
@@ -374,7 +375,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .budget .line { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
 .budget .label { color: var(--muted); font-size: 12px; }
 .budget .field { width: 110px; }
-.budget .primary { flex: none; }
 .program { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 4px 8px; }
 .program .grow { flex: 1; min-width: 0; }
 .program small { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; user-select: text; }
@@ -382,7 +382,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 
 .higgsfield { overflow-y: auto; }
 .higgsfield .words { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
-.higgsfield .answer .primary { flex: none; }
 .higgsfield .workspaces { padding: 0 0 4px; }
 .higgsfield .row { color: var(--text); }
 .higgsfield h2 { padding: 8px 8px 0; font-size: 13px; font-weight: 550; }
@@ -400,7 +399,6 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .updates { overflow-y: auto; }
 .updates h2 { padding: 4px 8px; font-size: 13px; font-weight: 550; }
 .updates .news { max-height: 34vh; margin: 4px 8px; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--canvas); overflow-wrap: anywhere; user-select: text; }
-.updates .answer .primary { flex: none; }
 .updates .download { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; }
 .updates .looking { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 10px 8px 4px; border-top: 1px solid var(--border); }
 .updates label { display: flex; align-items: center; gap: 8px; }
@@ -453,7 +451,7 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .facts dd { margin: 0; }
 .facts .inline { text-decoration: underline; text-underline-offset: 2px; }
 .panel.wide ~ .viewer:not(.top) { right: 360px; }
-@media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .waiting::before { animation: none; } }
 
 /* Instead of the app, when the data did not open */
 .data-problem { display: grid; place-items: center; height: 100%; padding: 48px; -webkit-app-region: drag; }
@@ -462,4 +460,3 @@ button.chip:not(:disabled):hover { background: var(--hover); color: var(--text);
 .data-problem p { color: var(--muted); overflow-wrap: anywhere; user-select: text; }
 .data-problem strong { font-weight: 550; color: var(--text); }
 .data-problem .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.data-problem .primary { flex: none; }

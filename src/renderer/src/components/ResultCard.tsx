@@ -1,11 +1,11 @@
 import { Check, FolderOpen, Maximize2, RotateCcw, SquareArrowOutUpRight, Trash2, Undo2, WandSparkles } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
+import { memo, useId, type ReactNode } from 'react'
 import type { Rows } from '../../../shared/changes'
 import { isPlaceholder, opensInBlender } from '../../../shared/media'
 import { lackingOf } from '../../../shared/runs'
 import { setStatus } from '../actions/results'
 import { openInBlender } from '../blender'
-import { useProject } from '../copy'
+import { usePart } from '../copy'
 import { showInFinder, useIsMissing } from '../files'
 import { usePlayer, viewLarge } from '../player'
 import { useCanPlay, usePreview } from '../previews'
@@ -15,14 +15,14 @@ import { CardControls } from './Player'
 import { canBeWorkedOn, WorkMark, workOn } from './WorkOnResult'
 
 /** `next` marks the one the K and X shortcuts decide about. */
-export function ResultCard({ result, next, children }: { result: Rows['results']; next?: boolean; children?: ReactNode }) {
+export const ResultCard = memo(function ResultCard({ result, next, children }: { result: Rows['results']; next?: boolean; children?: ReactNode }) {
   const kept = result.status === 'kept'
   const view = () => viewLarge(result.id)
   const card = useId()
   const playing = usePlayer((player) => player.card === card)
   const canPlay = useCanPlay(result)
   const missing = useIsMissing(result.id)
-  const lacking = lackingOf(result, useProject().jobs)
+  const lacking = usePart(({ jobs }) => lackingOf(result, jobs))
   const isCube = isPlaceholder(result)
   // In its place there is "Show in Finder".
   const unreadable = usePreview(result) === 'unreadable' && !missing
@@ -78,4 +78,4 @@ export function ResultCard({ result, next, children }: { result: Rows['results']
       </div>
     </div>
   )
-}
+})

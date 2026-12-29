@@ -26,7 +26,7 @@ export function ModelPicker({ node }: { node: BoardNode }) {
       </span>
     ),
   })
-  const sections = [
+  const sections = () => [
     ...groups
       .map((group) => ({
         title: group.name,

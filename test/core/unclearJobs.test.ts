@@ -158,6 +158,21 @@ it('goes on counting for the Budget whatever the user answers, also after a rest
   expect(next.sent).toEqual([])
 })
 
+it('is still what the Agent started when it goes on', async () => {
+  const core = shared()
+  const film = await newProject(core)
+  const anna = await film.add('image', 'Anna', 'red coat')
+  await film.act('set_budget', { id: film.id, credits: 5 })
+  const run = await generateUnclear(core, fake, film, anna, AGENT)
+  const startedBy = async () => (await core.snapshot()).startedBy[run]
+  expect(await startedBy()).toBeUndefined()
+  const { id } = (await core.snapshot()).rows.jobs.find(({ runId }) => runId === run)!
+  await film.act('answer_unclear_job', { id, higgsfieldId: 'theirs-by-agent' })
+  expect(await startedBy()).toBe(AGENT.name)
+  await fake.finish('Anna')
+  await expect.poll(startedBy).toBeUndefined()
+})
+
 it('can be answered when its Node is gone, and what was taken goes to the Trash', async () => {
   const { core, film, anna, answer, rows, states } = await unclear()
   await film.act('delete_nodes', { ids: [anna] })

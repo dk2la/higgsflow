@@ -38,7 +38,7 @@ const sentAssets = (settings: Record<string, unknown> | null): Named[] =>
   Object.entries(settings ?? {}).flatMap(([name, value]) => (takesAssets(name) ? [value].flat() : []))
     .flatMap((id) => (typeof id === 'string' ? mentions('results', id) : []))
 
-export const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
+const FIELDS: { [T in Recorded]: FieldsOf<Rows[T]> } = {
   projects: { id: changed, position: changed, name: { did: did('renamed') }, budget: { did: did('changed the Budget of') } },
   nodes: {
     id: changed, projectId: changed, kind: changed, position: changed, x: moved, y: moved,

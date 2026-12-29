@@ -2,6 +2,7 @@ import { Handle, Position } from '@xyflow/react'
 import { Plus, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { assetsOf, linkedAssets } from '../../../shared/board'
+import type { BoardOfRows } from '../../../shared/boardOf'
 import { KIND_NAMES } from '../../../shared/names'
 import type { Port } from '../../../shared/ports'
 import type { BoardNode, Model, Result } from '../../../shared/types'
@@ -55,8 +56,7 @@ function AssetPicker({ node, port, close }: { node: BoardNode; port: Port; close
 }
 
 /** An input of a Node with what reaches it, linked or put in directly. */
-export function PortRow({ node, port, model }: { node: BoardNode; port: Port; model: Model | undefined }) {
-  const project = useProject()
+export function PortRow({ project, node, port, model }: { project: BoardOfRows; node: BoardNode; port: Port; model: Model | undefined }) {
   const fits = useView((state) => state.dragging?.kind === port.kind && !port.unsupported)
   const [choosing, setChoosing] = useState(false)
   const attached = node.attached?.[port.id] ?? []

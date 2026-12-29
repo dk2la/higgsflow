@@ -4,7 +4,7 @@ import type { Price } from '../../../shared/credits'
 import { goingOnFor, hindranceOf, modelsFor, TIMES, type Offer, type ResultAction, type Times } from '../../../shared/resultRuns'
 import { heldUp, isGivenUp, unfinishedActions, unsettled, actionsOnResults } from '../../../shared/runs'
 import { act } from '../actions/act'
-import { useModels, useProject } from '../copy'
+import { useModels, usePart, useProject } from '../copy'
 import { useMissingFiles } from '../files'
 import { checkHiggsfield, useHiggsfield } from '../higgsfield'
 import { useView } from '../view'
@@ -33,8 +33,7 @@ export const stageOf = ({ state }: Job, action?: ResultAction): string | undefin
 const ON_CARD: Record<ResultAction, string> = { upscale_result: 'Upscaling…', remove_background: 'Removing background…' }
 
 /** What is made of a Result at the moment, and what is to be said about what was. */
-function useWork({ id }: Result) {
-  const { runs, jobs, results } = useProject()
+const useWork = ({ id }: Result) => usePart(({ runs, jobs, results }) => {
   const ofResult = runs.filter((run) => run.resultId === id)
   return {
     works: actionsOnResults(ofResult, jobs, () => true),
@@ -44,7 +43,7 @@ function useWork({ id }: Result) {
     unclear: unsettled(ofResult, jobs),
     ofResult,
   }
-}
+})
 
 /** For the card of a Result: which one it is that is worked on, and that something is to be read about it. */
 export function WorkMark({ result }: { result: Result }) {
@@ -60,7 +59,7 @@ export function WorkMark({ result }: { result: Result }) {
 
 /** Lets the user have files fetched again that were given up. */
 export function FetchAgain({ run }: { run: Rows['runs'] }) {
-  const { length } = useProject().jobs.filter((job) => job.runId === run.id && isGivenUp(job))
+  const length = usePart(({ jobs }) => jobs.filter((job) => job.runId === run.id && isGivenUp(job)).length)
   return length > 0 && <button className="secondary" onClick={() => void act('fetch_again', { id: run.id })}>Fetch {length === 1 ? 'it' : 'them'} again</button>
 }
 

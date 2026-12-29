@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { net, protocol } from 'electron'
 import type { Core } from '../core'
-import { jobInUrl, MEDIA_SCHEME, resultInUrl, voiceInUrl } from '../shared/connection'
+import { idInUrl, MEDIA_SCHEME, previewInUrl, resultInUrl } from '../shared/connection'
 import { mediaType } from '../shared/media'
 
 /** Has to be called before the app is ready. */
@@ -16,15 +16,17 @@ export function allowMediaProtocol(): void {
 
 /**
  * Lets the window show the files of Results, and nothing else on the disk: it names a Result, never a path, and the core
- * says where the file is. The same goes for the example of a voice and the picture of a found Job, which are on the web.
+ * says where the file is. The same goes for what is kept to show a Result, of which `previewOf` gives the path, and for the example of a voice
+ * and the picture of a found Job, which are on the web.
  */
-export function serveMedia(opening: Promise<Core>): void {
+export function serveMedia(opening: Promise<Core>, previewOf: (resultId: string, version: string) => Promise<string | null>): void {
   protocol.handle(MEDIA_SCHEME, async (request) => {
-    const [voice, job] = [voiceInUrl(request.url), jobInUrl(request.url)]
+    const [voice, job, preview] = [idInUrl(request.url, 'voice'), idInUrl(request.url, 'job'), previewInUrl(request.url)]
     if (voice !== null) return fromWeb(opening.then((core) => core.exampleOf(voice)), 'audio/mpeg')
     if (job !== null) return fromWeb(opening.then((core) => core.pictureOfJob(job)), 'image/webp')
     const asked = resultInUrl(request.url)
-    const path = asked && (await opening.then((core) => core.fileOf(asked.id, asked.name)).catch(() => null))
+    const finding = preview ? previewOf(preview.id, preview.version) : opening.then((core) => asked && core.fileOf(asked.id, asked.name))
+    const path = await finding.catch(() => null)
     return path === null ? new Response(null, { status: 404 }) : fileResponse(path, request.headers.get('range')).catch(() => new Response(null, { status: 404 }))
   })
 }

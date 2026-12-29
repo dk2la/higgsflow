@@ -3,7 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import type { Transaction } from '@electric-sql/pglite'
 import type { Answered, Approval, ApprovalEnd, ApprovalState } from '../shared/approvals'
 import {
-  madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Part, type PartAnswer, type PartOutcome, type Rows, type Snapshot,
+  applyChange, madeStep, type ActingAgent, type Actor, type Change, type MissingFiles, type Outcome, type Part, type PartAnswer, type PartOutcome, type Rows, type Snapshot,
 } from '../shared/changes'
 import { creditsFor, type Price } from '../shared/credits'
 import { noteError } from '../shared/errorNotes'
@@ -23,18 +23,19 @@ import { flushToDisk, newestThatOpens, openDatabase, restore, UpgradeFailed } fr
 import { finishDeletions } from './deleting'
 import { freeSpaceOf, isAlmostFull, needSpace } from './diskSpace'
 import type { Fetch } from './download'
+import { FewAtOnce } from './fewAtOnce'
 import { fileCalled, Files, folderOf, measureSaved, missingIn } from './files'
 import { carryOut, goOn, type Surroundings as ForJobs } from './generating'
 import { NO_GENERATOR, orderOf, type Generator } from './generator'
 import { KnownFiles } from './knownFiles'
-import { KnownModels, ModelNeeded, ModelReader, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
+import { KnownModels, ModelNeeded, NO_MODELS, rememberList, rememberModel, type ModelSource } from './models'
 import { movePictures } from './oldPictures'
 import { NO_PICTURES, type Pictures } from './pictures'
 import { Places } from './places'
 import { keyOfRun, PlannedRuns, PriceNeeded, Prices, type Questions } from './prices'
 import { importPrototype, isImported, notImported } from './prototype'
 import { failedOutcome, forAgents, Refusal } from './refusal'
-import { readSnapshot, RowStore } from './rows'
+import { readsFrom, readSnapshot, RowStore } from './rows'
 import { prepare, runActions, type Asked, type Attempt, type Gate, type Kept, type Prepared } from './run'
 import { save, type Entry } from './save'
 import { BEFORE_IT_WAS_DONE, refusedByStop, Stops, type Stop } from './stopping'
@@ -298,18 +299,21 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   const files = new Files(options.filesFolder ?? join(folder, 'files'), {
     fetch: options.fetch ?? (() => Promise.reject(new Error('This core was given no web'))), freeSpaceAt,
   })
-  const { database, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
+  const { database, snapshot: opened, backedUp } = await openDatabase(folder, backups, now).catch(async (error: unknown) => {
     throw await whyNotOpened(folder, backups, freeSpace, error)
   })
+  /** Everything the window and Agents see, so that nobody waits for the database. `null` when it has to be read again. */
+  let kept: Snapshot | null = opened
+  const forget = () => { kept = null }
   const halfDeleted = new Map<string, string>()
   // Before anybody can change the Project again, and before the backup at start.
-  await finishDeletions({ database, now, freeSpace, files, halfDeleted })
+  await finishDeletions({ database, now, freeSpace, files, halfDeleted }, forget)
     .catch((error: unknown) => noteError('A Project was not deleted completely. The next start tries again', error))
   try {
     await files.tidy()
     needSpace(await freeSpace())
     // Also after an old backup was restored, which still holds them.
-    await movePictures(database, files)
+    await movePictures(database, files, forget)
   } catch (error) {
     // The Board works without them, and the next start tries again.
     noteError('Not all pictures were moved into files', error)
@@ -324,6 +328,17 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     last = done.catch(() => {})
     return done
   }
+
+  /** Whoever only looks does not wait for what is being done. */
+  const snapshot = async (): Promise<Snapshot> => kept ?? inTurn(async () => (kept ??= await database.transaction(readSnapshot)))
+  /** The names of folders, so that a file is found while a backup is made. A Project keeps its own, unless `staging.write` takes it back. */
+  const folders = new Map((await database.query<{ id: string; folder: string }>('SELECT id, folder FROM projects WHERE folder IS NOT NULL')).rows
+    .map(({ id, folder }) => [id, folder]))
+  const folderOfProject = async (id: string) => folders.get(id) ?? inTurn(async () => {
+    const folder = await database.transaction((sql) => folderOf(sql, id))
+    if (folder) folders.set(id, folder)
+    return folder
+  })
 
   let closed: Promise<void> | undefined
 
@@ -341,6 +356,12 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
   })
 
   function tell(change: Change): void {
+    const { actor, written } = change
+    // Only the Activity says who started a Run that goes on after it had ended.
+    const goesOn = actor?.kind !== 'agent' && written.some(({ table, id, row }) =>
+      table === 'runs' && row?.state === 'running' && kept?.rows.runs.some((run) => run.id === id && run.state !== 'running'))
+    kept &&= goesOn ? null : applyChange(kept, change)
+    for (const { table, id } of written) if (table === 'projects') folders.delete(id)
     if (!change.written.length && !change.steps) return
     if (!closed && Math.abs(now() - lastBackup) >= HOUR) backUpDuringWork()
     for (const listener of listeners) {
@@ -364,6 +385,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     read: (work) => inTurn(() => database.transaction((sql) => work(new RowStore(sql), sql))),
     write: (work) => inTurn(async () => {
       needSpace(await freeSpace())
+      folders.clear()
       return database.transaction((sql) => work(new RowStore(sql), sql))
     }),
   }
@@ -381,10 +403,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       return { actions: [], summary: '', result: null }
     })
 
-  const reader = new ModelReader(async (id) => {
-    const model = await models.get(id)
-    await aboutHiggsfield((rows) => rememberModel(rows, model))
-  })
+  const descriptions = new FewAtOnce<boolean>()
+  /** Reads a description and remembers it. False if that did not work, which is normal without a connection. With `first`, an Action waits. */
+  const readModel = async (id: string, first = false) =>
+    !closed && descriptions.ask(id, () => models.get(id).then((model) => aboutHiggsfield((rows) => rememberModel(rows, model))).then(() => true, () => false), first)
 
   let readingVoices: Promise<boolean> | undefined
   async function readVoices(): Promise<boolean> {
@@ -460,7 +482,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       } catch (error) {
         if (!(error instanceof ModelNeeded)) throw error
         // Higgsfield may take half a minute, and quitting does not wait for that.
-        await Promise.race([reader.read(error.id, true), isClosing, ...(stop ? [stop.come] : [])])
+        await Promise.race([readModel(error.id, true), isClosing, ...(stop ? [stop.come] : [])])
         // If it is still not known, the work has to do without.
         unavailable.add(error.id)
       }
@@ -553,7 +575,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     for (;;) {
       try {
         const { outcome, wanted } = await withDescriptions(() => inTurn(attempt), unavailable, stop)
-        for (const id of wanted) void reader.read(id)
+        for (const id of wanted) void readModel(id)
         if (outcome.ok) {
           sendJobs(actor, outcome.change)
           await goOnWithTaken(outcome.change)
@@ -655,27 +677,22 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
         return { ...failedOutcome(error, 'undo'), ...(error instanceof NotWhatWasSeen && { part: error.part }) }
       }
     }),
-    snapshot: () => inTurn(() => database.transaction(readSnapshot)),
+    snapshot,
     conversations: conversationsIn(staging),
     async fileOf(resultId, name) {
-      const found = await inTurn(() => database.query<{ folder: string | null } & Pick<Rows['results'], 'file' | 'parts'>>(
-        'SELECT folder, file, parts FROM results JOIN projects ON projects.id = project_id WHERE results.id = $1', [resultId],
-      ))
-      const [result] = found.rows
-      return result ? files.find(result.folder, name === undefined ? result.file : fileCalled(result, name)) : null
+      const result = await readsFrom(await snapshot()).get('results', resultId)
+      return result ? files.find(await folderOfProject(result.projectId), name === undefined ? result.file : fileCalled(result, name)) : null
     },
-    async exampleOf(voiceId) {
-      const { rows } = await inTurn(() => database.query<{ example: string | null }>('SELECT example FROM voices WHERE id = $1', [voiceId]))
-      return rows[0]?.example ?? null
-    },
-    folderOf: async (projectId) => files.findFolder(await inTurn(() => database.transaction((sql) => folderOf(sql, projectId)))),
+    exampleOf: async (voiceId) => (await readsFrom(await snapshot()).get('voices', voiceId))?.example ?? null,
+    folderOf: async (projectId) => files.findFolder(await folderOfProject(projectId)),
     async price(nodeId, { unfinished = false } = {}) {
       try {
         const unavailable = new Set<string>()
-        const { plan, hindrances } = await withDescriptions(() => inTurn(() => database.transaction((sql) => {
-          const rows = new RowStore(sql)
-          return draftRun(rows, new KnownModels(rows, unavailable), missingIn(files, sql), nodeId)
-        })), unavailable)
+        const missing = async (result: Rows['results']) => files.missing(await folderOfProject(result.projectId), result)
+        const { plan, hindrances } = await withDescriptions(async () => {
+          const rows = readsFrom(await snapshot())
+          return draftRun(rows, new KnownModels(rows, unavailable), missing, nodeId)
+        }, unavailable)
         if (hindrances.length && !unfinished) return { unknown: hindrances.join(' ') }
         const each = await untilClosed(prices.lately(orderOf(plan)))
         if ('credits' in each) return { credits: creditsFor(each.credits, plan.count) }
@@ -726,19 +743,19 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     pictureOfJob: (id) => picturesOfJobs.get(id) ?? null,
     forgetPrices: () => prices.forget(),
     async missingFiles(projectId) {
-      const { rows } = await inTurn(() => database.query<Pick<Rows['results'], 'id' | 'kind' | 'name' | 'file' | 'parts'> & { folder: string | null }>(
-        'SELECT results.id, kind, results.name, file, parts, folder FROM results JOIN projects ON projects.id = project_id WHERE project_id = $1', [projectId],
-      ))
-      const missing = await Promise.all(rows.map(async (result) => ({ resultId: result.id, files: await files.missing(result.folder, result) })))
+      const results = await readsFrom(await snapshot()).all('results', { projectId })
+      const folder = await folderOfProject(projectId)
+      const missing = await Promise.all(results.map(async (result) => ({ resultId: result.id, files: await files.missing(folder, result) })))
       return missing.filter((each) => each.files.length)
     },
     useProject: (id) => inTurn(async () => {
       needSpace(await freeSpace())
       await database.query('UPDATE app_state SET last_project_id = id FROM projects WHERE id = $1', [id])
+      if (kept?.rows.projects.some((project) => project.id === id)) kept = { ...kept, lastProjectId: id }
     }),
     async describeModel(id) {
       const unavailable = new Set<string>()
-      return withDescriptions(() => inTurn(() => database.transaction((sql) => new KnownModels(new RowStore(sql), unavailable).describe(id))), unavailable)
+      return withDescriptions(async () => new KnownModels(readsFrom(await snapshot()), unavailable).describe(id), unavailable)
     },
     async refreshModels() {
       try {
@@ -747,8 +764,8 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       } catch {
         return false
       }
-      const { rows } = await inTurn(() => database.query<{ id: string }>('SELECT DISTINCT model_id AS id FROM nodes WHERE model_id IS NOT NULL'))
-      await Promise.all(rows.map(({ id }) => reader.read(id)))
+      const used = new Set((await snapshot()).rows.nodes.flatMap(({ modelId }) => modelId ?? []))
+      await Promise.all([...used].map((id) => readModel(id)))
       return true
     },
     refreshVoices: () => (readingVoices ??= readVoices()),
@@ -756,8 +773,10 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
       try {
         if (await isImported(database)) return null
         tell((await save(surroundings, null, (rows, sql) => importPrototype(rows, sql, stored))).change)
+        // No Change says which Project is open now.
+        forget()
         // The rest is saved already, so this may fail: the next start goes on with it.
-        await movePictures(database, files).catch((error: unknown) => noteError('Not all pictures were moved into files', error))
+        await movePictures(database, files, forget).catch((error: unknown) => noteError('Not all pictures were moved into files', error))
         return null
       } catch (error) {
         if (!(error instanceof Refusal)) noteError('The prototype was not imported', error)
@@ -781,7 +800,7 @@ export async function openCore(folder: string, options: CoreOptions = {}): Promi
     },
     close: () => (closed ??= (async () => {
       closing.abort()
-      reader.stop()
+      descriptions.stop()
       prices.stop()
       // They clean up behind them.
       await Promise.allSettled(working)

@@ -42,11 +42,8 @@ export function follow(source: Source, show: (snapshot: Snapshot) => void, faile
     for (const change of arrived) take(change)
   }
 
-  const stop = source.onChange(take)
+  source.onChange(take)
   void refresh()
-  return {
-    /** For a change the window hears of in another way, as the answer to its own Action. */
-    take,
-    stop,
-  }
+  /** For a change the window hears of in another way, as the answer to its own Action. */
+  return { take }
 }

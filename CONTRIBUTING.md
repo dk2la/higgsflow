@@ -286,6 +286,9 @@ Mac may open Project files with it: before you delete it, make the Mac forget it
 - `src/renderer` only shows a copy of the core's data: `copy.ts` holds it, `core.ts` keeps it up to date and sends Actions,
   `view.ts` holds what is only about looking, and `actions/` has what buttons and shortcuts call, by subject. `watching.ts` holds
   what is shown of Agents at work. A Node names an Agent in one way only: `useMark` says which one and why.
+- A component reads only what it shows: `usePart` in `copy.ts` gives a part of the open Project, and `useAround` the Nodes, Links and Results
+  that say anything about one Node. What did not change stays the same object (`keepSame`), so a Node is drawn again only when something
+  about it changed. `useProject` is for what really needs all of it.
 - `src` has no `console`, and `npm run lint` refuses it: use `noteError` from `src/shared/errorNotes.ts`, which reaches the user's file.
 - `noteError('A sentence about it', error, { exit: 1 })` works in every process. The message of the error is never written, so pass
   the error itself. The compiler refuses every other text that is only known when the app runs: do not get around that with a cast.

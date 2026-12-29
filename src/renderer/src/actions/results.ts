@@ -3,9 +3,8 @@ import type { Result } from '../../../shared/types'
 import { currentProject } from '../copy'
 import { isWhole, kindOf } from '../ownFiles'
 import { act, actTogether, newId } from './act'
-import { showNew } from './nodes'
+import { showNew, type Place } from './nodes'
 
-type Place = { x: number; y: number }
 const ACTION = { new: 'restore_result', kept: 'keep_result', trashed: 'trash_result' } as const
 
 /** Keeps a Result, moves it to the Trash, or with `new` makes it undecided again. */

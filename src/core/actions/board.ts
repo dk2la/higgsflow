@@ -6,8 +6,9 @@ import { KIND_NAMES } from '../../shared/names'
 import { defaultPort, inputPorts, type Port } from '../../shared/ports'
 import type { Board, Kind, Model } from '../../shared/types'
 import type { KnownModels } from '../models'
+import type { Context } from './action'
 import { Refusal } from '../refusal'
-import type { RowStore } from '../rows'
+import type { Reads, RowStore } from '../rows'
 
 /** What the Actions on a Board share. */
 
@@ -26,7 +27,7 @@ export const countOf = (count: number, thing: string): string => `${count} ${thi
 
 const THINGS = { projects: 'Project', nodes: 'Node', links: 'Link', runs: 'Run', jobs: 'Job', results: 'Result', modelGroups: 'Model group' }
 
-export async function existing<T extends keyof typeof THINGS>(rows: RowStore, table: T, id: string): Promise<Rows[T]> {
+export async function existing<T extends keyof typeof THINGS>(rows: Reads, table: T, id: string): Promise<Rows[T]> {
   const row = await rows.get(table, id)
   if (!row) throw new Refusal(`This ${THINGS[table]} no longer exists.`)
   return row
@@ -38,8 +39,22 @@ export async function idFor(rows: RowStore, table: Table, chosen: string | undef
   return chosen ?? crypto.randomUUID()
 }
 
+/** Saves the staged picture that was made from a Result. Like a picture put straight into a Port, it belongs to no Node. */
+export async function savePicture(
+  { input, rows, staged, place, newId, now }: Context<{ id?: string }>, from: Rows['results'], name: string, cameFrom: Rows['results']['cameFrom'],
+): Promise<string> {
+  const id = await idFor(rows, 'results', input.id ?? newId())
+  const named = { kind: 'image', name } as const
+  await rows.insert('results', {
+    ...named, id, projectId: from.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
+    ...(await place(staged[0]!, from.projectId, named)), cameFrom, seed: 0, prompt: '',
+    modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
+  })
+  return id
+}
+
 /** The Node and the whole Board it is on. */
-export async function nodeOnBoard(rows: RowStore, id: string): Promise<{ node: NodeOnBoard; board: BoardOfRows }> {
+export async function nodeOnBoard(rows: Reads, id: string): Promise<{ node: NodeOnBoard; board: BoardOfRows }> {
   const { projectId } = await existing(rows, 'nodes', id)
   const board = boardOf({
     nodes: await rows.all('nodes', { projectId }),

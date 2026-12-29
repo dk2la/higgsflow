@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { MissingFiles } from '../../shared/changes'
 import type { FileToShow } from '../../shared/connection'
 import { tell } from './core'
-import { findProject, useProject } from './copy'
+import { findProject, usePart } from './copy'
 
 /** The Results of the open Project whose files are not there, or not all of them. */
 const useMissing = create<{ results: MissingFiles[] }>(() => ({ results: [] }))
@@ -25,8 +25,8 @@ export async function checkFiles(): Promise<void> {
  * after that: a file can have been changed there too.
  */
 export function useFileChecks(then: () => void): void {
-  const { id, results } = useProject()
-  useEffect(() => void checkFiles(), [id, results.length])
+  const { id, count } = usePart(({ id, results }) => ({ id, count: results.length }))
+  useEffect(() => void checkFiles(), [id, count])
   useEffect(() => {
     const check = () => void checkFiles().then(then)
     window.addEventListener('focus', check)

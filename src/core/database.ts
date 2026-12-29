@@ -1,6 +1,7 @@
 import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
+import type { Snapshot } from '../shared/changes'
 import { noteError } from '../shared/errorNotes'
 import { doubtWhatWaited, tidyAfterOpening } from './afterOpening'
 import { NoRoom, stamp, type Backups } from './backups'
@@ -28,7 +29,7 @@ const databaseIn = (folder: string) => join(folder, 'database')
  * Opens the database in the data folder, creating or upgrading it if needed, whatever a crash left there. It makes a
  * backup before an upgrade. The caller has made sure that nobody else has the folder open.
  */
-export async function openDatabase(folder: string, backups: Backups, now: () => number): Promise<{ database: PGlite; backedUp: boolean }> {
+export async function openDatabase(folder: string, backups: Backups, now: () => number): Promise<Opened & { backedUp: boolean }> {
   await mkdir(folder, { recursive: true })
   const path = databaseIn(folder)
   if (await isMissing(path)) {
@@ -40,8 +41,8 @@ export async function openDatabase(folder: string, backups: Backups, now: () => 
 
   let backup: number | undefined
   try {
-    const database = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) })
-    return { database, backedUp: backup !== undefined }
+    const opened = await openAt(path, async () => { backup = await backups.make(now(), { beforeUpgrade: true }) })
+    return { ...opened, backedUp: backup !== undefined }
   } catch (error) {
     // The data is as it was, and a copy from every failed start would push out the older backups.
     if (backup !== undefined && error instanceof UpgradeFailed) {
@@ -89,8 +90,10 @@ async function createDatabase(path: string): Promise<void> {
   await rename(unfinished, path)
 }
 
-/** Opens a database that is there, and makes sure that everything the window needs can be read. */
-async function openAt(path: string, beforeUpgrade: () => Promise<void>, beforeTidying?: (database: PGlite) => Promise<void>): Promise<PGlite> {
+interface Opened { database: PGlite; snapshot: Snapshot }
+
+/** Opens a database that is there, and reads everything the window needs, which also makes sure that this can be done. */
+async function openAt(path: string, beforeUpgrade: () => Promise<void>, beforeTidying?: (database: PGlite) => Promise<void>): Promise<Opened> {
   // Without this file PGlite would write a new, empty database over what is left of this one.
   if (await isMissing(join(path, 'PG_VERSION'))) throw new Error('The database is there only in part')
   // PGlite never removes its lock file, and refuses to open when a crash left it empty.
@@ -105,19 +108,18 @@ async function openAt(path: string, beforeUpgrade: () => Promise<void>, beforeTi
     })
     await beforeTidying?.(database)
     await tidyAfterOpening(database)
-    await database.transaction(readSnapshot)
+    return { database, snapshot: await database.transaction(readSnapshot) }
   } catch (error) {
     // What went wrong first is what matters.
     await database.close().catch(() => {})
     throw error
   }
-  return database
 }
 
 /** Opens a copy of the backup, which is upgraded if needed and left closed. Rejects if that does not work. */
 async function tryOut(folder: string, backups: Backups, at: number): Promise<void> {
   await backups.copyTo(at, trialIn(folder))
-  const database = await openAt(trialIn(folder), async () => {}, doubtWhatWaited)
+  const { database } = await openAt(trialIn(folder), async () => {}, doubtWhatWaited)
   try {
     // Time has passed since: a deletion that was under way then may not be finished or cleaned up after now.
     await database.query('DELETE FROM deletions')

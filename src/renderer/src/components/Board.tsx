@@ -2,7 +2,7 @@ import {
   Background, BackgroundVariant, Controls, ReactFlow, useReactFlow,
   type Edge, type ReactFlowInstance,
 } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { KIND_NAMES } from '../../../shared/names'
 import { KINDS, type Kind } from '../../../shared/types'
 import { addAtPointer, KIND_KEY, pointer, WHOLE_BOARD } from '../commands'
@@ -18,7 +18,8 @@ import { Keys } from './Dialogs'
 import { KIND_COLOR, KindIcon } from './kinds'
 import { NodeCard } from './NodeCard'
 
-const nodeTypes = { card: NodeCard }
+/** React Flow tells a card where it is, too, at every step while it is moved. It shows nothing of that. */
+const nodeTypes = { card: memo(NodeCard, (before, now) => before.id === now.id) }
 
 interface Menu {
   x: number
@@ -121,19 +122,18 @@ export function Board() {
     }
   }, [])
 
-  const edges = useMemo(
-    (): Edge[] =>
-      project.links.map((link) => ({
-        id: link.id,
-        source: link.from,
-        sourceHandle: 'out',
-        target: link.to,
-        targetHandle: link.port,
-        selected: selectedLinks.includes(link.id),
-        style: { stroke: KIND_COLOR[project.nodes.find((node) => node.id === link.from)?.kind ?? 'text'] },
-      })),
-    [project.links, project.nodes, selectedLinks],
-  )
+  const edges = useMemo((): Edge[] => {
+    const kinds = new Map(project.nodes.map(({ id, kind }) => [id, kind]))
+    return project.links.map((link) => ({
+      id: link.id,
+      source: link.from,
+      sourceHandle: 'out',
+      target: link.to,
+      targetHandle: link.port,
+      selected: selectedLinks.includes(link.id),
+      style: { stroke: KIND_COLOR[kinds.get(link.from) ?? 'text'] },
+    }))
+  }, [project.links, project.nodes, selectedLinks])
 
   const add = (kind: Kind, at: { x: number; y: number }, from: string | null) => {
     const place = flow.screenToFlowPosition(at)

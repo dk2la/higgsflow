@@ -9,7 +9,8 @@ interface Picking {
   title: string
   /** What the search looks in. */
   label: string
-  sections: Section[]
+  /** Asked for only while the list is open: there can be hundreds of rows, and every Node has a field. */
+  sections: () => Section[]
   empty: string
   /** What is chosen now. */
   children: ReactNode
@@ -26,7 +27,7 @@ export function Picker({ open, show, title, label, sections, empty, children }: 
       </button>
       {open && (
         <div className="popover floating">
-          <SearchList label={label} sections={sections} empty={empty} />
+          <SearchList label={label} sections={sections()} empty={empty} />
         </div>
       )}
     </div>

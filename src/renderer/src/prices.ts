@@ -3,8 +3,7 @@ import { create } from 'zustand'
 import { fingerprint } from '../../shared/board'
 import type { Price } from '../../shared/credits'
 import type { HiggsfieldState } from '../../shared/higgsfield'
-import type { BoardNode, Model } from '../../shared/types'
-import type { OpenProject } from './copy'
+import type { Board, BoardNode, Model } from '../../shared/types'
 import { checkHiggsfield, useHiggsfield } from './higgsfield'
 
 /** What was last said about a Node. `of` is what the price is for. */
@@ -21,7 +20,7 @@ const shown = new Map<string, string>()
 const wanted = new Map<string, { of: string }>()
 
 /** Everything a price depends on. */
-export const pricedOf = (project: OpenProject, node: BoardNode, model: Model): string => `${node.variants} ${fingerprint(project, node, model)}`
+export const pricedOf = (board: Board, node: BoardNode, model: Model): string => `${node.variants} ${fingerprint(board, node, model)}`
 
 const NOT_READ: Price = { unknown: 'The credits could not be read. Try again.' }
 

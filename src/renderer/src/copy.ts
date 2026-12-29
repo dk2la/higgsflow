@@ -1,6 +1,9 @@
+import { useRef } from 'react'
 import { create } from 'zustand'
-import { boardOf, type BoardOfRows } from '../../shared/boardOf'
+import { around, type BoardWithRuns } from '../../shared/around'
+import { boardOf } from '../../shared/boardOf'
 import { shownProject, type Rows, type Snapshot } from '../../shared/changes'
+import { keepSame } from '../../shared/keepSame'
 import { describedModel } from '../../shared/models'
 import type { Model, ModelGroup, ModelSummary } from '../../shared/types'
 import { useView } from './view'
@@ -33,21 +36,21 @@ function remember<From extends unknown[], Made>(make: (...from: From) => Made): 
 }
 
 /** A Project with everything on its Board. */
-export interface OpenProject extends BoardOfRows {
+export interface OpenProject extends BoardWithRuns {
   id: string
   name: string
-  runs: Rows['runs'][]
-  jobs: Rows['jobs'][]
 }
 
 type AllRows = Snapshot['rows']
+let last: OpenProject | undefined
+/** What is in another Project changes the rows too, but nothing of this. */
 const projectOf = remember((
   { id, name }: Rows['projects'], nodes: AllRows['nodes'], links: AllRows['links'], attachedAssets: AllRows['attachedAssets'],
   results: AllRows['results'], runs: AllRows['runs'], jobs: AllRows['jobs'],
-): OpenProject => ({
+): OpenProject => (last = keepSame(last, {
   id, name, ...boardOf({ nodes, links, attachedAssets, results }, id), runs: runs.filter((run) => run.projectId === id),
   jobs: jobs.filter((job) => job.projectId === id),
-}))
+})))
 
 const openRowIn = (rows: AllRows | null, id: string | null): Rows['projects'] | undefined => (rows ? shownProject(rows, id) : undefined)
 
@@ -75,6 +78,14 @@ export function useProject(): OpenProject {
   const id = useView((view) => view.projectId)
   return there(useCopy((copy) => openProjectIn(copy.rows, id)))
 }
+/** Only a part of it, or something worked out from it, for components of which there are many: they are drawn again only when that is different. */
+export function usePart<Part>(partOf: (project: OpenProject) => Part): Part {
+  const known = useRef<Part>(undefined)
+  const id = useView((view) => view.projectId)
+  return useCopy((copy) => (known.current = keepSame(known.current, partOf(there(openProjectIn(copy.rows, id))))))
+}
+/** What a Node depends on. */
+export const useAround = (nodeId: string): BoardWithRuns => usePart((project) => around(project, nodeId))
 
 const NONE: never[] = []
 export const useProjects = (): Rows['projects'][] => useCopy((copy) => copy.rows?.projects ?? NONE)

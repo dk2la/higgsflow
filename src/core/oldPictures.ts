@@ -15,9 +15,13 @@ export async function addToMove(sql: Transaction, resultId: string, src: string)
 
 type Owner = Pick<Rows['results'], 'projectId' | 'kind' | 'name'>
 
-/** Each picture is saved by itself, so a crash loses none, and the next start goes on with the rest. */
-export async function movePictures(database: PGlite, files: Files): Promise<void> {
+/**
+ * Each picture is saved by itself, so a crash loses none, and the next start goes on with the rest. No Change tells of it: `begins` is
+ * called before the first one.
+ */
+export async function movePictures(database: PGlite, files: Files, begins: () => void): Promise<void> {
   const { rows } = await database.query<{ id: string }>('SELECT pictures.id FROM pictures LEFT JOIN results ON picture_id = pictures.id GROUP BY pictures.id ORDER BY min(position)')
+  if (rows.length) begins()
   for (const { id } of rows) {
     const owner = await database.transaction((sql) => ownerOf(sql, id))
     if (!owner) continue // Never shown to anybody. Kept, because it does no harm.

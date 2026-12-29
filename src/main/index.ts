@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { app, BrowserWindow, dialog, net } from 'electron'
+import { app, BrowserWindow, dialog, net, shell } from 'electron'
 import { CHAT_PROGRAMS } from '../shared/chat'
 import { APPROVALS_SHOW, HIGGSFIELD_SET_UP, UPDATES_SHOW } from '../shared/connection'
 import { noteError } from '../shared/errorNotes'
@@ -26,7 +26,7 @@ import { findPrograms, onlyIn, placesOnMac } from './programs'
 import { connectPrograms } from './programsConnection'
 import { saveBeforeClosing } from './saveBeforeClosing'
 import { connectFinder } from './showInFinder'
-import { moveToFolder, moveToSystemTrash } from './systemTrash'
+import { moveToFolder } from './systemTrash'
 import { answerForTheWeb } from './unseenWeb'
 import { connectUpdates } from './updatesConnection'
 import { connectWindow } from './windowConnection'
@@ -140,13 +140,8 @@ function closeBeforeQuitting(all: { close(): Promise<void> }[]): void {
   })
 }
 
-function start(showErrorNotes: () => void): void {
-  if (unseen) answerForTheWeb(join(standIns!, 'files'))
-  setMenu([
-    { label: 'Version and updates…', click: () => showPlace(UPDATES_SHOW) },
-    { label: 'Set up Higgsfield…', click: () => showPlace(HIGGSFIELD_SET_UP) },
-    { label: 'Show error notes in Finder', click: showErrorNotes },
-  ])
+/** Begins to open the data. It needs no window, and Electron takes about as long to get ready: what is there early is shown early. */
+function beginOpening() {
   const programs = findPrograms(join(app.getPath('userData'), 'programs.json'), standIns ? onlyIn(resolve(standIns)) : placesOnMac())
   const higgsfield = higgsfieldCli(programs)
   const folder = join(app.getPath('userData'), 'data')
@@ -157,12 +152,25 @@ function start(showErrorNotes: () => void): void {
       price: higgsfield.price, creditsLeft: higgsfield.creditsLeft, workspace: higgsfield.workspace, upload: higgsfield.upload,
       addressOf: higgsfield.addressOf, send: higgsfield.send, follow: higgsfield.follow, recent: higgsfield.recent,
     },
-    // That of Chromium, which knows the proxy and the certificates of the Mac.
-    fetch: (address, init) => net.fetch(address, init),
+    // That of Chromium, which knows the proxy and the certificates of the Mac. It is not there before the app is ready.
+    fetch: async (address, init) => {
+      await app.whenReady()
+      return net.fetch(address, init)
+    },
     pictures: windowPictures,
     filesFolder,
-    moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : moveToSystemTrash,
+    moveToTrash: unseen ? moveToFolder(join(app.getPath('userData'), 'Trash')) : (path) => shell.trashItem(path),
   })
+  return { programs, higgsfield, folder, data }
+}
+
+function start({ programs, higgsfield, folder, data }: ReturnType<typeof beginOpening>, showErrorNotes: () => void): void {
+  if (unseen) answerForTheWeb(join(standIns!, 'files'))
+  setMenu([
+    { label: 'Version and updates…', click: () => showPlace(UPDATES_SHOW) },
+    { label: 'Set up Higgsfield…', click: () => showPlace(HIGGSFIELD_SET_UP) },
+    { label: 'Show error notes in Finder', click: showErrorNotes },
+  ])
   const chosenFiles = new Set<string>()
   connectWindow(data.opened, chosenFiles)
   connectFileDialogs(chosenFiles, unseen)
@@ -170,13 +178,12 @@ function start(showErrorNotes: () => void): void {
   connectFinder(data.opened, unseen)
   connectPrograms(programs, unseen)
   connectBlender(data.opened, programs)
-  connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices(), () => {}))
+  connectHiggsfield(higgsfield, () => data.opened.then((core) => core.forgetPrices()))
   connectFirstStart()
-  serveMedia(data.opened)
+  serveMedia(data.opened, connectPreviews(data.opened, join(app.getPath('userData'), 'previews')))
   const agents = connectAgents(data.opened, folder, unseen)
   const chat = openChat({ programs, folder: join(app.getPath('userData'), 'chat'), opened: data.opened, agents: agents.started, show: showInWindow })
   connectChat(chat, unseen)
-  connectPreviews(data.opened, join(app.getPath('userData'), 'previews'))
   const approvals = connectApprovals(data.opened, (id) => showPlace(APPROVALS_SHOW, id), unseen)
   const updates = connectUpdates({ idle: data.idle, bringBack: bringForward, unseen })
   // The Agent in the chat must not go on without the app, and none may ask for anything once the data is closed. Before that, a
@@ -222,7 +229,8 @@ if (!isOnlyCopy(userData)) void leaveToOpenCopy()
 else if (!app.requestSingleInstanceLock()) app.quit()
 else {
   const showErrorNotes = connectErrors(unseen)
-  void app.whenReady().then(() => start(showErrorNotes))
+  const begun = beginOpening()
+  void app.whenReady().then(() => start(begun, showErrorNotes))
 }
 
 app.on('window-all-closed', () => {

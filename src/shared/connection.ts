@@ -31,13 +31,13 @@ export const FILES_CHOOSE = 'files:choose'
 export const FILES_OPENED = 'files:opened'
 export const FILES_TAKE_OPENED = 'files:take-opened'
 /** What the window made of the file of a Result to show it, such as the still picture of a video. Kept apart from the user's data. */
-export const PREVIEW_READ = 'preview:read'
+export const PREVIEW_LOOK = 'preview:look'
 export const PREVIEW_KEEP = 'preview:keep'
 export interface KeptPreview {
   /** How the file is now. Another text as soon as the user changed it in another program. */
   version: string
-  /** `null` if none is kept for the file as it is now. */
-  content: Uint8Array<ArrayBuffer> | null
+  /** Of what is kept for the file as it is now, in bytes. `null` if nothing is. It is at `previewUrl`. */
+  size: number | null
 }
 export const PROGRAMS_FIND = 'programs:find'
 export const PROGRAMS_LOOK_AGAIN = 'programs:look-again'
@@ -101,7 +101,7 @@ export type DrawnPicture = Frame | Uint8Array
 /** With a sentence for the user if there are none. */
 export type DrawnPictures = { ok: true; pictures: DrawnPicture[] } | { ok: false; reason: string }
 
-/** The app's own protocol, through which the window gets the files of Results, the examples of voices and pictures of found Jobs. */
+/** The app's own protocol, through which the window gets the files of Results and what is kept to show them, the examples of voices and pictures of found Jobs. */
 export const MEDIA_SCHEME = 'higgsflow-media'
 /**
  * The file of a Result, or with a name one of its files as they call each other (`nameAmongParts`). With the names, addresses
@@ -114,6 +114,10 @@ export const mediaUrl = (resultId: string, name?: string): string =>
  * file in another program since. So this one is another each time.
  */
 export const freshUrl = (resultId: string): string => `${mediaUrl(resultId)}?${Date.now()}`
+/** The same for a file that has this version, which the browser may take again from what it read. */
+export const versionUrl = (resultId: string, version: string): string => `${mediaUrl(resultId)}?${encodeURIComponent(version)}`
+/** What is kept to show a Result whose file has this version. */
+export const previewUrl = (resultId: string, version: string): string => `${MEDIA_SCHEME}://preview/${[resultId, version].map(encodeURIComponent).join('/')}`
 export const exampleUrl = (voiceId: string): string => `${MEDIA_SCHEME}://voice/${encodeURIComponent(voiceId)}`
 /** The picture of a `FoundJob`. */
 export const foundUrl = (higgsfieldId: string): string => `${MEDIA_SCHEME}://job/${encodeURIComponent(higgsfieldId)}`
@@ -123,13 +127,16 @@ export function resultInUrl(url: string): { id: string; name?: string } | null {
   const [id, ...name] = partsOf(url, 'result') ?? []
   return id === undefined ? null : { id, ...(name.length && { name: name.join('/') }) }
 }
-/** `null` if the address does not name a voice. */
-export const voiceInUrl = (url: string): string | null => partsOf(url, 'voice')?.[0] ?? null
-/** `null` if the address does not name a found Job. */
-export const jobInUrl = (url: string): string | null => partsOf(url, 'job')?.[0] ?? null
+/** The id of what the address is about. `null` if that is something else. */
+export const idInUrl = (url: string, what: 'voice' | 'job'): string | null => partsOf(url, what)?.[0] ?? null
+/** `null` if the address is not one of `previewUrl`. */
+export function previewInUrl(url: string): { id: string; version: string } | null {
+  const [id, version] = partsOf(url, 'preview') ?? []
+  return id === undefined || version === undefined ? null : { id, version }
+}
 
-/** What comes after `result`, `voice` or `job` in an address. `null` if it is about something else, or cannot be read. */
-function partsOf(url: string, what: 'result' | 'voice' | 'job'): string[] | null {
+/** What comes after `what` in an address. `null` if it is about something else, or cannot be read. */
+function partsOf(url: string, what: string): string[] | null {
   const { host, pathname } = new URL(url)
   if (host !== what) return null
   try {

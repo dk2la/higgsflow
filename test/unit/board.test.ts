@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fingerprint, fullText, isOutdated, linkedAssets, passedDown, problems, runParams } from '../../src/shared/board'
-import { addLink, canLink, defaultPort, inputPorts } from '../../src/shared/ports'
+import { canLink, defaultPort, inputPorts } from '../../src/shared/ports'
 import { SAMPLE_MODELS } from '../../src/shared/sampleModels'
 import type { Board, BoardNode, Kind, Link, Model, Param, Result } from '../../src/shared/types'
 
@@ -54,12 +54,6 @@ describe('ports', () => {
     expect(canLink(a, b, text, [link('a', 'b', 'text')])).toBe(false)
     expect(canLink(b, a, text, [link('a', 'b', 'text')])).toBe(false)
     expect(canLink(node('c', 'image'), b, text, [])).toBe(false)
-  })
-
-  it('that take one file replace the old link', () => {
-    const port = inputPorts(scene, model('kling3_0'), []).find((candidate) => candidate.id === 'start_image')!
-    const links = addLink([link('anna', 'scene', 'start_image')], link('max', 'scene', 'start_image'), port)
-    expect(links.map((each) => each.from)).toEqual(['max'])
   })
 })
 

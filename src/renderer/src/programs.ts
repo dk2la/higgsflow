@@ -24,16 +24,9 @@ export async function lookAgain(): Promise<void> {
   findPrograms()
 }
 
-/** Asks the user where the program is. Returns why that place was not taken, or `null`. */
-export async function chooseProgram(id: ProgramId): Promise<string | null> {
-  const reason = await window.higgsflow.chooseProgram(id)
-  await findProgram(id)
-  return reason
-}
-
-/** Lets HiggsFlow find it by itself again. Returns why that did not work, or `null`. */
-export async function forgetProgram(id: ProgramId): Promise<string | null> {
-  const reason = await window.higgsflow.forgetProgram(id)
+/** Either asks the user where the program is, or lets HiggsFlow find it by itself again. Returns why that did not work, or `null`. */
+export async function placeProgram(how: 'chooseProgram' | 'forgetProgram', id: ProgramId): Promise<string | null> {
+  const reason = await window.higgsflow[how](id)
   await findProgram(id)
   return reason
 }

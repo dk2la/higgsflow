@@ -4,7 +4,7 @@ import { FIRST_VIEW, LEAST_ZOOM, MOST_ZOOM, VIEW_SIZE } from '../../shared/view3
 import { folderOf } from '../files'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
-import { existing, idFor, newId, resultId } from './board'
+import { existing, newId, resultId, savePicture } from './board'
 
 /** An Agent says only what differs from how a model is shown at first. */
 export const view3d = z.strictObject({
@@ -35,16 +35,10 @@ export const saveView = defineAction({
     const [picture] = await pictures.of3d(input.resultId, [input.view], VIEW_SIZE)
     return { staged: [await files.stagePng(picture!)] }
   },
-  async run({ input, rows, staged, place, newId, now }) {
+  async run(context) {
+    const { input, rows } = context
     const model = await existing(rows, 'results', input.resultId)
-    // Like a picture put straight into a Port, it belongs to no Node.
-    const named = { kind: 'image', name: `${titleOf(model)} view` } as const
-    const id = await idFor(rows, 'results', input.id ?? newId())
-    await rows.insert('results', {
-      ...named, id, projectId: model.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
-      ...(await place(staged[0]!, model.projectId, named)), cameFrom: { resultId: model.id, view: input.view }, seed: 0, prompt: '',
-      modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
-    })
+    const id = await savePicture(context, model, `${titleOf(model)} view`, { resultId: model.id, view: input.view })
     return { summary: `save a view of ${model.name}`, result: { id } }
   },
 })

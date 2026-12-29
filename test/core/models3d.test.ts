@@ -168,6 +168,8 @@ it('writes nothing outside the folder of the model, whatever an archive says', a
     'robot.glb': cubeGlb(), '../../../../out.png': PIXEL, '/tmp/higgsflow-out.png': PIXEL, '..\\..\\back.png': PIXEL, 'Run.app/run.sh': 'rm', 'link.png': { linkTo: '/etc/hosts' },
   }) })
   const { data, files, make, arrived } = await robotOn(web)
+  // The backup at start is there.
+  await expect.poll(() => readdir(data)).toContain('backups')
   const before = [await readdir(data), await readdir(files)]
   await make(at('bad.zip'))
   const { file, parts } = await arrived()

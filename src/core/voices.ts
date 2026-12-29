@@ -14,11 +14,11 @@ export const NO_VOICES: VoiceSource = () => Promise.reject(new Error('There is n
 
 /** Remembers the list. A voice that is no longer in it stays known by its last name, because Nodes and Results may use it. */
 export async function rememberVoices(rows: RowStore, list: ListedVoice[]): Promise<void> {
-  const known = new Set((await rows.all('voices')).map(({ id }) => id))
+  const known = new Map((await rows.all('voices')).map((voice) => [voice.id, voice]))
   const listed = new Map(list.map(({ id, name, type, example }, position) => [id, { name, type, example, listed: true, position }]))
   for (const [id, voice] of listed) {
-    if (known.has(id)) await rows.update('voices', id, voice)
+    if (known.has(id)) await rows.update('voices', id, voice, known.get(id))
     else await rows.insert('voices', { id, ...voice, usedAt: null })
   }
-  for (const id of known) if (!listed.has(id)) await rows.update('voices', id, { listed: false })
+  for (const [id, voice] of known) if (!listed.has(id)) await rows.update('voices', id, { listed: false }, voice)
 }

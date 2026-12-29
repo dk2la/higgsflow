@@ -34,12 +34,12 @@ const useOpen = (node: BoardNode): [open: boolean, show: (open: boolean) => void
 function OwnVoices({ node, param }: { node: BoardNode; param: Param }) {
   const [open, show] = useOpen(node)
   const chosen = node.settings[param.name] ?? param.default
-  const items = param.enum!.map((voice): Item => ({
+  const items = () => param.enum!.map((voice): Item => ({
     id: String(voice), text: String(voice), chosen: voice === chosen, content: <span className="grow">{voice}</span>,
     pick: () => { void changeSetting(node.id, param.name, voice); show(false) },
   }))
   return (
-    <Picker open={open} show={show} title="Choose voice" label={`Search ${items.length} voices`} sections={[{ title: 'Voices of this model', items }]} empty="No voices">
+    <Picker open={open} show={show} title="Choose voice" label={`Search ${param.enum!.length} voices`} sections={() => [{ title: 'Voices of this model', items: items() }]} empty="No voices">
       {chosen ? String(chosen) : 'Choose a voice'}
     </Picker>
   )
@@ -70,7 +70,7 @@ function Voices({ node: { id, voice }, node, canBeNone }: { node: BoardNode; can
     content: <span className="grow">{each.name}{isCloned(each) && <small>mine</small>}</span>,
     ...(each.example && { beside: <Example voice={each} /> }),
   })
-  const sections = [
+  const sections = () => [
     ...(canBeNone && voice ? [{ title: 'Left to the model', items: [{ id: '', text: 'no voice', content: 'No voice', pick: pick(null) }] }] : []),
     { title: 'Used last', items: usedLast.map(item) },
     { title: usedLast.length ? 'Other voices' : 'Voices', items: others.map(item) },
