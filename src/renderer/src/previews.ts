@@ -73,6 +73,13 @@ export function useCanTurn(result: Result): boolean {
 
 /** One at a time, so that a Board with many new videos stays usable. */
 const turns = new Turns()
+/** The questions of all that were not answered yet. */
+const looking = new Set<Promise<KeptPreview | null>>()
+/** What is `late` waits for everything else, also for what is only being looked for. */
+async function takeTurn<Outcome>(work: () => Promise<Outcome>, late: boolean): Promise<Outcome> {
+  if (late) await Promise.all(looking)
+  return turns.take(work, late)
+}
 /** Kept for a file that could not be opened, although nothing says that it is to blame. Such a try takes seconds. */
 const NOT_OPENED = new Uint8Array()
 /** Kept for a picture that needs no smaller one. */
@@ -84,7 +91,10 @@ async function load(result: Result): Promise<void> {
   const isLarge = mayBeLarge(result)
   if (!(make || isLarge) || asked.has(id)) return
   asked.add(id)
-  const kept = await window.higgsflow.lookForPreview(id).catch(() => null)
+  const answer = window.higgsflow.lookForPreview(id).catch(() => null)
+  looking.add(answer)
+  const kept = await answer
+  looking.delete(answer)
   if (kept) seen.set(id, { result, version: kept.version })
   // The shape of a sound may be gone by now. Then it is made like the first time.
   if (kept?.size && await show(result, previewUrl(id, kept.version)).then(() => true, () => false)) return
@@ -92,7 +102,7 @@ async function load(result: Result): Promise<void> {
   const failedBefore = kept?.size === 0
   let content: Blob | null
   try {
-    content = await tryAgain((tries) => turns.take(async () => {
+    content = await tryAgain((tries) => takeTurn(async () => {
       // Known by now, and trying to open it would keep the others waiting.
       if (isMissing(id)) throw new Error('A file is missing')
       return make(freshUrl(id))
@@ -117,7 +127,7 @@ async function showWhole(result: Result, kept: KeptPreview | null): Promise<void
   if (!kept) asked.delete(id)
   if (kept?.size !== null) return
   try {
-    const small = await turns.take(() => smallPicture(freshUrl(id)), true)
+    const small = await takeTurn(() => smallPicture(freshUrl(id)), true)
     const isKept = await window.higgsflow.keepPreview(id, small ? new Uint8Array(await small.arrayBuffer()) : AS_IT_IS)
     // From its place if possible: the browser shows a picture at once if it was loaded before, and has to read one from its memory anew.
     if (small) await show(result, isKept ? previewUrl(id, kept.version) : URL.createObjectURL(small))
