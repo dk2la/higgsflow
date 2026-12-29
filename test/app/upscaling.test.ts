@@ -118,7 +118,7 @@ it('upscales it beside the original, while the Node generates and the background
   await expect.poll(() => waiting('Fox').count()).toBe(3)
   await fit()
   await shot('4-all-going-on')
-  expect(await sent()).toHaveLength(4)
+  await expect.poll(sent).toHaveLength(4)
 })
 
 it('brings the new Results after a restart, each with what it was made from, and sends nothing twice', async () => {
