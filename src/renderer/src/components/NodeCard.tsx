@@ -1,6 +1,7 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import { ChevronRight, FileBox, FileMusic, FilePlay, ImagePlus } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react'
+import type { BoardWithRuns } from '../../../shared/around'
 import type { Rows } from '../../../shared/changes'
 import { fullText, isMadeFrom, isOutdated, misfits, passedDown, plannedMode, practiceInPorts, runParams } from '../../../shared/board'
 import { missingSettings, modeOfPorts, neededSettings } from '../../../shared/combinations'
@@ -9,14 +10,14 @@ import { KIND_NAMES } from '../../../shared/names'
 import { hasOwnVoices, isOwnVoice, label, settingParams, takesVoice } from '../../../shared/params'
 import { inputPorts } from '../../../shared/ports'
 import type { ResultAction } from '../../../shared/resultRuns'
-import { generatingSince, heldUp, newestRun, notMade, unfinished, unfinishedActions, actionsOnResults } from '../../../shared/runs'
+import { generatingSince, heldUp, jobsGoingOn, newestRun, notMade, unfinished, unfinishedActions, actionsOnResults } from '../../../shared/runs'
 import type { BoardNode, Kind, Model, Param } from '../../../shared/types'
 import { missingVoiceOf } from '../../../shared/voices'
-import { generate, waitingFor } from '../actions/generate'
+import { generate } from '../actions/generate'
 import { attach, portFor } from '../actions/links'
 import { changeSetting, changeVariants } from '../actions/nodes'
 import { addFile } from '../actions/results'
-import { useModel, useProject, useVoices } from '../copy'
+import { useAround, useModel, useVoices } from '../copy'
 import { kindOf, OWN_FILES } from '../ownFiles'
 import { pricedOf, usePrice } from '../prices'
 import { everyMinuteOf, howLong } from '../time'
@@ -77,8 +78,7 @@ function GoingOn({ since }: { since: number }) {
 }
 
 /** `wrong` is what the Model does not take, whether or not Generate was pressed. */
-function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wrong: string[] }) {
-  const project = useProject()
+function Generator({ project, node, model, wrong }: { project: BoardWithRuns; node: BoardNode; model: Model; wrong: string[] }) {
   const since = generatingSince(project.runs, node.id)
   const running = since !== null
   const ended = unfinished(project.runs, project.jobs, project.results, node.id)
@@ -88,7 +88,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
   const works = actionsOnResults(ofNode, project.jobs, () => true)
   const notDone = unfinishedActions(ofNode, project.jobs, project.results)
   const newest = newestRun(ofNode, node.id)
-  const places: { job: Rows['jobs']; action?: ResultAction }[] = [...works, ...(waitingFor(project, node.id) ?? []).map((job) => ({ job }))]
+  const places: { job: Rows['jobs']; action?: ResultAction }[] = [...works, ...(jobsGoingOn(ofNode, project.jobs, node.id) ?? []).map((job) => ({ job }))]
   const reported = useView((view) => view.problems[node.id])
   const [more, setMore] = useState(false)
   const ownFile = useRef<HTMLInputElement>(null)
@@ -185,8 +185,7 @@ function Generator({ node, model, wrong }: { node: BoardNode; model: Model; wron
 }
 
 /** The texts linked to a Node, each with where it comes from, and on request exactly what is sent. */
-function PassedDown({ node }: { node: BoardNode }) {
-  const project = useProject()
+function PassedDown({ project, node }: { project: BoardWithRuns; node: BoardNode }) {
   const [full, setFull] = useState(false)
   const texts = passedDown(project, node)
   if (!texts.length) return null
@@ -211,11 +210,11 @@ function dropTarget(id: string, event: DragEvent) {
 }
 
 export function NodeCard({ id }: NodeProps) {
-  const project = useProject()
+  const project = useAround(id)
   const node = project.nodes.find((each) => each.id === id)
   const model = useModel(node?.modelId)
   const problems = useView((view) => view.problems[id])
-  const dragging = useView((state) => state.dragging)
+  const accepts = useView(({ dragging }) => dragging !== null && portFor(id, dragging.kind) !== undefined)
   const refreshHandles = useUpdateNodeInternals()
   const ports = node ? inputPorts(node, model, project.links) : []
   const portIds = ports.map((port) => port.id).join()
@@ -224,7 +223,6 @@ export function NodeCard({ id }: NodeProps) {
   useEffect(() => refreshHandles(id), [id, portIds, refreshHandles])
   if (!node) return null
 
-  const accepts = dragging !== null && portFor(id, dragging.kind) !== undefined
   const takesText = ports.some((port) => port.kind === 'text' && !port.unsupported)
   const speaks = model?.kind === 'audio' && (takesVoice(model) === 'needed' || hasOwnVoices(model))
   return (
@@ -248,9 +246,9 @@ export function NodeCard({ id }: NodeProps) {
         <span className="output">{KIND_NAMES[node.kind].toLowerCase()}</span>
         <Handle type="source" position={Position.Right} id="out" />
       </header>
-      {ports.map((port) => <PortRow key={port.id} node={node} port={port} model={model} />)}
+      {ports.map((port) => <PortRow key={port.id} project={project} node={node} port={port} model={model} />)}
       <div className="body">
-        {(node.kind === 'text' || takesText) && <PassedDown node={node} />}
+        {(node.kind === 'text' || takesText) && <PassedDown project={project} node={node} />}
         {(node.kind === 'text' || takesText) && (
           <NodeText
             node={node}
@@ -262,7 +260,7 @@ export function NodeCard({ id }: NodeProps) {
         )}
         {node.kind !== 'text' && <ModelPicker node={node} />}
         {!model && <Problems reasons={problems} />}
-        {node.kind !== 'text' && (model ? <Generator node={node} model={model} wrong={wrong} /> : <><div className="note">Reading this model’s settings…</div><Unsettled runs={project.runs.filter((run) => run.nodeId === id)} /></>)}
+        {node.kind !== 'text' && (model ? <Generator project={project} node={node} model={model} wrong={wrong} /> : <><div className="note">Reading this model’s settings…</div><Unsettled runs={project.runs.filter((run) => run.nodeId === id)} /></>)}
       </div>
     </div>
   )

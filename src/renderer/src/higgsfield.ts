@@ -112,7 +112,6 @@ export async function signIn(): Promise<void> {
   useHiggsfield.setState({ signingIn: false })
 }
 
-export const stopSigningIn = (): Promise<void> => window.higgsflow.stopSigningIn()
 
 export async function chooseWorkspace(id: string): Promise<void> {
   useHiggsfield.setState({ refused: null })

@@ -3,7 +3,7 @@ import { currentProject } from '../copy'
 import { useView } from '../view'
 import { act, newId } from './act'
 
-type Place = { x: number; y: number }
+export type Place = { x: number; y: number }
 
 /**
  * Selects a Node as soon as it is on the Board, and brings it into view. Asked for before it is there: until the new Node

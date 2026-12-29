@@ -28,7 +28,7 @@ import { ViewerControls } from './components/Viewer3d'
 import { AboutWork, canBeWorkedOn, workOn } from './components/WorkOnResult'
 import { openInBlender } from './blender'
 import { toggleChat } from './chat'
-import { useCopy, useOpenRow, useProject, useVoices } from './copy'
+import { useCopy, useOpenRow, usePart, useProject, useVoices } from './copy'
 import { showInFinder, useFileChecks } from './files'
 import { pressForPlayer, viewLarge } from './player'
 import { lookAtChangedFiles, useCanPlay, useCanTurn } from './previews'
@@ -37,9 +37,11 @@ import { useView, type Panel } from './view'
 import { pressForViewer } from './viewer3d'
 
 function Sidebar() {
-  const project = useProject()
+  const { kept, trashed, isAsking } = usePart((project) => {
+    const count = (status: string) => project.results.filter((result) => result.status === status).length || null
+    return { kept: count('kept'), trashed: count('trashed'), isAsking: askedInTrash(project).length > 0 }
+  })
   const open = useView((state) => state.panel)
-  const count = (status: string) => project.results.filter((result) => result.status === status).length || null
   const toggle = (panel: Panel, icon: ReactNode, name: string, amount: ReactNode, press = () => useView.setState({ panel: open === panel ? null : panel })) => (
     <button className={`row ${open === panel ? 'active' : ''}`} aria-pressed={open === panel} onClick={press}>
       {icon}<span className="grow">{name}</span><span className="count">{amount}</span>
@@ -48,9 +50,9 @@ function Sidebar() {
   return (
     <nav className="sidebar">
       <ProjectList />
-      {toggle('assets', <Images />, 'Assets', count('kept'))}
-      {toggle('trash', <Trash2 />, 'Trash', askedInTrash(project).length > 0
-        ? <span className="note" role="img" title="There is a question about something you paid for"><CircleQuestionMark /></span> : count('trashed'))}
+      {toggle('assets', <Images />, 'Assets', kept)}
+      {toggle('trash', <Trash2 />, 'Trash', isAsking
+        ? <span className="note" role="img" title="There is a question about something you paid for"><CircleQuestionMark /></span> : trashed)}
       {toggle('models', <Layers />, 'Model groups', null)}
       {toggle('activity', <Activity />, 'Activity', null)}
       {toggle('chat', <MessageCircle />, 'Chat', null, toggleChat)}
@@ -192,9 +194,8 @@ function Shortcuts() {
 }
 
 function Work() {
-  const project = useProject()
+  const project = usePart(({ id, name, runs, jobs }) => ({ id, name, spent: creditsUsed(runs, jobs) }))
   useFileChecks(lookAtChangedFiles)
-  const spent = creditsUsed(project.runs, project.jobs)
   return (
     <ReactFlowProvider>
       <div className="app">
@@ -209,7 +210,7 @@ function Work() {
               <Working />
               <HiggsfieldStatus />
               <CreditsLeft />
-              <span title="In this project">{inCredits(spent)} used</span>
+              <span title="In this project">{inCredits(project.spent)} used</span>
               <BudgetLeft id={project.id} />
             </div>
           </div>

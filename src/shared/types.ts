@@ -100,11 +100,6 @@ export interface Board {
   results: Result[]
 }
 
-export interface Project extends Board {
-  id: string
-  name: string
-}
-
 export interface ModelGroup {
   id: string
   name: string

@@ -11,7 +11,7 @@ import { deleteProject } from '../actions/deleteProject'
 import { changeGroup } from '../actions/modelGroups'
 import { openProject } from '../actions/projects'
 import { useCopy, useModelGroups, useModels, useProject, useProjects } from '../copy'
-import { chooseProgram, findPrograms, forgetProgram, lookAgain, usePrograms } from '../programs'
+import { findPrograms, lookAgain, placeProgram, usePrograms } from '../programs'
 import { useView } from '../view'
 import { BudgetDialog } from './Budget'
 import { ConnectAgent } from './ConnectAgent'
@@ -90,14 +90,6 @@ function Shortcuts() {
   )
 }
 
-function Higgsfield() {
-  return (
-    <Modal label="Higgsfield" title="Higgsfield">
-      <HiggsfieldNow />
-    </Modal>
-  )
-}
-
 function Place({ place }: { place: ProgramPlace | undefined }) {
   if (!place) return <small>Looking…</small>
   if (place.path) return <small>{place.path}{place.chosen && ' · chosen by you'}</small>
@@ -119,8 +111,8 @@ function InstalledPrograms() {
       {PROGRAM_IDS.map((id) => (
         <div key={id} className="program" role="group" aria-label={PROGRAM_NAMES[id]}>
           <span className="grow">{PROGRAM_NAMES[id]}<Place place={places[id]} /></span>
-          {places[id]?.chosen && <button className="secondary" onClick={() => void forgetProgram(id).then(setProblem)}>Find it for me</button>}
-          <button className="secondary" onClick={() => void chooseProgram(id).then(setProblem)}>Choose…</button>
+          {places[id]?.chosen && <button className="secondary" onClick={() => void placeProgram('forgetProgram', id).then(setProblem)}>Find it for me</button>}
+          <button className="secondary" onClick={() => void placeProgram('chooseProgram', id).then(setProblem)}>Choose…</button>
         </div>
       ))}
       {problem && <p className="hint note" role="alert">{problem}</p>}
@@ -211,7 +203,7 @@ export function AppDialog() {
   const open = useView((state) => state.dialog?.type)
   const firstStart = useView((state) => state.firstStart)
   if (open === 'agents') return <ConnectAgent />
-  if (open === 'higgsfield') return <Higgsfield />
+  if (open === 'higgsfield') return <Modal label="Higgsfield" title="Higgsfield"><HiggsfieldNow /></Modal>
   if (open === 'programs') return <InstalledPrograms />
   return !open && firstStart ? <FirstStart /> : null
 }

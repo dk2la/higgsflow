@@ -420,6 +420,9 @@ same again by asking an Agent, while watching it work.
 - A file that was moved or deleted in Finder is shown as missing on its Result, and Generate on a Node that needs it
   says so. It is found again when it is put back. The same goes for one of several files of a Result: which one is missing is
   named, and nothing else of the Result is shown until it is back.
+- The Board shows a picture that is wider than 1024 pixels in that width, which looks the same there and lets a Board with hundreds of
+  them open fast. The large view and Agents get the file itself. The small picture is made once, after everything else that is shown, and
+  kept in the same cache as the still pictures of videos. Until then the file is shown. A picture that moves is always shown from its file.
 
 ## Watching videos
 

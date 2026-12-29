@@ -80,7 +80,7 @@ export function isRefused({ neverStarted, exit, message }: CliFailure): boolean 
   return exit !== null && (Boolean(REFUSED[exit]?.test(message)) || (exit === 3 && UNKNOWN_FILE.test(message)))
 }
 
-export const REFUSED_CONTENT = 'Higgsfield refused the content. Change the text or the pictures: the same would be refused again.'
+const REFUSED_CONTENT = 'Higgsfield refused the content. Change the text or the pictures: the same would be refused again.'
 
 /** Sentences of the app for what Higgsfield says in its own way. Nobody has seen most of these words here: they are in its programs. */
 const SENTENCES: [says: RegExp, sentence: string][] = [

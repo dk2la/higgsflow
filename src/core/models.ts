@@ -1,7 +1,6 @@
 import { describedModel, favouriteModel } from '../shared/models'
 import type { Kind, Model, ModelSummary } from '../shared/types'
-import { FewAtOnce } from './fewAtOnce'
-import type { RowStore } from './rows'
+import type { Reads, RowStore } from './rows'
 
 /** Where the core learns about Models. Handed to it from outside; both may fail, for example with no connection. */
 export interface ModelSource {
@@ -27,39 +26,15 @@ export class ModelNeeded extends Error {
   }
 }
 
-/** Reads descriptions, a few at a time and none twice at once. */
-export class ModelReader {
-  readonly #read: (id: string) => Promise<void>
-  readonly #questions = new FewAtOnce<boolean>()
-  #stopped = false
-
-  /** `read` reads a description and remembers it. */
-  constructor(read: (id: string) => Promise<void>) {
-    this.#read = read
-  }
-
-  /** False if that did not work, which is normal without a connection. With `first`, an Action waits for it. */
-  async read(id: string, first = false): Promise<boolean> {
-    if (this.#stopped) return false
-    return this.#questions.ask(id, () => this.#read(id).then(() => true, () => false), first)
-  }
-
-  /** Begins no more. Those that wait are never read. */
-  stop(): void {
-    this.#stopped = true
-    this.#questions.stop()
-  }
-}
-
 /** The Models as they were last read from Higgsfield, for one Action. */
 export class KnownModels {
   /** Models that were used without their descriptions. They are read after the Action is saved. */
   readonly wanted = new Set<string>()
-  readonly #rows: RowStore
+  readonly #rows: Reads
   readonly #unavailable: ReadonlySet<string>
 
   /** `unavailable` are those that were just asked for in vain. */
-  constructor(rows: RowStore, unavailable: ReadonlySet<string>) {
+  constructor(rows: Reads, unavailable: ReadonlySet<string>) {
     this.#rows = rows
     this.#unavailable = unavailable
   }
@@ -90,7 +65,7 @@ export class KnownModels {
 /** Remembers a description. */
 export async function rememberModel(rows: RowStore, { id, name, kind, params, rules }: Model): Promise<void> {
   const known = await rows.get('models', id)
-  if (known) await rows.update('models', id, { name, kind, params, rules })
+  if (known) await rows.update('models', id, { name, kind, params, rules }, known)
   else await rows.insert('models', { id, name, kind, params, rules, listed: false, position: await rows.nextPosition() })
 }
 
@@ -99,8 +74,8 @@ export async function rememberList(rows: RowStore, list: ModelSummary[]): Promis
   const known = new Map((await rows.all('models')).map((model) => [model.id, model]))
   const listed = new Map(list.map((model, position) => [model.id, { ...model, position }]))
   for (const { id, name, kind, position } of listed.values()) {
-    if (known.has(id)) await rows.update('models', id, { name, kind, position, listed: true })
+    if (known.has(id)) await rows.update('models', id, { name, kind, position, listed: true }, known.get(id))
     else await rows.insert('models', { id, name, kind, position, listed: true, params: null, rules: null })
   }
-  for (const id of known.keys()) if (!listed.has(id)) await rows.update('models', id, { listed: false })
+  for (const [id, model] of known) if (!listed.has(id)) await rows.update('models', id, { listed: false }, model)
 }

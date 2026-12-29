@@ -31,13 +31,13 @@ export class Damaged extends Error {}
 const MOST_TRIES = 3
 const REST_MS = 500
 
-/** `work` hears which try it is. */
-export async function tryAgain<Outcome>(work: (tries: number) => Promise<Outcome>, most = MOST_TRIES): Promise<Outcome> {
+/** `work` hears which try it is. Only this kind of error is worth another one. */
+export async function tryAgain<Outcome>(work: (tries: number) => Promise<Outcome>, most = MOST_TRIES, passing: new (message: string) => Error = NotNow): Promise<Outcome> {
   for (let tries = 1; ; tries++) {
     try {
       return await work(tries)
     } catch (error) {
-      if (!(error instanceof NotNow) || tries === most) throw error
+      if (!(error instanceof passing) || tries === most) throw error
     }
     await rest(REST_MS)
   }

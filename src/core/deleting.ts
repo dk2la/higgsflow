@@ -106,13 +106,16 @@ async function takeBack(sql: Transaction, files: Files, { id, projectId, folder,
 
 /**
  * Settles what a crash left of deletions, before anything else can change. If the folder is in the Trash, the Project is
- * removed, as the user wanted. Otherwise it stays, without the export.
+ * removed, as the user wanted. Otherwise it stays, without the export. `begins` is called before the first one.
  */
-export async function finishDeletions(surroundings: Surroundings & { files: Files; halfDeleted: Map<string, string> }): Promise<void> {
+export async function finishDeletions(
+  surroundings: Surroundings & { files: Files; halfDeleted: Map<string, string> }, begins: () => void,
+): Promise<void> {
   const { database, files, halfDeleted } = surroundings
   const { rows: begun } = await database.query<Begun & { name: string; actor: Actor; fingerprint: string | null }>(
     `SELECT deletions.id, project_id AS "projectId", name, folder, file, actor, fingerprint FROM deletions JOIN projects ON projects.id = project_id`,
   )
+  if (begun.length) begins()
   for (const each of begun) {
     // Without the HiggsFlow folder nothing can be said. It may be on a disk that is not there now.
     if (!(await files.hasRoot())) return

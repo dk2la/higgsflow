@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { LEAST_ZOOM, MOST_ZOOM, type PictureSize, type View3d } from '../../shared/view3d'
 import { CLAY, NotReadable, readModel, type Source3d } from './read3d'
+import { tryAgain } from './videos'
 
 /**
  * Draws 3D models. Like `read3d.ts` it uses the 3D library, which is large, so both are only loaded when a model is to be shown.
@@ -199,24 +200,12 @@ export interface Controls {
   go(view: View3d): void
 }
 
-/** How often a model is drawn if the graphics card fails, and how long the card gets to come back. */
-const MOST_TRIES = 3
-const REST_MS = 500
-
 /** A model as it is drawn, with one picture for each side that was asked for. */
 interface Drawn3d { pictures: Blob[]; faces: number; isIncomplete: boolean }
 
 /** What a model looks like from each of these sides, as files of this type. */
-export async function drawModel(source: Source3d, views: View3d[], size: PictureSize, type: 'image/png' | 'image/webp'): Promise<Drawn3d> {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await drawOnce(source, views, size, type)
-    } catch (error) {
-      if (!(error instanceof CardFailed) || tries === MOST_TRIES) throw error
-    }
-    await new Promise((resolve) => setTimeout(resolve, REST_MS))
-  }
-}
+export const drawModel = (source: Source3d, views: View3d[], size: PictureSize, type: 'image/png' | 'image/webp'): Promise<Drawn3d> =>
+  tryAgain(() => drawOnce(source, views, size, type), undefined, CardFailed)
 
 async function drawOnce(source: Source3d, views: View3d[], size: PictureSize, type: string): Promise<Drawn3d> {
   const canvas = new OffscreenCanvas(size.width, size.height)

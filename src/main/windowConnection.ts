@@ -37,13 +37,7 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   ipcMain.handle(CORE_PART_TO_UNDO, (_event, part: Part) => asUser((core, user) => core.partToUndo(user, part)))
   ipcMain.handle(CORE_UNDO_PART, (_event, part: Part, seen: string) => asUser((core, user) => core.undoPart(user, part, seen)))
   ipcMain.handle(CHAT_UNDOABLE, async (_event, conversationId: unknown) => (await opening).conversations.undoable(String(conversationId)))
-  ipcMain.handle(CORE_SNAPSHOT, async (): Promise<SnapshotAnswer> => {
-    try {
-      return { ok: true, snapshot: await (await opening).snapshot() }
-    } catch (error) {
-      return failure(error)
-    }
-  })
+  ipcMain.handle(CORE_SNAPSHOT, (): Promise<SnapshotAnswer> => asUser(async (core) => ({ ok: true as const, snapshot: await core.snapshot() })))
   ipcMain.handle(CORE_ACTIVITY, async (_event, projectId: string | null, before?: number): Promise<ShownEntry[]> => {
     try {
       return (await (await opening).activityOf(projectId, ACTIVITY_PAGE, before)).map(shownEntry)
@@ -57,18 +51,12 @@ export function connectWindow(opening: Promise<Core>, chosen: Set<string>): void
   ipcMain.handle(CORE_OFFER, async (_event, asked: OfferAsked) => (await opening).offer(asked))
   ipcMain.handle(CORE_LOOK_FOR_JOBS, async (_event, runId: unknown) => (await opening).lookForJobs(String(runId)))
   ipcMain.handle(CORE_MISSING_FILES, async (_event, projectId: unknown) => (await opening).missingFiles(String(projectId)))
-  ipcMain.handle(CORE_REFRESH_MODELS, () => opening.then((core) => core.refreshModels(), () => false))
-  ipcMain.handle(CORE_REFRESH_VOICES, () => opening.then((core) => core.refreshVoices(), () => false))
-  // If the data cannot be opened, the window hears so when it asks for a snapshot.
-  ipcMain.handle(CORE_IMPORT_PROTOTYPE, (_event, stored: unknown) => opening.then((core) => core.importPrototype(String(stored)), () => null))
+  ipcMain.handle(CORE_REFRESH_MODELS, async () => (await opening).refreshModels())
+  ipcMain.handle(CORE_REFRESH_VOICES, async () => (await opening).refreshVoices())
+  ipcMain.handle(CORE_IMPORT_PROTOTYPE, async (_event, stored: unknown) => (await opening).importPrototype(String(stored)))
   // Not worth a message if it fails: the next start then opens another Project.
   ipcMain.on(CORE_USE_PROJECT, (_event, id: unknown) => {
     opening.then((core) => core.useProject(String(id))).catch((error: unknown) => noteError('The open Project was not remembered', error))
   })
-  opening.then(
-    (core) => core.onChange((change) => {
-      toWindows(CORE_CHANGE, change)
-    }),
-    (error: unknown) => noteError('The data could not be opened', error),
-  )
+  void opening.then((core) => core.onChange((change) => toWindows(CORE_CHANGE, change)))
 }

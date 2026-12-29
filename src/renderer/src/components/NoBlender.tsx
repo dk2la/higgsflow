@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { openInBlender } from '../blender'
-import { chooseProgram, usePrograms } from '../programs'
+import { placeProgram, usePrograms } from '../programs'
 import { close, Modal } from './Modal'
 
 const DOWNLOAD = 'https://www.blender.org/download/'
@@ -12,7 +12,7 @@ export function NoBlender({ resultId }: { resultId: string }) {
   const [problem, setProblem] = useState<string | null>(null)
   const open = () => { close(); void openInBlender(resultId) }
   const choose = async () => {
-    setProblem(await chooseProgram('blender'))
+    setProblem(await placeProgram('chooseProgram', 'blender'))
     if (usePrograms.getState().blender?.path) open()
   }
   return (

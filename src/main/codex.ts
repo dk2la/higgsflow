@@ -10,7 +10,7 @@ import { isOlder } from './versions'
  * The version whose options, output and own tools are known, from its source (tag rust-v0.180.0) and its documentation. It cannot be
  * asked which tools it has, so no other version is started unless the user allows that one.
  */
-export const KNOWN = '0.180.0'
+const KNOWN = '0.180.0'
 
 /** All that gives it something of its own to do, or runs something the user has set up. It does not start with a name it does not know. */
 const OFF = [

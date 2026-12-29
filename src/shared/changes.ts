@@ -297,11 +297,14 @@ export function applyChange(snapshot: Snapshot, change: Change): Snapshot | null
   if (change.revision !== snapshot.revision + 1) return null
   const rows = { ...snapshot.rows }
   for (const table of new Set(change.written.map((written) => written.table))) writeRows(rows, table, change.written)
+  let { lastProjectId } = snapshot
   let steps = change.steps ? withSteps(snapshot.steps, change.steps) : snapshot.steps
   for (const { table, id, row } of change.written) {
-    if (table === 'projects' && !row) steps = withSteps(steps, { projectId: id, undo: null, redo: null })
+    if (table !== 'projects' || row) continue
+    steps = withSteps(steps, { projectId: id, undo: null, redo: null })
+    if (lastProjectId === id) lastProjectId = null
   }
-  return { ...snapshot, revision: change.revision, rows, steps, startedBy: withRuns(snapshot.startedBy, change) }
+  return { ...snapshot, revision: change.revision, lastProjectId, rows, steps, startedBy: withRuns(snapshot.startedBy, change) }
 }
 
 function withRuns(before: StartedBy, { actor, written }: Change): StartedBy {

@@ -5,15 +5,14 @@ import { foundUrl } from '../../../shared/connection'
 import type { FoundJob, FoundJobs } from '../../../shared/foundJobs'
 import { askedInTrash, SINCE_BACKUP, unsettled } from '../../../shared/runs'
 import { actTogether } from '../actions/act'
-import { useCopy, useProject } from '../copy'
+import { useCopy, usePart, useProject } from '../copy'
 import { timeOf, timeOfDay } from '../time'
 import { useView } from '../view'
 import { close, Modal } from './Modal'
 
 /** What is said about Jobs of these Runs of which nobody knows whether Higgsfield took them. It stays until the user has answered. */
 export function Unsettled({ runs }: { runs: Rows['runs'][] }) {
-  const { jobs } = useProject()
-  return unsettled(runs, jobs).map(({ run, jobs: unclear, says }) => (
+  return usePart(({ jobs }) => unsettled(runs, jobs)).map(({ run, jobs: unclear, says }) => (
     <div key={run.id} className="unsettled">
       <div className="note">{says}</div>
       <button className="secondary" onClick={() => useView.setState({ dialog: { type: 'unclear', runId: run.id } })}>

@@ -1,5 +1,5 @@
 import { app, clipboard, ipcMain } from 'electron'
-import { openAgentServer, type AgentServer } from '../agents'
+import type { AgentServer } from '../agents'
 import type { Core } from '../core'
 import type { AgentAccess } from '../shared/agents'
 import {
@@ -23,9 +23,10 @@ export function connectAgents(opening: Promise<Core>, folder: string, unseen: bo
   const onWork = (agent: string) => {
     toWindows(AGENTS_AT_WORK, agent)
   }
-  const started = opening.then((core) => (starting = openAgentServer(core, {
+  // Loaded only now: it brings a large library with it, for which the window would wait.
+  const started = opening.then((core) => (starting = import('../agents').then(({ openAgentServer }) => openAgentServer(core, {
     folder, port: unseen ? 0 : PORT, version: app.getVersion(), looks: looksUntil, onWork,
-  })))
+  }))))
   started.catch((error: unknown) => noteError('Agents cannot connect', error))
 
   const answer = async <Extra extends object>(work: (server: AgentServer) => Promise<Extra | void>) => {

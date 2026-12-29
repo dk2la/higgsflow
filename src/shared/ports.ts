@@ -113,8 +113,3 @@ export function canLink(from: BoardNode, to: BoardNode, port: Port | undefined, 
   if (links.some((link) => link.from === from.id && link.to === to.id && link.port === port.id)) return false
   return !reaches(links, to.id, from.id) // no loops, and no Link from a Node to itself
 }
-
-export function addLink(links: Link[], link: Link, port: Port): Link[] {
-  const kept = port.many ? links : links.filter((other) => !(other.to === link.to && other.port === link.port))
-  return [...kept, link]
-}

@@ -5,14 +5,14 @@ import { missingVoiceOf } from '../../shared/voices'
 import type { KnownModels } from '../models'
 import type { Plan } from '../prices'
 import { Refusal } from '../refusal'
-import type { RowStore } from '../rows'
+import type { Reads } from '../rows'
 import { defineAction, type Context } from './action'
-import { modelOf, nameOf, nodeId, nodeOnBoard } from './board'
+import { existing, modelOf, nameOf, nodeId, nodeOnBoard } from './board'
 import { startRun } from './startRun'
 
 /** What a Run of this Node would be for now, and everything that keeps the Node from generating. */
 export async function draftRun(
-  rows: RowStore, models: KnownModels, missing: Context<unknown>['missing'], id: string,
+  rows: Reads, models: KnownModels, missing: Context<unknown>['missing'], id: string,
 ): Promise<{ plan: Plan; hindrances: string[] }> {
   const { node, board } = await nodeOnBoard(rows, id)
   if (node.kind === 'text') throw new Refusal('A Text Node cannot generate. Link it to a Node that can.')
@@ -51,8 +51,8 @@ export const generate = defineAction({
   needsApproval: 'credits',
   async run({ input, ...context }) {
     const { rows, runs, now } = context
-    const { node: { projectId, ...node } } = await nodeOnBoard(rows, input.id)
-    if ((await rows.all('runs', { projectId, nodeId: node.id, state: 'running' })).some(({ resultId }) => resultId === null)) {
+    const node = await existing(rows, 'nodes', input.id)
+    if ((await rows.all('runs', { projectId: node.projectId, nodeId: node.id, state: 'running' })).some(({ resultId }) => resultId === null)) {
       throw new Refusal(`"${nameOf(node)}" is already generating.`)
     }
     const planned = await runs.priced(node.id, () => planRun(context, node.id, input.count))

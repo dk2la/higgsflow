@@ -5,7 +5,7 @@ import { EXAMPLE_ID } from '../../../shared/example'
 import { PROBLEM_NAMES, type HiggsfieldProblem, type HiggsfieldState, type Workspace } from '../../../shared/higgsfield'
 import { useCopy, useModels, useOpenRow } from '../copy'
 import { endFirstStart } from '../firstStart'
-import { checkHiggsfield, chooseWorkspace, lookForCli, signIn, stopSigningIn, useHiggsfield, usePayingWorkspace } from '../higgsfield'
+import { checkHiggsfield, chooseWorkspace, lookForCli, signIn, useHiggsfield, usePayingWorkspace } from '../higgsfield'
 import { useView } from '../view'
 import { Modal } from './Modal'
 import { Piece } from './Piece'
@@ -95,7 +95,7 @@ function SignIn() {
       </p>
       <div className="answer">
         {signingIn
-          ? <button className="secondary" onClick={() => void stopSigningIn()}>Cancel</button>
+          ? <button className="secondary" onClick={() => void window.higgsflow.stopSigningIn()}>Cancel</button>
           : <button className="primary" onClick={() => void signIn()}>Sign in</button>}
       </div>
     </>
@@ -141,15 +141,10 @@ function How({ problem, workspaces }: { problem: HiggsfieldProblem; workspaces: 
     case 'too-old': return <UpdateCli problem={problem} />
     case 'signed-out': return <SignIn />
     case 'no-workspace': return <ChooseWorkspace workspaces={workspaces} />
-    case 'no-connection': return (
+    case 'no-connection': case 'other': return (
       <>
-        <p className="hint">HiggsFlow cannot reach Higgsfield. It tries again by itself, and you can go on working on your boards.</p>
-        <div className="answer"><Look name="Try again" look={checkHiggsfield} /></div>
-      </>
-    )
-    case 'other': return (
-      <>
-        <p className="hint words">{problem.words}</p>
+        {problem.kind === 'other' ? <p className="hint words">{problem.words}</p>
+          : <p className="hint">HiggsFlow cannot reach Higgsfield. It tries again by itself, and you can go on working on your boards.</p>}
         <div className="answer"><Look name="Try again" look={checkHiggsfield} /></div>
       </>
     )

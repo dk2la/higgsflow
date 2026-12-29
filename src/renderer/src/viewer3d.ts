@@ -61,8 +61,8 @@ function change(how: (view: View3d) => Partial<View3d>): void {
   open.controls.go({ ...view, ...how(view) })
 }
 
-export const turnBy = (degrees: number): void => change(({ turn }) => ({ turn: turn + degrees }))
-export const zoomBy = (factor: number): void => change(({ zoom }) => ({ zoom: zoom * factor }))
+const turnBy = (degrees: number): void => change(({ turn }) => ({ turn: turn + degrees }))
+const zoomBy = (factor: number): void => change(({ zoom }) => ({ zoom: zoom * factor }))
 /** Back to how it was when it was opened. */
 export const showWhole = (): void => change(({ colours }) => ({ ...FIRST_VIEW, colours }))
 export function switchColours(): void {

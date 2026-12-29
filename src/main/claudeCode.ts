@@ -6,7 +6,7 @@ import { failed, firstText, forbidden, parsed, quoted, SECRET, usedItsOwn, type 
 import { INSTRUCTION } from './instruction'
 
 /** The version whose options and output were tried. They change often. */
-export const TRIED = '2.1.358'
+const TRIED = '2.1.358'
 
 /**
  * They were tried together, so none of them is changed without trying them again. Neither the message nor the secret is among them,

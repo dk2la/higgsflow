@@ -32,14 +32,9 @@ export function connectApprovals(opening: Promise<Core>, show: (id: string) => v
     opening.then(work).catch((error: unknown) => ({ ok: false, reason: messageOf(error) }))
   ipcMain.handle(APPROVALS_APPROVE, (_event, id: unknown) => answer((core) => core.approve(USER, String(id))))
   ipcMain.handle(APPROVALS_DECLINE, (_event, id: unknown, why: unknown) => answer((core) => core.decline(USER, String(id), String(why))))
-  const opened = opening.then((core) => {
-    core.onApprovals((approvals) => { toWindows(APPROVALS_CHANGE, approvals); tell(approvals) })
-    return core
-  })
-  // If the data cannot be opened, nobody asks for anything, and the window says why.
-  opened.catch(() => {})
+  void opening.then((core) => core.onApprovals((approvals) => { toWindows(APPROVALS_CHANGE, approvals); tell(approvals) }))
   ipcMain.on(APPROVALS_FOLLOW, ({ sender }) => {
-    opened.then((core) => { if (!sender.isDestroyed()) sender.send(APPROVALS_CHANGE, core.approvals()) }, () => {})
+    void opening.then((core) => { if (!sender.isDestroyed()) sender.send(APPROVALS_CHANGE, core.approvals()) })
   })
   return {
     // Nothing waits any more once the app is closed.

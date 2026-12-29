@@ -64,7 +64,7 @@ export interface ApprovalState {
  */
 export type Answered = { ok: true } | { ok: false; reason: string; approval?: Approval; problem?: HiggsfieldProblem['kind'] }
 
-export const inResults = (count: number): string => `${count} ${count === 1 ? 'result' : 'results'}`
+const inResults = (count: number): string => `${count} ${count === 1 ? 'result' : 'results'}`
 
 const WANTS: Record<RunAction, string> = { generate: 'generate', upscale_result: 'upscale', remove_background: 'remove the background of' }
 

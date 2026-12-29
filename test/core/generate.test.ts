@@ -209,9 +209,11 @@ it('does not call a Run interrupted when all its Results had arrived', async () 
   const film = await newProject(core)
   await film.generate(await film.add('image', 'Anna', 'a'))
   // Closes between the last Result and the end of its Run.
-  core.onChange(({ written }) => { if (written.some(({ table }) => table === 'results')) void core.close() })
+  const closed = new Promise<void>((resolve) => {
+    core.onChange(({ written }) => { if (written.some(({ table }) => table === 'results')) resolve(core.close()) })
+  })
   await fake.finish('Anna')
-  await expect.poll(() => core.snapshot().then(() => 'open', () => 'closed')).toBe('closed')
+  await closed
   const { rows } = await (await openTestCore(folder)).snapshot()
   expect(rows.results.filter((result) => result.projectId === film.id)).toHaveLength(1)
   expect(rows.runs.map((run) => run.state)).toEqual(['done'])

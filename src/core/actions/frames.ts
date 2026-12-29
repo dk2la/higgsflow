@@ -3,7 +3,7 @@ import { isVideo, titleOf } from '../../shared/media'
 import { folderOf } from '../files'
 import { Refusal } from '../refusal'
 import { defineAction } from './action'
-import { existing, idFor, newId, resultId } from './board'
+import { existing, newId, resultId, savePicture } from './board'
 
 export const saveFrame = defineAction({
   name: 'save_frame',
@@ -24,16 +24,10 @@ export const saveFrame = defineAction({
     const [frame] = await pictures.ofVideo(input.resultId, [input.moment ?? Infinity])
     return { staged: [await files.stagePng(frame!.picture)], found: frame!.moment }
   },
-  async run({ input, rows, staged, found: moment, place, newId, now }) {
+  async run(context) {
+    const { input, rows, found: moment } = context
     const video = await existing(rows, 'results', input.resultId)
-    // Like a picture put straight into a Port, it belongs to no Node.
-    const named = { kind: 'image', name: `${titleOf(video)} frame`.trim() } as const
-    const id = await idFor(rows, 'results', input.id ?? newId())
-    await rows.insert('results', {
-      ...named, id, projectId: video.projectId, nodeId: '', runId: null, jobId: null, practice: false, status: 'kept', origin: 'file',
-      ...(await place(staged[0]!, video.projectId, named)), cameFrom: { resultId: video.id, moment }, seed: 0, prompt: '',
-      modelId: null, modelName: null, settings: null, credits: 0, madeFrom: null, createdAt: now, position: await rows.nextPosition(),
-    })
+    const id = await savePicture(context, video, `${titleOf(video)} frame`.trim(), { resultId: video.id, moment })
     return { summary: `save a frame of ${video.name}`, result: { id, moment } }
   },
 })

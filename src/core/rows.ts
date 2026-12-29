@@ -25,6 +25,15 @@ export function differingFields(table: Table, before: object, after: object): st
 export const changedFields = (table: Table, before: object, after: object): Record<string, unknown> =>
   Object.fromEntries(differingFields(table, before, after).map((field) => [field, (after as Record<string, unknown>)[field]]))
 
+/** For whoever only reads. */
+export type Reads = Pick<RowStore, 'get' | 'all'>
+
+/** Reads rows out of a snapshot, as a `RowStore` reads them from the database. */
+export const readsFrom = ({ rows }: Pick<Snapshot, 'rows'>): Reads => ({
+  get: async (table, id) => rows[table].find((row) => row.id === id) ?? null,
+  all: async (table, where = {}) => rows[table].filter((row) => Object.entries(where).every(([field, value]) => row[field as keyof typeof row] === value)),
+})
+
 /**
  * Reads and writes rows inside one transaction, and remembers every row it wrote. Actions write only through it:
  * a row written past it would be missing from the Activity, from undo and from the window.
@@ -78,16 +87,20 @@ export class RowStore {
     this.#remember(table, row.id, null, row)
   }
 
-  /** Changes a row that is known to exist. */
-  async update<T extends Table>(table: T, id: string, change: Partial<Omit<Rows[T], 'id'>>): Promise<void> {
-    const before = await this.#existing(table, id)
+  /** Changes a row that is known to exist. Whoever has just read it gives it as `before`. Only what differs is written. */
+  async update<T extends Table>(table: T, id: string, change: Partial<Omit<Rows[T], 'id'>>, before?: Rows[T]): Promise<void> {
+    before ??= await this.#existing(table, id)
     const columns = columnsOf(table)
     const given = Object.entries(change).filter(([, value]) => value !== undefined)
     if (!given.length) return
-    await this.#sql.query(
-      `UPDATE ${TABLES[table].name} SET ${given.map(([field], index) => `${columns[field]} = $${index + 2}`).join(', ')} WHERE id = $1`,
-      [id, ...given.map(([, value]) => value)],
-    )
+    // Compared as text, because the order of keys counts in what Higgsfield says about a Model.
+    const different = given.filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(before[field as keyof Rows[T]]))
+    if (different.length) {
+      await this.#sql.query(
+        `UPDATE ${TABLES[table].name} SET ${different.map(([field], index) => `${columns[field]} = $${index + 2}`).join(', ')} WHERE id = $1`,
+        [id, ...different.map(([, value]) => value)],
+      )
+    }
     this.#remember(table, id, before, { ...before, ...Object.fromEntries(given) })
   }
 

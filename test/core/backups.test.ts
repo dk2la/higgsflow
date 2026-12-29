@@ -13,8 +13,7 @@ it('makes a backup at start, and at most once an hour while something changes', 
   const folder = await newDataFolder()
   let time = NOON
   const core = await openTestCore(folder, { now: () => time })
-  await core.snapshot()
-  expect(await backupsIn(folder)).toEqual(['2026-12-26T12-00-00.000Z'])
+  await expect.poll(() => backupsIn(folder)).toEqual(['2026-12-26T12-00-00.000Z'])
   time = NOON + 59 * MINUTE
   await create(core, 'Film')
   await core.snapshot()

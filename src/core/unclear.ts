@@ -11,7 +11,7 @@ import type { RowStore } from './rows'
  */
 
 /** How long before and after a Job was sent it may have been made, in milliseconds. The clock of the Mac may be wrong. */
-export const AROUND = 15 * 60_000
+const AROUND = 15 * 60_000
 
 /** When the first unclear Job of a Run was sent. */
 export const firstSent = (jobs: Pick<Rows['jobs'], 'sentAt'>[]): number => Math.min(...jobs.flatMap(({ sentAt }) => sentAt ?? []))
